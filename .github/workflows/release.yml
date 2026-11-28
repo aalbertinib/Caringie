@@ -19,7 +19,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - preset: Windows
+          - preset: Windows Desktop
             dir: windows
           - preset: Linux
             dir: linux
