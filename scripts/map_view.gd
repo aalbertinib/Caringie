@@ -25,6 +25,10 @@ var peek := -1         # province survolée dans le journal
 var hover := -1
 var emblems := true    # repère de forme par maison près des pions (daltonisme)
 var ready_pid := ""    # maison dont on marque les compagnies qui peuvent encore marcher ("" : aucune)
+var anim := true       # animations (réglage « Animations »)
+## Décalage (pixels de la vue) du point où focus() pose la province : les panneaux
+## de gauche et de droite mangent une partie de la carte, main.gd le recalcule.
+var view_offset := Vector2.ZERO
 
 const BG := UI.BG
 const INK := UI.INK
@@ -35,6 +39,7 @@ const BOX_MIN_PX := 17.0   # hauteur minimale à l'écran (canevas) de la case d
 const ZOOM_MAX := 3.5
 const DRAG_PX := 6.0   # au-delà, un appui devient un glisser
 const KEY_PAN := 900.0 # pixels d'écran par seconde
+const SEL_ZOOM := 1.7  # zoom minimal quand on choisit une province ou un héros
 
 var board: Control      # repère de la carte source (M.SIZE), mis à l'échelle
 var marks: Control      # pions dessinés par-dessus les noms
@@ -57,6 +62,12 @@ var _dragging := false
 var _dist := {}        # province atteignable -> distance depuis reach_origin
 var _parent := {}      # province -> précédente sur le plus court chemin
 var _tween: Tween
+var _hi := {}          # indice de province -> [surbrillance posée par _draw, pulse ?]
+var _pulse_t := 0.0
+var _fx: Array = []    # effets en cours : {k, t, dur, …} (voir _draw_fx)
+var _shake := 0.0      # secousse de la vue (pixels), amortie
+var _shake_off := Vector2.ZERO
+var _mark_font: Font   # chiffres des cases (vectoriels, voir _add_labels)
 
 
 func _ready() -> void:
@@ -94,12 +105,10 @@ func _ready() -> void:
 
 ## Un Label par province, à la place du nom effacé de l'image.
 func _add_labels() -> void:
-	var serif := SystemFont.new()
-	serif.font_names = PackedStringArray(["Georgia", "Cambria", "Times New Roman", "serif"])
-	serif.font_italic = true
-	var bold := SystemFont.new()
-	bold.font_names = serif.font_names
-	bold.font_weight = 700
+	# polices vectorielles (MSDF) : les noms restent nets à tous les zooms
+	var serif := UI.map_font(false, true)
+	var bold := UI.map_font(true)
+	_mark_font = bold
 	var labels := Control.new()
 	labels.name = "Noms"
 	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -197,7 +206,7 @@ func _layout() -> void:
 	_clamp_center()
 	var s := _scale()
 	board.scale = Vector2(s, s)
-	board.position = size / 2.0 - center * s
+	board.position = size / 2.0 - center * s + _shake_off
 	for l in small_labels:
 		l.visible = s >= 0.75
 	if marks:
@@ -220,13 +229,137 @@ func reset_view() -> void:
 	_layout()
 
 
-## Centre la vue sur une province, sans changer le zoom (glissement court).
-func focus(p: int) -> void:
-	if g == null or p < 0:
+## Centre la vue sur une province (au point décalé de view_offset) ; zoom_to > zoom :
+## rapproche aussi la vue. Glissement court (instantané sans animations).
+func focus(p: int, zoom_to := 0.0) -> void:
+	if g == null or p < 0 or size.x <= 0:
 		return
 	_stop_tween()
-	_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_tween.tween_method(func(c: Vector2): center = c; _layout(), center, g.provinces[p].pos, 0.35)
+	var z0 := zoom
+	var z1 := clampf(maxf(zoom, zoom_to), 1.0, ZOOM_MAX)
+	var c0 := center
+	var target: Vector2 = g.provinces[p].pos - view_offset / (_fit() * z1)
+	var step := func(t: float):
+		zoom = lerpf(z0, z1, t)
+		center = c0.lerp(target, t)
+		_layout()
+	if not anim:
+		step.call(1.0)
+		return
+	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	_tween.tween_method(step, 0.0, 1.0, 0.45 if z1 > z0 + 0.01 else 0.35)
+
+
+## Après un clic sur la carte : rapproche la vue si elle est trop éloignée, la
+## recentre si la province est sous un panneau ou au bord (safe : zone libre de la vue).
+func ensure_visible(p: int, safe: Rect2) -> void:
+	if g == null or p < 0:
+		return
+	if zoom < SEL_ZOOM - 0.01:
+		focus(p, SEL_ZOOM)
+	elif not safe.grow(-40.0).has_point(to_screen(g.provinces[p].pos)):
+		focus(p)
+
+
+## Point de la carte -> point de la vue.
+func to_screen(m: Vector2) -> Vector2:
+	return board.position + m * board.scale.x
+
+
+## Rectangle de la vue autour d'une province (tutoriel, effets).
+func screen_rect(p: int) -> Rect2:
+	if g == null or p < 0:
+		return Rect2()
+	var half := Vector2(85, 70) * board.scale.x
+	return Rect2(to_screen(g.provinces[p].pos) - half, half * 2.0)
+
+
+# --- Effets : pulsation, ondes, marches, secousses ----------------------------
+
+## Onde au point m de la carte (clic).
+func ripple(m: Vector2, col: Color) -> void:
+	if anim:
+		_fx.append({"k": "ring", "m": m, "t": 0.0, "dur": 0.45, "col": col, "r0": 8.0, "r1": 46.0, "w": 4.0})
+
+
+## Éclat sur une province : ondes successives et rayons (bataille, conquête).
+func burst(p: int, col: Color, strong := false) -> void:
+	if not anim or g == null or p < 0:
+		return
+	var m: Vector2 = g.provinces[p].pos
+	for i in (3 if strong else 2):
+		_fx.append({"k": "ring", "m": m, "t": -0.12 * i, "dur": 0.7, "col": col, "r0": 20.0, "r1": 120.0 if strong else 80.0, "w": 7.0})
+	_fx.append({"k": "rays", "m": m, "t": 0.0, "dur": 0.5, "col": col, "r": 90.0 if strong else 60.0})
+	if strong:
+		shake(7.0)
+
+
+## Une figurine glisse de la province a à la province b (déplacement vu sur la carte).
+func travel(a: int, b: int, tex: Texture2D, col: Color, hero := false) -> void:
+	if not anim or g == null or a < 0 or b < 0 or a == b:
+		return
+	var off := Vector2(0, 30) if hero else Vector2(0, -8)
+	_fx.append({"k": "travel", "a": g.provinces[a].pos + off, "b": g.provinces[b].pos + off, "t": 0.0,
+		"dur": 0.55, "tex": tex, "col": col, "s": SPRITE * (0.8 if hero else 1.0)})
+
+
+func shake(amount: float) -> void:
+	if anim:
+		_shake = maxf(_shake, amount)
+
+
+func _animate(delta: float) -> void:
+	# pulsation de la province choisie et des provinces atteignables
+	if anim and not _hi.is_empty() and (selected >= 0 or not reach.is_empty()):
+		_pulse_t += delta
+		var k := 0.72 + 0.28 * sin(_pulse_t * 3.4)
+		for i in _hi:
+			if _hi[i][1]:
+				var c: Color = _hi[i][0]
+				pal_img.set_pixel(i, 2, Color(c, c.a * k))
+		pal_tex.update(pal_img)
+	if _shake > 0.05:
+		_shake = lerpf(_shake, 0.0, minf(1.0, delta * 9.0))
+		_shake_off = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake
+		_layout()
+	elif _shake_off != Vector2.ZERO:
+		_shake = 0.0
+		_shake_off = Vector2.ZERO
+		_layout()
+	if not _fx.is_empty():
+		for e in _fx:
+			e.t += delta
+		_fx = _fx.filter(func(e): return e.t < e.dur)
+		marks.queue_redraw()
+
+
+func _draw_fx() -> void:
+	for e in _fx:
+		if e.t < 0.0:
+			continue
+		var u: float = clampf(e.t / e.dur, 0.0, 1.0)
+		var ease_u := 1.0 - pow(1.0 - u, 3.0)
+		match e.k:
+			"ring":
+				var r: float = lerpf(e.r0, e.r1, ease_u)
+				marks.draw_arc(e.m, r, 0, TAU, 48, Color(e.col, 0.9 * (1.0 - u)), e.w * (1.0 - u * 0.6), true)
+			"rays":
+				for i in 10:
+					var dir := Vector2.RIGHT.rotated(TAU * i / 10.0 + 0.3)
+					var r0: float = e.r * (0.3 + 0.5 * ease_u)
+					var r1: float = e.r * (0.55 + 0.6 * ease_u)
+					marks.draw_line(e.m + dir * r0, e.m + dir * r1, Color(e.col, 1.0 - u), 4.0, true)
+			"travel":
+				var q := 0.5 - 0.5 * cos(u * PI)
+				var pos: Vector2 = (e.a as Vector2).lerp(e.b, q)
+				pos.y -= sin(u * PI) * 26.0   # petit bond
+				for j in 4:   # traînée
+					var back: Vector2 = (e.a as Vector2).lerp(e.b, maxf(0.0, q - 0.06 * (j + 1)))
+					marks.draw_circle(back, 6.0 - j, Color(e.col, 0.45 - 0.1 * j))
+				var s: float = e.s
+				marks.draw_circle(pos + Vector2(0, s * 0.42), s * 0.28, Color(UI.BG, 0.35))
+				if e.tex:
+					marks.draw_texture_rect(e.tex, Rect2(pos - Vector2(s, s) / 2.0, Vector2(s, s)), false, Color(1, 1, 1, 0.95))
 
 
 func _stop_tween() -> void:
@@ -250,6 +383,7 @@ func _pick(pos: Vector2) -> int:
 func _process(delta: float) -> void:
 	if g == null or not is_visible_in_tree():
 		return
+	_animate(delta)
 	if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META):
 		return  # Ctrl+Z (annuler) ne fait pas défiler la carte
 	var d := Vector2.ZERO
@@ -311,11 +445,12 @@ func _gui_input(ev: InputEvent) -> void:
 			_press_btn = 0
 			if _dragging:
 				_dragging = false
-				mouse_default_cursor_shape = Control.CURSOR_ARROW
+				mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hover >= 0 else Control.CURSOR_ARROW
 				return
 			if ev.button_index == MOUSE_BUTTON_LEFT:
 				var id := _pick(ev.position)
 				if id >= 0:
+					ripple(_to_map(ev.position), UI.GOLD_HI)
 					province_clicked.emit(id)
 			elif ev.button_index == MOUSE_BUTTON_RIGHT:
 				cancel_requested.emit()
@@ -331,6 +466,8 @@ func _gui_input(ev: InputEvent) -> void:
 		if id != hover:
 			hover = id
 			hovered.emit(id)
+			if not _dragging:
+				mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if id >= 0 else Control.CURSOR_ARROW
 			queue_redraw()
 	elif ev is InputEventMagnifyGesture:
 		_zoom_at(ev.position, zoom * ev.factor)
@@ -393,6 +530,7 @@ func _draw() -> void:
 		pal_img.set_pixel(info.idx, 0, info.base)
 		pal_img.set_pixel(info.idx, 1, Look.col(p.owner))
 		pal_img.set_pixel(info.idx, 2, hi)
+		_hi[info.idx] = [hi, p.id == selected or reach.has(p.id)]
 		# hachures : le propriétaire a des ennemis sur place (province disputée)
 		var contested: bool = p.owner != "" and not g.hostile_in(p.id, g.ctrl(p.owner)).is_empty()
 		pal_img.set_pixel(info.idx, 3, Color(INK, 0.45) if contested else Color(0, 0, 0, 0))
@@ -403,7 +541,7 @@ func _draw() -> void:
 func _draw_marks() -> void:
 	if g == null:
 		return
-	var font := ThemeDB.fallback_font
+	var font: Font = _mark_font if _mark_font else ThemeDB.fallback_font
 	for q in g.quests:
 		if q.kind == "prov" and not q.closed:
 			marks.draw_arc(g.provinces[q.prov].pos, 44, 0, TAU, 48, GOLD, 4.0)
@@ -413,6 +551,7 @@ func _draw_marks() -> void:
 		_draw_units(p, font)
 		_draw_heroes(p)
 	_draw_path()
+	_draw_fx()
 
 
 ## Chemin fantôme de la province de départ à la province survolée.

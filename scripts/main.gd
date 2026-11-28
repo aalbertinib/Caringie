@@ -19,8 +19,28 @@ const R = preload("res://scripts/rules_data.gd")
 const Net = preload("res://scripts/net.gd")
 const Updater = preload("res://scripts/updater.gd")
 const Version = preload("res://scripts/version.gd")
+const Icons = preload("res://scripts/icons.gd")
+const Sfx = preload("res://scripts/sfx.gd")
+const Fx = preload("res://scripts/fx.gd")
+const Snackbar = preload("res://scripts/snackbar.gd")
+const PauseMenu = preload("res://scripts/pause_menu.gd")
+const Tutorial = preload("res://scripts/tutorial.gd")
 
 var g
+# calque permanent (gardé d'un écran à l'autre) : sons, effets, bandeau, menu Échap, tutoriel
+var overlay: CanvasLayer
+var ov_root: Control       # racine du calque, porte le thème
+var sfx
+var fx
+var snack
+var menu
+var tuto
+var quit_dlg: ConfirmationDialog
+var _quit_action := ""     # "menu" ou "quit" : ce que quit_dlg confirme
+var _seen := {}            # dernier état vu par _feedback : positions, propriétaires, ressources
+var turn_banner: PanelContainer
+var orders                 # HudPanel « Ordres » : actions de la sélection, à droite
+var ord_box: VBoxContainer
 var me := ""
 var map
 var sel_prov := -1
@@ -40,7 +60,7 @@ var hero_bar: HFlowContainer   # … leur grille (passe à la ligne, défile au-
 var _hero_n := -1              # héros montrés au dernier remplissage
 var ctx                        # HudPanel : province ou héros choisi
 var ctx_box: VBoxContainer
-var ctx_foot: VBoxContainer    # pied de la carte de la sélection (ordres), hors défilement
+var ctx_foot: VBoxContainer    # pied de la carte de la sélection, hors défilement
 var _ctx_by_pop := false       # carte de la sélection masquée le temps d'une fenêtre centrale
 var recap: Array = []          # entrées du journal des autres maisons depuis mon dernier tour
 var _recap_top = null          # entrée du journal la plus récente à la fin de mon tour
@@ -77,7 +97,9 @@ var rules_sel := -1            # -1 : toutes les sections
 var settings_panel             # HudPanel « Paramètres » (mise en place et jeu)
 ## Réglages du joueur (SETTINGS_FILE) ; valeurs par défaut ici.
 var cfg := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
-	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true}
+	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
+	"scale_mode": "fit", "text": "net", "tip_delay": 0.5, "volume": 0.7, "anim": true,
+	"follow_sel": true, "tutorial_ask": true, "tutorial_done": false}
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
 var scale_note: Label          # Paramètres : taille de l'interface réellement appliquée
 var setup_cols: BoxContainer   # mise en place : ses deux cadres
@@ -177,11 +199,21 @@ const SMALL_H := 800.0     # hauteur de canevas sous laquelle le journal démarr
 const CTX_W := 440.0
 const CTX_H := 410.0
 const JOURNAL_W := 380.0
+const JOURNAL_H := 300.0
+const ORD_W := 330.0      # panneau des ordres, à droite sous le journal
+const ORD_H := 270.0
 const LAYOUT_FILE := "user://interface.cfg"   # panneaux ouverts, repliés, tailles, places
 const SETTINGS_FILE := "user://settings.cfg"
 ## Choix proposés par les Paramètres : [valeur, libellé].
 const OPT := {
-	"scale": [[0.8, "80 %"], [0.9, "90 %"], [1.0, "100 %"], [1.1, "110 %"], [1.25, "125 %"]],   # 125 % : canevas 1280×720 (MIN_CANVAS)
+	# « Suit la fenêtre » : 125 % donne le canevas 1280×720 (MIN_CANVAS), au-delà la fenêtre doit
+	# être plus grande ; « Pixels de l'écran » : jusqu'à 200 % sur un grand écran
+	"scale": [[0.7, "70 %"], [0.8, "80 %"], [0.9, "90 %"], [1.0, "100 %"], [1.1, "110 %"], [1.25, "125 %"],
+		[1.5, "150 %"], [1.75, "175 %"], [2.0, "200 %"]],
+	"scale_mode": [["fit", "Suit la fenêtre"], ["native", "Pixels de l'écran (le plus net)"]],
+	"text": [["net", "Net (recommandé)"], ["lisse", "Lisse"], ["lcd", "Écran LCD (sous-pixels)"], ["msdf", "Vectoriel (MSDF)"]],
+	"tip_delay": [[0.05, "Immédiat"], [0.25, "Rapide"], [0.5, "Normal"], [0.9, "Lent"], [1.5, "Très lent"]],
+	"volume": [[0.0, "Muet"], [0.25, "25 %"], [0.5, "50 %"], [0.7, "70 %"], [1.0, "100 %"]],
 	"opacity": [[0.75, "75 %"], [0.85, "85 %"], [0.96, "96 %"], [1.0, "Opaque"]],
 	"portrait": [[44, "Petits"], [64, "Moyens"], [84, "Grands"]],
 	"ai_pause": [[0.0, "Instantané"], [0.3, "Rapide"], [0.7, "Normal"], [1.4, "Lent"]],
@@ -227,6 +259,7 @@ func _ready() -> void:
 		w.min_size = Vector2i(mini(MIN_WINDOW.x, scr.x), mini(MIN_WINDOW.y, scr.y))
 	w.size_changed.connect(_fit_scale)
 	get_viewport().size_changed.connect(_stack_setup)
+	_build_overlay()
 	_load_settings()
 	net = Net.new()
 	net.name = "Net"
@@ -407,6 +440,15 @@ func _shot() -> void:
 	_open_pop("settings")
 	await _frames(3)
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_settings.png")
+	# rendu du texte vectoriel et mise à l'échelle « pixels de l'écran », puis retour
+	_set_cfg("text", "msdf")
+	_set_cfg("scale_mode", "native")
+	await _frames(4)
+	print("réglages : texte %s, échelle %s → canevas %s, facteur %.2f" % [UI.text_mode, cfg.scale_mode, get_viewport_rect().size.round(), get_window().content_scale_factor])
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_settings_msdf_native.png")
+	_set_cfg("text", "net")
+	_set_cfg("scale_mode", "fit")
+	await _frames(4)
 	journal_hud.reset()
 	for k in ["inf", "info"]:
 		_open_pop(k)
@@ -420,6 +462,24 @@ func _shot() -> void:
 	rules_btns[2].pressed.emit()   # une section choisie pendant la recherche : le texte et le surlignage restent
 	print("règles : section %d choisie, recherche « %s », surlignage %s" % [rules_sel, rules_search.text, rules_view.text.contains("[bgcolor=")])
 	_close_pop()
+	# tutoriel : chaque étape s'affiche, son élément est trouvé ; menu Échap ; bandeau bref
+	_start_tutorial()
+	var found := []
+	for i in tuto.steps.size():
+		tuto.go(i)
+		await _frames(2)
+		found.append("%d:%s" % [i + 1, "cadre" if tuto._hole.has_area() else ("—" if not tuto.steps[i].has("target") else "MANQUE")])
+		if i in [4, 6, 10]:
+			get_viewport().get_texture().get_image().save_png(dir + "/shot_tuto_%d.png" % (i + 1))
+	print("tutoriel : %d étapes · %s" % [tuto.steps.size(), " ".join(found)])
+	tuto.stop(false)
+	_open_menu()
+	await _frames(12)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_menu.png")
+	menu.close()
+	_snack("Lien d'invitation copié : colle-le aux autres joueurs.", "copy")
+	await _frames(12)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_snack.png")
 	g.popup("Bataille à Exemple", "Notification d'essai : un clic centre la carte.", "battle", sel_prov)
 	_show_popups()
 	end_ask = true
@@ -508,11 +568,436 @@ func _autotest() -> void:
 	get_tree().quit()
 
 
+# --- Calque permanent : sons, effets, bandeau, menu Échap, tutoriel -----------
+
+func _build_overlay() -> void:
+	overlay = CanvasLayer.new()
+	overlay.name = "Overlay"
+	overlay.layer = 10
+	add_child(overlay)
+	# le thème de la fenêtre ne traverse pas un CanvasLayer : une racine qui le porte
+	ov_root = Control.new()
+	ov_root.name = "Racine"
+	ov_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ov_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov_root.theme = get_window().theme
+	overlay.add_child(ov_root)
+	# icônes rendues assez fines pour l'écran (2× au moins, 3× sur un écran 4K)
+	if DisplayServer.get_name() != "headless":
+		var sh := DisplayServer.screen_get_size(get_window().current_screen).y
+		Icons.oversample = clampf(ceilf(sh / 900.0 * 1.25 * 2.0) / 2.0, 2.0, 4.0)
+	sfx = Sfx.new()
+	sfx.name = "Sfx"
+	overlay.add_child(sfx)
+	fx = Fx.new()
+	fx.name = "Fx"
+	fx.sfx = sfx
+	fx.layer = ov_root
+	overlay.add_child(fx)
+	fx.denied.connect(func(_b, r): _snack(r, "warn"))
+	tuto = Tutorial.new()
+	tuto.fx = fx
+	tuto.sfx = sfx
+	ov_root.add_child(tuto)
+	tuto.finished.connect(_on_tutorial_end)
+	snack = Snackbar.new()
+	ov_root.add_child(snack)
+	menu = PauseMenu.new()
+	menu.fx = fx
+	ov_root.add_child(menu)
+	menu.chosen.connect(_on_menu)
+	quit_dlg = ConfirmationDialog.new()
+	quit_dlg.min_size = Vector2i(460, 0)
+	quit_dlg.confirmed.connect(_do_quit)
+	ov_root.add_child(quit_dlg)
+
+
+## Bandeau bref en bas au centre (voir scripts/snackbar.gd).
+func _snack(text: String, kind := "info") -> void:
+	if snack == null:
+		return
+	snack.bottom = DOCK_H + 26.0 if g != null else 36.0
+	snack.show_msg(text, kind)
+	if kind == "ok" or kind == "copy":
+		sfx.play("copy" if kind == "copy" else "confirm")
+
+
+## Copie dans le presse-papiers, avec un retour visible et sonore.
+func _copy(text: String, what: String) -> void:
+	if text == "":
+		_snack("Rien à copier pour l'instant.", "warn")
+		return
+	DisplayServer.clipboard_set(text)
+	_snack(what, "copy")
+
+
+## Échap : ferme ce qui est ouvert (menu, fenêtre, mode), accélère l'ordinateur,
+## sinon ouvre le menu.
+func _escape() -> void:
+	if menu.visible:
+		menu.close()
+		return
+	if quit_dlg.visible:
+		return
+	if g == null:
+		if rules_panel and rules_panel.visible:
+			rules_panel.visible = false
+		elif settings_panel and settings_panel.visible:
+			settings_panel.visible = false
+		else:
+			_open_menu()
+		return
+	if dlg.visible or end_dlg.visible:
+		return
+	if ai_running and not ai_fast:
+		ai_fast = true
+		_snack("L'ordinateur joue sans pause. Échap à nouveau : menu.", "info")
+		return
+	if mode != "" or open_pop != "":
+		_cancel()
+		return
+	_open_menu()
+
+
+func _open_menu() -> void:
+	var items := []
+	if g == null:
+		items = [["resume", "Retour", "play", "Fermer ce menu", "PrimaryButton"],
+			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche (F1)", ""],
+			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations (F10)", ""],
+			["tutorial", "Partie d'apprentissage", "tutorial", "Lance une partie seul, guidée pas à pas par le tutoriel", ""],
+			"-",
+			["quit", "Quitter le jeu", "quit", "Fermer Caringie", "DangerButton"]]
+		menu.open("Mise en place", items)
+	else:
+		items = [["resume", "Reprendre la partie", "play", "Fermer ce menu (Échap)", "PrimaryButton"],
+			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche (F1)", ""],
+			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations (F10)", ""],
+			["tutorial", "Tutoriel", "tutorial", "Visite guidée de l'interface et des gestes du jeu, sur cette partie", ""]]
+		if net.role != "client" and not g.over:
+			items.append(["save", "Sauvegarder maintenant", "save", "La partie s'enregistre aussi d'elle-même à chaque tour", ""])
+		items += ["-", ["main", "Menu principal", "exit", "Quitter cette partie (en ligne : quitter le salon)", ""],
+			["quit", "Quitter le jeu", "quit", "Fermer Caringie", "DangerButton"]]
+		var sub := "Tour %d / %d · Maison %s" % [g.turn, D.MAX_TURN, g.fname(me)]
+		if net.is_online():
+			sub += " · en ligne (la partie continue)"
+		menu.open(sub, items)
+	sfx.play("open")
+
+
+func _on_menu(id: String) -> void:
+	menu.close()
+	match id:
+		"resume":
+			sfx.play("close")
+		"rules":
+			if g == null:
+				_open_rules()
+			else:
+				_set_panel("rules", true)
+		"settings":
+			if g == null:
+				settings_panel.set_open(true)
+			else:
+				_set_panel("settings", true)
+		"tutorial":
+			if g == null:
+				_learning_game()
+			else:
+				_start_tutorial()
+		"save":
+			var err := _save_game()
+			_snack(err if err != "" else "Partie enregistrée (tour %d)." % g.turn, "error" if err != "" else "ok")
+		"main", "quit":
+			_ask_quit(id)
+
+
+## Menu principal ou quitter : demande confirmation (sauf à la mise en place).
+func _ask_quit(what: String) -> void:
+	_quit_action = what
+	if g == null:
+		_do_quit()
+		return
+	quit_dlg.title = "Quitter le jeu" if what == "quit" else "Menu principal"
+	quit_dlg.ok_button_text = "Quitter" if what == "quit" else "Retour au menu"
+	quit_dlg.cancel_button_text = "Continuer la partie"
+	var msg := "La partie est enregistrée à chaque tour : tu la reprendras depuis la mise en place (Parties sauvegardées)."
+	if net.role == "client":
+		msg = "Tu quittes la partie en ligne. L'hôte peut te laisser revenir (Reconnecter) ou confier ta maison à l'ordinateur."
+	elif net.role == "host":
+		msg = "Tu héberges : quitter arrête la partie pour tous les joueurs. Elle est enregistrée, vous pourrez la reprendre."
+	elif g.over:
+		msg = "La partie est terminée."
+	quit_dlg.dialog_text = msg
+	quit_dlg.dialog_autowrap = true
+	quit_dlg.popup_centered(Vector2i(480, 0))
+
+
+func _do_quit() -> void:
+	if g != null and net.role != "client" and not g.over and game_id != "" and settings_io:
+		_save_game()
+	if _quit_action == "quit":
+		get_tree().quit()
+		return
+	tuto.stop(false)
+	_stop_auto()
+	net.leave()
+	_build_setup()
+
+
+# --- Tutoriel -----------------------------------------------------------------
+
+## Début de partie : proposer le tutoriel (sauf si le joueur a dit « ne plus demander »).
+func _offer_tutorial() -> void:
+	if not cfg.tutorial_ask or not settings_io or tuto.running():
+		return
+	var d := ConfirmationDialog.new()
+	d.title = "Tutoriel"
+	d.ok_button_text = "Suivre le tutoriel"
+	d.cancel_button_text = "Pas maintenant"
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	var l := _label("Une visite guidée de l'interface sur cette partie : la carte, les ressources, recruter, déplacer, attaquer, les héros, la fin du tour. Environ 5 minutes ; tu joues pendant qu'il explique.%s" % ("" if not cfg.tutorial_done else "\n\nTu l'as déjà suivi une fois."))
+	l.custom_minimum_size = Vector2(440, 0)
+	v.add_child(l)
+	var never := CheckBox.new()
+	never.text = "Ne plus demander (le tutoriel reste dans le menu Échap et les Paramètres)"
+	v.add_child(never)
+	d.add_child(v)
+	ov_root.add_child(d)
+	var done := func(start: bool):
+		if never.button_pressed:
+			_set_cfg("tutorial_ask", false)
+		d.queue_free()
+		if start:
+			_start_tutorial()
+	d.confirmed.connect(done.bind(true))
+	d.canceled.connect(done.bind(false))
+	d.popup_centered(Vector2i(500, 0))
+
+
+## Mise en place → partie seul guidée : une maison et deux héros d'office si rien n'est choisi.
+func _learning_game() -> void:
+	if net.is_online():
+		_snack("Quitte d'abord le salon en ligne pour une partie d'apprentissage.", "warn")
+		return
+	if pick_house == "":
+		pick_house = D.PLAYERS[0]
+	if pick_heroes.size() != 2:
+		pick_heroes = {"str": true, "cha": true}
+	set_meta("tuto_pending", true)
+	_start_game()
+
+
+func _start_tutorial() -> void:
+	if g == null:
+		return
+	menu.close()
+	_close_pop()
+	layer.visible = true
+	for p in [ctx, orders, heroes_hud, journal_hud]:
+		p.set_open(true)
+	_sync_dock()
+	tuto.set_steps(_tutorial_steps())
+	tuto.start()
+
+
+func _on_tutorial_end(completed: bool) -> void:
+	if completed:
+		cfg.tutorial_done = true
+		_save_settings()
+		_snack("Tutoriel terminé. Il reste dans le menu Échap. Bonne partie !", "ok")
+	elif g != null:
+		_snack("Tutoriel quitté. Il se relance depuis le menu Échap ou les Paramètres.", "info")
+
+
+func _rect(c) -> Rect2:
+	return c.get_global_rect() if c is Control and is_instance_valid(c) and c.is_visible_in_tree() else Rect2()
+
+
+func _dock_rect(k: String) -> Rect2:
+	return _rect(dock_btns.get(k))
+
+
+## Les étapes du tutoriel : texte, élément montré, geste attendu (facultatif).
+func _tutorial_steps() -> Array:
+	var cap := _my_capital()
+	var pend0: int = g.players[me].pending.size()
+	var turn0: int = g.turn
+	var st := []
+	st.append({"t": "Bienvenue en Caringie", "b": "Tu diriges la maison %s. Le but : le plus de Prestige au tour %d, ou %d capitales sur 12 pour une victoire immédiate. Ce tutoriel montre l'interface pas à pas ; tu joues vraiment pendant qu'il explique.\n\nSuivant, ou Précédent pour revenir en arrière. La croix le quitte." % [g.fname(me), D.MAX_TURN, D.CAPITAL_MAJORITY]})
+	st.append({"t": "La carte", "b": "Glisser (clic gauche ou droit maintenu) : déplacer la carte. Molette ou + / − : zoomer. Flèches ou ZQSD : faire défiler. F ou double clic dans le vide : toute la carte.\n\nLes couleurs sont celles des maisons ; une province hachurée est disputée (des ennemis y campent).", "target": func(): return Rect2(get_viewport_rect().size * Vector2(0.3, 0.3), get_viewport_rect().size * Vector2(0.4, 0.4))})
+	st.append({"t": "Ta maison et tes ressources", "b": "En haut : le tour, tes Richesses (R) et ce qu'elles rapportent par tour, ton Prestige et ton rang, les capitales tenues. Survoler un terme souligné l'explique ; un clic ouvre sa règle.", "target": func(): return _rect(house_lbl.get_parent().get_parent().get_parent())})
+	st.append({"t": "Actions d'Autorité", "b": "Chaque tour, 3 Actions d'Autorité : recruter, déplacer, ravitailler, influencer… coûtent une Action. Les héros ont en plus une activation gratuite par tour.", "target": func(): return _rect(acts_lbl)})
+	st.append({"t": "Choisir une province", "b": "Un clic sur une province la choisit : la carte s'en rapproche et se centre dessus. ⌂ dans la barre du bas (ou Origine) ramène à ta capitale.", "todo": "Clique ta capitale, %s." % g.provinces[cap].name if cap >= 0 else "Clique une province.",
+		"target": func(): return map.screen_rect(cap), "wait": func(): return sel_prov == cap and ctx_kind == "prov",
+		"enter": func(): map.focus(cap)})
+	st.append({"t": "Ce qu'il y a ici", "b": "La carte « Province », à gauche, dit ce qui s'y trouve : propriétaire, revenu, compagnies (à cocher pour leur donner un ordre), héros, quête, chances de bataille.", "target": func(): return _rect(ctx)})
+	st.append({"t": "Ce que tu peux ordonner", "b": "Le panneau « Ordres », à droite, regroupe ce que tu peux faire avec la sélection. Un bouton grisé dit pourquoi en dessous (et au clic).", "target": func(): return _rect(orders)})
+	st.append({"t": "Recruter", "b": "Dans ta capitale, recrute une compagnie : elle coûte des Richesses et une Action, et arrive au prochain tour.", "todo": "Recrute une compagnie (Ordres → Recruter).",
+		"target": func(): return _rect(orders), "wait": func(): return g.players[me].pending.size() > pend0 or g.turn != turn0,
+		"enter": func(): if sel_prov != cap: _select_prov(cap, true)})
+	st.append({"t": "Déplacer", "b": "Coche des compagnies dans la carte Province, puis « Déplacer » dans les Ordres : les provinces atteignables passent en vert, le chemin suit la souris. Clique la destination. Échap ou clic droit : annuler.\n\nN : la prochaine province où une compagnie peut encore marcher (pastille verte sur la carte).", "target": func(): return _rect(orders)})
+	st.append({"t": "Batailles", "b": "Quand tes compagnies côtoient l'ennemi, « Attaquer » apparaît dans les Ordres avec tes chances de victoire. Survoler la province sur la carte les montre aussi. Les cochées sont engagées (toutes si aucune).", "target": func(): return _rect(orders)})
+	st.append({"t": "Tes héros", "b": "Leurs portraits sont ici. Un clic ouvre sa fiche (à gauche) et ses actions (Ordres) : se déplacer, quête, Influence, duel, Éther. Sa première action l'active.", "todo": "Clique un portrait de héros.",
+		"target": func(): return _rect(heroes_hud), "wait": func(): return ctx_kind == "hero"})
+	st.append({"t": "Influence et Partie", "b": "Ces boutons ouvrent l'Influence (paliers auprès des autres maisons : alliance, intégration) et la Partie (classement, quêtes, événements). Survole un bouton de la barre du bas pour son nom et son raccourci.", "target": func(): return _dock_rect("inf").merge(_dock_rect("info"))})
+	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_hud)})
+	st.append({"t": "La barre du bas", "b": "Ouvre et ferme chaque panneau (raccourcis 1 à 6, O pour les Ordres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. H masque tout.", "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
+	st.append({"t": "Finir le tour", "b": "Ici : ce qu'il te reste et les actions encore possibles (un clic y mène), puis « Fin du tour » (Entrée). Ctrl+Z annule une action sans dé. Le bouton pulse quand tout est joué.", "target": func(): return _rect(end_v)})
+	st.append({"t": "Le menu", "b": "Échap ouvre le menu : reprendre, règles, paramètres (taille de l'interface, rendu du texte, sons, animations, vitesse des infobulles…), ce tutoriel, sauvegarder, menu principal, quitter.\n\nÀ toi de jouer !"})
+	return st
+
+
+# --- Retours visuels ------------------------------------------------------------
+
+## Compare la partie à ce qui était affiché au dernier rafraîchissement : figurines
+## qui marchent, éclats des conquêtes et des pertes, chiffres flottants des ressources.
+## Marche pour tout ce qui change la partie (ses ordres, l'ordinateur, l'hôte en ligne).
+func _feedback() -> void:
+	var P: Dictionary = g.players[me]
+	var now := {"u": {}, "h": {}, "own": [], "r": P.r, "pr": P.pr, "me": me}
+	for u in g.units:
+		now.u[u.id] = [u.prov, u.fac, u.type]
+	for h in g.heroes:
+		now.h[h.id] = h.prov
+	for p in g.provinces:
+		now.own.append(p.owner)
+	var old := _seen
+	_seen = now
+	if old.is_empty() or old.me != me or ai_fast or map == null or old.own.size() != now.own.size():
+		return
+	var moves := 0
+	for id in now.u:
+		if old.u.has(id) and old.u[id][0] != now.u[id][0] and moves < 16:
+			map.travel(old.u[id][0], now.u[id][0], Look.unit_tex(now.u[id][1], now.u[id][2]), Look.col(now.u[id][1]))
+			moves += 1
+	for id in now.h:
+		if old.h.has(id) and old.h[id] != now.h[id]:
+			var h: Dictionary = g.hero(id)
+			map.travel(old.h[id], now.h[id], Look.hero_tex(h), Look.col(h.fac), true)
+			moves += 1
+	if moves > 0:
+		sfx.play("march")
+	var lost: Array = old.u.keys().filter(func(id): return not now.u.has(id))
+	for id in lost.slice(0, 8):
+		map.burst(old.u[id][0], UI.DANGER)
+	var taken := false
+	for i in now.own.size():
+		if old.own[i] != now.own[i]:
+			map.burst(i, Look.col(now.own[i]) if now.own[i] != "" else UI.GOLD, true)
+			taken = true
+	if taken:
+		sfx.play("conquest")
+	_stat_delta("r", now.r - old.r, " R")
+	_stat_delta("pr", now.pr - old.pr, " Prestige")
+
+
+func _stat_delta(key: String, d: int, suffix: String) -> void:
+	if d == 0 or not stat_vals.has(key):
+		return
+	var l: Label = stat_vals[key][0]
+	if l.size.x < 2.0:
+		return   # barre du haut pas encore mise en page (premières images)
+	var col := UI.SUCCESS if d > 0 else UI.DANGER
+	var at := l.get_global_position() + l.size / 2.0 + Vector2(0, 34)   # avant la pulsation (échelle)
+	fx.pulse(l, 1.3, col)
+	fx.float_text(at, "%+d%s" % [d, suffix], col)
+	if key == "r":
+		sfx.play("coin", 1.0 if d < 0 else 1.12)
+
+
+## Grand bandeau au centre, en haut : « À toi de jouer », victoire…
+func _banner(text: String, sub: String, col: Color, sound := "turn") -> void:
+	if is_instance_valid(turn_banner):
+		turn_banner.queue_free()
+	var pc := PanelContainer.new()
+	var sb := UI.box(Color(UI.BG, 0.94), 10, Vector4(36, 12, 36, 14), col, 2)
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 18
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 0)
+	pc.add_child(v)
+	var t := _nowrap(_label(text, "TitleLabel", col))
+	t.add_theme_font_size_override("font_size", UI.FS_H1 + 6)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	if sub != "":
+		var s := _nowrap(_label(sub, "MutedLabel", UI.TEXT))
+		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(s)
+	ov_root.add_child(pc)
+	ov_root.move_child(pc, 0)   # sous le menu, le tutoriel et le bandeau bref
+	pc.reset_size()
+	var vp := get_viewport_rect().size
+	pc.position = Vector2(roundf((vp.x - pc.size.x) / 2.0), TOP_H + 40.0)
+	turn_banner = pc
+	sfx.play(sound)
+	if not cfg.anim:
+		get_tree().create_timer(1.6).timeout.connect(func(): if is_instance_valid(pc): pc.queue_free())
+		return
+	var y := pc.position.y
+	pc.modulate.a = 0.0
+	pc.position.y = y - 24.0
+	var tw := pc.create_tween()
+	tw.set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pc, "modulate:a", 1.0, 0.25)
+	tw.tween_property(pc, "position:y", y, 0.35)
+	tw.chain().tween_interval(1.3)
+	tw.chain().tween_property(pc, "modulate:a", 0.0, 0.4)
+	tw.chain().tween_callback(pc.queue_free)
+
+
+## Le bouton de fin du tour respire quand il ne reste rien à jouer.
+var _glow: Tween
+func _turn_glow(on: bool) -> void:
+	if on and cfg.anim:
+		if _glow and _glow.is_valid():
+			return
+		_glow = turn_btn.create_tween().set_loops()
+		_glow.tween_property(turn_btn, "self_modulate", Color(1.25, 1.18, 1.0), 0.7).set_trans(Tween.TRANS_SINE)
+		_glow.tween_property(turn_btn, "self_modulate", Color.WHITE, 0.7).set_trans(Tween.TRANS_SINE)
+	else:
+		if _glow and _glow.is_valid():
+			_glow.kill()
+		_glow = null
+		if is_instance_valid(turn_btn):
+			turn_btn.self_modulate = Color.WHITE
+
+
+## Zone de la carte que les panneaux ne couvrent pas : la province choisie y est
+## centrée (map.view_offset) et un clic la ramène dedans si elle en sort.
+func _map_safe() -> Rect2:
+	var vp := get_viewport_rect().size
+	var l := 0.0
+	var r := vp.x
+	if layer.visible:
+		for p in [ctx, heroes_hud]:
+			if p.visible and p.position.x < vp.x * 0.3:
+				l = maxf(l, p.position.x + p.size.x)
+		for p in [orders, journal_hud]:
+			if p.visible and p.position.x + p.size.x > vp.x * 0.7:
+				r = minf(r, p.position.x)
+	if r - l < vp.x * 0.35:   # panneaux trop larges : toute la vue
+		l = 0.0
+		r = vp.x
+	return Rect2(l, TOP_H, r - l, vp.y - TOP_H - DOCK_H)
+
+
+func _sync_view_offset() -> void:
+	if map == null:
+		return
+	var s := _map_safe()
+	map.view_offset = s.get_center() - get_viewport_rect().size / 2.0
+
+
 # --- Briques d'interface --------------------------------------------------------
 
 func _clear(n: Node) -> void:
 	for c in n.get_children():
-		if c == net or c == updater:
+		if c == net or c == overlay or c == updater:
 			continue
 		n.remove_child(c)
 		c.queue_free()
@@ -854,6 +1339,22 @@ func _apply_settings() -> void:
 		if cfg.fullscreen != fs:
 			w.mode = Window.MODE_FULLSCREEN if cfg.fullscreen else Window.MODE_WINDOWED
 	HudPanel.opacity = cfg.opacity
+	if UI.text_mode != cfg.text:
+		UI.apply_text(cfg.text)
+		var th := w.theme
+		w.theme = null   # les contrôles reprennent leurs polices (re-mise en forme du texte)
+		w.theme = th
+		if ov_root:
+			ov_root.theme = null
+			ov_root.theme = th
+	ProjectSettings.set_setting("gui/timers/tooltip_delay_sec", cfg.tip_delay)   # fenêtres créées ensuite
+	if sfx:
+		sfx.volume = cfg.volume
+	if fx:
+		fx.anim = cfg.anim
+		snack.anim = cfg.anim
+	if map:
+		map.anim = cfg.anim
 	if g != null and ctx != null:
 		for p in _panels():
 			p.restyle()
@@ -867,16 +1368,26 @@ func _apply_settings() -> void:
 
 ## Applique « Taille de l'interface », réduite s'il le faut pour que le canevas reste
 ## au moins MIN_CANVAS dans cette fenêtre. Rappelé à chaque changement de taille.
+## « Mise à l'échelle » : fit, le canevas de base 1600×900 suit la taille de la fenêtre ;
+## native, un pixel du canevas est un pixel de l'écran (× DPI de l'écran / 96), le
+## plus net, et la taille de l'interface peut monter jusqu'à 200 % sur un grand écran.
 func _fit_scale() -> void:
 	var w := get_window()
+	var base := Vector2i(1600, 900)
+	var k := 1.0
+	if cfg.scale_mode == "native" and DisplayServer.get_name() != "headless" and w.size.x > 0 and w.size.y > 0:
+		base = w.size
+		k = maxf(1.0, DisplayServer.screen_get_dpi(w.current_screen) / 96.0)
+	if w.content_scale_size != base:
+		w.content_scale_size = base
 	var c1 := get_viewport_rect().size * w.content_scale_factor   # canevas à 100 %
 	var cap := minf(c1.x / MIN_CANVAS.x, c1.y / MIN_CANVAS.y)
-	var f := minf(cfg.scale, maxf(cap, 0.5))
+	var f := minf(cfg.scale * k, maxf(cap, 0.5))
 	if absf(w.content_scale_factor - f) > 0.005:
 		w.content_scale_factor = f
 	if scale_note and is_instance_valid(scale_note):
-		scale_note.visible = f < cfg.scale - 0.005
-		scale_note.text = "Fenêtre trop petite pour %d %% : %d %% appliqués. Agrandis-la pour plus." % [roundi(cfg.scale * 100), roundi(f * 100)]
+		scale_note.visible = f < cfg.scale * k - 0.005
+		scale_note.text = "Fenêtre trop petite pour %d %% : %d %% appliqués. Agrandis-la (ou « Pixels de l'écran ») pour plus." % [roundi(cfg.scale * k * 100), roundi(f * 100)]
 
 
 ## Mise en place : cadres côte à côte, ou l'un sous l'autre si le canevas est trop étroit.
@@ -889,8 +1400,23 @@ func _set_cfg(k: String, v) -> void:
 	cfg[k] = v
 	if k == "confirm_end":
 		end_ask = v
+	if k == "tip_delay":
+		_write_engine_cfg()
 	_apply_settings()
 	_save_settings()
+	if k == "volume" and sfx:
+		sfx.play("confirm")
+
+
+## Réglages que Godot ne lit qu'au lancement (délai des infobulles) : fichier lu par
+## project.godot (application/config/project_settings_override).
+const ENGINE_FILE := "user://engine.cfg"
+func _write_engine_cfg() -> void:
+	if not settings_io:
+		return
+	var cf := ConfigFile.new()
+	cf.set_value("gui", "timers/tooltip_delay_sec", cfg.tip_delay)
+	cf.save(ENGINE_FILE)
 
 
 ## Liste de choix d'un réglage (OPT[k]) ; la valeur la plus proche est cochée.
@@ -909,7 +1435,10 @@ func _cfg_option(parent: Node, k: String, title: String, tip: String) -> void:
 	var best := 0
 	for i in OPT[k].size():
 		ob.add_item(OPT[k][i][1], i)
-		if absf(float(OPT[k][i][0]) - float(cfg[k])) < absf(float(OPT[k][best][0]) - float(cfg[k])):
+		if cfg[k] is String:
+			if OPT[k][i][0] == cfg[k]:
+				best = i
+		elif absf(float(OPT[k][i][0]) - float(cfg[k])) < absf(float(OPT[k][best][0]) - float(cfg[k])):
 			best = i
 	ob.select(best)
 	ob.item_selected.connect(func(i): _set_cfg(k, type_convert(OPT[k][i][0], typeof(cfg[k]))))
@@ -936,25 +1465,53 @@ func _build_settings(parent: Control, y := 0.0):
 	var v := _scroll(p.body)
 	_section(v, "Affichage")
 	_cfg_check(v, "fullscreen", "Plein écran", "Basculer entre fenêtre et plein écran")
+	_cfg_option(v, "scale_mode", "Mise à l'échelle", "Suit la fenêtre : l'interface grandit avec la fenêtre.\nPixels de l'écran : un pixel de l'interface est un pixel de l'écran (selon sa mise à l'échelle) ; le texte est le plus net, la taille se règle ci-dessous jusqu'à 200 %.")
 	_cfg_option(v, "scale", "Taille de l'interface", "Agrandit ou réduit tout l'affichage (texte, panneaux, carte)")
 	scale_note = _label("", "MutedLabel", UI.GOLD_HI)
 	v.add_child(scale_note)
 	_fit_scale.call_deferred()
+	_cfg_option(v, "text", "Rendu du texte", "Net : lettres calées sur les pixels (le plus lisible).\nLisse : rendu d'origine, plus doux.\nÉcran LCD : lissage sous-pixel (écrans classiques).\nVectoriel : net à toutes les tailles, un peu plus doux en petit.\nLes noms de la carte sont toujours vectoriels (nets au zoom).")
 	_cfg_option(v, "opacity", "Opacité des panneaux", "Plus bas, la carte se devine sous les panneaux")
 	_cfg_check(v, "emblems", "Repères de forme des maisons sur la carte", "Une forme par maison (rond, carré, triangle…) près de ses pions : les maisons se distinguent sans la couleur")
 	_cfg_option(v, "portrait", "Portraits des héros", "Petits portraits : plus de héros tiennent dans le panneau Héros")
+	_section(v, "Sons et animations")
+	_cfg_option(v, "volume", "Volume des sons", "Bruitages de l'interface et de la carte (créés par le jeu, sans fichier)")
+	_cfg_check(v, "anim", "Animations", "Apparitions des panneaux, figurines qui marchent, éclats des batailles, chiffres flottants, glissement de la carte. Décoché : tout est instantané.")
+	_cfg_check(v, "follow_sel", "Recentrer la carte sur la sélection", "Choisir une province ou un héros rapproche la carte et la centre dessus (si elle est trop loin ou sous un panneau)")
+	_section(v, "Aide")
+	_cfg_option(v, "tip_delay", "Délai des infobulles", "Temps de survol avant qu'une infobulle s'ouvre")
+	v.add_child(_label("Godot ne lit ce délai qu'au lancement : il s'applique au prochain démarrage du jeu.", "MutedLabel"))
+	if g == null and DisplayServer.get_name() != "headless":
+		v.add_child(_btn("Redémarrer le jeu maintenant", _restart, "", "Relance Caringie pour appliquer le délai des infobulles", "FlatButton"))
+	_cfg_check(v, "first_steps", "Montrer « Premiers pas » en début de partie", "Un rappel des gestes de base sur la carte de la province, les 3 premiers tours")
+	_cfg_check(v, "tutorial_ask", "Proposer le tutoriel au début d'une partie", "Une fenêtre propose la visite guidée ; « Ne plus demander » la décoche")
+	var tb := _btn("Lancer le tutoriel" if g != null else "Partie d'apprentissage (tutoriel)", _tutorial_from_settings, "", "Visite guidée pas à pas de l'interface et des gestes du jeu")
+	tb.icon = Icons.tex("tutorial", 18)
+	v.add_child(tb)
 	_section(v, "Partie")
 	_cfg_option(v, "ai_pause", "Vitesse de l'ordinateur", "Pause après chaque maison jouée par l'ordinateur (Échap pendant son tour : accélère)")
 	_cfg_option(v, "toast", "Durée des notifications", "Temps avant qu'une notification se ferme seule (clic droit : la fermer)")
-	_cfg_check(v, "first_steps", "Montrer « Premiers pas » en début de partie", "Un rappel des gestes de base sur la carte de la province, les 3 premiers tours")
 	_cfg_check(v, "confirm_end", "Confirmer la fin du tour s'il reste des actions", "Demande avant de finir le tour quand il reste des Actions ou une activation")
 	_section(v, "Disposition")
 	v.add_child(_label("Glisser la barre de titre d'un panneau le déplace ; son coin le redimensionne ; double clic sur le titre : replier. H masque tous les panneaux ; Tab passe d'un bouton à l'autre (Entrée ou Espace l'active).", "MutedLabel"))
 	v.add_child(_btn("Réinitialiser la disposition des panneaux", _reset_layout, "", "Remet chaque panneau à sa place et à sa taille d'origine"))
 	_section(v, "Raccourcis")
-	v.add_child(_label("1 Sélection · 2 Héros · 3/J Journal · 4/I Influence · 5/P Partie · 6/R/F1 Règles · F10 Paramètres · H tout masquer · Tab bouton suivant · F vue d'ensemble · N compagnies prêtes à marcher · Ctrl+Z annuler · Entrée fin du tour · Échap / clic droit annuler", "MutedLabel"))
+	v.add_child(_label("1 Sélection · O Ordres · 2 Héros · 3/J Journal · 4/I Influence · 5/P Partie · 6/R/F1 Règles · F10 Paramètres · H tout masquer · Tab bouton suivant · F vue d'ensemble · C recentrer sur la sélection · N compagnies prêtes à marcher · Ctrl+Z annuler · Entrée fin du tour · clic droit annuler · Échap fermer, annuler, sinon menu", "MutedLabel"))
 	settings_panel = p
 	return p
+
+
+func _restart() -> void:
+	OS.set_restart_on_exit(true, OS.get_cmdline_args())
+	get_tree().quit()
+
+
+func _tutorial_from_settings() -> void:
+	if g != null:
+		_start_tutorial()
+	else:
+		settings_panel.set_open(false)
+		_learning_game()
 
 
 func _reset_layout() -> void:
@@ -965,7 +1522,7 @@ func _reset_layout() -> void:
 		return
 	for p in _panels():
 		p.reset()
-	for p in [ctx, heroes_hud, journal_hud]:
+	for p in [ctx, orders, heroes_hud, journal_hud]:
 		p.visible = true
 	layer.visible = true
 	_sync_dock()
@@ -1044,8 +1601,13 @@ func _build_setup() -> void:
 	eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	eyebrow.add_child(eb)
 	eyebrow.add_theme_constant_override("separation", 8)
-	eyebrow.add_child(_btn("Paramètres", func(): settings_panel.set_open(not settings_panel.visible), "", "Affichage, vitesse de l'ordinateur, notifications (F10)"))
-	eyebrow.add_child(_btn("Règles du jeu", func(): _open_rules(), "", "Toutes les règles, par section, avec recherche (F1)"))
+	for spec in [["tutorial", "Partie d'apprentissage", "Une partie seul, guidée pas à pas par le tutoriel.", "", _learning_game],
+			["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): _open_rules()],
+			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "F10", func(): settings_panel.set_open(not settings_panel.visible)],
+			["menu", "Menu", "Règles, paramètres, tutoriel, quitter le jeu.", "Échap", _open_menu]]:
+		var ib := _icon_btn(spec[0], spec[1], spec[2], spec[3])
+		ib.pressed.connect(spec[4])
+		eyebrow.add_child(ib)
 	var title := _label("Le trône vacant d'Almyr", "TitleLabel")
 	title.add_theme_font_size_override("font_size", UI.FS_HERO)
 	v.add_child(title)
@@ -1141,7 +1703,12 @@ func _build_setup() -> void:
 	_build_net_card(cols)
 	_build_rules(self)
 	_build_settings(self)
+	_pop_on_show(rules_panel)
+	_pop_on_show(settings_panel)
+	if tuto:
+		tuto.stop(false)
 	_setup_check()
+	fx.pop_in(v.get_parent(), 0.98, 0.3)
 
 
 ## Mon nom est-il déjà celui d'un joueur arrivé avant moi dans le salon ? (comparaison
@@ -1318,14 +1885,25 @@ func _start_game() -> void:
 	_build_game_ui()
 	sel_prov = _my_capital()
 	_refresh()
+	if map:
+		map.focus.call_deferred(sel_prov, 1.4)
+	var guided: bool = get_meta("tuto_pending", false)
+	set_meta("tuto_pending", false)
 	await _run_ai()
 	_refresh()
+	if g != null and not g.over:
+		if guided:
+			_start_tutorial()
+		elif g.turn <= 1:
+			_offer_tutorial()
 
 
 # --- Interface de jeu --------------------------------------------------------
 
 func _build_game_ui() -> void:
 	_clear(self)
+	if tuto:
+		tuto.stop(false)
 	sel_log = null
 	ctx_kind = "prov"
 	open_pop = ""
@@ -1358,6 +1936,7 @@ func _build_game_ui() -> void:
 	_build_hero_bar(layer)
 	_build_ctx(layer)
 	_build_journal(layer)
+	_build_orders(layer)
 	_build_end(hud)
 	toasts = VBoxContainer.new()
 	toasts.add_theme_constant_override("separation", 6)
@@ -1368,7 +1947,7 @@ func _build_game_ui() -> void:
 	toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	toasts.offset_bottom = -104   # au-dessus du bouton de fin du tour
+	_place_toasts()
 	inf_box = _build_pop(layer, "inf", "Influence")
 	info_box = _build_pop(layer, "info", "Partie")
 	end_box = _build_pop(layer, "end", "Fin de partie")
@@ -1388,9 +1967,21 @@ func _build_game_ui() -> void:
 	pops["settings"].changed.connect(_on_panel_changed)
 	for p in _panels():
 		p.top_min = TOP_H
+		_pop_on_show(p)
+		p.changed.connect(_sync_view_offset.call_deferred)
 	_build_dock(hud)
 	_load_layout()
 	_build_dialogs()
+	_seen = {}
+	map.anim = cfg.anim
+	_sync_view_offset.call_deferred()
+
+
+## Un panneau qui s'ouvre apparaît en fondu (et le son d'ouverture).
+func _pop_on_show(p: Control) -> void:
+	p.visibility_changed.connect(func():
+		if p.visible and fx:
+			fx.pop_in(p, 0.97, 0.14))
 
 
 ## Barre du haut : maison, tour, ressources, Actions (les boutons sont dans la barre du bas).
@@ -1470,10 +2061,37 @@ func _build_ctx(parent: Control) -> void:
 	ctx.changed.connect(_on_panel_changed)
 	ctx_box = _scroll(ctx.body)
 	ctx_box.get_parent().custom_minimum_size = Vector2(0, 60)
-	# pied : ordres et recrutement, hors du défilement (toujours visibles)
+	# pied : fermer le résumé, hors du défilement (les ordres sont dans leur panneau)
 	ctx_foot = VBoxContainer.new()
 	ctx_foot.add_theme_constant_override("separation", 6)
 	ctx.body.add_child(ctx_foot)
+
+
+## Ordres de la sélection, à droite sous le journal : séparés de ce qu'on regarde
+## (carte de la sélection, à gauche), un gros bouton à icône par ordre, la raison
+## d'un refus sous les boutons grisés.
+func _build_orders(parent: Control) -> void:
+	orders = HudPanel.new()
+	parent.add_child(orders)
+	var small := get_viewport_rect().size.y < SMALL_H
+	var y := TOP_H + 6.0 + (56.0 if small else JOURNAL_H + 10.0)
+	orders.build("orders", "Ordres", Vector2i(1, -1), Vector2(10, y), Vector2(ORD_W, ORD_H), Vector2(240, 140), UI.GOLD.darkened(0.2))
+	orders.changed.connect(_on_panel_changed)
+	ord_box = _scroll(orders.body)
+	ord_box.add_theme_constant_override("separation", 6)
+
+
+## Bouton d'ordre : pleine largeur, icône à gauche ; grisé avec sa raison (_btn).
+func _obtn(t: String, icon: String, cb: Callable, reason := "", tip := "", variation := "") -> Button:
+	var b := _btn(t, cb, reason, tip, variation)
+	var col := UI.GOLD_INK if variation == "PrimaryButton" else (Color("#ffd9d1") if variation == "DangerButton" else UI.GOLD_HI)
+	b.icon = Icons.tex(icon, 20, col if reason == "" else UI.DISABLED)
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.custom_minimum_size = Vector2(0, 40)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.add_theme_constant_override("h_separation", 10)
+	return b
 
 
 ## Journal en haut à droite : filtres dans la barre de titre, liste cliquable,
@@ -1481,7 +2099,7 @@ func _build_ctx(parent: Control) -> void:
 func _build_journal(parent: Control) -> void:
 	journal_hud = HudPanel.new()
 	parent.add_child(journal_hud)
-	journal_hud.build("journal", "Journal", Vector2i(1, -1), Vector2(10, TOP_H + 6), Vector2(JOURNAL_W, 400), Vector2(300, 160))
+	journal_hud.build("journal", "Journal", Vector2i(1, -1), Vector2(10, TOP_H + 6), Vector2(JOURNAL_W, JOURNAL_H), Vector2(300, 160))
 	journal_hud.changed.connect(_on_panel_changed)
 	var grp := ButtonGroup.new()
 	for f in [["all", "Tout"], ["me", "Moi"], ["war", "Combats"]]:
@@ -1579,7 +2197,7 @@ func _build_pop(parent: Control, key: String, title: String) -> VBoxContainer:
 
 ## Panneaux flottants de l'interface de jeu.
 func _panels() -> Array:
-	return [ctx, heroes_hud, journal_hud] + pops.values()
+	return [ctx, orders, heroes_hud, journal_hud] + pops.values()
 
 
 ## Barre du bas, au centre : vues de la carte, panneaux à ouvrir ou fermer.
@@ -1590,39 +2208,60 @@ func _build_dock(hud: Control) -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 4)
 	pc.add_child(h)
-	for spec in [["⌂", "Ta capitale (Origine)", _go_capital], ["▣", "Toute la carte (F)", func(): map.reset_view()]]:
-		var b := _btn(spec[0], spec[2], "", spec[1])
-		b.focus_mode = Control.FOCUS_NONE
-		b.custom_minimum_size = Vector2(40, 0)
+	for spec in [["home", "Ta capitale", "Recentre la carte sur ta capitale et la choisit.", "Origine", _go_capital],
+			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "F", func(): map.reset_view()]]:
+		var b := _icon_btn(spec[0], spec[1], spec[2], spec[3])
+		b.pressed.connect(spec[4])
 		h.add_child(b)
 	h.add_child(VSeparator.new())
-	for spec in [["ctx", "Sélection", "Province ou héros choisi (1)"], ["heroes", "Héros", "Portraits de tes héros (2)"],
-			["journal", "Journal", "Journal de la partie (3 ou J)"], ["inf", "Influence", "Paliers d'Influence (4 ou I)"],
-			["info", "Partie", "Classement, quêtes, événements, commandes (5 ou P)"],
-			["rules", "Règles", "Règles du jeu, par section, avec recherche (6, R ou F1)"],
-			["settings", "⚙", "Paramètres : affichage, vitesse de l'ordinateur, notifications, disposition (F10)"]] + _mj_dock():
-		var b := Button.new()
-		b.text = spec[1]
-		b.tooltip_text = spec[2]
+	for spec in DOCK + _mj_dock():
+		var b := _icon_btn(spec[1], spec[2], spec[3], spec[4])
 		b.toggle_mode = true
-		b.focus_mode = Control.FOCUS_NONE
 		b.toggled.connect(func(on): _set_panel(spec[0], on))
 		h.add_child(b)
 		dock_btns[spec[0]] = b
 	h.add_child(VSeparator.new())
-	var hide := Button.new()
-	hide.text = "Masquer"
-	hide.tooltip_text = "Masquer ou réafficher tous les panneaux (H)"
+	var hide := _icon_btn("hide", "Masquer les panneaux", "Masque ou réaffiche tous les panneaux : la carte seule.", "H")
 	hide.toggle_mode = true
-	hide.focus_mode = Control.FOCUS_NONE
 	hide.toggled.connect(func(on): layer.visible = not on; _sync_dock())
 	h.add_child(hide)
 	dock_btns["hide"] = hide
+	var mb := _icon_btn("menu", "Menu", "Reprendre, sauvegarder, tutoriel, menu principal, quitter.", "Échap")
+	mb.pressed.connect(_open_menu)
+	h.add_child(mb)
+	# toujours au centre de l'écran : ancrée au milieu, elle grandit des deux côtés
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 10)
 	pc.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	pc.offset_left -= END_W / 2.0   # centrée dans la place laissée par le bouton de fin du tour
-	pc.offset_right -= END_W / 2.0
+
+
+## Barre du bas : [clé, icône, nom, description, raccourci].
+const DOCK := [
+	["ctx", "target", "Sélection", "Ce qui se trouve dans la province ou sur le héros choisi.", "1"],
+	["orders", "orders", "Ordres", "Ce que tu peux ordonner à la sélection : déplacer, attaquer, recruter, actions des héros.", "O"],
+	["heroes", "heroes", "Héros", "Portraits de tes héros ; un clic ouvre sa fiche.", "2"],
+	["journal", "journal", "Journal", "Tout ce qui s'est passé, filtrable ; un clic montre la province.", "3 ou J"],
+	["inf", "influence", "Influence", "Paliers d'Influence auprès des autres maisons et de la Curie.", "4 ou I"],
+	["info", "game", "Partie", "Classement, quêtes, événements et commandes.", "5 ou P"],
+	["rules", "rules", "Règles", "Règles du jeu, par section, avec recherche.", "6, R ou F1"],
+	["settings", "settings", "Paramètres", "Affichage, texte, sons, animations, vitesse, notifications, disposition.", "F10"],
+]
+
+
+## Bouton à icône (barre du bas, mise en place) : nom, description et raccourci au survol.
+func _icon_btn(icon: String, title: String, desc: String, key := "") -> Button:
+	var b := Button.new()
+	b.icon = Icons.tex(icon, 22, Color.WHITE)   # blanche : teintée par icon_*_color
+	b.tooltip_text = _wrap("%s\n%s%s" % [title, desc, ("\nRaccourci : " + key) if key != "" else ""], 52)
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(44, 40)
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	b.add_theme_color_override("icon_normal_color", UI.MUTED)
+	b.add_theme_color_override("icon_hover_color", Color.WHITE)
+	b.add_theme_color_override("icon_pressed_color", UI.GOLD_HI)
+	b.add_theme_color_override("icon_hover_pressed_color", UI.GOLD_HI)
+	b.add_theme_color_override("icon_focus_color", UI.TEXT)
+	return b
 
 
 ## Ouvre ou ferme un panneau ; en ouvrir un réaffiche les panneaux masqués (H).
@@ -1640,6 +2279,10 @@ func _set_panel(k: String, on: bool) -> void:
 			heroes_hud.set_open(on)
 		"journal":
 			journal_hud.set_open(on)
+		"orders":
+			orders.set_open(on)
+			if on:
+				_refresh()
 		"inf", "info", "rules", "mj", "settings":
 			if on:
 				_open_pop(k)
@@ -1656,6 +2299,8 @@ func _panel_open(k: String) -> bool:
 			return heroes_hud.visible
 		"journal":
 			return journal_hud.visible
+		"orders":
+			return orders.visible
 		"hide":
 			return not layer.visible
 	return open_pop == k
@@ -1802,8 +2447,12 @@ func _select_prov(p: int, focus: bool) -> void:
 	if open_pop != "":
 		_close_pop()
 	ctx.set_open(true)
+	_sync_view_offset()
 	if focus:
-		map.focus(p)
+		map.focus(p, map.SEL_ZOOM if cfg.follow_sel else 0.0)
+	elif cfg.follow_sel:
+		map.ensure_visible(p, _map_safe())
+	sfx.play("select")
 	_refresh()
 
 
@@ -1821,7 +2470,9 @@ func _show_hero(hid: int) -> void:
 	if open_pop != "":
 		_close_pop()
 	ctx.set_open(true)
-	map.focus(h.prov)
+	_sync_view_offset()
+	map.focus(h.prov, map.SEL_ZOOM if cfg.follow_sel else 0.0)
+	sfx.play("select")
 	_refresh()
 
 
@@ -1838,6 +2489,9 @@ func _refresh() -> void:
 			me = home
 		if _last_cur == me and _recap_top != null and not ai_running:
 			_build_recap()
+		if _my_turn() and not ai_running:
+			_banner("À toi de jouer", "Tour %d / %d · Maison %s" % [g.turn, D.MAX_TURN, g.fname(me)], _fc(me))
+	_feedback()
 	if ctx_kind == "recap" and ctx.visible and not ai_running:
 		map.flash = _recap_flash()
 		_recap_flash_on = true
@@ -2020,6 +2674,7 @@ func _fill_end() -> void:
 			left.append("%d activation" % P.activ)
 	turn_hint.text = ("Reste : " + " · ".join(left)) if not left.is_empty() else ""
 	turn_hint.visible = not left.is_empty()
+	_turn_glow(not g.over and _my_turn() and not ai_running and left.is_empty())
 	_clear(todo_list)
 	if not left.is_empty():
 		for it in _possible():
@@ -2036,10 +2691,13 @@ func _fill_end() -> void:
 		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
 
 
-## Les notifications s'empilent au-dessus du coin bas droit, quelle que soit sa hauteur.
+## Les notifications s'empilent en bas, à gauche de la colonne de droite (Ordres, fin
+## du tour) et au-dessus de la barre du bas : elles ne couvrent pas les ordres.
 func _place_toasts() -> void:
-	if is_instance_valid(toasts) and is_instance_valid(end_v):
-		toasts.offset_bottom = -(end_v.size.y + 24.0)
+	if is_instance_valid(toasts):
+		toasts.offset_right = -(maxf(ORD_W, END_W) + 22.0)
+		toasts.offset_left = toasts.offset_right - JOURNAL_W
+		toasts.offset_bottom = -(DOCK_H + 14.0)
 
 
 ## « Actions possibles » : ce que les *_reason() du moteur permettent encore ce tour,
@@ -2071,6 +2729,15 @@ func _possible() -> Array:
 func _fill_ctx() -> void:
 	_clear(ctx_box)
 	_clear(ctx_foot)
+	_clear(ord_box)
+	orders.title_lbl.text = "Ordres"
+	_fill_sel()
+	if ord_box.get_child_count() == 0:
+		var why := "Ce n'est pas ton tour." if not _my_turn() else "Choisis une province où sont tes compagnies, ta capitale ou un portrait de héros : ses ordres s'affichent ici."
+		ord_box.add_child(_label(why, "MutedLabel"))
+
+
+func _fill_sel() -> void:
 	if ctx_kind == "recap":
 		if not recap.is_empty() and _my_turn():
 			ctx.title_lbl.text = "Depuis ton dernier tour"
@@ -2081,10 +2748,13 @@ func _fill_ctx() -> void:
 		var h: Dictionary = g.hero(ctx_hero)
 		if not h.is_empty() and h.fac == me:
 			ctx.title_lbl.text = "Héros"
+			orders.title_lbl.text = "Ordres · %s" % h.name
 			_fill_hero(h)
 			return
 		ctx_kind = "prov"
 	ctx.title_lbl.text = "Province"
+	if sel_prov >= 0:
+		orders.title_lbl.text = "Ordres · %s" % g.provinces[sel_prov].name
 	_fill_province()
 
 
@@ -2108,10 +2778,10 @@ func _fill_province() -> void:
 	if cfg.first_steps and g.turn <= 3 and _my_turn():
 		var fs := _card(box, UI.GOLD)
 		fs.add_child(_label("Premiers pas", "HeadingLabel"))
-		fs.add_child(_label("1. Origine : ta capitale. Recrute en bas de cette carte (arrive au prochain tour).
-2. Coche des compagnies, « Déplacer », puis clique une province en vert. N : la suivante qui peut marcher.
+		fs.add_child(_label("1. Origine : ta capitale. Recrute dans le panneau « Ordres », à droite (arrive au prochain tour).
+2. Coche des compagnies ici, « Déplacer » dans les Ordres, puis clique une province en vert. N : la suivante qui peut marcher.
 3. Un portrait de héros ouvre ses actions ; sa première action l'active.
-4. Entrée : fin du tour. Ctrl+Z annule une action sans dé.", "BodyLabel"))
+4. Entrée : fin du tour. Ctrl+Z annule une action sans dé. Échap : menu (tutoriel complet).", "BodyLabel"))
 		fs.add_child(_btn("Compris, ne plus montrer", func(): _set_cfg("first_steps", false); _refresh(), "", "", "FlatButton"))
 	var p: Dictionary = g.provinces[sel_prov]
 	var reg: Dictionary = g.regions[p.region]
@@ -2171,43 +2841,43 @@ func _fill_province() -> void:
 	if not recap.is_empty():
 		box.add_child(_btn("Résumé des autres maisons (%d)" % recap.size(), func(): ctx_kind = "recap"; _refresh(), "", "Ce que les autres maisons ont fait depuis ton dernier tour", "FlatButton"))
 
-	# ordres et recrutement : au pied de la carte, toujours visibles ; les chances restent au-dessus
-	var foot := ctx_foot
-	if mine or (p.capital and p.owner == me):
-		foot.add_child(HSeparator.new())
+	# ordres et recrutement : dans le panneau « Ordres » (à droite) ; les chances restent ici
+	var foot := ord_box
 	if mine:
-		_section(foot, "Ordres")
-		var row := _flow()
-		foot.add_child(row)
+		_section(foot, "Compagnies")
 		var ids := sel_units.keys()
+		var row := []
 		if mode == "move":
-			row.add_child(_btn("Annuler le déplacement", func(): _cancel_mode(); _refresh(), "", "Échap ou clic droit"))
+			row.append(_obtn("Annuler le déplacement", "close", func(): _cancel_mode(); _refresh(), "", "Échap ou clic droit"))
 		else:
 			var r: String = g.move_reason(me, ids, -1)
 			var left: int = g.move_budget_left()
 			var txt := "Déplacer (%d)" % ids.size() + (" · 1 action" if g.move_needs_new_order(ids) else " · ordre en cours, reste %d" % left)
-			row.add_child(_btn(txt, _begin_move, r, _tip("move")))
+			row.append(_obtn(txt, "move", _begin_move, r, _tip("move"), "PrimaryButton" if r == "" else ""))
 		var rt: Array = g.resupply_targets(me, sel_prov)
 		if not rt.is_empty():
-			row.add_child(_btn("Ravitailler %d (%d R)" % [rt.size(), 2 * rt.size()], func(): _act("resupply", [sel_prov]); _refresh(), g.resupply_reason(me, sel_prov), _tip("supply")))
-		_why(foot, row.get_children())
+			row.append(_obtn("Ravitailler %d (%d R)" % [rt.size(), 2 * rt.size()], "supply", func(): _act("resupply", [sel_prov]); _refresh(), g.resupply_reason(me, sel_prov), _tip("supply")))
+		for b in row:
+			foot.add_child(b)
+		_why(foot, row)
 		if not g.battle_targets(me, sel_prov).is_empty():
+			_section(foot, "Bataille")
 			foot.add_child(_label("Engagées : %s." % ("les %d cochées" % sel_units.size() if not sel_units.is_empty() else "toutes tes compagnies ici (aucune cochée)"), "MutedLabel"))
 		for t in g.battle_targets(me, sel_prov):
 			var od: Dictionary = g.battle_odds(me, sel_prov, sel_units.keys(), t)
-			var att := _btn("Attaquer %s  ·  %d %% de victoire" % [g.fname(t), od.win * 10], _attack.bind(t), g.battle_reason(me, sel_prov, t), "Cochées = engagées (toutes si aucune).\n\n" + _tip("battle"), "DangerButton")
-			att.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			var att := _obtn("Attaquer %s  ·  %d %% de victoire" % [g.fname(t), od.win * 10], "attack", _attack.bind(t), g.battle_reason(me, sel_prov, t), "Cochées = engagées (toutes si aucune).\n\n" + _tip("battle"), "DangerButton")
 			foot.add_child(att)
 			_why(foot, [att])
 			box.add_child(_label("Contre %s : %s" % [g.fname(t), _odds_text(od)], "MutedLabel"))
 	if p.capital and p.owner == me:
 		_section(foot, "Recruter · arrive au prochain tour")
-		var rr := _flow()
-		foot.add_child(rr)
+		var rr := []
 		for t in D.RECRUITABLE:
 			var ut: Dictionary = D.UNITS[t]
-			rr.add_child(_btn("%s · %d R" % [ut.s, ut.c], func(): _act("recruit", [sel_prov, t]); _refresh(), g.recruit_reason(me, sel_prov, t), "En jeu : %d/%d\n\n%s" % [g.count_type(me, t), g.type_limit(me, t), _tip(t)]))
-		_why(foot, rr.get_children())
+			rr.append(_obtn("%s · %d R  (%d/%d en jeu)" % [ut.s, ut.c, g.count_type(me, t), g.type_limit(me, t)], "recruit", func(): _act("recruit", [sel_prov, t]); _refresh(), g.recruit_reason(me, sel_prov, t), "En jeu : %d/%d\n\n%s" % [g.count_type(me, t), g.type_limit(me, t), _tip(t)]))
+		for b in rr:
+			foot.add_child(b)
+		_why(foot, rr)
 		var pend: Array = g.players[me].pending
 		if not pend.is_empty():
 			box.add_child(_label("En route : " + ", ".join(pend.map(func(x): return D.UNITS[x.type].s)), "MutedLabel"))
@@ -2387,17 +3057,21 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 	var k := ev as InputEventKey
 	if k == null or not k.pressed or k.echo:
 		return
-	if g == null:  # mise en place : F1 les règles, F10 les paramètres, Échap ferme
-		if rules_panel and (k.keycode == KEY_F1 or (k.keycode == KEY_ESCAPE and rules_panel.visible)):
-			rules_panel.visible = k.keycode == KEY_F1 and not rules_panel.visible
+	if k.keycode == KEY_ESCAPE:   # menu, ou fermer ce qui est ouvert (voir _escape)
+		_escape()
+		get_viewport().set_input_as_handled()
+		return
+	if menu.visible:
+		return
+	if g == null:  # mise en place : F1 les règles, F10 les paramètres
+		if rules_panel and k.keycode == KEY_F1:
+			rules_panel.set_open(not rules_panel.visible)
 			get_viewport().set_input_as_handled()
-		elif settings_panel and (k.keycode == KEY_F10 or (k.keycode == KEY_ESCAPE and settings_panel.visible)):
-			settings_panel.visible = k.keycode == KEY_F10 and not settings_panel.visible
+		elif settings_panel and k.keycode == KEY_F10:
+			settings_panel.set_open(not settings_panel.visible)
 			get_viewport().set_input_as_handled()
 		return
 	match k.keycode:
-		KEY_ESCAPE:
-			_cancel()
 		KEY_ENTER, KEY_KP_ENTER:
 			if not turn_btn.disabled and not end_dlg.visible and not dlg.visible:
 				_enter_end_turn()
@@ -2423,6 +3097,8 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 			_sync_dock()
 		KEY_N:
 			_next_ready()
+		KEY_O, KEY_8, KEY_KP_8:
+			_set_panel("orders", not orders.visible)
 		KEY_Z:
 			if k.ctrl_pressed or k.meta_pressed:
 				_undo()
@@ -2442,10 +3118,7 @@ func _next_ready() -> void:
 		if g.ctrl(u.fac) == me and g.move_reason(me, [u.id], -1) == "":
 			ps[u.prov] = true
 	if ps.is_empty():
-		map.set_banner("Aucune compagnie ne peut encore marcher ce tour.")
-		get_tree().create_timer(2.0).timeout.connect(func():
-			if g != null and is_instance_valid(map) and mode == "" and not ai_running:
-				map.set_banner(""))
+		_snack("Aucune compagnie ne peut encore marcher ce tour.", "info")
 		return
 	var ids: Array = ps.keys()
 	ids.sort()
@@ -2501,24 +3174,26 @@ func _fill_hero(h: Dictionary) -> void:
 		top.add_child(_nowrap(_label("ACTIVÉ · %d action(s)" % g.hap, "SectionLabel", UI.GOLD_HI)))
 	card.add_child(_rich("%s · %s · %s · %s · à %s" % [D.HERO_TYPES[h.type].tal, _bbh("Comb %d" % g.comb(h), "comb"), _bbh("PV %d/%d" % [h.pv, g.max_pv(h)], "pv"), _bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), g.provinces[h.prov].name]))
 	if _my_turn():
-		box.add_child(_label(_hero_cost_line(hid), "BodyLabel", UI.GOLD_HI if act else UI.TEXT))
-		_section(box, "Actions")
-		var row := _flow()
-		box.add_child(row)
+		var obox := ord_box
+		_section(obox, "Actions du héros")
+		obox.add_child(_label(_hero_cost_line(hid), "MutedLabel", UI.GOLD_HI if act else null))
+		var row := VBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		obox.add_child(row)
 		var tag := _hero_tag(hid, 1)
-		row.add_child(_btn("Se déplacer" + tag, func(): mode = "hero_move"; mode_hero = hid; map.focus(h.prov); _refresh(), g.hero_move_reason(me, hid, -1), "1er déplacement : 3 provinces, puis 2. Choisis la destination sur la carte."))
+		row.add_child(_obtn("Se déplacer" + tag, "move", func(): mode = "hero_move"; mode_hero = hid; map.focus(h.prov, map.SEL_ZOOM); _refresh(), g.hero_move_reason(me, hid, -1), "1er déplacement : 3 provinces, puis 2. Choisis la destination sur la carte."))
 		if not g.quest_here(h).is_empty():
 			var qr: String = g.quest_reason(me, hid)
 			var qtag := _hero_tag(hid, 2)
-			row.add_child(_btn("Quête +1 Comb" + qtag, func(): _act("do_quest", [hid, "cb"]); _refresh(), qr, "La quête prend les 2 actions d'une activation."))
-			row.add_child(_btn("Quête +1 PV" + qtag, func(): _act("do_quest", [hid, "pv"]); _refresh(), qr, "La quête prend les 2 actions d'une activation."))
+			row.add_child(_obtn("Quête +1 Comb" + qtag, "quest", func(): _act("do_quest", [hid, "cb"]); _refresh(), qr, "La quête prend les 2 actions d'une activation."))
+			row.add_child(_obtn("Quête +1 PV" + qtag, "quest", func(): _act("do_quest", [hid, "pv"]); _refresh(), qr, "La quête prend les 2 actions d'une activation."))
 		else:
-			row.add_child(_btn("Quête", func(): pass, g.quest_reason(me, hid)))
+			row.add_child(_obtn("Quête", "quest", func(): pass, g.quest_reason(me, hid)))
 		var at_cap := false
 		for f in g.alive:
 			if g.alive[f] and g.capital_of(f) == h.prov:
 				at_cap = true
-				row.add_child(_btn("Influence %s (%d R)%s" % [g.fname(f), g.infl_cost(me, f), tag], func(): _act("influence", [f, hid]); _refresh(), g.influence_reason(me, f, hid)))
+				row.add_child(_obtn("Influence %s (%d R)%s" % [g.fname(f), g.infl_cost(me, f), tag], "influence", func(): _act("influence", [f, hid]); _refresh(), g.influence_reason(me, f, hid)))
 		if not at_cap:
 			# la capitale neutre la plus proche : la raison du moteur dit où aller
 			var dm: Dictionary = g.dist_map(h.prov)
@@ -2527,24 +3202,24 @@ func _fill_hero(h: Dictionary) -> void:
 				if g.alive[f] and (near == "" or dm.get(g.capital_of(f), 99) < dm.get(g.capital_of(near), 99)):
 					near = f
 			if near != "":
-				row.add_child(_btn("Influence", func(): pass, g.influence_reason(me, near, hid)))
+				row.add_child(_obtn("Influence", "influence", func(): pass, g.influence_reason(me, near, hid)))
 		if g.ether_prov >= 0 and g.ether_prov != h.prov:
-			row.add_child(_btn("Éther", func(): pass, g.ether_reason(me, hid)))
+			row.add_child(_obtn("Éther", "ether", func(): pass, g.ether_reason(me, hid)))
 		if g.duel_targets(h).is_empty():
-			row.add_child(_btn("Duel", func(): pass, g.duel_reason(me, hid, -1, false)))
+			row.add_child(_obtn("Duel", "duel", func(): pass, g.duel_reason(me, hid, -1, false)))
 		if g.ether_prov == h.prov:
 			var er: String = g.ether_reason(me, hid)
-			row.add_child(_btn("Éther : 3 R" + tag, func(): _act("ether", [hid, "r"]); _refresh(), er))
+			row.add_child(_obtn("Éther : 3 R" + tag, "ether", func(): _act("ether", [hid, "r"]); _refresh(), er))
 			for f in g.alive:
 				if g.alive[f] and g.players[me].inf[f] < 10:
-					row.add_child(_btn("Éther : +2 %s%s" % [g.fname(f), tag], func(): _act("ether", [hid, f]); _refresh(), er))
+					row.add_child(_obtn("Éther : +2 %s%s" % [g.fname(f), tag], "ether", func(): _act("ether", [hid, f]); _refresh(), er))
 		for o in g.duel_targets(h):
-			row.add_child(_btn("Duel : %s (Comb %d)%s" % [o.name, g.comb(o), tag], func(): _act("duel", [hid, o.id, false]); _refresh(), g.duel_reason(me, hid, o.id, false), "1D6 + Combativité chacun. Écart 0–3 : les deux −1 PV ; 4–6 : perdant −1 ; 7+ : perdant −2 et recule.", "DangerButton"))
+			row.add_child(_obtn("Duel : %s (Comb %d)%s" % [o.name, g.comb(o), tag], "duel", func(): _act("duel", [hid, o.id, false]); _refresh(), g.duel_reason(me, hid, o.id, false), "1D6 + Combativité chacun. Écart 0–3 : les deux −1 PV ; 4–6 : perdant −1 ; 7+ : perdant −2 et recule.", "DangerButton"))
 			if h.type == "cha":
-				row.add_child(_btn("Défi gratuit : %s" % o.name, func(): _act("duel", [hid, o.id, true]); _refresh(), g.duel_reason(me, hid, o.id, true), "1 duel gratuit par tour, sans activation.", "DangerButton"))
+				row.add_child(_obtn("Défi gratuit : %s" % o.name, "duel", func(): _act("duel", [hid, o.id, true]); _refresh(), g.duel_reason(me, hid, o.id, true), "1 duel gratuit par tour, sans activation.", "DangerButton"))
 		if act:
-			row.add_child(_btn("Terminer l'activation", func(): _act("close_orders"); mode = ""; _refresh(), "", "Rend la main sans utiliser l'action qui reste", "FlatButton"))
-		_why(box, row.get_children())
+			row.add_child(_obtn("Terminer l'activation", "check", func(): _act("close_orders"); mode = ""; _refresh(), "", "Rend la main sans utiliser l'action qui reste", "FlatButton"))
+		_why(obox, row.get_children())
 		for o in g.duel_targets(h):
 			box.add_child(_label("Contre %s : %s" % [o.name, _duel_text(hid, o.id)], "MutedLabel"))
 	box.add_child(_label("1 activation gratuite par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine.", "MutedLabel"))
@@ -2972,13 +3647,17 @@ func _show_popups() -> void:
 	if p.kind == "end":
 		end_text = p.text
 		_open_pop("end")
+		var won: bool = g.winner == me
+		_banner("Victoire !" if won else "Fin de la partie", "%s monte sur le trône d'Almyr." % g.fname(g.winner), UI.GOLD_HI if won else _fc(g.winner), "victory" if won else "defeat")
 		_show_popups.call_deferred()
 		return
 	dlg.title = p.title
 	dlg.dialog_text = p.text
 	dlg.popup_centered()
+	sfx.play("notify")
 	if p.prov >= 0:
 		map.focus(p.prov)
+		map.burst(p.prov, UI.ETHER)
 
 
 func _toast(p: Dictionary) -> void:
@@ -3005,8 +3684,8 @@ func _toast(p: Dictionary) -> void:
 	var wb: WeakRef = weakref(b)  # la notification peut être libérée avant la fin du minuteur
 	var close := func():
 		var n = wb.get_ref()
-		if n != null:
-			n.queue_free()
+		if n != null and not n.is_queued_for_deletion():
+			fx.fade_free(n, 0.2)
 	b.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 			close.call())
@@ -3015,6 +3694,14 @@ func _toast(p: Dictionary) -> void:
 			_select_prov(p.prov, true)
 		close.call())
 	toasts.add_child(b)
+	(func(): if is_instance_valid(b): fx.pop_in(b, 0.9, 0.22, Vector2(b.size.x, b.size.y / 2.0))).call_deferred()
+	if p.kind in ["battle", "duel"] and p.prov >= 0 and map:
+		map.burst(p.prov, UI.DANGER, p.kind == "battle")
+		sfx.play("battle")
+	elif p.kind == "conquest":
+		sfx.play("conquest")
+	else:
+		sfx.play("notify")
 	var mine: bool = p.kind in ["battle", "duel"] and g.fname(me) in (String(p.title) + " " + String(p.text))
 	if mine:
 		b.tooltip_text += "
@@ -3106,10 +3793,13 @@ func _undo() -> void:
 		return
 	mode = ""
 	_undo_open_move = false
+	var what: String = undo_stack.back().what
 	g.load_state(undo_stack.pop_back().s)
 	for id in sel_units.keys():
 		if g.unit(id).is_empty():
 			sel_units.erase(id)
+	sfx.play("undo")
+	_snack("Annulé : %s." % what, "info")
 	_refresh()
 
 
@@ -3207,13 +3897,13 @@ func _build_net_card(parent: Node) -> void:
 	if rc.load(RECONNECT_FILE) == OK and rc.get_value("last", "key", "") != "":
 		var rr := HBoxContainer.new()
 		rr.add_theme_constant_override("separation", 6)
-		var rl := _label("Partie en cours chez %s" % rc.get_value("last", "addr", "?"), "BodyLabel", UI.GOLD_HI)
+		var rl := _label("Partie en ligne en cours", "BodyLabel", UI.GOLD_HI)
 		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rr.add_child(rl)
 		rr.add_child(_btn("Reconnecter", _reconnect, "", "Reprendre ta place dans la partie, si l'hôte est toujours en ligne", "PrimaryButton"))
 		rr.add_child(_btn("Oublier", func(): _stop_auto(); DirAccess.remove_absolute(ProjectSettings.globalize_path(RECONNECT_FILE)); net_msg = ""; rr.queue_free(); _setup_check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
 		off.add_child(rr)
-	var intro := _label("Un joueur héberge la partie sur son ordinateur ; les autres la rejoignent avec son code ou son lien. Dans le salon, chacun prend une maison libre, l'hôte comme les autres ; celles qui restent libres sont jouées par l'ordinateur.", "MutedLabel")
+	var intro := _label("Un joueur héberge la partie sur son ordinateur ; les autres la rejoignent avec son lien d'invitation. Dans le salon, chacun prend une maison libre, l'hôte comme les autres ; celles qui restent libres sont jouées par l'ordinateur.", "MutedLabel")
 	intro.custom_minimum_size = Vector2(400, 0)
 	off.add_child(intro)
 	var hr := HBoxContainer.new()
@@ -3230,7 +3920,8 @@ func _build_net_card(parent: Node) -> void:
 	var jr := HBoxContainer.new()
 	jr.add_theme_constant_override("separation", 6)
 	var addr := LineEdit.new()
-	addr.placeholder_text = "Lien ou code de l'hôte"
+	addr.placeholder_text = "Lien de l'hôte (caringie://join/…)"
+	addr.secret = false
 	addr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	addr.text_submitted.connect(func(_t): _net_join())
 	jr.add_child(addr)
@@ -3257,14 +3948,38 @@ func _build_net_card(parent: Node) -> void:
 	var on := VBoxContainer.new()
 	on.add_theme_constant_override("separation", 8)
 	v.add_child(on)
-	var cr := HBoxContainer.new()
+	# invitation : une seule chose à partager, le lien (adresse brouillée, voir net.encode_code)
+	var cr := VBoxContainer.new()
 	cr.add_theme_constant_override("separation", 6)
+	cr.add_child(_label("Lien d'invitation", "SectionLabel"))
+	var lr := HBoxContainer.new()
+	lr.add_theme_constant_override("separation", 6)
+	cr.add_child(lr)
 	var code := LineEdit.new()
 	code.editable = false
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	cr.add_child(code)
-	cr.add_child(_btn("Code", func(): DisplayServer.clipboard_set(net.code), "", "Copier le code (adresse:port/jeton) : sans le jeton, personne n'entre"))
-	cr.add_child(_btn("Lien", func(): DisplayServer.clipboard_set(net.link()), "", "Copier le lien caringie://… : un clic dessus ouvre le jeu et rejoint (là où ce genre de lien est cliquable)"))
+	code.tooltip_text = "À coller dans la case « Lien de l'hôte » des autres joueurs, ou à cliquer (là où ce genre de lien est cliquable : le jeu s'ouvre et rejoint)"
+	lr.add_child(code)
+	var cp := _btn("  Copier le lien", func(): _copy(net.link(), "Lien d'invitation copié : colle-le aux autres joueurs."), "", "Copie le lien caringie://… : l'adresse n'y est pas en clair ; sans son jeton, personne n'entre", "PrimaryButton")
+	cp.icon = Icons.tex("copy", 18, UI.GOLD_INK)
+	lr.add_child(cp)
+	var ar := HBoxContainer.new()
+	ar.add_theme_constant_override("separation", 6)
+	cr.add_child(ar)
+	var pub := LineEdit.new()
+	pub.placeholder_text = "Adresse du lien (facultatif : publique, Tailscale…)"
+	pub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	pub.tooltip_text = "Si la box n'a pas pu s'ouvrir seule : ton adresse publique (port redirigé) ou celle d'un réseau privé. Le lien est refait avec elle."
+	var apply_pub := func():
+		var err: String = net.set_public_addr(pub.text)
+		if err != "":
+			_snack(err, "warn")
+		else:
+			pub.clear()
+			_snack("Lien refait avec cette adresse.", "ok")
+	pub.text_submitted.connect(func(_t): apply_pub.call())
+	ar.add_child(pub)
+	ar.add_child(_btn("Appliquer", apply_pub, "", "Refaire le lien avec cette adresse", "FlatButton"))
 	on.add_child(cr)
 	var lob := _label("", "BodyLabel")
 	lob.custom_minimum_size = Vector2(400, 0)
@@ -3626,7 +4341,7 @@ func _net_join() -> void:
 func _join_link(arg: String) -> void:
 	if net_ui.is_empty():
 		return
-	net_ui.addr.text = Net.parse_link(arg)
+	net_ui.addr.text = arg   # tel quel : le code décodé (adresse en clair) ne s'affiche pas
 	_net_join()
 
 
@@ -3857,6 +4572,8 @@ func _on_net_started(cfg: Dictionary) -> void:
 	_build_game_ui()
 	sel_prov = _my_capital()
 	_refresh()
+	if g.turn <= 1:
+		_offer_tutorial()
 
 
 ## Client : nouvel état de l'hôte. Les messages reçus s'ajoutent à ceux pas encore montrés.
@@ -4004,7 +4721,7 @@ func _on_net_closed(reason: String) -> void:
 # --- Maître du jeu ----------------------------------------------------------------
 
 func _mj_dock() -> Array:
-	return [["mj", "MJ", "Maître du jeu : maisons, retouches, pause (7 ou M)"]] if is_mj else []
+	return [["mj", "crown", "Maître du jeu", "Maisons, retouches de la partie, pause.", "7 ou M"]] if is_mj else []
 
 
 ## Commande du MJ : appliquée ici s'il est l'hôte, sinon envoyée à l'hôte.

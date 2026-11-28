@@ -15,6 +15,7 @@ config/description="Prototype du jeu Caringie : le trône vacant d'Almyr."
 config/version="0.1.0"
 run/main_scene="res://main.tscn"
 config/features=PackedStringArray("4.7")
+config/project_settings_override="user://engine.cfg"
 
 [display]
 
