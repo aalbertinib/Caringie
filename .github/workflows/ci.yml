@@ -30,7 +30,7 @@ jobs:
       - name: Load project (script errors)
         run: |
           godot --headless --path . --quit 2>&1 | tee load.log
-          ! grep -E "SCRIPT ERROR|Parse Error|Failed to load script" load.log
+          if grep -E "SCRIPT ERROR|Parse Error|Failed to load script" load.log; then exit 1; fi
 
       - name: Autotest (5 seeded AI games)
         run: |
