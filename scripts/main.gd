@@ -90,6 +90,10 @@ var _enter_at := -10000   # ms du dernier appui sur Entrée resté sans effet (v
 var undo_stack: Array = []   # seul : [{s: Game.to_state(), what}] avant chaque action annulable
 var _undo_open_move := false # le dernier état gardé est celui d'avant l'ordre de marche en cours
 var undo_btn: Button
+var end_v: VBoxContainer       # coin bas droit : annuler, encart « Reste / possibles », fin du tour
+var todo_pc: PanelContainer
+var todo_box: VBoxContainer
+var todo_list: VBoxContainer   # actions possibles (clic : la province ou la fenêtre)
 ## Actions sans dé qu'on peut annuler (seul) -> ce qu'affiche le bouton.
 const UNDO_WHAT := {"start_move": "déplacement", "move_units": "déplacement", "recruit": "recrutement",
 	"resupply": "ravitaillement", "influence": "Influence", "levy": "levée", "curie_dhuir": "Dhuir de la Curie",
@@ -1488,11 +1492,22 @@ func _build_end(hud: Control) -> void:
 	undo_btn.focus_mode = Control.FOCUS_NONE
 	undo_btn.visible = false
 	v.add_child(undo_btn)
+	# « Reste » et « Actions possibles » : un seul encart au-dessus du bouton
+	todo_pc = PanelContainer.new()
+	todo_pc.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.94), 6, Vector4(10, 4, 10, 4)))
+	todo_pc.size_flags_horizontal = Control.SIZE_SHRINK_END
+	v.add_child(todo_pc)
+	todo_box = VBoxContainer.new()
+	todo_box.add_theme_constant_override("separation", 0)
+	todo_pc.add_child(todo_box)
 	turn_hint = _nowrap(_label("", "MutedLabel", UI.TEXT))
 	turn_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	turn_hint.add_theme_stylebox_override("normal", UI.box(Color(UI.SURFACE, 0.94), 6, Vector4(10, 3, 10, 3)))
 	turn_hint.size_flags_horizontal = Control.SIZE_SHRINK_END
-	v.add_child(turn_hint)
+	todo_box.add_child(turn_hint)
+	todo_list = VBoxContainer.new()
+	todo_list.add_theme_constant_override("separation", 0)
+	todo_box.add_child(todo_list)
+	end_v = v
 	turn_btn = _btn("Fin du tour", _on_turn_btn, "", "Raccourci : Entrée", "PrimaryButton")
 	turn_btn.custom_minimum_size = Vector2(260, 58)
 	turn_btn.add_theme_font_size_override("font_size", UI.FS_H2)
@@ -1958,9 +1973,52 @@ func _fill_end() -> void:
 			left.append("%d activation" % P.activ)
 	turn_hint.text = ("Reste : " + " · ".join(left)) if not left.is_empty() else ""
 	turn_hint.visible = not left.is_empty()
+	_clear(todo_list)
+	if not left.is_empty():
+		for it in _possible():
+			var b := _btn(it[0], it[1], "", "", "FlatButton")
+			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			b.focus_mode = Control.FOCUS_NONE
+			b.add_theme_font_size_override("font_size", UI.FS_SMALL)
+			b.add_theme_constant_override("h_separation", 0)
+			todo_list.add_child(b)
+	todo_pc.visible = turn_hint.visible
+	_place_toasts.call_deferred()
 	undo_btn.visible = _can_undo()
 	if undo_btn.visible:
 		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
+
+
+## Les notifications s'empilent au-dessus du coin bas droit, quelle que soit sa hauteur.
+func _place_toasts() -> void:
+	if is_instance_valid(toasts) and is_instance_valid(end_v):
+		toasts.offset_bottom = -(end_v.size.y + 24.0)
+
+
+## « Actions possibles » : ce que les *_reason() du moteur permettent encore ce tour,
+## [libellé, Callable]. Au plus 5 lignes.
+func _possible() -> Array:
+	var out := []
+	var cap := _my_capital()
+	if cap >= 0 and g.provinces[cap].owner == me and D.RECRUITABLE.any(func(t): return g.recruit_reason(me, cap, t) == ""):
+		out.append(["Recruter à %s" % g.provinces[cap].name, _select_prov.bind(cap, true)])
+	var ready: Array = g.units.filter(func(u): return g.ctrl(u.fac) == me and g.move_reason(me, [u.id], -1) == "")
+	if not ready.is_empty():
+		out.append(["%d compagnie(s) peuvent marcher (N)" % ready.size(), _next_ready])
+	var fights := []
+	for pr in g.provinces:
+		for t in g.battle_targets(me, pr.id):
+			if g.battle_reason(me, pr.id, t) == "" and not fights.has(pr.id):
+				fights.append(pr.id)
+	if not fights.is_empty():
+		out.append(["Bataille possible à %s%s" % [g.provinces[fights[0]].name, " (+%d)" % (fights.size() - 1) if fights.size() > 1 else ""], _select_prov.bind(fights[0], true)])
+	for h in g.heroes:
+		if h.fac == me and g.quest_reason(me, h.id) == "":
+			out.append(["Quête : %s" % h.name, _show_hero.bind(h.id)])
+			break
+	if g.alive.keys().any(func(f): return g.influence_reason(me, f) == ""):
+		out.append(["Influence possible (I)", _open_pop.bind("inf")])
+	return out.slice(0, 5)
 
 
 func _fill_ctx() -> void:
@@ -2636,7 +2694,7 @@ func _fill_info() -> void:
 	for f in g.order + ["danebois", "hautecime", "lanceau", "carmes", "lucerne", "seurin", "curie"]:
 		legend.append("%s : %s" % [g.fname(f), Look.EMBLEM_NAMES[Look.EMBLEM[f]]])
 	info_box.add_child(_label("Repères : " + " · ".join(legend), "MutedLabel"))
-	info_box.add_child(_label("Grand disque = capitale. Pastille colorée = compagnies (* = désorganisées ; point vert = peut encore marcher). Figurine sur disque = héros. Anneau doré = quête, violet = Éther. Montagnes : pas de passage. La carte est un placeholder : l'aide de jeu ne contient pas le plateau.", "MutedLabel"))
+	info_box.add_child(_label("Hachures = province disputée (des ennemis du propriétaire y sont). Grand disque = capitale. Pastille colorée = compagnies (* = désorganisées ; point vert = peut encore marcher). Figurine sur disque = héros. Anneau doré = quête, violet = Éther. Montagnes : pas de passage. La carte est un placeholder : l'aide de jeu ne contient pas le plateau.", "MutedLabel"))
 	_section(info_box, "Commandes")
 	info_box.add_child(_label("Molette ou +/− : zoom · glisser : déplacer la carte · flèches/ZQSD : défiler · Origine : ta capitale · F ou double-clic dans le vide : vue d'ensemble · C : province choisie · N : compagnies qui peuvent encore marcher (pastille verte) · Ctrl+Z : annuler la dernière action (seul) · I : Influence · P : Partie · J : journal · H : masquer les panneaux · Tab : bouton suivant · Échap / clic droit : fermer, annuler · Entrée : fin du tour.", "MutedLabel"))
 
