@@ -17,6 +17,8 @@ const UI = preload("res://scripts/ui_theme.gd")
 const HudPanel = preload("res://scripts/hud_panel.gd")
 const R = preload("res://scripts/rules_data.gd")
 const Net = preload("res://scripts/net.gd")
+const Updater = preload("res://scripts/updater.gd")
+const Version = preload("res://scripts/version.gd")
 
 var g
 var me := ""
@@ -116,6 +118,7 @@ var ai_fast := false      # Échap pendant le tour de l'ordinateur : plus de pau
 var net                   # Node (scripts/net.gd) : partie en réseau, garde ses liens d'un écran à l'autre
 var net_wait := false     # client : ordre envoyé, en attente de l'état de l'hôte
 var net_msg := ""         # dernière raison de déconnexion, montrée à la mise en place
+var updater               # Node (scripts/updater.gd) : versions publiées sur GitHub
 var net_ui := {}          # éléments du cadre « Jouer en ligne »
 var _net_sent := {}       # dernier choix envoyé au salon
 var _net_last := PackedByteArray()   # hôte : dernier état envoyé (sans les messages)
@@ -239,6 +242,13 @@ func _ready() -> void:
 	net.peer_back.connect(_on_peer_back)
 	net.key_received.connect(_on_key_received)
 	net.chat_changed.connect(_fill_chat)
+	net.version_refused.connect(_on_version_refused)
+	updater = Updater.new()
+	updater.name = "Updater"
+	add_child(updater)
+	updater.changed.connect(func(): if g == null: _fill_net_card())
+	if settings_io:
+		updater.check_latest()   # pas pendant les essais (--autotest, --nettest-*, --shot)
 	var args := OS.get_cmdline_user_args()
 	## Lancé par un lien caringie:// : son texte arrive dans les arguments ; un lien piégé
 	## ne doit pas pouvoir y glisser d'autres options (ouvrir une partie, tests…).
@@ -502,7 +512,7 @@ func _autotest() -> void:
 
 func _clear(n: Node) -> void:
 	for c in n.get_children():
-		if c == net:
+		if c == net or c == updater:
 			continue
 		n.remove_child(c)
 		c.queue_free()
@@ -3167,6 +3177,15 @@ func _build_net_card(parent: Node) -> void:
 	v.custom_minimum_size = Vector2(420, 0)
 	v.add_theme_constant_override("separation", 8)
 	v.add_child(_label("À PLUSIEURS", "SectionLabel"))
+	# mise à jour proposée (dernière version publiée, ou celle d'un hôte plus récent)
+	var up := HBoxContainer.new()
+	up.add_theme_constant_override("separation", 6)
+	var up_lbl := _label("", "BodyLabel", UI.GOLD_HI)
+	up_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	up.add_child(up_lbl)
+	var up_btn := _btn("Mettre à jour", func(): updater.install(), "", "Télécharge la nouvelle version, l'installe à la place de celle-ci et relance le jeu", "PrimaryButton")
+	up.add_child(up_btn)
+	v.add_child(up)
 	v.add_child(_label("Jouer en ligne", "HeadingLabel"))
 	var nr := HBoxContainer.new()
 	nr.add_theme_constant_override("separation", 6)
@@ -3280,7 +3299,7 @@ func _build_net_card(parent: Node) -> void:
 	on.add_child(_btn("Quitter le salon", func(): _stop_auto(); net.leave(); net_msg = ""; _net_sent = {}; resume_data = {}; pick_mj = false; pick_ready = false; _setup_check(), "", "", "FlatButton"))
 	net_ui = {"off": off, "on": on, "port": port, "addr": addr, "status": st, "code_row": cr, "code": code,
 		"lobby": lob, "seats": seats, "mj": mjc, "chat": chat, "resume_row": resume_row, "resume_lbl": resume_lbl,
-		"saves": saves_box}
+		"saves": saves_box, "up": up, "up_lbl": up_lbl, "up_btn": up_btn}
 	_fill_chat()
 	_fill_saves()
 
@@ -3389,12 +3408,41 @@ func _forget_reconnect() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(RECONNECT_FILE))
 
 
+## Ligne « mise à jour » du cadre en ligne : version proposée, ou l'étape en cours.
+func _fill_update_row() -> void:
+	if not net_ui.has("up") or not is_instance_valid(updater):
+		return   # updater libéré avant net à la fermeture du jeu
+	var o: Dictionary = updater.offer
+	var t: String = updater.message
+	if t == "" and not o.is_empty():
+		t = "Nouvelle version %s disponible (tu as la %s)." % [o.v, Version.current()]
+		if o.why != "":
+			t += " " + o.why
+	net_ui.up.visible = t != ""
+	net_ui.up_lbl.text = t
+	net_ui.up_btn.visible = not o.is_empty() and updater.state in ["", "error"]
+	net_ui.up_btn.text = "Mettre à jour" if updater.state == "" else "Réessayer"
+
+
+## Versions incompatibles (net.gd). Celui qui a le jeu le plus ancien se met à jour :
+## vers la version de l'autre au moins, jamais vers une plus ancienne.
+func _on_version_refused(upgrade: String, v: String) -> void:
+	match upgrade:
+		"me":
+			updater.want(v, "Il faut au moins la %s pour jouer avec cette partie." % v)
+		"both":
+			updater.check_latest("Installez tous deux la dernière version pour jouer ensemble.")
+	if g == null:
+		_fill_net_card()
+
+
 func _fill_net_card() -> void:
 	if net_ui.is_empty():
 		return
 	var on: bool = net.is_online()
 	net_ui.off.visible = not on
 	net_ui.on.visible = on
+	_fill_update_row()
 	net_ui.status.text = net.status if net.status != "" else net_msg
 	net_ui.status.visible = net_ui.status.text != ""
 	net_ui.code_row.visible = net.role == "host" and net.code != ""

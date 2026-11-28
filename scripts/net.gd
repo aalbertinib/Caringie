@@ -7,6 +7,7 @@ extends Node
 
 const D = preload("res://scripts/data.gd")
 const Look = preload("res://scripts/look.gd")
+const Version = preload("res://scripts/version.gd")
 
 signal lobby_changed
 signal status_changed
@@ -19,6 +20,9 @@ signal chat_changed
 signal peer_back(peer: int, entry: Dictionary)
 signal key_received(key: String, game_id: String)
 signal closed(reason: String)
+## Versions incompatibles. upgrade : "me" (ce jeu est le plus ancien), "them" (l'autre),
+## "both" (même numéro, protocoles différents) ; v : la version de l'autre.
+signal version_refused(upgrade: String, v: String)
 
 const PORT := 24680
 const MAX_CLIENTS := 4   # 5 maisons jouables, dont celle de l'hôte
@@ -57,6 +61,14 @@ const TEST_TOKEN := "nettest"  # jeton fixe des tests réseau (--nettest-*)
 var _thread: Thread
 var _upnp: UPNP
 var _upnp_port := 0
+## Poignée de main des versions : avant toute RPC, pendant l'authentification de
+## SceneMultiplayer (send_auth, octets bruts : indépendante de la table des RPC).
+## Son format ne change JAMAIS : c'est lui qui permet à deux versions de se parler.
+## Client -> hôte : JSON {"caringie": "hello", "v": version, "p": protocole}.
+## Hôte -> client : JSON {"caringie": "welcome" | "refuse", "v", "p"}.
+const AUTH_TIMEOUT := 10.0
+const MAX_AUTH := 512
+var _proto := ""           # Version.protocol(), calculé une fois
 
 
 func _ready() -> void:
@@ -203,11 +215,87 @@ func leave() -> void:
 
 
 ## Les clients ne parlent qu'à l'hôte : pas de relais entre clients, jamais d'objets décodés.
+## Personne n'est connecté (aucune RPC) avant d'avoir montré une version compatible.
 func _lock_down() -> void:
 	var sm := multiplayer as SceneMultiplayer
 	if sm != null:
 		sm.server_relay = false
 		sm.allow_object_decoding = false
+		sm.auth_timeout = AUTH_TIMEOUT
+		sm.auth_callback = _on_auth
+		if not sm.peer_authenticating.is_connected(_on_authenticating):
+			sm.peer_authenticating.connect(_on_authenticating)
+			sm.peer_authentication_failed.connect(_on_auth_failed)
+
+
+func my_version() -> Dictionary:
+	if _proto == "":
+		_proto = Version.protocol()
+	return {"v": Version.current(), "p": _proto}
+
+
+func _auth_send(id: int, kind: String) -> void:
+	var m := my_version()
+	m["caringie"] = kind
+	(multiplayer as SceneMultiplayer).send_auth(id, JSON.stringify(m).to_utf8_buffer())
+
+
+## Pair en cours d'authentification : le client se présente, l'hôte attend.
+func _on_authenticating(id: int) -> void:
+	if role == "client" and id == 1:
+		_auth_send(1, "hello")
+
+
+## Message d'authentification reçu (hôte : la présentation ; client : la réponse).
+func _on_auth(id: int, data: PackedByteArray) -> void:
+	var sm := multiplayer as SceneMultiplayer
+	var m = JSON.parse_string(data.get_string_from_utf8()) if data.size() <= MAX_AUTH else null
+	if not m is Dictionary or not Version.valid(str(m.get("v", ""))):
+		if role == "host":
+			multiplayer.multiplayer_peer.disconnect_peer(id)
+		return
+	var theirs := {"v": str(m.v), "p": str(m.get("p", ""))}
+	var meet := Version.meet(my_version(), theirs)
+	if role == "host" and m.get("caringie") == "hello":
+		_auth_send(id, "welcome" if meet.ok else "refuse")
+		if meet.ok:
+			sm.complete_auth(id)
+		else:
+			_add_chat(0, _refused_line(meet.upgrade, theirs.v))
+			version_refused.emit(meet.upgrade, theirs.v)
+			_kick(id, 1.0)
+	elif role == "client" and id == 1:
+		if m.get("caringie") == "welcome" and meet.ok:
+			sm.complete_auth(1)
+			return
+		refused = true
+		version_refused.emit(meet.upgrade, theirs.v)
+		_fail.call_deferred(_refuse_reason(meet.upgrade, theirs.v))
+
+
+func _on_auth_failed(id: int) -> void:
+	if role == "client" and id == 1 and not refused:
+		_fail.call_deferred("L'hôte n'a pas répondu à la vérification des versions (il a peut-être un jeu trop ancien).")
+
+
+## Client : pourquoi l'hôte et lui ne jouent pas ensemble.
+func _refuse_reason(upgrade: String, host_v: String) -> String:
+	match upgrade:
+		"me":
+			return "Ton jeu (%s) est plus ancien que celui de l'hôte (%s) et n'est pas compatible : mets-le à jour." % [Version.current(), host_v]
+		"them":
+			return "L'hôte a un jeu plus ancien (%s) que le tien (%s), pas compatible : il doit le mettre à jour." % [host_v, Version.current()]
+	return "Ton jeu et celui de l'hôte portent le même numéro (%s) mais ne sont pas compatibles (versions de développement) : installez tous deux la dernière version." % host_v
+
+
+## Hôte : ligne du salon quand un joueur est refusé pour sa version.
+func _refused_line(upgrade: String, v: String) -> String:
+	match upgrade:
+		"me":
+			return "Un joueur avec un jeu plus récent (%s) n'a pas pu entrer : mets ton jeu à jour." % v
+		"them":
+			return "Un joueur avec un jeu plus ancien (%s) n'a pas pu entrer : il doit le mettre à jour." % v
+	return "Un joueur avec un jeu incompatible (%s) n'a pas pu entrer." % v
 
 
 ## Hôte : vrai si ce client envoie trop de demandes ; il est alors coupé.

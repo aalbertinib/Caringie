@@ -41,6 +41,8 @@ Most work needs no stage: do not invent one.
 | `scripts/ui_theme.gd` | display only: colour tokens (text ≥ 4.5:1), font sizes, the `Theme` set on the root window, contrast helpers |
 | `scripts/main.gd` | setup screen, game UI, turn sequencing |
 | `scripts/net.gd` | online play (ENet + UPnP, `caringie://join/adresse:port/jeton` links; no token, no lobby): lobby with chat, ready, one optional game master, who plays each free house; host-authoritative — clients send orders, the host runs `game.gd` and sends the whole state back (`Game.to_state`/`load_state`) |
+| `scripts/version.gd` | game version (`application/config/version`, stamped from the release tag) and online compatibility: `NET_PROTOCOL` (bump on a breaking change the RPC fingerprint misses) + Godot version + `net.gd` RPC table; checked in the SceneMultiplayer auth step before any RPC, the older side must upgrade |
+| `scripts/updater.gd` | exported builds only: checks GitHub releases (`caringie/update/repo`, stamped by the release workflow), downloads this OS's zip, checks its sha256, swaps the files, relaunches; never downgrades |
 | `scripts/hud_panel.gd` | display only: floating panel (fold, close, corner resize) used by `main.gd`; layout saved to `user://interface.cfg` |
 | `scripts/map_view.gd` | board image + recolour shader (`assets/map/`), province names as `Label`s, unit sprites, clicks |
 | `tools/` | Python sources for `assets/map/` and `assets/units/` (ignored by Godot) |
