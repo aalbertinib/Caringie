@@ -114,17 +114,96 @@ func host(port: int, resume_info := {}, fixed_token := "") -> String:
 	return ""
 
 
-## Lien d'invitation : caringie://join/adresse:port/jeton
+## Lien d'invitation : caringie://join/<code codé>. Le code « adresse:port/jeton » y
+## est brouillé (octets mêlés à une clé fixe, puis base64 d'URL) : l'adresse IP ne se lit
+## pas en clair dans le lien partagé. Ce n'est pas un chiffrement : le jeton reste la
+## seule protection (sans lui, personne n'entre). Un code en clair reste accepté.
 const SCHEME := "caringie"
+const _MIX := "Almyr-trone-vacant"
 
 
 func link() -> String:
-	return "%s://join/%s" % [SCHEME, code] if code != "" else ""
+	return "%s://join/%s" % [SCHEME, encode_code(code)] if code != "" else ""
 
 
 ## Code à donner : adresse:port/jeton.
 func _set_code(addr: String) -> void:
 	code = "%s/%s" % [addr, token]
+
+
+## Hôte : l'adresse mise dans le lien (adresse publique, réseau privé…) ; "" : rien à changer.
+func set_public_addr(addr: String) -> String:
+	addr = addr.strip_edges()
+	if role != "host" or addr == "":
+		return "Héberge d'abord une partie."
+	if addr.count(":") == 0:
+		addr += ":%d" % _port_of_code()
+	var h := addr.substr(0, addr.rfind(":"))
+	var p := addr.substr(addr.rfind(":") + 1).to_int()
+	if h == "" or p <= 0 or p > 65535 or h.contains("/"):
+		return "Adresse invalide : attendu « adresse » ou « adresse:port »."
+	_set_code(addr)
+	lobby_changed.emit()
+	return ""
+
+
+func _port_of_code() -> int:
+	var a := code.get_slice("/", 0)
+	return a.substr(a.rfind(":") + 1).to_int() if a.contains(":") else PORT
+
+
+static func _mix(b: PackedByteArray) -> PackedByteArray:
+	var k := _MIX.to_utf8_buffer()
+	var out := b.duplicate()
+	for i in out.size():
+		out[i] = out[i] ^ k[i % k.size()] ^ ((i * 37 + 11) & 0xff)
+	return out
+
+
+## « adresse:port/jeton » -> texte court pour le lien. Forme 1 : IPv4, port, jeton
+## hexadécimal (15 octets) ; forme 0 : le code tel quel (nom d'hôte, IPv6, autre jeton).
+static func encode_code(raw: String) -> String:
+	if raw == "":
+		return ""
+	var b := PackedByteArray()
+	var addr := raw.get_slice("/", 0)
+	var tk := raw.substr(addr.length() + 1)
+	var host := addr.substr(0, addr.rfind(":")) if addr.count(":") == 1 else ""
+	var port := addr.substr(addr.rfind(":") + 1).to_int() if addr.count(":") == 1 else 0
+	var parts := host.split(".")
+	var v4 := parts.size() == 4 and Array(parts).all(func(x): return x.is_valid_int() and x.to_int() >= 0 and x.to_int() <= 255)
+	if v4 and port > 0 and port <= 65535 and tk.length() % 2 == 0 and tk.is_valid_hex_number() and tk.length() <= 64:
+		b.append(1)
+		for x in parts:
+			b.append(x.to_int())
+		b.append(port >> 8)
+		b.append(port & 0xff)
+		b.append_array(tk.hex_decode())
+	else:
+		b.append(0)
+		b.append_array(raw.to_utf8_buffer())
+	return Marshalls.raw_to_base64(_mix(b)).replace("+", "-").replace("/", "_").replace("=", "")
+
+
+## Inverse de encode_code ; "" si le texte n'en vient pas.
+static func decode_code(s: String) -> String:
+	s = s.strip_edges().replace("-", "+").replace("_", "/")
+	if s == "" or s.length() > 400 or s.length() % 4 == 1:   # % 4 == 1 : jamais du base64
+		return ""
+	for c in s:
+		if not (c >= "0" and c <= "9" or c >= "a" and c <= "z" or c >= "A" and c <= "Z" or c == "+" or c == "/"):
+			return ""
+	while s.length() % 4 != 0:
+		s += "="
+	var b := _mix(Marshalls.base64_to_raw(s))
+	if b.is_empty():
+		return ""
+	if b[0] == 1 and b.size() >= 8:
+		return "%d.%d.%d.%d:%d/%s" % [b[1], b[2], b[3], b[4], (b[5] << 8) | b[6], b.slice(7).hex_encode()]
+	if b[0] == 0:
+		var t := b.slice(1).get_string_from_utf8()
+		return t if t.contains("/") else ""
+	return ""
 
 
 ## Jeton bien formé : 1 à 64 lettres ou chiffres ASCII.
@@ -137,13 +216,19 @@ static func _token_ok(t: String) -> bool:
 	return true
 
 
-## Code contenu dans un lien d'invitation (adresse:port/jeton) ; un code nu passe tel quel.
+## Code contenu dans un lien d'invitation (adresse:port/jeton), qu'il soit codé
+## (encode_code) ou en clair ; un code nu passe tel quel.
 static func parse_link(t: String) -> String:
 	t = t.strip_edges().trim_prefix("\"").trim_suffix("\"")
 	var pre := SCHEME + "://join/"
 	if t.to_lower().begins_with(pre):
 		t = t.substr(pre.length())
-	return t.trim_suffix("/").uri_decode()
+	t = t.trim_suffix("/").uri_decode()
+	if not t.contains("/") and not t.contains(":"):
+		var d := decode_code(t)
+		if d != "":
+			return d
+	return t
 
 
 ## Se reconnecter à une partie en cours avec la clé reçue au lancement.
@@ -151,7 +236,7 @@ func rejoin(addr: String, key: String) -> String:
 	var err := join(addr)
 	if err == "":
 		rejoin_key = key
-		_set_status("Reconnexion à %s…" % last_addr)
+		_set_status("Reconnexion à l'hôte…")
 	return err
 
 
@@ -178,13 +263,13 @@ func join(addr: String) -> String:
 		return "Adresse invalide : attendu « adresse:port »."
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_client(h, port) != OK:
-		return "Impossible de joindre %s." % addr
+		return "Impossible de joindre l'hôte (adresse du lien invalide ?)."
 	_lock_down()
 	multiplayer.multiplayer_peer = peer
 	role = "client"
 	token = tk
 	lobby = {}
-	_set_status("Connexion à %s:%d…" % [h, port])
+	_set_status("Connexion à l'hôte…")
 	return ""
 
 
@@ -364,10 +449,10 @@ func _upnp_done(u: UPNP, port: int, ext: String) -> void:
 		_upnp = u
 		_upnp_port = port
 		_set_code("%s:%d" % [ext, port])
-		_set_status("Box ouverte automatiquement. Donne ce code aux autres joueurs.")
+		_set_status("Box ouverte automatiquement. Copie le lien d'invitation et donne-le aux autres joueurs.")
 	else:
 		_set_code("%s:%d" % [lan[0] if not lan.is_empty() else "127.0.0.1", port])
-		_set_status("Ouverture automatique impossible (UPnP). Même réseau local : ce code suffit. Par Internet : redirige le port UDP %d de ta box vers ce PC et donne ton adresse publique, ou utilisez un réseau privé (Tailscale, ZeroTier) et son adresse." % port)
+		_set_status("Ouverture automatique impossible (UPnP). Même réseau local : le lien suffit. Par Internet : redirige le port UDP %d de ta box vers ce PC et mets ton adresse publique dans « Adresse du lien », ou utilisez un réseau privé (Tailscale, ZeroTier) et son adresse." % port)
 
 
 static func local_addresses() -> Array:

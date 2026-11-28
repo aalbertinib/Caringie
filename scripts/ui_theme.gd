@@ -35,6 +35,9 @@ const FS_HERO := 44
 
 static var serif: Font
 static var serif_bold: Font
+static var sans: Font          # police du texte courant (celle de Godot, réglée ici)
+## Rendu du texte (réglage « Rendu du texte ») : "net", "lisse", "lcd" ou "msdf".
+static var text_mode := "net"
 
 
 static func _fonts() -> void:
@@ -45,6 +48,41 @@ static func _fonts() -> void:
 	serif_bold = SystemFont.new()
 	serif_bold.font_names = serif.font_names
 	serif_bold.font_weight = 700
+	sans = ThemeDB.fallback_font.duplicate()
+	apply_text(text_mode)
+
+
+## Rendu du texte de toute l'interface, sur les polices elles-mêmes (le thème suit) :
+## net : contours calés sur les pixels, sans position sous-pixel (le plus net) ;
+## lisse : réglages d'origine de Godot ; lcd : lissage sous-pixel des écrans LCD ;
+## msdf : glyphes vectoriels, nets à toutes les tailles (un peu plus doux en petit).
+static func apply_text(mode: String) -> void:
+	text_mode = mode
+	if serif == null:
+		return
+	for f in [sans, serif, serif_bold]:
+		f.set("multichannel_signed_distance_field", mode == "msdf")
+		f.set("msdf_pixel_range", 8)
+		f.set("generate_mipmaps", mode == "msdf")
+		f.set("antialiasing", TextServer.FONT_ANTIALIASING_LCD if mode == "lcd" else TextServer.FONT_ANTIALIASING_GRAY)
+		f.set("hinting", TextServer.HINTING_NORMAL if mode in ["net", "lcd"] else TextServer.HINTING_LIGHT)
+		f.set("subpixel_positioning", TextServer.SUBPIXEL_POSITIONING_DISABLED if mode in ["net", "lcd"] else TextServer.SUBPIXEL_POSITIONING_AUTO)
+		f.set("force_autohinter", false)
+
+
+## Police vectorielle (MSDF) pour le texte posé sur la carte, qui est agrandie et
+## réduite par le zoom : un rendu en pixels y serait flou.
+static func map_font(bold: bool, italic := false) -> SystemFont:
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(["Georgia", "Cambria", "Times New Roman", "serif"])
+	if bold:
+		f.font_weight = 700
+	f.font_italic = italic
+	f.multichannel_signed_distance_field = true
+	f.msdf_pixel_range = 16
+	f.msdf_size = 64
+	f.generate_mipmaps = true
+	return f
 
 
 # --- Contraste -------------------------------------------------------------------
@@ -122,6 +160,7 @@ static func _button(th: Theme, type: String, bg: Color, hi: Color, fg: Color, fg
 static func build() -> Theme:
 	_fonts()
 	var th := Theme.new()
+	th.default_font = sans
 	th.default_font_size = FS_BODY
 
 	th.set_color("font_color", "Label", TEXT)

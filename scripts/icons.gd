@@ -1,0 +1,79 @@
+extends RefCounted
+## Icônes de l'interface : petits dessins vectoriels (SVG écrits ici, propres au
+## projet), rendus en texture à la demande et gardés en cache. Affichage seulement.
+## La texture est rendue OVERSAMPLE fois plus grande que sa taille affichée
+## (set_size_override) : elle reste nette quand l'interface est agrandie.
+
+const UI = preload("res://scripts/ui_theme.gd")
+
+## Facteur de suréchantillonnage (main.gd le monte sur les grands écrans).
+static var oversample := 2.0
+static var _cache := {}
+
+## Tracés sur une grille 24×24, trait de 2 (couleur posée à la volée).
+## FILL : remplacé par la couleur, pour les formes pleines.
+const SHAPES := {
+	"target": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>',
+	"heroes": '<circle cx="12" cy="7.5" r="4"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/>',
+	"journal": '<path d="M6 3h11a2 2 0 0 1 2 2v16H8a2 2 0 0 1-2-2z"/><path d="M6 19a2 2 0 0 1 2-2h11"/><path d="M10 7h6M10 11h6"/>',
+	"influence": '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z"/>',
+	"game": '<path d="M7 4h10v5a5 5 0 0 1-10 0z"/><path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4"/><path d="M12 14v4M8 21h8M9 18h6"/>',
+	"rules": '<path d="M2 5c3-1.5 6.5-1.5 10 1v14c-3.5-2.5-7-2.5-10-1z"/><path d="M22 5c-3-1.5-6.5-1.5-10 1v14c3.5-2.5 7-2.5 10-1z"/>',
+	"settings": '<circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/><circle cx="12" cy="12" r="7"/>',
+	"hide": '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path d="M3 3l18 18"/>',
+	"eye": '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+	"home": '<path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
+	"map": '<path d="M9 3L3 5.5v15.5l6-2.5 6 2.5 6-2.5V3l-6 2.5z"/><path d="M9 3v15.5M15 5.5V21"/>',
+	"crown": '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/><path d="M5 22h14"/>',
+	"orders": '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
+	"menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
+	"help": '<circle cx="12" cy="12" r="10"/><path d="M9.2 9.2a3 3 0 1 1 4.2 2.7c-.9.4-1.4 1.1-1.4 2.1"/><circle cx="12" cy="17.5" r=".6" fill="FILL"/>',
+	"tutorial": '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3.5 2.5 8.5 2.5 12 0v-5"/><path d="M22 9v6"/>',
+	"quit": '<path d="M12 2v10"/><path d="M6.3 5.8a8 8 0 1 0 11.4 0"/>',
+	"exit": '<path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5"/><path d="M15 8l4 4-4 4M19 12H9"/>',
+	"play": '<path d="M7 4l13 8-13 8z"/>',
+	"save": '<path d="M5 3h11l4 4v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M8 3v5h7V3M7 21v-7h10v7"/>',
+	"move": '<path d="M4 12h14"/><path d="M13 6l6 6-6 6"/>',
+	"supply": '<path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>',
+	"attack": '<path d="M14.5 3H21v6.5L10 20.5 3.5 14z"/><path d="M2 22l4-4M6.5 13.5l4 4"/>',
+	"duel": '<path d="M3 3l11 11M3 3v4M3 3h4"/><path d="M21 3L10 14M21 3v4M21 3h-4"/><path d="M5 17l2 2M19 17l-2 2M4 21l3-3M20 21l-3-3"/>',
+	"recruit": '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/><path d="M12 8v7M8.5 11.5h7"/>',
+	"quest": '<circle cx="12" cy="12" r="10"/><path d="M15.5 8.5l-2 5-5 2 2-5z"/>',
+	"ether": '<path d="M12 2c.8 5 2 6.2 7 7-5 .8-6.2 2-7 7-.8-5-2-6.2-7-7 5-.8 6.2-2 7-7z"/><path d="M19 15c.3 2 .9 2.7 3 3-2.1.3-2.7.9-3 3-.3-2.1-.9-2.7-3-3 2.1-.3 2.7-1 3-3z"/>',
+	"check": '<path d="M4 12.5l5 5L20 6.5"/>',
+	"close": '<path d="M6 6l12 12M18 6L6 18"/>',
+	"undo": '<path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
+	"copy": '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/>',
+	"link": '<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1.5 1.5"/><path d="M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1.5-1.5"/>',
+	"info": '<circle cx="12" cy="12" r="10"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="FILL"/>',
+	"warn": '<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><circle cx="12" cy="18" r=".6" fill="FILL"/>',
+	"sound": '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+	"next": '<path d="M9 5l7 7-7 7"/>',
+	"prev": '<path d="M15 5l-7 7 7 7"/>',
+	"end_turn": '<path d="M5 4l9 8-9 8z"/><path d="M18 4v16"/>',
+	"chat": '<path d="M4 5h16v11H9l-5 4z"/>',
+	"dot": '<circle cx="12" cy="12" r="4" fill="FILL"/>',
+}
+
+
+## Texture de l'icône `name`, carrée, `px` pixels affichés, dessinée en `col`.
+static func tex(name: String, px := 20, col := UI.TEXT) -> Texture2D:
+	var key := "%s|%d|%s|%.2f" % [name, px, col.to_html(), oversample]
+	if _cache.has(key):
+		return _cache[key]
+	var hex := col.to_html(false)
+	var body: String = SHAPES.get(name, SHAPES.dot).replace("FILL", "#" + hex)
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#%s" stroke-opacity="%.3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">%s</svg>' % [hex, col.a, body]
+	var img := Image.new()
+	if img.load_svg_from_string(svg, px * oversample / 24.0) != OK:
+		img = Image.create(px, px, false, Image.FORMAT_RGBA8)
+	img.generate_mipmaps()
+	var t := ImageTexture.create_from_image(img)
+	t.set_size_override(Vector2i(px, px))
+	_cache[key] = t
+	return t
+
+
+## Vide le cache (après un changement de suréchantillonnage).
+static func clear() -> void:
+	_cache.clear()
