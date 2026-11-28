@@ -1,0 +1,274 @@
+extends Node
+## Mises à jour depuis les versions publiées sur GitHub (dépôt : caringie/update/repo dans
+## project.godot). Seulement dans un jeu exporté : jamais depuis l'éditeur.
+## On ne redescend jamais : une version n'est proposée que si elle est plus récente.
+## Installer : télécharge l'archive de ce système, vérifie son empreinte (sha256 donnée par
+## GitHub), remplace les fichiers du jeu à côté de l'exécutable puis relance le jeu.
+## Dossier protégé (Program Files…) ou système inconnu : ouvre la page de la version.
+
+const Version = preload("res://scripts/version.gd")
+
+signal changed
+
+const API := "https://api.github.com/repos/%s/releases/%s"
+const UA := "Caringie-updater"
+const DIR := "user://update/"
+const CLEANUP := DIR + "cleanup.txt"   # anciens fichiers (.old) à effacer au lancement suivant
+const MAX_ZIP := 512 << 20
+
+## Version proposée : {"v", "zip" (adresse de l'archive), "digest", "page", "why"} ; {} : aucune.
+var offer := {}
+var state := ""      # "", "checking", "downloading", "installing", "error"
+var message := ""    # dernière erreur ou étape, pour l'écran de mise en place
+var _busy := false
+
+
+func _ready() -> void:
+	_cleanup()
+
+
+func repo() -> String:
+	return str(ProjectSettings.get_setting("caringie/update/repo", ""))
+
+
+## Vrai dans un jeu exporté pour Windows, Linux ou macOS, avec un dépôt renseigné.
+func enabled() -> bool:
+	return OS.has_feature("template") and repo() != "" and _os_suffix() != ""
+
+
+static func _os_suffix() -> String:
+	match OS.get_name():
+		"Windows":
+			return "windows"
+		"Linux":
+			return "linux"
+		"macOS":
+			return "macos"
+	return ""
+
+
+## La dernière version publiée est-elle plus récente ? Remplit offer si oui.
+func check_latest(why := "") -> void:
+	await _find("latest", why)
+
+
+## Une version précise (celle de l'hôte) ; à défaut la dernière, si elle est au moins aussi
+## récente. Jamais plus ancienne que ce jeu.
+func want(v: String, why: String) -> void:
+	if Version.compare(v, Version.current()) <= 0:
+		return
+	for tag in ["tags/v" + v.trim_prefix("v"), "tags/" + v.trim_prefix("v")]:
+		if await _find(tag, why):
+			return
+	await _find("latest", why, v)
+
+
+## Cherche une version (latest ou tags/…) ; vrai si elle est retenue dans offer.
+func _find(which: String, why: String, at_least := "") -> bool:
+	if not enabled() or _busy:
+		return false
+	_busy = true
+	state = "checking"
+	changed.emit()
+	var r: Variant = await _get_json(API % [repo(), which])
+	_busy = false
+	state = ""
+	if not r is Dictionary or r.get("draft", false):
+		changed.emit()
+		return false
+	var v := str(r.get("tag_name", "")).trim_prefix("v")
+	if not Version.valid(v) or Version.compare(v, Version.current()) <= 0 \
+			or (at_least != "" and Version.compare(v, at_least) < 0):
+		changed.emit()
+		return false
+	if not offer.is_empty() and Version.compare(str(offer.v), v) > 0:
+		changed.emit()
+		return true   # une version plus récente est déjà proposée
+	var zip := ""
+	var digest := ""
+	for a in r.get("assets", []):
+		if a is Dictionary and str(a.get("name", "")).ends_with("-%s.zip" % _os_suffix()):
+			zip = str(a.get("browser_download_url", ""))
+			digest = str(a.get("digest", "")) if a.get("digest") != null else ""
+	offer = {"v": v, "zip": zip, "digest": digest, "page": str(r.get("html_url", "")), "why": why}
+	message = ""
+	changed.emit()
+	return true
+
+
+func _get_json(url: String) -> Variant:
+	var h := HTTPRequest.new()
+	h.timeout = 15.0
+	add_child(h)
+	if h.request(url, ["User-Agent: " + UA, "Accept: application/vnd.github+json"]) != OK:
+		h.queue_free()
+		return null
+	var res: Array = await h.request_completed
+	h.queue_free()
+	if res[0] != HTTPRequest.RESULT_SUCCESS or res[1] != 200:
+		return null
+	return JSON.parse_string((res[3] as PackedByteArray).get_string_from_utf8())
+
+
+## Télécharge et installe offer, puis relance le jeu. En cas d'échec : message, et la page
+## de la version s'ouvre pour l'installer à la main.
+func install() -> void:
+	if offer.is_empty() or _busy:
+		return
+	if offer.zip == "" or not enabled():
+		_by_hand("Pas d'archive pour ce système : télécharge-la depuis la page de la version.")
+		return
+	var root := _install_root()
+	if root == "" or not _writable(root):
+		_by_hand("Le dossier du jeu est protégé en écriture : installe la nouvelle version à la main.")
+		return
+	_busy = true
+	state = "downloading"
+	message = "Téléchargement de la version %s…" % offer.v
+	changed.emit()
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(DIR))
+	var file := ProjectSettings.globalize_path(DIR + "caringie-%s.zip" % offer.v)
+	var h := HTTPRequest.new()
+	h.download_file = file
+	h.body_size_limit = MAX_ZIP
+	h.timeout = 600.0
+	add_child(h)
+	var res: Array = [HTTPRequest.RESULT_CANT_CONNECT, 0]
+	if h.request(offer.zip, ["User-Agent: " + UA]) == OK:
+		res = await h.request_completed
+	h.queue_free()
+	_busy = false
+	if res[0] != HTTPRequest.RESULT_SUCCESS or res[1] != 200:
+		_by_hand("Téléchargement impossible (code %d)." % res[1])
+		return
+	if offer.digest.begins_with("sha256:") and FileAccess.get_sha256(file) != offer.digest.substr(7).to_lower():
+		DirAccess.remove_absolute(file)
+		_by_hand("L'archive téléchargée est abîmée (empreinte différente) : rien n'a été changé.")
+		return
+	state = "installing"
+	message = "Installation de la version %s…" % offer.v
+	changed.emit()
+	var fail := _unpack(file, root)
+	DirAccess.remove_absolute(file)
+	if fail != "":
+		_by_hand(fail)
+		return
+	message = "Version %s installée : le jeu redémarre." % offer.v
+	changed.emit()
+	await get_tree().create_timer(0.8).timeout
+	if OS.get_name() == "macOS":
+		OS.create_process("open", ["-n", root])
+	else:
+		OS.create_process(OS.get_executable_path(), [])
+	get_tree().quit()
+
+
+func _by_hand(why: String) -> void:
+	_busy = false
+	state = "error"
+	message = why
+	changed.emit()
+	if not offer.is_empty() and offer.page != "":
+		OS.shell_open(offer.page)
+
+
+## Ce que l'archive remplace : le dossier de l'exécutable (Windows, Linux), le paquet .app (macOS).
+static func _install_root() -> String:
+	var exe := OS.get_executable_path()
+	if OS.get_name() == "macOS":
+		var app := exe.get_base_dir().get_base_dir().get_base_dir()   # …/Caringie.app/Contents/MacOS/Caringie
+		return app if app.ends_with(".app") else ""
+	return exe.get_base_dir()
+
+
+static func _writable(root: String) -> bool:
+	var probe := root.path_join(".caringie-write-test")
+	var f := FileAccess.open(probe, FileAccess.WRITE)
+	if f == null:
+		return false
+	f.close()
+	DirAccess.remove_absolute(probe)
+	return true
+
+
+## Remplace les fichiers de root par ceux de l'archive ; "" si c'est fait. Chaque fichier
+## est écrit à côté puis renommé (un exécutable en cours d'usage se renomme, il ne s'écrase
+## pas) ; l'ancien devient .old, effacé au prochain lancement. Au moindre échec, tout revient.
+func _unpack(zip_path: String, root: String) -> String:
+	var z := ZIPReader.new()
+	if z.open(zip_path) != OK:
+		return "Archive illisible."
+	var plan := []   # [chemin dans l'archive, destination]
+	for f in z.get_files():
+		if f.ends_with("/"):
+			continue
+		var rel := f
+		if OS.get_name() == "macOS":
+			var cut := f.find(".app/")
+			if cut < 0:
+				continue
+			rel = f.substr(cut + 5)
+		if rel == "" or rel.begins_with("/") or rel.contains("..") or rel.contains(":") or rel.contains("\\"):
+			z.close()
+			return "Archive suspecte (chemin %s) : rien n'a été changé." % f
+		plan.append([f, root.path_join(rel)])
+	if plan.is_empty():
+		z.close()
+		return "Archive vide pour ce système."
+	var done := []   # [destination, ancien fichier déplacé ou ""]
+	var fail := ""
+	for p in plan:
+		var dest: String = p[1]
+		DirAccess.make_dir_recursive_absolute(dest.get_base_dir())
+		var tmp := dest + ".new"
+		var w := FileAccess.open(tmp, FileAccess.WRITE)
+		if w == null:
+			fail = "Écriture impossible : %s." % dest.get_file()
+			break
+		w.store_buffer(z.read_file(p[0]))
+		w.close()
+		var old := ""
+		var perm := 0
+		if FileAccess.file_exists(dest):
+			perm = FileAccess.get_unix_permissions(dest)
+			old = dest + ".old"
+			if FileAccess.file_exists(old):
+				DirAccess.remove_absolute(old)
+			if DirAccess.rename_absolute(dest, old) != OK:
+				DirAccess.remove_absolute(tmp)
+				fail = "Fichier verrouillé : %s." % dest.get_file()
+				break
+		if DirAccess.rename_absolute(tmp, dest) != OK:
+			if old != "":
+				DirAccess.rename_absolute(old, dest)
+			fail = "Remplacement impossible : %s." % dest.get_file()
+			break
+		if OS.get_name() != "Windows":
+			var x: bool = dest.contains("/Contents/MacOS/") or dest.get_extension() in ["x86_64", "sh", "arm64"]
+			FileAccess.set_unix_permissions(dest, perm if perm != 0 else (0x1ED if x else 0x1A4))   # 755, 644
+		done.append([dest, old])
+	z.close()
+	if fail != "":
+		for d in done:   # retour en arrière
+			if d[1] != "":
+				DirAccess.remove_absolute(d[0])
+				DirAccess.rename_absolute(d[1], d[0])
+			else:
+				DirAccess.remove_absolute(d[0])
+		return fail + " Rien n'a été changé."
+	var olds := done.filter(func(d): return d[1] != "").map(func(d): return d[1])
+	var c := FileAccess.open(CLEANUP, FileAccess.WRITE)
+	if c != null:
+		c.store_string("\n".join(olds))
+		c.close()
+	return ""
+
+
+## Efface les anciens fichiers laissés par la dernière mise à jour.
+func _cleanup() -> void:
+	if not FileAccess.file_exists(CLEANUP):
+		return
+	for p in FileAccess.get_file_as_string(CLEANUP).split("\n", false):
+		if p.ends_with(".old") and FileAccess.file_exists(p):
+			DirAccess.remove_absolute(p)
+	DirAccess.remove_absolute(CLEANUP)

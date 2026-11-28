@@ -34,6 +34,23 @@ jobs:
         with:
           templates: "true"
 
+      # The tag is the version (v1.2.3 -> 1.2.3); the repository is where the game looks for updates.
+      - name: Stamp version
+        run: |
+          set -euo pipefail
+          v="${TAG#v}"
+          if ! [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            if [ "${{ github.event_name }}" = "release" ]; then
+              echo "::error::Release tag '$TAG' is not a version (expected v1.2.3 or 1.2.3)"; exit 1
+            fi
+            v="0.0.0-dev+${GITHUB_SHA::7}"
+          fi
+          sed -i "s|^config/version=.*|config/version=\"$v\"|" project.godot
+          sed -i "s|^update/repo=.*|update/repo=\"${GITHUB_REPOSITORY}\"|" project.godot
+          short="${v%%[-+]*}"
+          sed -i "s|^application/short_version=.*|application/short_version=\"$short\"|; s|^application/version=.*|application/version=\"$short\"|" export_presets.cfg
+          grep -E '^(config/version|update/repo)=' project.godot
+
       - name: Import project
         run: godot --headless --path . --import
 
