@@ -228,7 +228,7 @@ static func build() -> Theme:
 	# variations de libellés
 	_label_var(th, "TitleLabel", GOLD, FS_H1, serif_bold)
 	_label_var(th, "HeadingLabel", GOLD_HI, FS_H3, serif_bold)
-	_label_var(th, "SectionLabel", FAINT, 12, null)  # petites capitales des sections
+	_label_var(th, "SectionLabel", FAINT, FS_SMALL, null)  # petites capitales des sections (14 px : taille minimale du texte)
 	_label_var(th, "MutedLabel", MUTED, FS_SMALL, null)
 	_label_var(th, "BodyLabel", TEXT, FS_BODY, null)
 
