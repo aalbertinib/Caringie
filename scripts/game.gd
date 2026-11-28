@@ -30,6 +30,7 @@ var move_order := {}    # {"budget": 3, "ids": {uid: true}}
 var active_hero := -1
 var hap := 0            # actions de héros restantes pour active_hero
 var fired := {}         # tour de D.EVENTS -> true quand l'événement a eu lieu
+var pr_hist := {}       # maison joueuse -> Prestige au début de chaque tour (indice = tour − 1), puis à la fin
 
 
 # --- Mise en place -----------------------------------------------------------
@@ -269,7 +270,7 @@ static func popup_for(p: Dictionary, pid: String) -> bool:
 
 const STATE_KEYS := ["turn", "order", "cur", "humans", "provinces", "regions", "units", "heroes",
 	"players", "allies", "alive", "quests", "ether_prov", "logs", "popups", "next_id", "over",
-	"winner", "win_reason", "move_order", "active_hero", "hap", "fired"]
+	"winner", "win_reason", "move_order", "active_hero", "hap", "fired", "pr_hist"]
 
 
 ## Copie de tout l'état de jeu (types simples seulement : envoyable sur le réseau).
@@ -305,6 +306,7 @@ func dist_map(from: int) -> Dictionary:
 # --- Déroulé des tours -------------------------------------------------------
 
 func begin_round() -> void:
+	_note_prestige(turn - 1)
 	log_msg("— Tour %d —" % turn, "", -1, "turn")
 	quests = quests.filter(func(q): return not q.closed and turn < q.ann + 4)
 	if turn % 3 == 0:
@@ -379,7 +381,22 @@ func end_turn() -> void:
 	begin_turn()
 
 
+## Garde le Prestige de chaque maison à l'indice `at` de pr_hist (trous comblés
+## par la dernière valeur connue). Sert au graphique de fin de partie.
+func _note_prestige(at: int) -> void:
+	for pid in order:
+		var h: Array = pr_hist.get(pid, [])
+		while h.size() < at:
+			h.append(h.back() if not h.is_empty() else 0)
+		if h.size() == at:
+			h.append(players[pid].pr)
+		else:
+			h[at] = players[pid].pr
+		pr_hist[pid] = h
+
+
 func _win(pid: String, why: String) -> void:
+	_note_prestige(turn)
 	over = true
 	winner = pid
 	win_reason = why
