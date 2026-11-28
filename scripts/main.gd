@@ -1496,7 +1496,7 @@ func _build_settings(parent: Control, y := 0.0):
 	v.add_child(_label("Glisser la barre de titre d'un panneau le déplace ; son coin le redimensionne ; double clic sur le titre : replier. H masque tous les panneaux ; Tab passe d'un bouton à l'autre (Entrée ou Espace l'active).", "MutedLabel"))
 	v.add_child(_btn("Réinitialiser la disposition des panneaux", _reset_layout, "", "Remet chaque panneau à sa place et à sa taille d'origine"))
 	_section(v, "Raccourcis")
-	v.add_child(_label("1 Sélection · O Ordres · 2 Héros · 3/J Journal · 4/I Influence · 5/P Partie · 6/R/F1 Règles · F10 Paramètres · H tout masquer · Tab bouton suivant · F vue d'ensemble · C recentrer sur la sélection · N compagnies prêtes à marcher · Ctrl+Z annuler · Entrée fin du tour · clic droit annuler · Échap fermer, annuler, sinon menu", "MutedLabel"))
+	v.add_child(_label("1 Sélection · O Ordres · 2 Héros · 3/J Journal · 4/I Influence · 5/P Partie · 6/R/F1 Règles · F10 Paramètres · H tout masquer · Tab bouton suivant · F vue d'ensemble · C recentrer sur la sélection · N compagnies prêtes à marcher · Page suiv./préc. province suivante (Maj : toutes) · Ctrl+Z annuler · Entrée fin du tour · clic droit annuler · Échap fermer, annuler, sinon menu", "MutedLabel"))
 	settings_panel = p
 	return p
 
@@ -3099,6 +3099,8 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 			_next_ready()
 		KEY_O, KEY_8, KEY_KP_8:
 			_set_panel("orders", not orders.visible)
+		KEY_PAGEDOWN, KEY_PAGEUP:
+			_step_prov(1 if k.keycode == KEY_PAGEDOWN else -1, k.shift_pressed)
 		KEY_Z:
 			if k.ctrl_pressed or k.meta_pressed:
 				_undo()
@@ -3107,6 +3109,26 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		_:
 			return
 	get_viewport().set_input_as_handled()
+
+
+## Page suivante / précédente : choisit la province suivante où tu as quelque chose
+## (tes provinces et celles où sont tes compagnies ou héros) ; Maj : toutes les provinces.
+## La carte se centre dessus : on joue la carte au clavier.
+func _step_prov(dir: int, everything: bool) -> void:
+	if g == null or mode != "":
+		return
+	var ids := []
+	for p in g.provinces:
+		if everything or p.owner == me or not g.units_in(p.id).filter(func(u): return g.ctrl(u.fac) == me).is_empty() \
+				or g.heroes_in(p.id).any(func(h): return h.fac == me):
+			ids.append(p.id)
+	if ids.is_empty():
+		return
+	ids.sort()
+	var i := ids.find(sel_prov)
+	var nxt: int = ids[0] if i < 0 and dir > 0 else (ids[-1] if i < 0 else ids[posmod(i + dir, ids.size())])
+	_close_pop()
+	_select_prov(nxt, true)
 
 
 ## N : province suivante (après celle choisie) où une de mes compagnies peut encore marcher.
@@ -3287,6 +3309,46 @@ func _fill_influence() -> void:
 
 ## Barre d'Influence : remplissage jusqu'à mon palier, crans aux paliers clés,
 ## un triangle par maison rivale à son palier.
+## Graphique de fin de partie : une ligne de Prestige par maison, tour par tour
+## (game.pr_hist) ; la tienne plus épaisse, avec un point à chaque tour.
+class PrChart extends Control:
+	var series: Array = []   # [valeurs, couleur, est-ce moi, nom]
+
+	func _draw() -> void:
+		var top := 0
+		var n := 0
+		for s in series:
+			for v in s[0]:
+				top = maxi(top, int(v))
+			n = maxi(n, s[0].size())
+		if n < 2:
+			return
+		top = maxi(top, 1)
+		var pad := Vector2(34, 10)
+		var w: float = size.x - pad.x - 8
+		var h: float = size.y - pad.y - 22
+		var font := get_theme_default_font()
+		draw_rect(Rect2(pad.x, pad.y, w, h), UI.SUNKEN)
+		for k in 5:   # graduations du Prestige
+			var val := roundi(top * k / 4.0)
+			var y := pad.y + h - h * val / float(top)
+			draw_line(Vector2(pad.x, y), Vector2(pad.x + w, y), Color(UI.BORDER, 0.6), 1.0)
+			draw_string(font, Vector2(0, y + 5), str(val), HORIZONTAL_ALIGNMENT_RIGHT, pad.x - 6, 12, UI.FAINT)
+		for t in range(0, n, maxi(1, n / 10)):   # tours sur l'axe du bas
+			var x := pad.x + w * t / float(n - 1)
+			# point t : Prestige au début du tour t + 1 ; le dernier : à la fin de la partie
+			draw_string(font, Vector2(x - 14, pad.y + h + 16), "Fin" if t == n - 1 else "T%d" % (t + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, 12, UI.FAINT)
+		for s in series:
+			var pts := PackedVector2Array()
+			for i in s[0].size():
+				pts.append(Vector2(pad.x + w * i / float(n - 1), pad.y + h - h * float(s[0][i]) / top))
+			if pts.size() >= 2:
+				draw_polyline(pts, s[1], 3.5 if s[2] else 2.0, true)
+			if s[2]:
+				for q in pts:
+					draw_circle(q, 3.0, s[1])
+
+
 class InfBar extends Control:
 	var n := 0
 	var fill := Color.WHITE
@@ -3322,6 +3384,16 @@ func _fill_end_screen() -> void:
 		head.add_child(_label(end_text, "BodyLabel"))
 	_section(end_box, "Classement")
 	_house_table(end_box)
+	if not g.pr_hist.is_empty():
+		_section(end_box, "Prestige tour par tour")
+		var ch := PrChart.new()
+		ch.series = []
+		for pid in g.order:
+			ch.series.append([g.pr_hist.get(pid, []), Look.col(pid), pid == me, g.fname(pid)])
+		ch.custom_minimum_size = Vector2(0, 200)
+		ch.tooltip_text = "
+".join(g.order.map(func(pid): return "%s : %s" % [g.fname(pid), " · ".join(g.pr_hist.get(pid, []).map(func(x): return str(x)))]))
+		end_box.add_child(ch)
 	_section(end_box, "Moments clés")
 	var keys: Array = g.logs.filter(func(l): return l.k in ["conquest", "end"] or (l.k in ["battle", "duel"] and g.fname(me) in l.m))
 	keys = keys.slice(0, 14)
@@ -3418,7 +3490,7 @@ func _fill_info() -> void:
 	info_box.add_child(_label("Repères : " + " · ".join(legend), "MutedLabel"))
 	info_box.add_child(_label("Hachures = province disputée (des ennemis du propriétaire y sont). Grand disque = capitale. Pastille colorée = compagnies (* = désorganisées ; point vert = peut encore marcher). Figurine sur disque = héros. Anneau doré = quête, violet = Éther. Montagnes : pas de passage. La carte est un placeholder : l'aide de jeu ne contient pas le plateau.", "MutedLabel"))
 	_section(info_box, "Commandes")
-	info_box.add_child(_label("Molette ou +/− : zoom · glisser : déplacer la carte · flèches/ZQSD : défiler · Origine : ta capitale · F ou double-clic dans le vide : vue d'ensemble · C : province choisie · N : compagnies qui peuvent encore marcher (pastille verte) · Ctrl+Z : annuler la dernière action (seul) · I : Influence · P : Partie · J : journal · H : masquer les panneaux · Tab : bouton suivant · Échap / clic droit : fermer, annuler · Entrée : fin du tour.", "MutedLabel"))
+	info_box.add_child(_label("Molette ou +/− : zoom · glisser : déplacer la carte · flèches/ZQSD : défiler · Origine : ta capitale · F ou double-clic dans le vide : vue d'ensemble · C : province choisie · N : compagnies qui peuvent encore marcher (pastille verte) · Page suivante / précédente : ta province suivante (Maj : toutes les provinces) · Ctrl+Z : annuler la dernière action (seul) · I : Influence · P : Partie · J : journal · H : masquer les panneaux · Tab : bouton suivant · Échap / clic droit : fermer, annuler · Entrée : fin du tour.", "MutedLabel"))
 
 
 # --- Journal ------------------------------------------------------------------
