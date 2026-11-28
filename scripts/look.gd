@@ -20,6 +20,68 @@ const DEFAULT := {
 	"bravecoeur": "orange", "danebois": "lgreen", "hautecime": "yellow", "lanceau": "violet",
 	"carmes": "green", "lucerne": "olive", "seurin": "dgreen", "curie": "red",
 }
+## Repère de forme par maison, dessiné près de ses pions : distingue les maisons
+## sans compter sur la couleur (daltonisme).
+const EMBLEM := {
+	"ceste": "circle", "pertuisane": "square", "contus": "triangle", "framee": "diamond",
+	"bravecoeur": "star", "danebois": "hexagon", "hautecime": "down", "lanceau": "cross",
+	"carmes": "pentagon", "lucerne": "ring", "seurin": "bar", "curie": "x", "routiers": "dot",
+}
+const EMBLEM_NAMES := {
+	"circle": "rond", "square": "carré", "triangle": "triangle", "diamond": "losange", "star": "étoile",
+	"hexagon": "hexagone", "down": "triangle pointe en bas", "cross": "croix", "pentagon": "pentagone",
+	"ring": "anneau", "bar": "barre", "x": "croix de saint André", "dot": "point",
+}
+
+
+## Polygone régulier de n côtés autour de c (rayon r, premier sommet en haut).
+static func _ngon(c: Vector2, r: float, n: int, rot := 0.0) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	for i in n:
+		var a := -PI / 2.0 + rot + TAU * i / n
+		pts.append(c + Vector2(cos(a), sin(a)) * r)
+	return pts
+
+
+## Dessine le repère de la maison f sur ci (CanvasItem), centré en c, rayon r.
+static func draw_emblem(ci: CanvasItem, f: String, c: Vector2, r: float, ink: Color, edge: Color) -> void:
+	var k: String = EMBLEM.get(f, "dot")
+	ci.draw_circle(c, r * 1.25, edge)   # pastille de fond, lisible sur toute couleur
+	match k:
+		"circle":
+			ci.draw_circle(c, r * 0.8, ink)
+		"square":
+			ci.draw_rect(Rect2(c - Vector2(r, r) * 0.7, Vector2(r, r) * 1.4), ink)
+		"triangle":
+			ci.draw_colored_polygon(_ngon(c, r * 0.95, 3), ink)
+		"down":
+			ci.draw_colored_polygon(_ngon(c, r * 0.95, 3, PI), ink)
+		"diamond":
+			ci.draw_colored_polygon(_ngon(c, r * 0.95, 4), ink)
+		"pentagon":
+			ci.draw_colored_polygon(_ngon(c, r * 0.9, 5), ink)
+		"hexagon":
+			ci.draw_colored_polygon(_ngon(c, r * 0.9, 6), ink)
+		"star":
+			var pts := PackedVector2Array()
+			for i in 10:
+				var a := -PI / 2.0 + TAU * i / 10.0
+				pts.append(c + Vector2(cos(a), sin(a)) * (r if i % 2 == 0 else r * 0.42))
+			ci.draw_colored_polygon(pts, ink)
+		"cross":
+			ci.draw_rect(Rect2(c - Vector2(r * 0.25, r * 0.85), Vector2(r * 0.5, r * 1.7)), ink)
+			ci.draw_rect(Rect2(c - Vector2(r * 0.85, r * 0.25), Vector2(r * 1.7, r * 0.5)), ink)
+		"x":
+			ci.draw_line(c + Vector2(-r, -r) * 0.7, c + Vector2(r, r) * 0.7, ink, r * 0.45)
+			ci.draw_line(c + Vector2(-r, r) * 0.7, c + Vector2(r, -r) * 0.7, ink, r * 0.45)
+		"ring":
+			ci.draw_arc(c, r * 0.62, 0, TAU, 20, ink, r * 0.4)
+		"bar":
+			ci.draw_rect(Rect2(c - Vector2(r * 0.85, r * 0.3), Vector2(r * 1.7, r * 0.6)), ink)
+		_:
+			ci.draw_circle(c, r * 0.4, ink)
+
+
 ## Héros nommés des maisons neutres : sprite dédié dans assets/units/pnj/.
 const NAMED := {"Freohild": "freohild", "Reynalt": "reynalt", "Veinhild": "veinhild"}
 

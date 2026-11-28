@@ -10,6 +10,7 @@ const Look = preload("res://scripts/look.gd")
 const UI = preload("res://scripts/ui_theme.gd")
 
 signal province_clicked(id: int)
+signal hovered(id: int)            # province survolée (-1 : aucune)
 signal cancel_requested           # clic droit sans glisser
 signal home_requested             # Origine ou bouton « Capitale »
 
@@ -22,6 +23,7 @@ var reach_fac := ""    # camp qui se déplace ("" = ignorer les troupes, cas des
 var flash := {}        # province -> couleur (ce que l'ordinateur vient de toucher)
 var peek := -1         # province survolée dans le journal
 var hover := -1
+var emblems := true    # repère de forme par maison près des pions (daltonisme)
 var ready_pid := ""    # maison dont on marque les compagnies qui peuvent encore marcher ("" : aucune)
 
 const BG := UI.BG
@@ -328,6 +330,7 @@ func _gui_input(ev: InputEvent) -> void:
 		var id := _pick(ev.position)
 		if id != hover:
 			hover = id
+			hovered.emit(id)
 			queue_redraw()
 	elif ev is InputEventMagnifyGesture:
 		_zoom_at(ev.position, zoom * ev.factor)
@@ -458,6 +461,8 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 		marks.draw_rect(box, BG, false, 1.5 * k)
 		var ink := UI.ink_on(Look.col(f))
 		marks.draw_string(font, box.position + Vector2(0, 14 * k), label, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(round(14 * k)), ink)
+		if emblems:  # forme de la maison, à gauche de la case
+			Look.draw_emblem(marks, f, box.position + Vector2(-7 * k, box.size.y / 2.0), 6.0 * k, Look.col(f), BG)
 		if groups[f].go:  # peut encore marcher ce tour : pastille verte au coin
 			var dot := box.position + Vector2(box.size.x, 0)
 			marks.draw_circle(dot, 6.5 * k, BG)
