@@ -1,0 +1,3739 @@
+extends Control
+## Écran de mise en place, interface de jeu et enchaînement des tours.
+## Disposition « carte pleine » : la carte occupe tout l'écran ; par-dessus,
+## barre du haut (ressources), portraits des héros à gauche, sélection en bas à
+## gauche, journal en haut à droite, fin du tour en bas à droite, barre du bas
+## au centre (vues, panneaux) ; Influence, Partie, Règles et Paramètres s'ouvrent
+## au centre. Les panneaux se déplacent (barre de titre), se replient, se ferment
+## et se redimensionnent (scripts/hud_panel.gd). Réglages : SETTINGS_FILE.
+## Couleurs, tailles et styles : scripts/ui_theme.gd (posé sur la fenêtre racine).
+
+const D = preload("res://scripts/data.gd")
+const Game = preload("res://scripts/game.gd")
+const AI = preload("res://scripts/ai.gd")
+const MapView = preload("res://scripts/map_view.gd")
+const Look = preload("res://scripts/look.gd")
+const UI = preload("res://scripts/ui_theme.gd")
+const HudPanel = preload("res://scripts/hud_panel.gd")
+const R = preload("res://scripts/rules_data.gd")
+const Net = preload("res://scripts/net.gd")
+
+var g
+var me := ""
+var map
+var sel_prov := -1
+var sel_units := {}
+var mode := ""          # "", "move", "hero_move"
+var mode_hero := -1
+
+# barre du haut
+var house_lbl: Label
+var whose_lbl: Label
+var stat_vals := {}     # clé -> [valeur, précision]
+var acts_lbl: RichTextLabel
+# panneaux flottants (scripts/hud_panel.gd)
+var layer: Control             # tout ce que Tab masque d'un coup
+var heroes_hud                 # HudPanel : portraits des héros du joueur
+var hero_bar: HFlowContainer   # … leur grille (passe à la ligne, défile au-delà)
+var _hero_n := -1              # héros montrés au dernier remplissage
+var ctx                        # HudPanel : province ou héros choisi
+var ctx_box: VBoxContainer
+var ctx_kind := "prov"         # "prov" ou "hero"
+var ctx_hero := -1
+var journal_hud                # HudPanel
+var journal: RichTextLabel
+var journal_detail: PanelContainer
+var journal_detail_lbl: Label
+var journal_filter := "all"    # "all", "me", "war"
+var log_view: Array = []       # entrées affichées, dans l'ordre des liens [url=i]
+var sel_log = null             # entrée choisie (Dictionary) ou null
+var pops := {}                 # "inf" / "info" -> HudPanel au centre
+var open_pop := ""
+var inf_box: VBoxContainer
+var info_box: VBoxContainer
+var dock_btns := {}            # clé -> bouton à bascule de la barre du bas
+var layout_io := true          # lire et écrire LAYOUT_FILE (pas pendant --shot)
+# règles (mise en place et jeu)
+var rules_panel                # HudPanel
+var rules_btns: Array = []     # [Toutes les règles] + une par section
+var rules_search: LineEdit
+var rules_view: RichTextLabel
+var rules_sel := -1            # -1 : toutes les sections
+var settings_panel             # HudPanel « Paramètres » (mise en place et jeu)
+## Réglages du joueur (SETTINGS_FILE) ; valeurs par défaut ici.
+var cfg := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
+	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true}
+var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
+var scale_note: Label          # Paramètres : taille de l'interface réellement appliquée
+var setup_cols: BoxContainer   # mise en place : ses deux cadres
+# fin du tour, fenêtres
+var turn_btn: Button
+var turn_hint: Label
+var dlg: AcceptDialog
+var end_dlg: ConfirmationDialog
+var end_msg: Label
+var end_ask := true       # demander confirmation si des actions restent
+var _enter_at := -10000   # ms du dernier appui sur Entrée resté sans effet (voir _enter_end_turn)
+var undo_stack: Array = []   # seul : [{s: Game.to_state(), what}] avant chaque action annulable
+var _undo_open_move := false # le dernier état gardé est celui d'avant l'ordre de marche en cours
+var undo_btn: Button
+## Actions sans dé qu'on peut annuler (seul) -> ce qu'affiche le bouton.
+const UNDO_WHAT := {"start_move": "déplacement", "move_units": "déplacement", "recruit": "recrutement",
+	"resupply": "ravitaillement", "influence": "Influence", "levy": "levée", "curie_dhuir": "Dhuir de la Curie",
+	"hero_move": "déplacement du héros", "do_quest": "quête", "ether": "Éther"}
+const UNDO_MAX := 30
+var toasts: VBoxContainer
+
+var pick_house := ""
+var pick_heroes := {}
+var pick_set := ""        # jeu de couleurs choisi ("" = celui de la maison)
+var pick_gender := {"dip": "m", "str": "m", "cha": "m"}
+var set_btns := {}
+var gender_btns := {}
+var house_btns := {}
+var setup_hint: Label
+
+var ai_running := false
+var ai_fast := false      # Échap pendant le tour de l'ordinateur : plus de pause
+var net                   # Node (scripts/net.gd) : partie en réseau, garde ses liens d'un écran à l'autre
+var net_wait := false     # client : ordre envoyé, en attente de l'état de l'hôte
+var net_msg := ""         # dernière raison de déconnexion, montrée à la mise en place
+var net_ui := {}          # éléments du cadre « Jouer en ligne »
+var _net_sent := {}       # dernier choix envoyé au salon
+var _net_last := PackedByteArray()   # hôte : dernier état envoyé (sans les messages)
+var _net_n := 0           # client : ordres envoyés ; l'état renvoie combien l'hôte en a traité
+var _net_acks := {}       # hôte : pair -> ordres traités
+var player_name := ""     # nom montré au salon
+var pick_mj := false      # en ligne : maître du jeu, sans maison
+var pick_ready := false   # client : prêt (l'hôte lance quand tous le sont)
+var is_mj := false
+var home := ""            # maison du joueur ("" : maître du jeu sans maison)
+var lead_peer := 1        # meneur : joue les maisons à "mj" (le MJ, sinon l'hôte)
+var _last_cur := ""       # maison dont c'était le tour au dernier rafraîchissement
+var ctrl := {}            # maison -> "ai", "player" ou "mj" : qui la joue
+var paused := false       # MJ : partie en pause
+var waiting := {}         # maison -> nom de son joueur déconnecté : partie suspendue tant que le meneur attend
+var away_panel: PanelContainer   # bandeau « partie suspendue » (choix du meneur)
+var away_box: VBoxContainer
+var game_id := ""         # nom du fichier de sauvegarde
+var _saved_turn := -1
+var resume_data := {}     # sauvegarde à reprendre ({} : nouvelle partie)
+var away := {}            # hôte : maisons reprises par l'ordinateur au départ de leur joueur
+const RECONNECT_FILE := "user://reconnect.cfg"   # client : de quoi revenir dans la partie en cours
+## Retour automatique : après une coupure en pleine partie, AUTO_TRIES essais espacés
+## de AUTO_DELAY s ; au lancement du jeu, un essai si la partie date de moins de AUTO_MAX_AGE s.
+const AUTO_TRIES := 12
+const AUTO_DELAY := 5.0
+const AUTO_MAX_AGE := 6 * 3600
+var auto_tries := 0       # essais de reconnexion automatique restants (0 : aucun en cours)
+var _auto_gen := 0        # numéro de la série d'essais (un minuteur d'une série annulée ne fait rien)
+var mj_box: VBoxContainer
+var mj_place := {}        # MJ : {"kind": "unit"/"hero", "id"} en attente d'une province
+var mj_fac := ""          # MJ : faction des compagnies ajoutées ("" : celle de la province)
+## Ordres qu'un client peut demander à l'hôte : signatures d'arguments admises (sans la maison).
+const NET_ACTS := {
+	"recruit": [[TYPE_INT, TYPE_STRING]], "resupply": [[TYPE_INT]],
+	"influence": [[TYPE_STRING], [TYPE_STRING, TYPE_INT]], "levy": [[TYPE_STRING]], "curie_dhuir": [[]],
+	"hero_move": [[TYPE_INT, TYPE_INT]], "do_quest": [[TYPE_INT, TYPE_STRING]],
+	"duel": [[TYPE_INT, TYPE_INT, TYPE_BOOL]], "ether": [[TYPE_INT, TYPE_STRING]],
+	"battle": [[TYPE_INT, TYPE_ARRAY, TYPE_STRING]], "move_units": [[TYPE_ARRAY, TYPE_INT]],
+	"start_move": [[]], "close_orders": [[]], "end_turn": [[]],
+}
+const MODAL_KINDS := ["event", "end"]   # les autres messages vont en notification
+const WAR_KINDS := ["battle", "conquest", "duel"]
+const KIND_COL := {"battle": UI.DANGER, "conquest": UI.GOLD, "duel": UI.GOLD,
+	"quest": UI.GOLD, "influence": UI.ETHER, "event": UI.ETHER}
+const TOP_H := 84.0       # hauteur réservée à la barre du haut (marge comprise)
+const DOCK_H := 66.0      # hauteur réservée à la barre du bas (marge comprise) : la sélection s'ouvre au-dessus
+const END_W := 284.0      # largeur du bouton de fin du tour (marges comprises) : la barre du bas s'en écarte
+## Plus petit canevas pour lequel l'interface est dessinée : « Taille de l'interface » ne
+## l'agrandit pas au point de passer dessous (à 100 %, le canevas fait au moins 1600×900).
+const MIN_CANVAS := Vector2(1280, 720)
+## Plus petite fenêtre (pixels) : en dessous, le texte devient trop petit pour être lu.
+const MIN_WINDOW := Vector2i(1280, 720)
+const SETUP_W := 1340.0   # largeur de canevas sous laquelle les cadres de la mise en place s'empilent
+const CTX_W := 440.0
+const CTX_H := 410.0
+const JOURNAL_W := 380.0
+const LAYOUT_FILE := "user://interface.cfg"   # panneaux ouverts, repliés, tailles, places
+const SETTINGS_FILE := "user://settings.cfg"
+## Choix proposés par les Paramètres : [valeur, libellé].
+const OPT := {
+	"scale": [[0.8, "80 %"], [0.9, "90 %"], [1.0, "100 %"], [1.1, "110 %"], [1.25, "125 %"]],   # 125 % : canevas 1280×720 (MIN_CANVAS)
+	"opacity": [[0.75, "75 %"], [0.85, "85 %"], [0.96, "96 %"], [1.0, "Opaque"]],
+	"portrait": [[44, "Petits"], [64, "Moyens"], [84, "Grands"]],
+	"ai_pause": [[0.0, "Instantané"], [0.3, "Rapide"], [0.7, "Normal"], [1.4, "Lent"]],
+	"toast": [[5.0, "5 s"], [9.0, "9 s"], [15.0, "15 s"], [30.0, "30 s"]],
+}
+
+## Termes expliqués au survol : clé -> [entrée de l'index, section des règles].
+## Les textes viennent de l'aide de jeu (rules_data.gd) : infobulles de l'aide,
+## puis lignes « [b]Terme[/b] : … » de ses tableaux.
+const HINTS := {
+	"turn": ["Début de tour", "Déroulé du tour"],
+	"r": ["Richesses (R)", "Déroulé du tour"],
+	"pr": ["Victoire au Prestige", "Prestige"],
+	"cap": ["Victoire militaire", "Provinces et conquête"],
+	"acts": ["Actions d'Autorité", "Actions d'Autorité"],
+	"activ": ["Activation de héros", "Héros"],
+	"dis": ["Désorganisée", "Bataille"],
+	"att": ["Attaque", "Troupes"],
+	"def": ["Défense", "Troupes"],
+	"comb": ["Combativité", "Héros"],
+	"pv": ["Points de Vie", "Héros"],
+	"bonus": ["Bonus de quête", "Quêtes"],
+	"palier": ["Palier d'Influence", "Influence"],
+	"move": ["Déplacer", "Actions d'Autorité"],
+	"battle": ["Bataille", "Bataille"],
+	"supply": ["Ravitailler", "Actions d'Autorité"],
+	"recruit": ["Recruter", "Actions d'Autorité"],
+	"routiers": ["Routiers", "Événements"],
+}
+const UNIT_TIP := {"arch": "Compagnie-libre d'Archers", "curie": "Dhuirs de la Curie", "rout": "Routiers"}
+## Lectures du prototype, là où l'aide ne tranche pas (à garder conformes au code).
+const PROTO := {"t": "Dans ce prototype", "sub": "lectures retenues", "body": "• [b]Victoire militaire[/b] : 7 capitales sur 12 (data.gd, CAPITAL_MAJORITY) ; l'aide ne chiffre pas ce seuil.\n• [b]Jet de bataille hors table[/b] : sous 2, lu comme 2 ; au-dessus de 10, lu comme 10.\n• [b]Héros à 0 PV[/b] : il rentre à sa capitale avec ses PV remis au maximum.\n• [b]Activation de héros[/b] : 1 gratuite par tour, +1 contre une Action d'Autorité. Pas d'étape « Activer » : la première action d'un héros l'active d'elle-même.\n• Les maisons sans joueur humain sont jouées par l'ordinateur (seul, les quatre autres ; en ligne, celles que personne n'a prises)."}
+var _terms := {}   # terme -> [description, section] (index construit à la demande)
+
+
+func _ready() -> void:
+	get_window().theme = UI.build()
+	var targs := OS.get_cmdline_user_args()
+	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--autotest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest")))
+	var w := get_window()
+	if DisplayServer.get_name() != "headless":
+		var scr := DisplayServer.screen_get_usable_rect(w.current_screen).size
+		w.min_size = Vector2i(mini(MIN_WINDOW.x, scr.x), mini(MIN_WINDOW.y, scr.y))
+	w.size_changed.connect(_fit_scale)
+	get_viewport().size_changed.connect(_stack_setup)
+	_load_settings()
+	net = Net.new()
+	net.name = "Net"
+	add_child(net)
+	net.lobby_changed.connect(func(): if g == null and not net_ui.is_empty(): _setup_check())
+	net.status_changed.connect(func(): if g == null and not net_ui.is_empty(): _setup_check())
+	net.started.connect(_on_net_started)
+	net.state_received.connect(_on_net_state)
+	net.act_received.connect(_on_net_act)
+	net.peer_lost.connect(_on_peer_lost)
+	net.closed.connect(_on_net_closed)
+	net.save_received.connect(_on_save_received)
+	net.peer_back.connect(_on_peer_back)
+	net.key_received.connect(_on_key_received)
+	net.chat_changed.connect(_fill_chat)
+	var args := OS.get_cmdline_user_args()
+	## Lancé par un lien caringie:// : son texte arrive dans les arguments ; un lien piégé
+	## ne doit pas pouvoir y glisser d'autres options (ouvrir une partie, tests…).
+	var link: Array = Array(args).filter(func(a: String): return a.begins_with("--join="))
+	if not link.is_empty():
+		_build_setup()
+		_join_link(link[0].substr(7))
+		_register_link()
+		return
+	if "--autotest" in args:
+		_autotest()
+		return
+	_build_setup()
+	if "--shot" in args:
+		_shot()
+	if "--shot-sizes" in args:
+		_shot_sizes()
+	var test := false
+	for arg in args:
+		if arg == "--nettest-resume" or arg.begins_with("--nettest-host"):
+			test = true
+			_nettest("resume" if arg == "--nettest-resume" else "host", arg.get_slice("=", 1) if arg.contains("=") else "2")
+		elif arg.begins_with("--nettest-join=") or arg.begins_with("--nettest-mj=") or arg.begins_with("--nettest-rejoin="):
+			test = true
+			_nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
+	if not test and not "--shot" in args:
+		_register_link()
+		_auto_reconnect_at_start()
+
+
+## Capture d'écran de contrôle (godot -- --shot) : une partie jouée quelques tours.
+func _shot() -> void:
+	layout_io = false
+	var dir := OS.get_user_data_dir()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	# contrôle : une couleur choisie puis un changement de maison ne laisse qu'un jeu enfoncé
+	set_btns["red"].button_pressed = true
+	house_btns["contus"].button_pressed = true
+	print("setup: jeux enfoncés ", set_btns.keys().filter(func(k): return set_btns[k].button_pressed))
+	house_btns["ceste"].button_pressed = true
+	await get_tree().process_frame
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_setup.png")
+	_open_rules("Bataille")
+	await _frames(3)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_setup.png")
+	rules_panel.visible = false
+	for k in ["r", "cap", "acts", "dis", "garde", "arch", "Disputée", "palier"]:
+		print("infobulle %s : %s" % [k, _tip(k).replace("\n", " | ")])
+	pick_heroes = {"str": true, "cha": true}
+	ai_fast = true
+	await _start_game()
+	for i in 6:
+		AI.play_turn(g, me)
+		ai_fast = true
+		await _end_turn(true)
+	dlg.hide()
+	g.popups.clear()
+	_clear(toasts)
+	_go_capital()
+	map._zoom_at(map.size / 2.0, 1.8)
+	map.center = g.provinces[sel_prov].pos
+	map._layout()
+	# aperçu d'un déplacement : portée, teintes et chemin vers une province
+	for u in g.units_in(sel_prov):
+		if g.ctrl(u.fac) == me and sel_units.size() < 3:
+			sel_units[u.id] = true
+	if not sel_units.is_empty():
+		_begin_move()
+		map._compute_paths()
+		var far := -1
+		for p in map._dist:
+			if far < 0 or map._dist[p] > map._dist[far]:
+				far = p
+		map.hover = far
+		map.queue_redraw()
+	await _frames(3)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_game.png")
+	# annuler : le déplacement montré, puis Ctrl+Z rend les positions et l'Action
+	_cancel_mode()
+	var ids0: Array = []
+	for u in g.units:
+		if ids0.is_empty() and g.ctrl(u.fac) == me and g.move_reason(me, [u.id], -1) == "":
+			ids0.append(u.id)
+			_select_prov(u.prov, false)
+			sel_units[u.id] = true
+	var acts0: int = g.players[me].acts
+	var pos0 := ids0.map(func(id): return g.unit(id).prov)
+	var moved := false
+	if not ids0.is_empty():
+		_begin_move()
+		var dests: Array = map.reach.keys().filter(func(p): return p != sel_prov)
+		if not dests.is_empty():
+			_on_province(dests[0])
+			moved = ids0.map(func(id): return g.unit(id).prov) != pos0
+	var mid := "Actions %d, bouton %s « %s »" % [g.players[me].acts, undo_btn.visible, undo_btn.text]
+	_undo()
+	print("annuler : déplacé %s (%s) ; après Ctrl+Z Actions %d (avant %d), positions %s (avant %s), pile %d" % [moved, mid, g.players[me].acts, acts0, ids0.map(func(id): return g.unit(id).prov), pos0, undo_stack.size()])
+	_cancel_mode()
+	# journal : la première bataille, choisie comme d'un clic ; fiche d'un héros non activé
+	for i in log_view.size():
+		if log_view[i].k == "battle":
+			_on_journal_meta(str(i))
+			break
+	var hid := -1
+	for h in g.heroes:
+		if h.fac == me:
+			hid = h.id
+			break
+	_show_hero(hid)
+	await _frames(3)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_hero.png")
+	# auto-activation : un déplacement du héros doit l'activer et lui laisser 1 action
+	var before: int = g.players[me].activ
+	var dest: int = g.hero_reach(g.hero(hid)).keys()[0]
+	print("héros : avant activ=%d actif=%d ; déplacement %s ; après activ=%d actif=%d hap=%d" % [before, g.active_hero, g.hero_move(me, hid, dest), g.players[me].activ, g.active_hero, g.hap])
+	# panneaux : journal replié, sélection agrandie, barre des héros fermée
+	journal_hud.set_collapsed(true)
+	ctx.psize = Vector2(560, 520)
+	ctx.place()
+	_set_panel("heroes", false)
+	sel_log = null
+	_refresh()
+	await _frames(3)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_panels.png")
+	journal_hud.set_collapsed(false)
+	_set_panel("heroes", true)
+	# déplacement : le journal glissé par sa barre de titre vers le bas, au centre
+	var from: Vector2 = journal_hud.title_lbl.get_global_rect().get_center()
+	var to := Vector2(800, 600)
+	for e in [[true, from], [null, from.lerp(to, 0.5)], [null, to], [false, to]]:
+		var ev: InputEvent
+		if e[0] == null:
+			ev = InputEventMouseMotion.new()
+			ev.button_mask = MOUSE_BUTTON_MASK_LEFT
+		else:
+			ev = InputEventMouseButton.new()
+			ev.button_index = MOUSE_BUTTON_LEFT
+			ev.pressed = e[0]
+		ev.position = e[1]
+		ev.global_position = e[1]
+		Input.warp_mouse(e[1])   # le vrai pointeur, s'il est sur la fenêtre, ne doit pas tirer ailleurs
+		get_viewport().push_input(ev, true)
+		await get_tree().process_frame
+	print("journal déplacé : %s (attendu près de %s) ; état %s" % [journal_hud.get_global_rect().get_center().round(), to, journal_hud.save_state()])
+	# beaucoup de héros : la grille passe à la ligne et défile
+	for i in 7:
+		g._spawn_hero("Héros d'essai %d" % (i + 1), ["dip", "str", "cha"][i % 3], me, _my_capital())
+	_refresh()
+	await _frames(3)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_moved.png")
+	_open_pop("settings")
+	await _frames(3)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_settings.png")
+	journal_hud.reset()
+	for k in ["inf", "info"]:
+		_open_pop(k)
+		await _frames(3)
+		get_viewport().get_texture().get_image().save_png(dir + "/shot_%s.png" % k)
+	_open_rules()
+	rules_search.text = "ravitaill"
+	_fill_rules()
+	await _frames(3)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_search.png")
+	rules_btns[2].pressed.emit()   # une section choisie pendant la recherche : le texte et le surlignage restent
+	print("règles : section %d choisie, recherche « %s », surlignage %s" % [rules_sel, rules_search.text, rules_view.text.contains("[bgcolor=")])
+	_close_pop()
+	g.popup("Bataille à Exemple", "Notification d'essai : un clic centre la carte.", "battle", sel_prov)
+	_show_popups()
+	end_ask = true
+	_on_turn_btn()
+	await _frames(3)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_toast.png")
+	print("shots: ", dir)
+	get_tree().quit()
+
+
+## Contrôle des tailles de fenêtre (godot -- --shot-sizes) : canevas obtenu, place
+## de la barre du bas et des panneaux, captures shot_size_*.png.
+func _shot_sizes() -> void:
+	layout_io = false
+	var dir := OS.get_user_data_dir()
+	var w := get_window()
+	print("écran utilisable : %s · taille mini de la fenêtre %s" % [DisplayServer.screen_get_usable_rect(), w.min_size])
+	var sizes := [Vector2i(1000, 600), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1280, 1000), Vector2i(1900, 640)]
+	for sz in sizes:
+		w.size = sz
+		await _frames(5)
+		print("mise en place, fenêtre %s → %s : canevas %s" % [sz, w.size, get_viewport_rect().size.round()])
+		get_viewport().get_texture().get_image().save_png(dir + "/shot_size_setup_%dx%d.png" % [sz.x, sz.y])
+	pick_house = "ceste"
+	pick_heroes = {"str": true, "cha": true}
+	ai_fast = true
+	await _start_game()
+	_go_capital()
+	for f in [1.0, 1.5]:
+		cfg.scale = f
+		_apply_settings()
+		for sz in sizes:
+			w.size = sz
+			await _frames(5)
+			var dock: Rect2 = dock_btns["ctx"].get_parent().get_parent().get_global_rect()
+			var bad := []
+			for p in _panels():
+				if p.visible and not get_viewport_rect().encloses(p.get_global_rect().grow(-1)):
+					bad.append(p.key)
+			for p in [ctx, journal_hud, heroes_hud]:
+				if p.visible and p.get_global_rect().intersects(dock):
+					bad.append("%s sous la barre du bas" % p.key)
+			if dock.end.x > turn_btn.get_global_rect().position.x and dock.end.y > turn_btn.get_global_rect().position.y:
+				bad.append("barre du bas sur Fin du tour")
+			print("partie ×%.2f (effectif ×%.2f), fenêtre %s : canevas %s · barre du bas %s · %s" % [f, w.content_scale_factor, w.size, get_viewport_rect().size.round(), dock.size.round(), ", ".join(bad) if not bad.is_empty() else "rien ne déborde"])
+			get_viewport().get_texture().get_image().save_png(dir + "/shot_size_game_%d_%dx%d.png" % [int(f * 100), sz.x, sz.y])
+	_build_setup()   # mise en place au plus petit canevas : elle défile
+	w.size = Vector2i(1280, 720)
+	await _frames(5)
+	print("mise en place ×%.2f : canevas %s" % [w.content_scale_factor, get_viewport_rect().size.round()])
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_size_setup_125.png")
+	get_tree().quit()
+
+
+func _frames(n: int) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+# --- Test automatique (godot --headless -- --autotest) -----------------------
+
+func _autotest() -> void:
+	for s in [11, 22, 33, 44, 55]:
+		var t = Game.new()
+		t.setup({}, s)
+		var guard := 0
+		while not t.over and guard < 200:
+			guard += 1
+			AI.play_turn(t, t.cur_pid())
+			t.end_turn()
+		var bat: int = t.logs.filter(func(l): return l.m.contains("attaque")).size()
+		var duel: int = t.logs.filter(func(l): return l.m.begins_with("Duel")).size()
+		var conq: int = t.logs.filter(func(l): return l.m.contains(" prend ")).size()
+		var inf: int = t.logs.filter(func(l): return l.m.contains("palier")).size()
+		var qu: int = t.logs.filter(func(l): return l.m.contains("accomplit")).size()
+		print("seed %d | tour %d | %s | batailles %d, duels %d, conquêtes %d, paliers %d, quêtes %d, compagnies %d" % [s, t.turn, t.win_reason.split("\n")[0], bat, duel, conq, inf, qu, t.units.size()])
+		for pid in t.order:
+			print("   %s: %d Prestige, %d R, %d capitales, %d compagnies" % [t.fname(pid), t.players[pid].pr, t.players[pid].r, t.owned_capitals(pid).size(), t.own_units(pid).size()])
+	get_tree().quit()
+
+
+# --- Briques d'interface --------------------------------------------------------
+
+func _clear(n: Node) -> void:
+	for c in n.get_children():
+		if c == net:
+			continue
+		n.remove_child(c)
+		c.queue_free()
+
+
+## Libellé à variation de thème (BodyLabel, MutedLabel, HeadingLabel…), couleur facultative.
+func _label(t: String, variation := "BodyLabel", col = null) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.theme_type_variation = variation
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if col != null:
+		l.add_theme_color_override("font_color", col)
+	return l
+
+
+## Sans retour à la ligne : un Label à retour automatique s'écrase à 0 px de
+## large dans une HBox ou une grille.
+func _nowrap(l: Label) -> Label:
+	l.autowrap_mode = TextServer.AUTOWRAP_OFF
+	return l
+
+
+## Titre de section en petites capitales.
+func _section(parent: Node, t: String) -> void:
+	parent.add_child(_label(t.to_upper(), "SectionLabel"))
+
+
+## Une carte (cadre arrondi) et son contenu vertical.
+func _card(parent: Node, accent = null) -> VBoxContainer:
+	var pc := PanelContainer.new()
+	pc.theme_type_variation = "Card"
+	if accent != null:
+		# même boîte que la variation « Card », liseré gauche à la couleur donnée
+		var sb := UI.box(UI.CARD, 8, Vector4(14, 12, 14, 12), UI.BORDER, 1)
+		sb.border_width_left = 4
+		sb.border_color = accent
+		pc.add_theme_stylebox_override("panel", sb)
+	parent.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	return v
+
+
+## Panneau flottant au-dessus de la carte : fond sombre presque opaque, bord fin.
+func _float_panel(parent: Node) -> PanelContainer:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.96), 10, Vector4(14, 12, 14, 12), UI.BORDER, 1))
+	parent.add_child(pc)
+	return pc
+
+
+## Texte riche d'une ligne ou plus (couleurs en BBCode, [hint] au survol), hauteur ajustée.
+func _rich(t: String) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.mouse_filter = Control.MOUSE_FILTER_PASS  # la molette fait défiler le panneau
+	r.text = t
+	r.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
+	r.add_theme_color_override("default_color", UI.MUTED)
+	return r
+
+
+func _btn(t: String, cb: Callable, reason := "", tip := "", variation := "") -> Button:
+	var b := Button.new()
+	b.text = t
+	b.disabled = reason != ""
+	b.tooltip_text = _wrap(reason if reason != "" else tip)
+	if reason != "":
+		b.set_meta("reason", reason)   # montré aussi sous la rangée par _why
+	if variation != "":
+		b.theme_type_variation = variation
+	b.pressed.connect(cb)
+	return b
+
+
+## Sous une rangée de boutons : pourquoi les boutons grisés le sont (une ligne par
+## raison ; le nom du bouton en tête quand les raisons diffèrent).
+func _why(box: Node, buttons: Array) -> void:
+	var by := {}   # raison -> libellés courts
+	for b in buttons:
+		if b is Button and b.disabled and b.has_meta("reason"):
+			var r: String = b.get_meta("reason")
+			if not by.has(r):
+				by[r] = []
+			by[r].append(b.text.split("  ·  ")[0].split(" · ")[0])
+	for r in by:
+		var who := "" if by.size() == 1 else ", ".join(by[r]) + " : "
+		box.add_child(_label("✕ " + who + r, "MutedLabel"))
+
+
+## Coupe un texte d'infobulle en lignes d'environ n caractères (Godot ne le fait pas).
+func _wrap(s: String, n := 60) -> String:
+	var out := []
+	for para in s.split("\n"):
+		var line := ""
+		for w in para.split(" "):
+			if line != "" and line.length() + w.length() + 1 > n:
+				out.append(line)
+				line = w
+			else:
+				line = w if line == "" else line + " " + w
+		out.append(line)
+	return "\n".join(out)
+
+
+func _rule_sections() -> Array:
+	return R.SECTIONS + [PROTO]
+
+
+func _term_index() -> Dictionary:
+	if not _terms.is_empty():
+		return _terms
+	var bb := RegEx.create_from_string("\\[/?[a-z_]+(=[^\\]]*)?\\]")
+	var line_re := RegEx.create_from_string("^(?:• )?\\[b\\]([^\\[]+)\\[/b\\] : (.+)$")
+	for s in _rule_sections():
+		for line in s.body.split("\n"):
+			var m := line_re.search(line)
+			if m and not _terms.has(m.get_string(1)):
+				_terms[m.get_string(1)] = [bb.sub(m.get_string(2), "", true), s.t]
+	for k in R.TIPS:
+		_terms[k] = [R.TIPS[k], _terms.get(k, ["", ""])[1]]
+	return _terms
+
+
+## Infobulle d'un terme : clé de HINTS, nom d'unité ou terme de l'aide.
+func _tip(key: String) -> String:
+	var idx := _term_index()
+	var name := key
+	var sec := ""
+	if HINTS.has(key):
+		name = HINTS[key][0]
+		sec = HINTS[key][1]
+	elif D.UNITS.has(key):
+		name = UNIT_TIP.get(key, D.UNITS[key].n)
+		sec = "Troupes"
+	var e: Array = idx.get(name, ["", ""])
+	if e[0] == "":
+		return ""
+	if sec == "":
+		sec = e[1]
+	var title: String = name.replace("R = ", "")
+	var txt: String = e[0]
+	if key == "cap":
+		txt += " Ce prototype : %d capitales sur 12." % D.CAPITAL_MAJORITY
+	if D.UNITS.has(key):
+		var ut: Dictionary = D.UNITS[key]
+		title = "%s · Att %d · Déf %d%s" % [ut.n, ut.a, ut.d, (" · %d R" % ut.c) if ut.c > 0 else ""]
+	return _wrap("%s\n%s%s" % [title, txt, ("\n\nClic : règle « %s »" % sec) if sec != "" else ""])
+
+
+func _tip_sec(key: String) -> String:
+	if HINTS.has(key):
+		return HINTS[key][1]
+	if D.UNITS.has(key):
+		return "Troupes"
+	return _term_index().get(key, ["", ""])[1]
+
+
+## Rend un contrôle explicatif : infobulle du terme, curseur d'aide, clic = sa règle.
+func _hintify(c: Control, key: String) -> Control:
+	var t := _tip(key)
+	if t == "":
+		return c
+	c.tooltip_text = t
+	c.mouse_filter = Control.MOUSE_FILTER_PASS
+	c.mouse_default_cursor_shape = Control.CURSOR_HELP
+	var sec := _tip_sec(key)
+	c.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and sec != "":
+			_open_rules(sec))
+	return c
+
+
+## Terme souligné en pointillé dans un texte riche, avec son infobulle.
+func _bbh(text: String, key: String) -> String:
+	var t := _tip(key).replace("\"", "'").replace("]", ")").replace("[", "(")
+	if t == "":
+		return text
+	return "[hint=\"%s\"][u]%s[/u][/hint]" % [t, text]
+
+
+# --- Règles -------------------------------------------------------------------
+
+## Fenêtre des règles (aide de jeu) : sections à gauche avec recherche, texte à
+## droite ; une section ou toutes. Ouverte depuis la mise en place et en jeu.
+func _build_rules(parent: Control, y := 0.0):
+	var p = HudPanel.new()
+	parent.add_child(p)
+	p.build("rules", "Règles", Vector2i(0, 0), Vector2(0, y), Vector2(940, 660), Vector2(560, 300), UI.GOLD)
+	p.title_lbl.theme_type_variation = "TitleLabel"
+	p.visible = false
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 14)
+	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p.body.add_child(h)
+	var left := VBoxContainer.new()
+	left.custom_minimum_size = Vector2(230, 0)
+	left.add_theme_constant_override("separation", 6)
+	h.add_child(left)
+	rules_search = LineEdit.new()
+	rules_search.placeholder_text = "Chercher : ravitailler, palier…"
+	rules_search.clear_button_enabled = true
+	rules_search.text_changed.connect(func(_t): rules_sel = -1; _fill_rules())   # nouvelle recherche : toutes les sections trouvées
+	left.add_child(rules_search)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	left.add_child(sc)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 0)
+	sc.add_child(list)
+	rules_btns = []
+	var secs := _rule_sections()
+	for i in range(-1, secs.size()):
+		var b := Button.new()
+		b.theme_type_variation = "FlatButton"
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.focus_mode = Control.FOCUS_NONE
+		b.text = "Toutes les règles" if i < 0 else secs[i].t
+		b.tooltip_text = "" if i < 0 else secs[i].sub
+		b.pressed.connect(func(): rules_sel = i; _fill_rules())   # la recherche reste, surlignée dans la section
+		list.add_child(b)
+		rules_btns.append(b)
+	rules_view = RichTextLabel.new()
+	rules_view.bbcode_enabled = true
+	rules_view.selection_enabled = true
+	rules_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rules_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	rules_view.add_theme_font_size_override("normal_font_size", UI.FS_BODY)
+	rules_view.add_theme_color_override("default_color", UI.TEXT)
+	rules_view.add_theme_constant_override("line_separation", 4)
+	h.add_child(rules_view)
+	rules_panel = p
+	_fill_rules()
+	return p
+
+
+## Surligne q dans le texte d'une règle, hors des balises BBCode.
+func _mark(body: String, q: String) -> String:
+	if q.length() < 2:
+		return body
+	var out := ""
+	var tag := RegEx.create_from_string("(\\[[^\\]]*\\])")
+	var last := 0
+	for m in tag.search_all(body):
+		out += _mark_text(body.substr(last, m.get_start() - last), q) + m.get_string()
+		last = m.get_end()
+	return out + _mark_text(body.substr(last), q)
+
+
+func _mark_text(t: String, q: String) -> String:
+	var low := t.to_lower()
+	var out := ""
+	var i := 0
+	while true:
+		var j := low.find(q, i)
+		if j < 0:
+			break
+		out += t.substr(i, j - i) + "[bgcolor=%s][color=%s]%s[/color][/bgcolor]" % [_hex(UI.GOLD), _hex(UI.GOLD_INK), t.substr(j, q.length())]
+		i = j + q.length()
+	return out + t.substr(i)
+
+
+func _fill_rules() -> void:
+	if rules_view == null:
+		return
+	var q := rules_search.text.strip_edges().to_lower()
+	var secs := _rule_sections()
+	var parts := []
+	for i in secs.size():
+		var s: Dictionary = secs[i]
+		var hit: bool = q != "" and (s.t + " " + s.sub + " " + s.body).to_lower().contains(q)
+		var col := UI.MUTED
+		if i == rules_sel:
+			col = UI.GOLD_HI
+		elif q != "":
+			col = UI.GOLD if hit else UI.FAINT
+		rules_btns[i + 1].add_theme_color_override("font_color", col)
+		# une section choisie : elle seule (recherche surlignée) ; sinon toutes, ou celles trouvées
+		if rules_sel >= 0 and i != rules_sel:
+			continue
+		if rules_sel < 0 and q != "" and not hit:
+			continue
+		parts.append("[font_size=24][color=%s]%s[/color][/font_size]   [color=%s]%s[/color]\n%s" % [_hex(UI.GOLD_HI), s.t, _hex(UI.FAINT), s.sub, _mark(s.body, q)])
+	rules_btns[0].add_theme_color_override("font_color", UI.GOLD_HI if rules_sel < 0 else UI.MUTED)
+	rules_view.text = "\n\n".join(parts) if not parts.is_empty() else "[color=%s]Aucune règle ne contient « %s ».[/color]" % [_hex(UI.MUTED), q]
+	rules_view.scroll_to_line(0)
+
+
+## Ouvre les règles, sur une section (son titre) ou sur toutes.
+func _open_rules(title := "") -> void:
+	if rules_panel == null:
+		return
+	rules_sel = -1
+	var secs := _rule_sections()
+	for i in secs.size():
+		if secs[i].t == title:
+			rules_sel = i
+	rules_search.text = ""
+	if g != null and pops.has("rules"):
+		_open_pop("rules")
+	else:
+		rules_panel.visible = true
+	_fill_rules()
+
+
+# --- Paramètres ---------------------------------------------------------------
+
+func _load_settings() -> void:
+	var cf := ConfigFile.new()
+	if settings_io and cf.load(SETTINGS_FILE) == OK:
+		for k in cfg:
+			var v = cf.get_value("ui", k, cfg[k])
+			if typeof(v) == typeof(cfg[k]) or (v is float and cfg[k] is int) or (v is int and cfg[k] is float):
+				cfg[k] = type_convert(v, typeof(cfg[k]))
+	_apply_settings()
+
+
+func _save_settings() -> void:
+	if not settings_io:
+		return
+	var cf := ConfigFile.new()
+	for k in cfg:
+		cf.set_value("ui", k, cfg[k])
+	cf.save(SETTINGS_FILE)
+
+
+## Applique les réglages d'affichage (fenêtre, panneaux, portraits).
+func _apply_settings() -> void:
+	var w := get_window()
+	_fit_scale()
+	if DisplayServer.get_name() != "headless":
+		var fs: bool = w.mode == Window.MODE_FULLSCREEN or w.mode == Window.MODE_EXCLUSIVE_FULLSCREEN
+		if cfg.fullscreen != fs:
+			w.mode = Window.MODE_FULLSCREEN if cfg.fullscreen else Window.MODE_WINDOWED
+	HudPanel.opacity = cfg.opacity
+	if g != null and ctx != null:
+		for p in _panels():
+			p.restyle()
+		_hero_n = -1   # la taille des portraits a pu changer
+		_fill_hero_bar()
+	elif settings_panel:
+		settings_panel.restyle()
+		if rules_panel:
+			rules_panel.restyle()
+
+
+## Applique « Taille de l'interface », réduite s'il le faut pour que le canevas reste
+## au moins MIN_CANVAS dans cette fenêtre. Rappelé à chaque changement de taille.
+func _fit_scale() -> void:
+	var w := get_window()
+	var c1 := get_viewport_rect().size * w.content_scale_factor   # canevas à 100 %
+	var cap := minf(c1.x / MIN_CANVAS.x, c1.y / MIN_CANVAS.y)
+	var f := minf(cfg.scale, maxf(cap, 0.5))
+	if absf(w.content_scale_factor - f) > 0.005:
+		w.content_scale_factor = f
+	if scale_note and is_instance_valid(scale_note):
+		scale_note.visible = f < cfg.scale - 0.005
+		scale_note.text = "Fenêtre trop petite pour %d %% : %d %% appliqués. Agrandis-la pour plus." % [roundi(cfg.scale * 100), roundi(f * 100)]
+
+
+## Mise en place : cadres côte à côte, ou l'un sous l'autre si le canevas est trop étroit.
+func _stack_setup() -> void:
+	if setup_cols != null and is_instance_valid(setup_cols):
+		setup_cols.vertical = get_viewport_rect().size.x < SETUP_W
+
+
+func _set_cfg(k: String, v) -> void:
+	cfg[k] = v
+	if k == "confirm_end":
+		end_ask = v
+	_apply_settings()
+	_save_settings()
+
+
+## Liste de choix d'un réglage (OPT[k]) ; la valeur la plus proche est cochée.
+func _cfg_option(parent: Node, k: String, title: String, tip: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	parent.add_child(row)
+	var l := _label(title)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.tooltip_text = tip
+	l.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.add_child(l)
+	var ob := OptionButton.new()
+	ob.custom_minimum_size = Vector2(150, 0)
+	ob.tooltip_text = tip
+	var best := 0
+	for i in OPT[k].size():
+		ob.add_item(OPT[k][i][1], i)
+		if absf(float(OPT[k][i][0]) - float(cfg[k])) < absf(float(OPT[k][best][0]) - float(cfg[k])):
+			best = i
+	ob.select(best)
+	ob.item_selected.connect(func(i): _set_cfg(k, type_convert(OPT[k][i][0], typeof(cfg[k]))))
+	row.add_child(ob)
+
+
+func _cfg_check(parent: Node, k: String, title: String, tip: String) -> void:
+	var c := CheckBox.new()
+	c.text = title
+	c.tooltip_text = tip
+	c.button_pressed = cfg[k]
+	c.toggled.connect(func(on): _set_cfg(k, on))
+	parent.add_child(c)
+
+
+## Fenêtre « Paramètres » : affichage, rythme de la partie, disposition des panneaux.
+## Les réglages s'appliquent tout de suite et sont gardés dans SETTINGS_FILE.
+func _build_settings(parent: Control, y := 0.0):
+	var p = HudPanel.new()
+	parent.add_child(p)
+	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(540, 620), Vector2(420, 260), UI.GOLD)
+	p.title_lbl.theme_type_variation = "TitleLabel"
+	p.visible = false
+	var v := _scroll(p.body)
+	_section(v, "Affichage")
+	_cfg_check(v, "fullscreen", "Plein écran", "Basculer entre fenêtre et plein écran")
+	_cfg_option(v, "scale", "Taille de l'interface", "Agrandit ou réduit tout l'affichage (texte, panneaux, carte)")
+	scale_note = _label("", "MutedLabel", UI.GOLD_HI)
+	v.add_child(scale_note)
+	_fit_scale.call_deferred()
+	_cfg_option(v, "opacity", "Opacité des panneaux", "Plus bas, la carte se devine sous les panneaux")
+	_cfg_option(v, "portrait", "Portraits des héros", "Petits portraits : plus de héros tiennent dans le panneau Héros")
+	_section(v, "Partie")
+	_cfg_option(v, "ai_pause", "Vitesse de l'ordinateur", "Pause après chaque maison jouée par l'ordinateur (Échap pendant son tour : accélère)")
+	_cfg_option(v, "toast", "Durée des notifications", "Temps avant qu'une notification se ferme seule (clic droit : la fermer)")
+	_cfg_check(v, "confirm_end", "Confirmer la fin du tour s'il reste des actions", "Demande avant de finir le tour quand il reste des Actions ou une activation")
+	_section(v, "Disposition")
+	v.add_child(_label("Glisser la barre de titre d'un panneau le déplace ; son coin le redimensionne ; double clic sur le titre : replier. Tab masque tous les panneaux.", "MutedLabel"))
+	v.add_child(_btn("Réinitialiser la disposition des panneaux", _reset_layout, "", "Remet chaque panneau à sa place et à sa taille d'origine"))
+	_section(v, "Raccourcis")
+	v.add_child(_label("1 Sélection · 2 Héros · 3/J Journal · 4/I Influence · 5/P Partie · 6/R/F1 Règles · F10 Paramètres · Tab tout masquer · F vue d'ensemble · N compagnies prêtes à marcher · Ctrl+Z annuler · Entrée fin du tour · Échap / clic droit annuler", "MutedLabel"))
+	settings_panel = p
+	return p
+
+
+func _reset_layout() -> void:
+	if g == null or ctx == null:
+		for p in [rules_panel, settings_panel]:
+			if p:
+				p.reset()
+		return
+	for p in _panels():
+		p.reset()
+	for p in [ctx, heroes_hud, journal_hud]:
+		p.visible = true
+	layer.visible = true
+	_sync_dock()
+	_save_layout()
+
+
+func _flow() -> HFlowContainer:
+	var f := HFlowContainer.new()
+	f.add_theme_constant_override("h_separation", 6)
+	f.add_theme_constant_override("v_separation", 6)
+	return f
+
+
+func _scroll(parent: Node) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	parent.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 8)
+	sc.add_child(v)
+	return v
+
+
+func _hex(c: Color) -> String:
+	return "#" + c.to_html(false)
+
+
+## Couleur d'une maison, lisible sur les panneaux.
+func _fc(f: String) -> Color:
+	return UI.fac_text(Look.col(f))
+
+
+# --- Mise en place -----------------------------------------------------------
+
+func _build_setup() -> void:
+	_clear(self)
+	g = null
+	map = null
+	pick_house = ""
+	pick_heroes = {}
+	pick_set = ""
+	set_btns = {}
+	gender_btns = {}
+	house_btns = {}
+	net_ui = {}
+	_net_sent = {}
+	net_wait = false
+	resume_data = {}
+	pick_mj = false
+	pick_ready = false
+	is_mj = false
+	mj_box = null
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.add_theme_stylebox_override("panel", UI.box(UI.BG, 0))
+	add_child(panel)
+	var sc := ScrollContainer.new()   # fenêtre basse ou interface agrandie : le contenu défile
+	panel.add_child(sc)
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.add_child(center)
+	var cols := BoxContainer.new()   # côte à côte ; l'une sous l'autre si le canevas est étroit
+	cols.add_theme_constant_override("separation", 16)
+	center.add_child(cols)
+	setup_cols = cols
+	_stack_setup()
+	var v := _card(cols)
+	v.custom_minimum_size = Vector2(820, 0)
+	v.add_theme_constant_override("separation", 10)
+	var eyebrow := HBoxContainer.new()
+	v.add_child(eyebrow)
+	var eb := _label("TIR-MIEDROLLION · ROYAUME DE CARINGIE", "SectionLabel")
+	eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eyebrow.add_child(eb)
+	eyebrow.add_theme_constant_override("separation", 8)
+	eyebrow.add_child(_btn("Paramètres", func(): settings_panel.set_open(not settings_panel.visible), "", "Affichage, vitesse de l'ordinateur, notifications (F10)"))
+	eyebrow.add_child(_btn("Règles du jeu", func(): _open_rules(), "", "Toutes les règles, par section, avec recherche (F1)"))
+	var title := _label("Le trône vacant d'Almyr", "TitleLabel")
+	title.add_theme_font_size_override("font_size", UI.FS_HERO)
+	v.add_child(title)
+	v.add_child(_label("Tu diriges une maison noble. 20 tours pour prouver qu'elle mérite le trône : le plus de Prestige au tour 20, ou la majorité des capitales (7 sur 12) pour une victoire immédiate. Les autres maisons sont jouées par l'ordinateur, ou par d'autres joueurs en ligne (à droite).", "MutedLabel"))
+	v.add_child(HSeparator.new())
+
+	v.add_child(_label("1 · Ta maison", "HeadingLabel"))
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 8)
+	var grp := ButtonGroup.new()
+	grp.allow_unpress = true
+	for pid in D.PLAYERS:
+		var b := Button.new()
+		b.text = D.FACTIONS[pid].n
+		b.toggle_mode = true
+		b.button_group = grp
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 46)
+		b.toggled.connect(func(on):
+			if on:
+				pick_house = pid
+				pick_set = ""
+			elif pick_house == pid:
+				pick_house = ""
+			_setup_check())
+		hb.add_child(b)
+		house_btns[pid] = b
+	v.add_child(hb)
+	v.add_child(_label("Seule la couleur et la région changent : les maisons n'ont pas de bonus propre dans les règles.", "MutedLabel"))
+
+	v.add_child(_label("2 · Tes couleurs", "HeadingLabel"))
+	v.add_child(_label("La maison qui les portait prend les tiennes.", "MutedLabel"))
+	var sets := HFlowContainer.new()
+	sets.add_theme_constant_override("h_separation", 6)
+	var sgrp := ButtonGroup.new()
+	for s in Look.SETS:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = sgrp
+		b.theme_type_variation = "ChipButton"
+		b.icon = Look.set_tex(s, "levee")
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(56, 56)
+		b.tooltip_text = Look.SET_NAMES[s]
+		b.toggled.connect(func(on): if on: pick_set = s; _setup_check())
+		sets.add_child(b)
+		set_btns[s] = b
+	v.add_child(sets)
+
+	v.add_child(_label("3 · Tes 2 héros (profils différents)", "HeadingLabel"))
+	for k in ["dip", "str", "cha"]:
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var cb := CheckBox.new()
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var ht: Dictionary = D.HERO_TYPES[k]
+		cb.text = "%s · Combativité %d · %s" % [ht.n, ht.c, ht.tal]
+		cb.tooltip_text = _wrap("%s\nCombativité %d, 3 PV. %s.\n\n%s" % [ht.n, ht.c, ht.tal, _term_index().get("Combativité", [""])[0]])
+		cb.toggled.connect(func(on):
+			if on: pick_heroes[k] = true
+			else: pick_heroes.erase(k)
+			_setup_check())
+		row.add_child(cb)
+		var ggrp := ButtonGroup.new()
+		for gd in ["m", "f"]:
+			var b := Button.new()
+			b.toggle_mode = true
+			b.button_group = ggrp
+			b.theme_type_variation = "ChipButton"
+			b.button_pressed = pick_gender[k] == gd
+			b.expand_icon = true
+			b.custom_minimum_size = Vector2(48, 48)
+			b.tooltip_text = "Homme" if gd == "m" else "Femme"
+			b.toggled.connect(func(on): if on: pick_gender[k] = gd)
+			row.add_child(b)
+			gender_btns[k + "_" + gd] = b
+		v.add_child(row)
+	v.add_child(HSeparator.new())
+	setup_hint = _label("", "MutedLabel")
+	setup_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(setup_hint)
+	var start := _btn("Commencer la partie", _start_game, "", "", "PrimaryButton")
+	start.custom_minimum_size = Vector2(0, 52)
+	v.add_child(start)
+	set_meta("start_btn", start)
+	_build_net_card(cols)
+	_build_rules(self)
+	_build_settings(self)
+	_setup_check()
+
+
+func _setup_check() -> void:
+	var b: Button = get_meta("start_btn")
+	var online: bool = net.is_online()
+	var rh := _resume_houses()
+	var resuming := not rh.is_empty()
+	var missing := []
+	if not (online and pick_mj and pick_house == ""):
+		if pick_house == "":
+			missing.append("une maison" if not resuming else "ta maison parmi celles de la partie sauvegardée")
+		elif resuming and not pick_house in rh:
+			missing.append("une maison jouée dans la partie sauvegardée")
+		if not resuming and pick_heroes.size() != 2:
+			missing.append("2 héros (%d choisi%s)" % [pick_heroes.size(), "s" if pick_heroes.size() > 1 else ""])
+	var hint := "Il reste à choisir : " + " et ".join(missing) + "." if not missing.is_empty() else "Prêt."
+	b.text = "Reprendre la partie" if resuming else "Commencer la partie"
+	if online:
+		if pick_house != "" and pick_house in net.taken("house"):
+			hint = "%s est déjà prise par un autre joueur." % D.FACTIONS[pick_house].n
+			missing.append(hint)
+		elif pick_house != "" and net.is_locked(pick_house):
+			hint = "%s est réservée par le meneur du salon." % D.FACTIONS[pick_house].n
+			missing.append(hint)
+		elif not pick_mj and not resuming and pick_set != "" and pick_set in net.taken("set"):
+			hint = "Ces couleurs sont déjà prises par un autre joueur."
+			missing.append(hint)
+		if not missing.is_empty():
+			pick_ready = false
+		_net_send_pick()
+		if net.role == "client":
+			b.text = "Je ne suis plus prêt" if pick_ready else "Je suis prêt"
+			if missing.is_empty():
+				hint = "Prêt : l'hôte lance la partie quand tout le monde l'est." if pick_ready else "Tes choix sont faits : clique « Je suis prêt »."
+		else:
+			var others: int = net.lobby.size() - 1
+			var ready_n := 0
+			for id in net.lobby:
+				if id != 1 and net.lobby[id].get("ready", false):
+					ready_n += 1
+			b.text = "%s la partie (%s)" % ["Reprendre" if resuming else "Lancer",
+				"seul dans le salon" if others <= 0 else "%d/%d prêt%s" % [ready_n, others, "s" if others > 1 else ""]]
+			var pb: Array = net.problems()
+			if missing.is_empty() and not pb.is_empty():
+				hint = "En attente : " + " ; ".join(pb) + "."
+				missing.append(hint)
+	b.disabled = not missing.is_empty()
+	setup_hint.text = hint
+	var th: Array = net.taken("house") if online else []
+	var ts: Array = net.taken("set") if online else []
+	for pid in house_btns:
+		var holder: int = net.peer_of(pid) if online else 0
+		var other: bool = holder != 0 and holder != net.my_id()
+		var lk: bool = online and net.is_locked(pid)
+		house_btns[pid].disabled = other or lk or (resuming and not pid in rh)
+		house_btns[pid].text = D.FACTIONS[pid].n + (" · " + net.name_of(holder) if other else (" · réservée" if lk else ""))
+		house_btns[pid].tooltip_text = ("Prise par %s" % net.name_of(holder)) if other else ("Réservée par le meneur du salon" if lk else ("Pas jouée dans la partie sauvegardée" if resuming and not pid in rh else ""))
+	for k in set_btns:
+		set_btns[k].disabled = (k in ts and k != pick_set) or resuming
+	_fill_net_card()
+	# aperçu : couleurs choisies, sinon celles de la maison
+	var s: String = pick_set if pick_set != "" else Look.DEFAULT.get(pick_house, "gray")
+	# set_pressed_no_signal ne relâche pas les autres boutons du groupe : on le fait ici
+	for k in set_btns:
+		set_btns[k].set_pressed_no_signal(k == s)
+	for key in gender_btns:
+		gender_btns[key].icon = Look.set_tex(s, key)
+	# boutons de maison : liseré à leur couleur, celle choisie en aplat
+	for pid in house_btns:
+		var hb: Button = house_btns[pid]
+		var c := Look.col(pid) if pid != pick_house else Color(Look.SETS[s])
+		var n := UI.box(UI.RAISED, 6, Vector4(10, 8, 10, 8))
+		n.border_width_bottom = 4
+		n.border_color = c
+		hb.add_theme_stylebox_override("normal", n)
+		hb.add_theme_stylebox_override("hover", n)
+		var p := UI.box(c, 6, Vector4(10, 8, 10, 8), UI.GOLD_HI, 2)
+		hb.add_theme_stylebox_override("pressed", p)
+		hb.add_theme_stylebox_override("hover_pressed", p)
+		hb.add_theme_color_override("font_pressed_color", UI.ink_on(c))
+		hb.add_theme_color_override("font_hover_pressed_color", UI.ink_on(c))
+
+
+## Seul ou hôte : met la partie en place (nouvelle ou reprise) avec les choix du salon.
+## Client : le même bouton dit « je suis prêt ».
+func _start_game() -> void:
+	if net.role == "client":
+		pick_ready = not pick_ready
+		_setup_check()
+		return
+	var picks: Dictionary = net.lobby if net.role == "host" else {1: _pick()}
+	var claimed := {}
+	var has_mj := false
+	for id in picks:
+		if picks[id].get("mj", false):
+			has_mj = true
+		if picks[id].get("house", "") != "":
+			claimed[picks[id].house] = id
+	is_mj = picks[1].get("mj", false)
+	paused = false
+	if resume_data.is_empty():
+		var hh := {}
+		var sets := {}
+		for pid in claimed:
+			var p: Dictionary = picks[claimed[pid]]
+			hh[pid] = p.heroes
+			if p.set != "":
+				sets[pid] = p.set
+		Look.reset()
+		for pid in sets:
+			Look.assign(pid, sets[pid])
+		g = Game.new()
+		g.setup(hh)
+		for h in g.heroes:
+			if claimed.has(h.fac):
+				Look.genders[h.id] = picks[claimed[h.fac]].genders.get(h.type, "m")
+		game_id = "%s_%06x" % [Time.get_datetime_string_from_system(false, false).replace(":", "").replace("T", "-"), randi() & 0xffffff]
+		_saved_turn = -1
+	else:
+		var d: Dictionary = resume_data
+		g = Game.new()
+		g.load_state(d.state)
+		g.popups = []
+		g.rng.seed = d.seed
+		g.rng.state = d.rng
+		Look.reset()
+		Look.sets = Dictionary(d.sets).duplicate()
+		Look.genders = Dictionary(d.genders).duplicate()
+		game_id = d.id
+		_saved_turn = g.turn
+		g.log_msg("Partie reprise au tour %d." % g.turn, "", -1, "turn")
+	ctrl = {}
+	for pid in g.order:
+		var c := "ai"
+		if claimed.has(pid):
+			c = "player"
+		elif net.role == "host":
+			c = net.seat(pid)
+		ctrl[pid] = c
+		g.humans[pid] = c in ["player", "mj"]
+	home = picks[1].get("house", "")
+	me = home if home != "" else g.order[0]
+	lead_peer = net.lead_peer() if net.role == "host" else 1
+	_last_cur = ""
+	resume_data = {}
+	if net.role == "host":
+		_net_last = PackedByteArray()
+		_net_acks = {}
+		away = {}
+		waiting = {}
+		net.start({"state": g.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": ctrl, "id": game_id, "lead": lead_peer})
+	_build_game_ui()
+	sel_prov = _my_capital()
+	_refresh()
+	await _run_ai()
+	_refresh()
+
+
+# --- Interface de jeu --------------------------------------------------------
+
+func _build_game_ui() -> void:
+	_clear(self)
+	sel_log = null
+	ctx_kind = "prov"
+	open_pop = ""
+	pops = {}
+	dock_btns = {}
+	_hero_n = -1
+	map = MapView.new()
+	map.g = g
+	map.set_anchors_preset(Control.PRESET_FULL_RECT)
+	map.mouse_filter = Control.MOUSE_FILTER_STOP
+	map.banner_y = TOP_H + 4
+	map.province_clicked.connect(_on_province)
+	map.cancel_requested.connect(_cancel)
+	map.home_requested.connect(_go_capital)
+	add_child(map)
+	var hud := Control.new()
+	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hud)
+	layer = Control.new()
+	layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(layer)
+	end_ask = cfg.confirm_end
+	_build_topbar(hud)
+	_build_hero_bar(layer)
+	_build_ctx(layer)
+	_build_journal(layer)
+	_build_end(hud)
+	toasts = VBoxContainer.new()
+	toasts.add_theme_constant_override("separation", 6)
+	toasts.alignment = BoxContainer.ALIGNMENT_END
+	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	toasts.custom_minimum_size = Vector2(JOURNAL_W, 0)
+	hud.add_child(toasts)
+	toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	toasts.offset_bottom = -104   # au-dessus du bouton de fin du tour
+	inf_box = _build_pop(layer, "inf", "Influence")
+	info_box = _build_pop(layer, "info", "Partie")
+	away_panel = _float_panel(hud)
+	away_panel.custom_minimum_size = Vector2(560, 0)
+	away_box = VBoxContainer.new()
+	away_box.add_theme_constant_override("separation", 8)
+	away_panel.add_child(away_box)
+	away_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, TOP_H + 8)
+	away_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	away_panel.visible = false
+	mj_box = _build_pop(layer, "mj", "Maître du jeu") if is_mj else null
+	pops["rules"] = _build_rules(layer, TOP_H / 2.0)
+	pops["rules"].changed.connect(_on_panel_changed)
+	pops["settings"] = _build_settings(layer, TOP_H / 2.0)
+	pops["settings"].visible = false
+	pops["settings"].changed.connect(_on_panel_changed)
+	for p in _panels():
+		p.top_min = TOP_H
+	_build_dock(hud)
+	_load_layout()
+	_build_dialogs()
+
+
+## Barre du haut : maison, tour, ressources, Actions (les boutons sont dans la barre du bas).
+func _build_topbar(hud: Control) -> void:
+	var bar := _float_panel(hud)
+	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 10)
+	var sb: StyleBoxFlat = bar.get_theme_stylebox("panel").duplicate()
+	sb.content_margin_top = 8
+	sb.content_margin_bottom = 8
+	sb.border_width_left = 5
+	sb.border_color = Look.col(me)
+	bar.add_theme_stylebox_override("panel", sb)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 22)
+	bar.add_child(h)
+	var who := VBoxContainer.new()
+	who.add_theme_constant_override("separation", 0)
+	h.add_child(who)
+	house_lbl = _nowrap(_label("", "TitleLabel"))
+	house_lbl.add_theme_font_size_override("font_size", UI.FS_H2 + 2)
+	who.add_child(house_lbl)
+	whose_lbl = _nowrap(_label("", "MutedLabel"))
+	who.add_child(whose_lbl)
+	h.add_child(VSeparator.new())
+	for key in ["turn", "r", "pr", "cap"]:
+		var sv := VBoxContainer.new()
+		sv.add_theme_constant_override("separation", 0)
+		h.add_child(sv)
+		_hintify(sv, key)
+		sv.add_child(_nowrap(_label({"turn": "Tour", "r": "Richesses", "pr": "Prestige", "cap": "Capitales"}[key].to_upper(), "SectionLabel")))
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		sv.add_child(row)
+		var val := _nowrap(_label("", "HeadingLabel", UI.TEXT))
+		val.add_theme_font_size_override("font_size", UI.FS_H2)
+		row.add_child(val)
+		var sub := _nowrap(_label("", "MutedLabel"))
+		sub.size_flags_vertical = Control.SIZE_SHRINK_END
+		row.add_child(sub)
+		stat_vals[key] = [val, sub]
+	h.add_child(VSeparator.new())
+	acts_lbl = RichTextLabel.new()
+	acts_lbl.bbcode_enabled = true
+	acts_lbl.fit_content = true
+	acts_lbl.scroll_active = false
+	acts_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
+	acts_lbl.custom_minimum_size = Vector2(250, 0)
+	acts_lbl.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
+	h.add_child(acts_lbl)
+
+
+## Portraits des héros du joueur, en haut à gauche sous la barre du haut : une
+## grille qui passe à la ligne selon la largeur du panneau et défile au-delà de
+## sa hauteur (beaucoup de héros : agrandir le panneau ou choisir de petits portraits).
+func _build_hero_bar(parent: Control) -> void:
+	heroes_hud = HudPanel.new()
+	parent.add_child(heroes_hud)
+	heroes_hud.build("heroes", "Tes héros", Vector2i(-1, -1), Vector2(10, TOP_H + 6), Vector2(196, 160), Vector2(150, 110))
+	heroes_hud.changed.connect(_on_panel_changed)
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	heroes_hud.body.add_child(sc)
+	hero_bar = HFlowContainer.new()
+	hero_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hero_bar.add_theme_constant_override("h_separation", 6)
+	hero_bar.add_theme_constant_override("v_separation", 6)
+	sc.add_child(hero_bar)
+
+
+## Carte de la sélection (province ou héros), en bas à gauche ; repliable,
+## refermable, redimensionnable par son coin haut droit.
+func _build_ctx(parent: Control) -> void:
+	ctx = HudPanel.new()
+	parent.add_child(ctx)
+	ctx.build("ctx", "Province", Vector2i(-1, 1), Vector2(10, DOCK_H), Vector2(CTX_W, CTX_H), Vector2(300, 180))
+	ctx.changed.connect(_on_panel_changed)
+	ctx_box = _scroll(ctx.body)
+
+
+## Journal en haut à droite : filtres dans la barre de titre, liste cliquable,
+## détail de l'entrée choisie en bas ; redimensionnable par son coin bas gauche.
+func _build_journal(parent: Control) -> void:
+	journal_hud = HudPanel.new()
+	parent.add_child(journal_hud)
+	journal_hud.build("journal", "Journal", Vector2i(1, -1), Vector2(10, TOP_H + 6), Vector2(JOURNAL_W, 400), Vector2(300, 160))
+	journal_hud.changed.connect(_on_panel_changed)
+	var grp := ButtonGroup.new()
+	for f in [["all", "Tout"], ["me", "Moi"], ["war", "Combats"]]:
+		var b := Button.new()
+		b.text = f[1]
+		b.toggle_mode = true
+		b.button_group = grp
+		b.theme_type_variation = "FlatButton"
+		b.focus_mode = Control.FOCUS_NONE
+		b.button_pressed = journal_filter == f[0]
+		b.add_theme_color_override("font_pressed_color", UI.GOLD_HI)
+		b.toggled.connect(func(on): if on: journal_filter = f[0]; _fill_journal())
+		journal_hud.extra.add_child(b)
+	journal = RichTextLabel.new()
+	journal.bbcode_enabled = true
+	journal.custom_minimum_size = Vector2(0, 60)
+	journal.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	journal.meta_underlined = false
+	journal.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
+	journal.meta_clicked.connect(_on_journal_meta)
+	journal.meta_hover_started.connect(func(m): _peek_log(m, true))
+	journal.meta_hover_ended.connect(func(m): _peek_log(m, false))
+	journal.tooltip_text = "Clic : détail et province sur la carte · survol : province en surbrillance"
+	journal_hud.body.add_child(journal)
+	journal_detail = PanelContainer.new()
+	journal_detail.theme_type_variation = "Card"
+	journal_detail.visible = false
+	journal_hud.body.add_child(journal_detail)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", 2)
+	journal_detail.add_child(dv)
+	var dt := HBoxContainer.new()
+	dv.add_child(dt)
+	var dh := _nowrap(_label("Détail", "SectionLabel"))
+	dh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dt.add_child(dh)
+	dt.add_child(_btn("Fermer", func(): sel_log = null; _fill_journal(), "", "", "FlatButton"))
+	var dsc := ScrollContainer.new()
+	dsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dsc.custom_minimum_size = Vector2(0, 100)
+	dv.add_child(dsc)
+	journal_detail_lbl = _label("", "MutedLabel", UI.TEXT)
+	journal_detail_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dsc.add_child(journal_detail_lbl)
+
+
+## Bouton de fin du tour, en bas à droite, avec ce qui reste à jouer.
+func _build_end(hud: Control) -> void:
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 4)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(v)
+	undo_btn = _btn("", _undo, "", "Revient à l'état d'avant la dernière action (seul, dans ton tour, tant qu'aucun dé n'a été lancé) · Ctrl+Z")
+	undo_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	undo_btn.focus_mode = Control.FOCUS_NONE
+	undo_btn.visible = false
+	v.add_child(undo_btn)
+	turn_hint = _nowrap(_label("", "MutedLabel", UI.TEXT))
+	turn_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	turn_hint.add_theme_stylebox_override("normal", UI.box(Color(UI.SURFACE, 0.94), 6, Vector4(10, 3, 10, 3)))
+	turn_hint.size_flags_horizontal = Control.SIZE_SHRINK_END
+	v.add_child(turn_hint)
+	turn_btn = _btn("Fin du tour", _on_turn_btn, "", "Raccourci : Entrée", "PrimaryButton")
+	turn_btn.custom_minimum_size = Vector2(260, 58)
+	turn_btn.add_theme_font_size_override("font_size", UI.FS_H2)
+	v.add_child(turn_btn)
+	v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	v.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
+## Fenêtre centrale (Influence, Partie) : une seule ouverte à la fois, Échap ferme,
+## redimensionnable par son coin bas droit.
+func _build_pop(parent: Control, key: String, title: String) -> VBoxContainer:
+	var p = HudPanel.new()
+	parent.add_child(p)
+	p.build(key, title, Vector2i(0, 0), Vector2(0, TOP_H / 2.0), Vector2(720, 600), Vector2(420, 260), UI.GOLD)
+	p.title_lbl.theme_type_variation = "TitleLabel"
+	p.visible = false
+	p.changed.connect(_on_panel_changed)
+	pops[key] = p
+	return _scroll(p.body)
+
+
+## Panneaux flottants de l'interface de jeu.
+func _panels() -> Array:
+	return [ctx, heroes_hud, journal_hud] + pops.values()
+
+
+## Barre du bas, au centre : vues de la carte, panneaux à ouvrir ou fermer.
+func _build_dock(hud: Control) -> void:
+	var pc := PanelContainer.new()
+	pc.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.96), 10, Vector4(8, 6, 8, 6), UI.BORDER, 1))
+	hud.add_child(pc)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 4)
+	pc.add_child(h)
+	for spec in [["⌂", "Ta capitale (Origine)", _go_capital], ["▣", "Toute la carte (F)", func(): map.reset_view()]]:
+		var b := _btn(spec[0], spec[2], "", spec[1])
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(40, 0)
+		h.add_child(b)
+	h.add_child(VSeparator.new())
+	for spec in [["ctx", "Sélection", "Province ou héros choisi (1)"], ["heroes", "Héros", "Portraits de tes héros (2)"],
+			["journal", "Journal", "Journal de la partie (3 ou J)"], ["inf", "Influence", "Paliers d'Influence (4 ou I)"],
+			["info", "Partie", "Classement, quêtes, événements, commandes (5 ou P)"],
+			["rules", "Règles", "Règles du jeu, par section, avec recherche (6, R ou F1)"],
+			["settings", "⚙", "Paramètres : affichage, vitesse de l'ordinateur, notifications, disposition (F10)"]] + _mj_dock():
+		var b := Button.new()
+		b.text = spec[1]
+		b.tooltip_text = spec[2]
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.toggled.connect(func(on): _set_panel(spec[0], on))
+		h.add_child(b)
+		dock_btns[spec[0]] = b
+	h.add_child(VSeparator.new())
+	var hide := Button.new()
+	hide.text = "Masquer"
+	hide.tooltip_text = "Masquer ou réafficher tous les panneaux (Tab)"
+	hide.toggle_mode = true
+	hide.focus_mode = Control.FOCUS_NONE
+	hide.toggled.connect(func(on): layer.visible = not on; _sync_dock())
+	h.add_child(hide)
+	dock_btns["hide"] = hide
+	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 10)
+	pc.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	pc.offset_left -= END_W / 2.0   # centrée dans la place laissée par le bouton de fin du tour
+	pc.offset_right -= END_W / 2.0
+
+
+## Ouvre ou ferme un panneau ; en ouvrir un réaffiche les panneaux masqués (Tab).
+func _set_panel(k: String, on: bool) -> void:
+	if on and not layer.visible:
+		layer.visible = true
+	match k:
+		"ctx":
+			ctx.set_open(on)
+			if on:
+				_refresh()
+		"heroes":
+			heroes_hud.set_open(on)
+		"journal":
+			journal_hud.set_open(on)
+		"inf", "info", "rules", "mj", "settings":
+			if on:
+				_open_pop(k)
+			else:
+				_close_pop()
+	_sync_dock()
+
+
+func _panel_open(k: String) -> bool:
+	match k:
+		"ctx":
+			return ctx.visible
+		"heroes":
+			return heroes_hud.visible
+		"journal":
+			return journal_hud.visible
+		"hide":
+			return not layer.visible
+	return open_pop == k
+
+
+func _sync_dock() -> void:
+	for k in dock_btns:
+		dock_btns[k].set_pressed_no_signal(_panel_open(k))
+
+
+func _on_panel_changed() -> void:
+	open_pop = ""
+	for k in pops:
+		if pops[k].visible:
+			open_pop = k
+	_sync_dock()
+	_save_layout()
+
+
+## Disposition des panneaux (ouverts, repliés, tailles) dans user:// ; les
+## fenêtres centrales gardent leur taille mais rouvrent fermées.
+func _save_layout() -> void:
+	if not layout_io or ctx == null:
+		return
+	var cf := ConfigFile.new()
+	for p in _panels():
+		cf.set_value("panels", p.key, p.save_state())
+	cf.save(LAYOUT_FILE)
+
+
+func _load_layout() -> void:
+	var cf := ConfigFile.new()
+	if layout_io and cf.load(LAYOUT_FILE) == OK:
+		for p in _panels():
+			var d = cf.get_value("panels", p.key, {})
+			if d is Dictionary and not d.is_empty():
+				p.load_state(d)
+			elif d is bool:   # ancien format : la barre des héros ne gardait que « ouverte »
+				p.visible = d
+	for p in pops.values():
+		p.visible = false
+	_sync_dock()
+
+
+func _build_dialogs() -> void:
+	dlg = AcceptDialog.new()
+	dlg.min_size = Vector2i(540, 0)
+	dlg.confirmed.connect(_next_popup)
+	dlg.canceled.connect(_next_popup)
+	add_child(dlg)
+	end_dlg = ConfirmationDialog.new()
+	end_dlg.title = "Fin du tour"
+	end_dlg.ok_button_text = "Terminer le tour"
+	end_dlg.cancel_button_text = "Continuer à jouer"
+	var ev := VBoxContainer.new()
+	ev.add_theme_constant_override("separation", 10)
+	end_msg = _label("")
+	end_msg.custom_minimum_size = Vector2(420, 0)
+	ev.add_child(end_msg)
+	var ask := CheckBox.new()
+	ask.text = "Ne plus demander pendant cette partie"
+	ev.add_child(ask)
+	end_dlg.add_child(ev)
+	end_dlg.confirmed.connect(func():
+		if ask.button_pressed: end_ask = false
+		_end_turn())
+	add_child(end_dlg)
+
+
+func _open_pop(key: String) -> void:
+	open_pop = key
+	for k in pops:
+		pops[k].visible = k == key
+	pops[key].move_to_front()
+	_sync_dock()
+	_refresh()
+
+
+func _close_pop() -> void:
+	open_pop = ""
+	for k in pops:
+		pops[k].visible = false
+	_sync_dock()
+
+
+func _toggle_pop(key: String) -> void:
+	_set_panel(key, open_pop != key)
+
+
+## Capitale à recentrer : celle de départ si on la tient, sinon la première tenue.
+func _my_capital() -> int:
+	var home: int = g.capital_of(me)
+	if home >= 0 and g.provinces[home].owner == me:
+		return home
+	var caps: Array = g.owned_capitals(me)
+	return caps[0] if not caps.is_empty() else home
+
+
+func _go_capital() -> void:
+	if g == null:
+		return
+	var c := _my_capital()
+	if c >= 0:
+		_select_prov(c, true)
+
+
+## Choisit une province : carte de la sélection sur elle, carte centrée si focus.
+func _select_prov(p: int, focus: bool) -> void:
+	_cancel_mode()
+	if p != sel_prov:
+		sel_units.clear()
+	sel_prov = p
+	ctx_kind = "prov"
+	ctx.set_open(true)
+	if focus:
+		map.focus(p)
+	_refresh()
+
+
+func _show_hero(hid: int) -> void:
+	var h: Dictionary = g.hero(hid)
+	if h.is_empty():
+		return
+	if mode == "move":
+		_cancel_mode()
+	ctx_kind = "hero"
+	ctx_hero = hid
+	if h.prov != sel_prov:
+		sel_units.clear()
+	sel_prov = h.prov
+	ctx.set_open(true)
+	map.focus(h.prov)
+	_refresh()
+
+
+func _refresh() -> void:
+	if g == null:
+		return
+	if not g.over and g.cur_pid() != _last_cur:
+		_last_cur = g.cur_pid()
+		undo_stack.clear()   # on n'annule que dans son propre tour
+		_undo_open_move = false
+		if ctrl.get(_last_cur, "") == "mj" and _is_lead():
+			me = _last_cur
+		elif home != "":
+			me = home
+	_autosave()
+	_net_push()
+	_fill_topbar()
+	_fill_hero_bar()
+	_fill_end()
+	map.selected = sel_prov
+	map.ready_pid = me if _my_turn() and not ai_running else ""
+	map.reach = {}
+	map.reach_origin = -1
+	if mode == "move":
+		map.reach = g.unit_reach(me, sel_units.keys())
+		map.reach_col = UI.SUCCESS
+		map.reach_origin = sel_prov
+		map.reach_fac = me
+		var left: int = g.move_budget_left()
+		map.set_banner("Déplacement de %d compagnie(s)%s · clic droit / Échap : annuler" % [sel_units.size(), (" · cet ordre peut encore en bouger %d" % left) if left > 0 and left < 3 else ""])
+	elif mode == "hero_move":
+		var h: Dictionary = g.hero(mode_hero)
+		map.reach = g.hero_reach(h)
+		map.reach_col = UI.GOLD
+		map.reach_origin = h.prov
+		map.reach_fac = ""
+		map.set_banner("%s se déplace%s · clic droit / Échap : annuler" % [h.name, _hero_tag(mode_hero, 1)])
+	elif mode == "mj_place":
+		map.set_banner("MJ : clique la province où poser %s · Échap : annuler" % ("la compagnie" if mj_place.get("kind") == "unit" else "le héros"))
+	elif _halted():
+		map.set_banner("Partie en pause (maître du jeu)" if paused else "Partie suspendue : en attente de %s" % ", ".join(waiting.values()))
+	elif ai_running:
+		map.set_banner("Maison %s joue…   (Échap : accélérer)" % g.fname(g.cur_pid()))
+	else:
+		map.set_banner("")
+	map.queue_redraw()
+	_fill_ctx()
+	if open_pop == "inf":
+		_fill_influence()
+	elif open_pop == "info":
+		_fill_info()
+	elif open_pop == "mj":
+		_fill_mj()
+	_fill_journal()
+	_fill_away()
+	_show_popups()
+
+
+func _fill_topbar() -> void:
+	var P: Dictionary = g.players[me]
+	house_lbl.text = ("MJ · vue %s" if is_mj else "Maison %s") % g.fname(me)
+	house_lbl.add_theme_color_override("font_color", _fc(me))
+	if g.over:
+		whose_lbl.text = "Partie terminée : %s l'emporte." % g.fname(g.winner)
+		whose_lbl.add_theme_color_override("font_color", UI.GOLD_HI)
+	else:
+		whose_lbl.text = "À toi de jouer" if _my_turn() else "Maison %s joue…" % g.fname(g.cur_pid())
+		whose_lbl.add_theme_color_override("font_color", UI.SUCCESS if _my_turn() else UI.MUTED)
+	stat_vals.turn[0].text = "%d" % g.turn
+	stat_vals.turn[1].text = "/ %d" % D.MAX_TURN
+	stat_vals.r[0].text = "%d R" % P.r
+	stat_vals.r[1].text = "+%d/tour" % g.income(me)
+	var rank := 1
+	for pid in g.order:
+		if g.players[pid].pr > P.pr:
+			rank += 1
+	stat_vals.pr[0].text = "%d" % P.pr
+	stat_vals.pr[1].text = ("%de" % rank if rank > 1 else "1er") + " sur %d" % g.order.size()
+	stat_vals.cap[0].text = "%d" % g.capitals_for_victory(me)
+	stat_vals.cap[1].text = "/ %d pour gagner" % D.CAPITAL_MAJORITY
+	var pips := ""
+	for i in 3:
+		pips += "●" if i < P.acts else "○"
+	acts_lbl.text = "[color=%s]%s[/color]  [color=%s][font_size=19]%s[/font_size][/color]\n[color=%s]%s[/color] [b]%d[/b]%s" % [
+		_hex(UI.FAINT), _bbh("ACTIONS", "acts"), _hex(UI.GOLD), pips, _hex(UI.MUTED), _bbh("Activation de héros", "activ"), P.activ,
+		"" if P.traded else " [color=%s](+1 contre 1 Action)[/color]" % _hex(UI.FAINT)]
+
+
+func _fill_hero_bar() -> void:
+	_clear(hero_bar)
+	var mine: Array = g.heroes.filter(func(x): return x.fac == me)
+	if mine.size() != _hero_n:
+		_hero_n = mine.size()
+		_fit_heroes()
+	for h in mine:
+		var act: bool = g.active_hero == h.id and g.hap > 0
+		var shown: bool = ctx.visible and ctx_kind == "hero" and ctx_hero == h.id
+		var pc := PanelContainer.new()
+		pc.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.94), 8, Vector4(4, 4, 4, 4), UI.GOLD if act or shown else UI.BORDER, 2 if act or shown else 1))
+		hero_bar.add_child(pc)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 0)
+		pc.add_child(v)
+		var b := Button.new()
+		b.theme_type_variation = "FlatButton"
+		b.icon = Look.hero_tex(h)
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(cfg.portrait, cfg.portrait)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "%s · Comb %d · PV %d/%d · à %s%s\nClic : sa fiche et ses actions." % [h.name, g.comb(h), h.pv, g.max_pv(h), g.provinces[h.prov].name, "\nACTIVÉ : %d action(s)" % g.hap if act else ""]
+		b.pressed.connect(_show_hero.bind(h.id))
+		v.add_child(b)
+		var pv := _nowrap(_label(("● %d act." % g.hap) if act else "PV %d/%d" % [h.pv, g.max_pv(h)], "MutedLabel", UI.GOLD_HI if act else (UI.DANGER if h.pv < g.max_pv(h) else null)))
+		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		pv.add_theme_font_size_override("font_size", 12)
+		pv.custom_minimum_size = Vector2(cfg.portrait, 0)
+		v.add_child(pv)
+
+
+## Le panneau des héros grandit pour montrer tous les portraits : d'abord en
+## largeur (4 colonnes au plus), puis en hauteur, sans descendre sur la carte de
+## la sélection quand elle est dessous ; au-delà, il défile. Il ne rapetisse pas tout seul.
+func _fit_heroes() -> void:
+	var cell: float = cfg.portrait + 8.0
+	var vp := get_viewport_rect().size
+	var want_cols := clampi(_hero_n, 1, 4)
+	var want_w := want_cols * (cell + 6.0) + 32.0
+	if heroes_hud.psize.x < want_w and want_w <= vp.x * 0.3:
+		heroes_hud.psize.x = want_w
+	var cols := maxi(1, int((heroes_hud.psize.x - 28.0 - 10.0 + 6.0) / (cell + 6.0)))
+	var rows := ceili(maxf(1.0, _hero_n) / cols)
+	var need := rows * (cell + 18.0) + (rows - 1) * 6.0 + 30.0 + 6.0 + 22.0
+	var cap := vp.y * 0.5
+	var hp: Vector2 = heroes_hud.position
+	var cp: Vector2 = ctx.position
+	if ctx.visible and cp.y > hp.y and cp.x < hp.x + heroes_hud.psize.x and hp.x < cp.x + ctx.size.x:
+		cap = minf(cap, maxf(cell + 18.0 + 58.0, cp.y - hp.y - 8.0))   # une rangée au moins
+	if need > heroes_hud.psize.y and heroes_hud.psize.y < cap:
+		heroes_hud.psize.y = minf(need, cap)
+	heroes_hud.place()
+
+
+func _fill_end() -> void:
+	turn_btn.text = "Nouvelle partie" if g.over else ("L'ordinateur joue…" if ai_running else "Fin du tour")
+	turn_btn.disabled = not g.over and (ai_running or not _my_turn())
+	var P: Dictionary = g.players[me]
+	var left := []
+	if not g.over and _my_turn() and not ai_running:
+		if P.acts > 0:
+			left.append("%d Action%s" % [P.acts, "s" if P.acts > 1 else ""])
+		if P.activ > 0 and g.heroes.any(func(h): return h.fac == me):
+			left.append("%d activation" % P.activ)
+	turn_hint.text = ("Reste : " + " · ".join(left)) if not left.is_empty() else ""
+	turn_hint.visible = not left.is_empty()
+	undo_btn.visible = _can_undo()
+	if undo_btn.visible:
+		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
+
+
+func _fill_ctx() -> void:
+	_clear(ctx_box)
+	if ctx_kind == "hero":
+		var h: Dictionary = g.hero(ctx_hero)
+		if not h.is_empty() and h.fac == me:
+			ctx.title_lbl.text = "Héros"
+			_fill_hero(h)
+			return
+		ctx_kind = "prov"
+	ctx.title_lbl.text = "Province"
+	_fill_province()
+
+
+func _unit_line(u: Dictionary) -> String:
+	var ut: Dictionary = D.UNITS[u.type]
+	var s := "%s  ·  Att %d  Déf %d" % [ut.s, ut.a, ut.d]
+	if u.fac != me and g.ctrl(u.fac) == me:
+		s += "  ·  allié %s" % g.fname(u.fac)
+	if u.dis:
+		s += "  ·  désorganisée"
+	if g.ctrl(u.fac) == me:
+		s += "  ·  %d/2 dépl." % u.moves
+	return s
+
+
+func _fill_province() -> void:
+	var box := ctx_box
+	if sel_prov < 0:
+		box.add_child(_label("Clique une province sur la carte.", "MutedLabel"))
+		return
+	var p: Dictionary = g.provinces[sel_prov]
+	var reg: Dictionary = g.regions[p.region]
+	var head := _card(box, Look.col(p.owner))
+	head.add_child(_label("%s%s" % [p.name, "  ·  capitale" if p.capital else ""], "TitleLabel"))
+	var st: String = g.status(sel_prov, me)
+	head.add_child(_rich("Région %s  ·  [color=%s]%s[/color]  ·  %s  ·  %s" % [reg.name, _hex(_fc(p.owner)), g.fname(p.owner), _bbh(st, st), _bbh("rapporte %d R" % p.inc, "r")]))
+	for q in g.quests:
+		if q.kind == "prov" and not q.closed and q.prov == sel_prov:
+			head.add_child(_label("Quête ici : un %s, 2 actions de héros." % D.HERO_TYPES[q.req].n, "BodyLabel", UI.GOLD_HI))
+	if g.ether_prov == sel_prov:
+		head.add_child(_label("Émanation d'Éther : un héros sur place, 1 action : 3 R ou +2 paliers.", "BodyLabel", UI.ETHER))
+
+	# compagnies et héros présents
+	var here: Array = g.units_in(sel_prov)
+	_section(box, "Compagnies")
+	if here.is_empty():
+		box.add_child(_label("Aucune.", "MutedLabel"))
+	var mine := false
+	for u in here:
+		if g.ctrl(u.fac) == me:
+			mine = true
+			var cb := CheckBox.new()
+			cb.text = _unit_line(u)
+			cb.tooltip_text = _tip(u.type) + ("\n\n" + _tip("dis") if u.dis else "")
+			cb.button_pressed = sel_units.has(u.id)
+			cb.disabled = not _my_turn()
+			cb.toggled.connect(func(on):
+				if on: sel_units[u.id] = true
+				else: sel_units.erase(u.id)
+				_refresh())  # en déplacement, la portée suit la sélection
+			box.add_child(cb)
+		else:
+			box.add_child(_hintify(_label("%s  ·  %s" % [g.fname(u.fac), _unit_line(u)], "BodyLabel", _fc(u.fac)), u.type))
+	var hs: Array = g.heroes_in(sel_prov)
+	if not hs.is_empty():
+		_section(box, "Héros")
+		for h in hs:
+			var line := "◆ %s  ·  %s  ·  Comb %d  ·  PV %d/%d" % [h.name, g.fname(h.fac), g.comb(h), h.pv, g.max_pv(h)]
+			if h.fac == me:
+				var b := _btn(line, _show_hero.bind(h.id), "", "Ouvrir sa fiche", "FlatButton")
+				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				b.add_theme_color_override("font_color", _fc(h.fac))
+				box.add_child(b)
+			else:
+				box.add_child(_hintify(_label(line, "BodyLabel", _fc(h.fac)), "comb"))
+	if not _my_turn():
+		return
+
+	# ordres
+	if mine:
+		_section(box, "Ordres")
+		var row := _flow()
+		box.add_child(row)
+		var ids := sel_units.keys()
+		if mode == "move":
+			row.add_child(_btn("Annuler le déplacement", func(): _cancel_mode(); _refresh(), "", "Échap ou clic droit"))
+		else:
+			var r: String = g.move_reason(me, ids, -1)
+			var left: int = g.move_budget_left()
+			var txt := "Déplacer (%d)" % ids.size() + (" · 1 action" if g.move_needs_new_order(ids) else " · ordre en cours, reste %d" % left)
+			row.add_child(_btn(txt, _begin_move, r, _tip("move")))
+		var rt: Array = g.resupply_targets(me, sel_prov)
+		if not rt.is_empty():
+			row.add_child(_btn("Ravitailler %d (%d R)" % [rt.size(), 2 * rt.size()], func(): _act("resupply", [sel_prov]); _refresh(), g.resupply_reason(me, sel_prov), _tip("supply")))
+		_why(box, row.get_children())
+		for t in g.battle_targets(me, sel_prov):
+			var od: Dictionary = g.battle_odds(me, sel_prov, sel_units.keys(), t)
+			var att := _btn("Attaquer %s  ·  %d %% de victoire" % [g.fname(t), od.win * 10], _attack.bind(t), g.battle_reason(me, sel_prov, t), "Cochées = engagées (toutes si aucune).\n\n" + _tip("battle"), "DangerButton")
+			att.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			box.add_child(att)
+			_why(box, [att])
+			box.add_child(_label(_odds_text(od), "MutedLabel"))
+	if p.capital and p.owner == me:
+		_section(box, "Recruter · arrive au prochain tour")
+		var rr := _flow()
+		box.add_child(rr)
+		for t in D.RECRUITABLE:
+			var ut: Dictionary = D.UNITS[t]
+			rr.add_child(_btn("%s · %d R" % [ut.s, ut.c], func(): _act("recruit", [sel_prov, t]); _refresh(), g.recruit_reason(me, sel_prov, t), "En jeu : %d/%d\n\n%s" % [g.count_type(me, t), g.type_limit(me, t), _tip(t)]))
+		_why(box, rr.get_children())
+		var pend: Array = g.players[me].pending
+		if not pend.is_empty():
+			box.add_child(_label("En route : " + ", ".join(pend.map(func(x): return D.UNITS[x.type].s)), "MutedLabel"))
+
+
+## Chances lues dans game.battle_odds (jets sur 10, donc par pas de 10 %).
+func _odds_text(od: Dictionary) -> String:
+	var n: Dictionary = od.n
+	var s := "Attaque %d contre Défense %d · victoire %d %% · statu quo %d %% · repli %d %%" % [od.A, od.Df, od.win * 10, od.draw * 10, od.lose * 10]
+	if n.get(2, 0) > 0:
+		s += " (dont perte d'une compagnie %d %%)" % (n[2] * 10)
+	if n.get(10, 0) > 0:
+		s += " · l'ennemi perd une compagnie %d %%" % (n[10] * 10)
+	if od.att_dis > 0 and od.lose > 0:
+		s += " · en cas de repli, %d compagnie(s) désorganisée(s) détruite(s)" % od.att_dis
+	if od.def_dis > 0 and od.win > 0:
+		s += " · en cas de victoire, %d compagnie(s) ennemie(s) détruite(s)" % od.def_dis
+	return s
+
+
+func _duel_text(hid: int, tid: int) -> String:
+	var o: Dictionary = g.duel_odds(hid, tid)
+	var pc := func(x: int) -> int: return roundi(x * 100.0 / 36.0)
+	return "Gagner %d %% (dont adversaire −2 PV et recul %d %%) · les deux −1 PV %d %% · perdre %d %% (dont −2 PV %d %%)" % [pc.call(o.win1 + o.win2), pc.call(o.win2), pc.call(o.both), pc.call(o.lose1 + o.lose2), pc.call(o.lose2)]
+
+
+func _begin_move() -> void:
+	if not _act("start_move"):
+		return
+	mode = "move"
+	_refresh()
+
+
+func _attack(t: String) -> void:
+	_act("battle", [sel_prov, sel_units.keys(), t])
+	sel_units.clear()
+	_refresh()
+
+
+func _on_province(id: int) -> void:
+	if net_wait:
+		return  # client : l'état de l'hôte n'est pas encore revenu
+	if mode == "mj_place":
+		mode = ""
+		sel_prov = id
+		_mj("mj_edit", ["move_unit" if mj_place.kind == "unit" else "move_hero", [mj_place.id, id]])
+		_open_pop("mj")
+		return
+	if mode == "move" and map.reach.has(id):
+		var ids := sel_units.keys()
+		if _act("move_units", [ids, id]):
+			mode = ""
+			sel_prov = id
+			sel_units.clear()
+			for u in ids:
+				sel_units[u] = true
+		_refresh()
+		return
+	if mode == "hero_move" and map.reach.has(id):
+		_act("hero_move", [mode_hero, id])
+		mode = ""
+		sel_prov = id
+		_refresh()  # la fiche du héros reste ouverte : il lui reste peut-être une action
+		return
+	_close_pop()
+	_select_prov(id, false)
+
+
+## Quitte le mode déplacement (l'Action est rendue si rien n'a bougé).
+func _cancel_mode() -> void:
+	if mode == "move":
+		_act("close_orders")
+	mode = ""
+
+
+## Échap / clic droit : ferme la fenêtre centrale, sinon accélère l'ordinateur,
+## sinon annule le déplacement en cours.
+func _cancel() -> void:
+	if open_pop != "":
+		_close_pop()
+		return
+	if ai_running:
+		ai_fast = true
+		return
+	if mode != "":
+		_cancel_mode()
+		_refresh()
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	var k := ev as InputEventKey
+	if k == null or not k.pressed or k.echo:
+		return
+	if g == null:  # mise en place : F1 les règles, F10 les paramètres, Échap ferme
+		if rules_panel and (k.keycode == KEY_F1 or (k.keycode == KEY_ESCAPE and rules_panel.visible)):
+			rules_panel.visible = k.keycode == KEY_F1 and not rules_panel.visible
+			get_viewport().set_input_as_handled()
+		elif settings_panel and (k.keycode == KEY_F10 or (k.keycode == KEY_ESCAPE and settings_panel.visible)):
+			settings_panel.visible = k.keycode == KEY_F10 and not settings_panel.visible
+			get_viewport().set_input_as_handled()
+		return
+	match k.keycode:
+		KEY_ESCAPE:
+			_cancel()
+		KEY_ENTER, KEY_KP_ENTER:
+			if not turn_btn.disabled and not end_dlg.visible and not dlg.visible:
+				_enter_end_turn()
+		KEY_1, KEY_KP_1:
+			_set_panel("ctx", not ctx.visible)
+		KEY_2, KEY_KP_2:
+			_set_panel("heroes", not heroes_hud.visible)
+		KEY_3, KEY_KP_3, KEY_J:
+			_set_panel("journal", not journal_hud.visible)
+		KEY_4, KEY_KP_4, KEY_I:
+			_toggle_pop("inf")
+		KEY_5, KEY_KP_5, KEY_P:
+			_toggle_pop("info")
+		KEY_6, KEY_KP_6, KEY_R, KEY_F1:
+			_toggle_pop("rules")
+		KEY_7, KEY_KP_7, KEY_M:
+			if is_mj:
+				_toggle_pop("mj")
+		KEY_F10:
+			_toggle_pop("settings")
+		KEY_TAB:
+			layer.visible = not layer.visible
+			_sync_dock()
+		KEY_N:
+			_next_ready()
+		KEY_Z:
+			if k.ctrl_pressed or k.meta_pressed:
+				_undo()
+			else:
+				return
+		_:
+			return
+	get_viewport().set_input_as_handled()
+
+
+## N : province suivante (après celle choisie) où une de mes compagnies peut encore marcher.
+func _next_ready() -> void:
+	if not _my_turn() or ai_running or mode != "":
+		return
+	var ps := {}
+	for u in g.units:
+		if g.ctrl(u.fac) == me and g.move_reason(me, [u.id], -1) == "":
+			ps[u.prov] = true
+	if ps.is_empty():
+		map.set_banner("Aucune compagnie ne peut encore marcher ce tour.")
+		get_tree().create_timer(2.0).timeout.connect(func():
+			if g != null and is_instance_valid(map) and mode == "" and not ai_running:
+				map.set_banner(""))
+		return
+	var ids: Array = ps.keys()
+	ids.sort()
+	var nxt: int = ids[0]
+	for p in ids:
+		if p > sel_prov:
+			nxt = p
+			break
+	_close_pop()
+	_select_prov(nxt, true)
+
+
+## Prix d'une action du héros, ajouté au texte du bouton.
+func _hero_tag(hid: int, need: int) -> String:
+	match g.hero_cost(me, hid):
+		"action":
+			return "  ·  %d action%s" % [need, "s" if need > 1 else ""]
+		"free":
+			return "  ·  l'active (gratuit)"
+	return "  ·  l'active (1 Action)"
+
+
+## Ce que coûtera la prochaine action du héros, en une phrase.
+func _hero_cost_line(hid: int) -> String:
+	var P: Dictionary = g.players[me]
+	var other := ""
+	if g.active_hero >= 0 and g.active_hero != hid and g.hap > 0:
+		other = " Cela termine l'activation de %s." % g.hero(g.active_hero).name
+	match g.hero_cost(me, hid):
+		"action":
+			return "Activé : %d action%s de héros restante%s." % [g.hap, "s" if g.hap > 1 else "", "s" if g.hap > 1 else ""]
+		"free":
+			return "Sa première action l'active : activation gratuite (%d restante), puis 2 actions de suite.%s" % [P.activ, other]
+	var r: String = g.activate_reason(me, hid)
+	if r != "":
+		return r
+	return "Sa première action l'active contre 1 Action d'Autorité, puis 2 actions de suite.%s" % other
+
+
+## Fiche d'un héros du joueur. Pas d'étape « Activer » : sa première action
+## l'active d'elle-même (game.gd), chaque bouton dit son prix.
+func _fill_hero(h: Dictionary) -> void:
+	var box := ctx_box
+	var hid: int = h.id
+	var act: bool = g.active_hero == hid and g.hap > 0
+	var card := _card(box, UI.GOLD if act else Look.col(me))
+	var top := HBoxContainer.new()
+	card.add_child(top)
+	var nm := _nowrap(_label(h.name, "TitleLabel", UI.GOLD_HI if act else UI.TEXT))
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(nm)
+	if act:
+		top.add_child(_nowrap(_label("ACTIVÉ · %d action(s)" % g.hap, "SectionLabel", UI.GOLD_HI)))
+	card.add_child(_rich("%s · %s · %s · %s · à %s" % [D.HERO_TYPES[h.type].tal, _bbh("Comb %d" % g.comb(h), "comb"), _bbh("PV %d/%d" % [h.pv, g.max_pv(h)], "pv"), _bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), g.provinces[h.prov].name]))
+	if _my_turn():
+		box.add_child(_label(_hero_cost_line(hid), "BodyLabel", UI.GOLD_HI if act else UI.TEXT))
+		_section(box, "Actions")
+		var row := _flow()
+		box.add_child(row)
+		var tag := _hero_tag(hid, 1)
+		row.add_child(_btn("Se déplacer" + tag, func(): mode = "hero_move"; mode_hero = hid; map.focus(h.prov); _refresh(), g.hero_move_reason(me, hid, -1), "1er déplacement : 3 provinces, puis 2. Choisis la destination sur la carte."))
+		if not g.quest_here(h).is_empty():
+			var qr: String = g.quest_reason(me, hid)
+			var qtag := _hero_tag(hid, 2)
+			row.add_child(_btn("Quête +1 Comb" + qtag, func(): _act("do_quest", [hid, "cb"]); _refresh(), qr, "La quête prend les 2 actions d'une activation."))
+			row.add_child(_btn("Quête +1 PV" + qtag, func(): _act("do_quest", [hid, "pv"]); _refresh(), qr, "La quête prend les 2 actions d'une activation."))
+		for f in g.alive:
+			if g.alive[f] and g.capital_of(f) == h.prov:
+				row.add_child(_btn("Influence %s (%d R)%s" % [g.fname(f), g.infl_cost(me, f), tag], func(): _act("influence", [f, hid]); _refresh(), g.influence_reason(me, f, hid)))
+		if g.ether_prov == h.prov:
+			var er: String = g.ether_reason(me, hid)
+			row.add_child(_btn("Éther : 3 R" + tag, func(): _act("ether", [hid, "r"]); _refresh(), er))
+			for f in g.alive:
+				if g.alive[f] and g.players[me].inf[f] < 10:
+					row.add_child(_btn("Éther : +2 %s%s" % [g.fname(f), tag], func(): _act("ether", [hid, f]); _refresh(), er))
+		for o in g.duel_targets(h):
+			row.add_child(_btn("Duel : %s (Comb %d)%s" % [o.name, g.comb(o), tag], func(): _act("duel", [hid, o.id, false]); _refresh(), g.duel_reason(me, hid, o.id, false), "1D6 + Combativité chacun. Écart 0–3 : les deux −1 PV ; 4–6 : perdant −1 ; 7+ : perdant −2 et recule.", "DangerButton"))
+			if h.type == "cha":
+				row.add_child(_btn("Défi gratuit : %s" % o.name, func(): _act("duel", [hid, o.id, true]); _refresh(), g.duel_reason(me, hid, o.id, true), "1 duel gratuit par tour, sans activation.", "DangerButton"))
+		if act:
+			row.add_child(_btn("Terminer l'activation", func(): _act("close_orders"); mode = ""; _refresh(), "", "Rend la main sans utiliser l'action qui reste", "FlatButton"))
+		_why(box, row.get_children())
+		for o in g.duel_targets(h):
+			box.add_child(_label("Contre %s : %s" % [o.name, _duel_text(hid, o.id)], "MutedLabel"))
+	box.add_child(_label("1 activation gratuite par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine.", "MutedLabel"))
+	box.add_child(_btn("Voir la province (%s)" % g.provinces[h.prov].name, _select_prov.bind(h.prov, true), "", "", "FlatButton"))
+
+
+func _fill_influence() -> void:
+	_clear(inf_box)
+	inf_box.add_child(_label("Palier : 2 R (1–5), 3 R (6–10), −1 R avec ton Diplomate dans leur capitale. Neutres : 3 = compagnie offerte, 5 = alliance (+3 Prestige), 10 = intégration. Curie : 3 = passage, 5+ = Dhuir de la Curie, 10 = alliance sacrée.", "MutedLabel"))
+	var P: Dictionary = g.players[me]
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	inf_box.add_child(grid)
+	for f in g.alive:
+		var n: int = P.inf[f]
+		var ally: String = g.allies[f]
+		var st := "tombée" if not g.alive[f] else ("alliée à toi" if ally == me else ("alliée à %s" % g.fname(ally) if ally != "" else "indépendante"))
+		var card := _card(grid, Look.col(f))
+		card.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var top := HBoxContainer.new()
+		card.add_child(top)
+		var nm := _nowrap(_label(g.fname(f), "HeadingLabel", _fc(f)))
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(nm)
+		top.add_child(_nowrap(_label(st, "MutedLabel", UI.SUCCESS if ally == me else null)))
+		var bar := ProgressBar.new()
+		bar.max_value = 10
+		bar.value = n
+		bar.show_percentage = false
+		bar.custom_minimum_size = Vector2(0, 10)
+		bar.add_theme_stylebox_override("fill", UI.box(Look.col(f), 4, Vector4(0, 0, 0, 0)))
+		card.add_child(bar)
+		card.add_child(_hintify(_label("%d / 10   (paliers clés : 3 · 5 · 10)" % n, "MutedLabel"), "palier"))
+		if not g.alive[f] or not _my_turn():
+			continue
+		var row := _flow()
+		card.add_child(row)
+		row.add_child(_btn("+1 palier (%d R)" % g.infl_cost(me, f), func(): _act("influence", [f]); _refresh(), g.influence_reason(me, f)))
+		if ally == me and g.kind(f) == "neutral":
+			row.add_child(_btn("Lever", func(): _act("levy", [f]); _refresh(), g.levy_reason(me, f), "1 action + 1 palier : la maison recrute 1 Clan Dhuir dans sa capitale."))
+		if f == "curie" and n >= 5:
+			row.add_child(_btn("Dhuir Curie", func(): _act("curie_dhuir"); _refresh(), g.curie_reason(me), "1 action + 3 paliers : un Dhuir de la Curie dans ta capitale, à toi."))
+
+
+func _fill_info() -> void:
+	_clear(info_box)
+	_section(info_box, "Sauvegarde")
+	if net.role == "client":
+		info_box.add_child(_label("L'hôte enregistre la partie à chaque tour ; tu en reçois une copie, pour pouvoir la reprendre toi-même.", "MutedLabel"))
+	else:
+		var sv := _btn("Sauvegarder maintenant", func():
+			var err := _save_game()
+			_toast({"title": "Sauvegarde", "text": err if err != "" else "Partie enregistrée%s." % (" ; chaque joueur en a reçu une copie" if net.in_game else ""), "kind": "info", "prov": -1}),
+			"", "La partie s'enregistre aussi d'elle-même à chaque tour.")
+		info_box.add_child(sv)
+	_section(info_box, "Maisons")
+	var grid := GridContainer.new()
+	grid.columns = 5
+	grid.add_theme_constant_override("h_separation", 18)
+	grid.add_theme_constant_override("v_separation", 4)
+	info_box.add_child(grid)
+	for h in [["Maison", ""], ["Prestige", "pr"], ["Capitales", "cap"], ["Compagnies", ""], ["Richesses", "r"]]:
+		var hl := _nowrap(_label(h[0], "SectionLabel"))
+		grid.add_child(_hintify(hl, h[1]) if h[1] != "" else hl)
+	var ranked: Array = g.order.duplicate()
+	ranked.sort_custom(func(a, b): return g.players[a].pr > g.players[b].pr)
+	for pid in ranked:
+		var Q: Dictionary = g.players[pid]
+		var nm := _nowrap(_label(g.fname(pid) + (" (toi)" if pid == me else ""), "BodyLabel", _fc(pid)))
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		grid.add_child(nm)
+		for val in [Q.pr, g.capitals_for_victory(pid), g.own_units(pid).size(), "%d R" % Q.r]:
+			grid.add_child(_nowrap(_label(str(val), "BodyLabel")))
+
+	_section(info_box, "Quêtes")
+	if g.quests.filter(func(q): return not q.closed).is_empty():
+		info_box.add_child(_label("Aucune quête en cours. Une nouvelle tous les 3 tours.", "MutedLabel"))
+	for q in g.quests:
+		if q.closed:
+			continue
+		if q.kind == "prov":
+			var b := _btn("%s · pour un %s · retirée T%d · réussie par : %s" % [g.provinces[q.prov].name, D.HERO_TYPES[q.req].n, q.ann + 4, ", ".join(q.done.map(func(x): return g.fname(x))) if not q.done.is_empty() else "personne"],
+				func(): _close_pop(); _select_prov(q.prov, true), "", "Voir sur la carte", "FlatButton")
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.add_theme_color_override("font_color", UI.GOLD_HI)
+			info_box.add_child(b)
+		else:
+			info_box.add_child(_label("Duel : le premier héros qui gagne un duel prend +2 Prestige (retirée T%d)." % (q.ann + 4), "BodyLabel", UI.GOLD_HI))
+
+	_section(info_box, "Événements")
+	for t in D.EVENTS:
+		var e: Array = D.EVENTS[t]
+		var past: bool = g.turn > t
+		info_box.add_child(_label("Tour %d · %s%s" % [t, e[0], " (passé)" if past else ""], "MutedLabel" if past else "BodyLabel"))
+
+	_section(info_box, "Bataille")
+	info_box.add_child(_label("D10 + (Attaque − Défense). 2 : l'attaquant perd 1 compagnie et recule · 3–4 : il recule · 5–6 : statu quo · 7–8 : le défenseur recule · 9 : repli imposé · 10 : le défenseur perd 1 compagnie et recule. Héros présent +2 (Stratège +3). Toutes les compagnies engagées sont désorganisées ; désorganisée + défaite = détruite.", "MutedLabel"))
+	_section(info_box, "Carte")
+	info_box.add_child(_label("Grand disque = capitale. Pastille colorée = compagnies (* = désorganisées). Figurine sur disque = héros. Anneau doré = quête, violet = Éther. Montagnes : pas de passage. La carte est un placeholder : l'aide de jeu ne contient pas le plateau.", "MutedLabel"))
+	_section(info_box, "Commandes")
+	info_box.add_child(_label("Molette ou +/− : zoom · glisser : déplacer la carte · flèches/ZQSD : défiler · Origine : ta capitale · F ou double-clic dans le vide : vue d'ensemble · C : province choisie · N : compagnies qui peuvent encore marcher (pastille verte) · Ctrl+Z : annuler la dernière action (seul) · I : Influence · P : Partie · J : journal · Échap / clic droit : fermer, annuler · Entrée : fin du tour.", "MutedLabel"))
+
+
+# --- Journal ------------------------------------------------------------------
+
+func _log_visible(l: Dictionary) -> bool:
+	match journal_filter:
+		"me":
+			return l.f == me or l.k == "turn" or l.m.contains(g.fname(me))
+		"war":
+			return WAR_KINDS.has(l.k) or l.k == "turn"
+	return true
+
+
+func _fill_journal() -> void:
+	if journal == null:
+		return
+	log_view = []
+	var lines := []
+	for l in g.logs:
+		if log_view.size() >= 120:
+			break
+		if not _log_visible(l):
+			continue
+		if l.k == "turn":
+			# séparateur de tour, sans lien ; inutile en tête d'un filtre vide
+			if not lines.is_empty() and not lines[-1].begins_with("[font_size=12]"):
+				lines.append("[font_size=12][color=%s]%s[/color][/font_size]" % [_hex(UI.FAINT), l.m])
+			continue
+		var i := log_view.size()
+		log_view.append(l)
+		var c: Color = _fc(l.f) if l.f != "" else UI.MUTED
+		var mark := "[color=%s]●[/color] " % _hex(KIND_COL[l.k]) if KIND_COL.has(l.k) else ""
+		var more := " [color=%s]›[/color]" % _hex(UI.FAINT) if l.d != "" or l.p >= 0 else ""
+		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [_hex(UI.FAINT), l.t, mark, _hex(c), l.m, more]
+		if sel_log != null and l == sel_log:
+			body = "[bgcolor=%s]%s[/bgcolor]" % [_hex(UI.RAISED_HI), body]
+		lines.append("[url=%d]%s[/url]" % [i, body])
+	if not lines.is_empty() and lines[-1].begins_with("[font_size=12]"):
+		lines.pop_back()
+	journal.text = "\n".join(lines)
+	journal_detail.visible = sel_log != null
+	if sel_log != null:
+		var d: String = sel_log.d if sel_log.d != "" else sel_log.m
+		var where := (" · %s" % g.provinces[sel_log.p].name) if sel_log.p >= 0 else ""
+		journal_detail_lbl.text = "Tour %d%s\n%s" % [sel_log.t, where, d]
+
+
+func _on_journal_meta(meta) -> void:
+	var i := int(str(meta))
+	if i < 0 or i >= log_view.size():
+		return
+	var l: Dictionary = log_view[i]
+	sel_log = null if sel_log != null and sel_log == l else l
+	if sel_log != null and l.p >= 0:
+		_select_prov(l.p, true)
+	else:
+		_refresh()
+
+
+## Survol d'une ligne du journal : sa province s'allume sur la carte.
+func _peek_log(meta, on: bool) -> void:
+	var i := int(str(meta))
+	if i < 0 or i >= log_view.size():
+		return
+	map.peek = log_view[i].p if on else -1
+	map.queue_redraw()
+
+
+# --- Tours ------------------------------------------------------------------
+
+func _on_turn_btn() -> void:
+	if g.over:
+		net.leave()
+		_build_setup()
+		return
+	var left := _turn_left()
+	if end_ask and not left.is_empty():
+		end_msg.text = "Il te reste %s. Terminer le tour quand même ?" % " et ".join(left)
+		end_dlg.popup_centered(Vector2i(480, 0))
+		return
+	_end_turn()
+
+
+## Ce qui reste à jouer ce tour (vide : rien).
+func _turn_left() -> Array:
+	var P: Dictionary = g.players[me]
+	var left := []
+	if P.acts > 0:
+		left.append("%d Action(s) d'Autorité" % P.acts)
+	if P.activ > 0 and g.heroes.any(func(h): return h.fac == me):
+		left.append("%d activation(s) de héros" % P.activ)
+	return left
+
+
+## Entrée : fin du tour. Sans fenêtre de confirmation et s'il reste à jouer, un
+## second appui dans les 2 s est demandé (évite de finir le tour par mégarde).
+func _enter_end_turn() -> void:
+	if end_ask or _turn_left().is_empty() or Time.get_ticks_msec() - _enter_at < 2000:
+		_enter_at = -10000
+		_on_turn_btn()
+		return
+	_enter_at = Time.get_ticks_msec()
+	turn_hint.text = "Entrée à nouveau pour finir le tour"
+	turn_hint.visible = true
+	get_tree().create_timer(2.0).timeout.connect(func():
+		if g != null and is_instance_valid(turn_hint):
+			_fill_end())
+
+
+func _end_turn(fast := false) -> void:
+	_cancel_mode()
+	sel_units.clear()
+	if net.role == "client":
+		_act("end_turn")
+		_refresh()
+		return
+	g.end_turn()
+	ai_fast = fast
+	await _run_ai()
+	_refresh()
+
+
+## Les maisons de l'ordinateur jouent l'une après l'autre, avec une courte pause :
+## bandeau « Maison X joue », provinces touchées teintées à sa couleur.
+func _run_ai() -> void:
+	var guard := 0
+	ai_running = true
+	while not g.over and not g.is_human_turn() and guard < 50:
+		guard += 1
+		while _halted() and is_inside_tree():
+			await get_tree().process_frame
+		if g.over or g.is_human_turn():
+			break
+		var pid: String = g.cur_pid()
+		_refresh()
+		var before := _snapshot()
+		if ctrl.get(pid, "ai") == "idle":
+			g.log_msg("%s passe son tour (maison inactive)." % g.fname(pid), pid, -1, "turn")
+		else:
+			AI.play_turn(g, pid)
+		var touched := _touched(before)
+		g.end_turn()
+		if ai_fast or not is_inside_tree():
+			continue
+		map.flash = {}
+		for p in touched:
+			map.flash[p] = Look.col(pid)
+		_refresh()
+		if cfg.ai_pause > 0.0:
+			await get_tree().create_timer(cfg.ai_pause).timeout
+		else:
+			await get_tree().process_frame
+		while dlg.visible:  # un événement ou la fin de partie attend une réponse
+			await get_tree().process_frame
+	ai_running = false
+	ai_fast = false
+	if map:
+		map.flash = {}
+
+
+## Propriétaires et positions des compagnies et héros, pour voir ce qui a changé.
+func _snapshot() -> Dictionary:
+	var s := {"own": [], "u": {}, "h": {}}
+	for p in g.provinces:
+		s.own.append(p.owner)
+	for u in g.units:
+		s.u[u.id] = u.prov
+	for h in g.heroes:
+		s.h[h.id] = h.prov
+	return s
+
+
+func _touched(s: Dictionary) -> Dictionary:
+	var out := {}
+	for p in g.provinces:
+		if s.own[p.id] != p.owner:
+			out[p.id] = true
+	var now := {}
+	for u in g.units:
+		now[u.id] = true
+		if s.u.get(u.id, -1) != u.prov:
+			out[u.prov] = true
+			if s.u.has(u.id):
+				out[s.u[u.id]] = true
+	for id in s.u:
+		if not now.has(id):
+			out[s.u[id]] = true  # compagnie détruite
+	for h in g.heroes:
+		if s.h.get(h.id, -1) != h.prov:
+			out[h.prov] = true
+	return out
+
+
+## Événements et fin de partie : fenêtre à valider. Le reste : notification.
+func _show_popups() -> void:
+	g.popups = g.popups.filter(_popup_mine)
+	while not g.popups.is_empty() and not MODAL_KINDS.has(g.popups[0].kind):
+		_toast(g.popups.pop_front())
+	if dlg.visible or g.popups.is_empty():
+		return
+	var p: Dictionary = g.popups.pop_front()
+	dlg.title = p.title
+	dlg.dialog_text = p.text
+	dlg.popup_centered()
+	if p.prov >= 0:
+		map.focus(p.prov)
+
+
+func _toast(p: Dictionary) -> void:
+	if toasts.get_child_count() >= 3:
+		var old := toasts.get_child(0)
+		toasts.remove_child(old)
+		old.queue_free()
+	var b := Button.new()
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.custom_minimum_size = Vector2(JOURNAL_W, 0)
+	b.focus_mode = Control.FOCUS_NONE
+	b.text = "%s\n%s" % [p.title, p.text]
+	b.add_theme_font_size_override("font_size", UI.FS_SMALL)
+	var col: Color = KIND_COL.get(p.kind, UI.MUTED)
+	for st in ["normal", "hover", "pressed"]:
+		var sb := UI.box(Color(UI.BG, 0.94) if st == "normal" else UI.CARD, 6, Vector4(12, 8, 12, 8), UI.BORDER, 1)
+		sb.border_width_left = 4
+		sb.border_color = col
+		b.add_theme_stylebox_override(st, sb)
+	b.add_theme_color_override("font_color", UI.TEXT)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
+	b.tooltip_text = "Clic : voir la province · clic droit : fermer" if p.prov >= 0 else "Clic : fermer"
+	var wb: WeakRef = weakref(b)  # la notification peut être libérée avant la fin du minuteur
+	var close := func():
+		var n = wb.get_ref()
+		if n != null:
+			n.queue_free()
+	b.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			close.call())
+	b.pressed.connect(func():
+		if p.prov >= 0:
+			_select_prov(p.prov, true)
+		close.call())
+	toasts.add_child(b)
+	get_tree().create_timer(cfg.toast).timeout.connect(close)
+	if ai_running and p.prov >= 0:
+		map.focus(p.prov)
+
+
+func _next_popup() -> void:
+	_show_popups.call_deferred()
+
+
+# --- Partie en ligne (scripts/net.gd) -----------------------------------------
+
+func _my_turn() -> bool:
+	if g.over or _halted() or g.cur_pid() != me:
+		return false
+	var c: String = ctrl.get(me, "player")
+	return (c == "player" and me == home) or (c == "mj" and _is_lead())
+
+
+## Ordre du joueur : appliqué ici (seul ou hôte), sinon envoyé à l'hôte.
+## Côté client, renvoie vrai si l'ordre semble permis : l'hôte tranche.
+func _act(method: String, args: Array = []):
+	if net.role == "client":
+		if method == "start_move" and g.move_order.is_empty() and (g.players[me].acts < 1 or not _my_turn()):
+			return false
+		if method == "move_units" and g.move_reason(me, args[0], args[1]) != "":
+			return false
+		_net_send(method, args)
+		return true
+	if method == "close_orders":
+		g.close_orders()
+		if _undo_open_move and g.move_order.is_empty() and not undo_stack.is_empty():
+			undo_stack.pop_back()   # ordre de marche refermé sans rien bouger : l'Action est rendue
+		_undo_open_move = false
+		return true
+	var snap := _undo_snap(method)
+	var ok = g.callv(method, [me] + args)
+	if snap and not ok:
+		undo_stack.pop_back()
+		_undo_open_move = false
+	return ok
+
+
+## Seul : garde l'état avant une action sans dé pour pouvoir l'annuler (Ctrl+Z).
+## Une bataille ou un duel (jets de dés) vide la pile. Vrai si un état a été gardé.
+func _undo_snap(method: String) -> bool:
+	if net.role != "":
+		return false
+	if method in ["battle", "duel"]:
+		undo_stack.clear()
+		_undo_open_move = false
+		return false
+	if not UNDO_WHAT.has(method):
+		return false
+	if method == "start_move":
+		if not g.move_order.is_empty():
+			return false
+		_undo_open_move = true
+	elif method == "move_units" and _undo_open_move:
+		_undo_open_move = false   # l'état d'avant l'ordre de marche est déjà gardé
+		return false
+	undo_stack.append({"s": g.to_state(), "what": UNDO_WHAT[method]})
+	if undo_stack.size() > UNDO_MAX:
+		undo_stack.pop_front()
+	return true
+
+
+func _can_undo() -> bool:
+	return net.role == "" and not undo_stack.is_empty() and not g.over and _my_turn() and not ai_running
+
+
+## Ctrl+Z : revient à l'état d'avant la dernière action annulable.
+func _undo() -> void:
+	if mode == "move":
+		_cancel_mode()   # rend l'Action si rien n'a bougé (et retire son état gardé)
+	if not _can_undo():
+		_refresh()
+		return
+	mode = ""
+	_undo_open_move = false
+	g.load_state(undo_stack.pop_back().s)
+	for id in sel_units.keys():
+		if g.unit(id).is_empty():
+			sel_units.erase(id)
+	_refresh()
+
+
+func _is_lead() -> bool:
+	return net.role == "" or lead_peer == net.my_id()
+
+
+## Le message p est-il pour moi ? MJ : tous ; meneur : aussi ceux des maisons qu'il joue.
+func _popup_mine(p: Dictionary) -> bool:
+	return is_mj or Game.popup_for(p, home if home != "" else me) or (_is_lead() and _to_mj(p))
+
+
+func _to_mj(p: Dictionary) -> bool:
+	return p.get("to", []).any(func(f): return ctrl.get(f, "") == "mj")
+
+
+func _net_send(method: String, args: Array) -> void:
+	net_wait = true
+	_net_n += 1
+	net.send_act(method, args)
+
+
+func _pick() -> Dictionary:
+	return {"mj": pick_mj, "name": player_name, "ready": pick_ready, "house": pick_house,
+		"heroes": pick_heroes.keys(), "set": pick_set, "genders": pick_gender.duplicate()}
+
+
+func _net_send_pick() -> void:
+	var p := _pick()
+	if p == _net_sent:
+		return
+	_net_sent = p  # avant l'envoi : l'hôte rappelle _setup_check() en retour
+	if not net.set_pick(p):
+		_net_sent = {}
+
+
+## Maisons qu'on peut prendre dans une partie reprise ([] : nouvelle partie).
+func _resume_houses() -> Array:
+	if net.role == "client":
+		return net.resume.get("houses", [])
+	return _save_houses(resume_data) if not resume_data.is_empty() else []
+
+
+## Réglage des maisons sans joueur d'une sauvegarde (maître du jeu, inactive).
+func _save_seats(d: Dictionary) -> Dictionary:
+	var out := {}
+	var c: Dictionary = d.get("ctrl", {})
+	for pid in c:
+		if c[pid] in ["mj", "idle"]:
+			out[pid] = c[pid]
+	return out
+
+
+## Maisons jouées par des joueurs dans une sauvegarde ; toutes si aucune.
+func _save_houses(d: Dictionary) -> Array:
+	var c: Dictionary = d.get("ctrl", {})
+	var hs: Array = c.keys().filter(func(k): return c[k] == "player")
+	return hs if not hs.is_empty() else Array(d.state.order).duplicate()
+
+
+# --- Salon : cadre de droite de la mise en place --------------------------------
+
+func _build_net_card(parent: Node) -> void:
+	var v := _card(parent)
+	v.custom_minimum_size = Vector2(420, 0)
+	v.add_theme_constant_override("separation", 8)
+	v.add_child(_label("À PLUSIEURS", "SectionLabel"))
+	v.add_child(_label("Jouer en ligne", "HeadingLabel"))
+	var nr := HBoxContainer.new()
+	nr.add_theme_constant_override("separation", 6)
+	nr.add_child(_nowrap(_label("Ton nom", "MutedLabel")))
+	var nm := LineEdit.new()
+	nm.text = player_name
+	nm.max_length = 20
+	nm.placeholder_text = "Joueur"
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	nm.text_changed.connect(func(t): player_name = t.strip_edges(); if net.is_online(): _setup_check())
+	nr.add_child(nm)
+	v.add_child(nr)
+
+	# hors ligne : héberger, rejoindre, reprendre une sauvegarde
+	var off := VBoxContainer.new()
+	off.add_theme_constant_override("separation", 8)
+	v.add_child(off)
+	var rc := ConfigFile.new()
+	if rc.load(RECONNECT_FILE) == OK and rc.get_value("last", "key", "") != "":
+		var rr := HBoxContainer.new()
+		rr.add_theme_constant_override("separation", 6)
+		var rl := _label("Partie en cours chez %s" % rc.get_value("last", "addr", "?"), "BodyLabel", UI.GOLD_HI)
+		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		rr.add_child(rl)
+		rr.add_child(_btn("Reconnecter", _reconnect, "", "Reprendre ta place dans la partie, si l'hôte est toujours en ligne", "PrimaryButton"))
+		rr.add_child(_btn("Oublier", func(): _stop_auto(); DirAccess.remove_absolute(ProjectSettings.globalize_path(RECONNECT_FILE)); net_msg = ""; rr.queue_free(); _setup_check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
+		off.add_child(rr)
+	var intro := _label("Un joueur héberge la partie sur son ordinateur ; les autres la rejoignent avec son code ou son lien. Dans le salon, chacun prend une maison libre, l'hôte comme les autres ; celles qui restent libres sont jouées par l'ordinateur.", "MutedLabel")
+	intro.custom_minimum_size = Vector2(400, 0)
+	off.add_child(intro)
+	var hr := HBoxContainer.new()
+	hr.add_theme_constant_override("separation", 6)
+	var port := LineEdit.new()
+	port.text = str(Net.PORT)
+	port.custom_minimum_size = Vector2(110, 0)
+	port.tooltip_text = "Port UDP à ouvrir sur ce PC"
+	hr.add_child(port)
+	var hb := _btn("Héberger", func(): _net_host(), "", "Ouvre un salon sur ce PC et tente d'ouvrir le port sur la box (UPnP)", "PrimaryButton")
+	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hr.add_child(hb)
+	off.add_child(hr)
+	var jr := HBoxContainer.new()
+	jr.add_theme_constant_override("separation", 6)
+	var addr := LineEdit.new()
+	addr.placeholder_text = "Lien ou code de l'hôte"
+	addr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	addr.text_submitted.connect(func(_t): _net_join())
+	jr.add_child(addr)
+	jr.add_child(_btn("Rejoindre", _net_join))
+	off.add_child(jr)
+	var resume_row := HBoxContainer.new()
+	var resume_lbl := _label("", "BodyLabel", UI.GOLD_HI)
+	resume_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	resume_row.add_child(resume_lbl)
+	resume_row.add_child(_btn("Annuler", func(): resume_data = {}; pick_house = ""; _setup_check(), "", "Revenir à une nouvelle partie", "FlatButton"))
+	off.add_child(resume_row)
+	off.add_child(HSeparator.new())
+	off.add_child(_label("Parties sauvegardées", "HeadingLabel"))
+	var saves_box := VBoxContainer.new()
+	saves_box.add_theme_constant_override("separation", 6)
+	off.add_child(saves_box)
+
+	# statut (erreurs hors ligne, état de la connexion en ligne)
+	var st := _label("", "MutedLabel")
+	st.custom_minimum_size = Vector2(400, 0)
+	v.add_child(st)
+
+	# en ligne : invitation, joueurs, discussion
+	var on := VBoxContainer.new()
+	on.add_theme_constant_override("separation", 8)
+	v.add_child(on)
+	var cr := HBoxContainer.new()
+	cr.add_theme_constant_override("separation", 6)
+	var code := LineEdit.new()
+	code.editable = false
+	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	cr.add_child(code)
+	cr.add_child(_btn("Code", func(): DisplayServer.clipboard_set(net.code), "", "Copier le code (adresse:port/jeton) : sans le jeton, personne n'entre"))
+	cr.add_child(_btn("Lien", func(): DisplayServer.clipboard_set(net.link()), "", "Copier le lien caringie://… : un clic dessus ouvre le jeu et rejoint (là où ce genre de lien est cliquable)"))
+	on.add_child(cr)
+	var lob := _label("", "BodyLabel")
+	lob.custom_minimum_size = Vector2(400, 0)
+	on.add_child(lob)
+	var seats := VBoxContainer.new()
+	seats.add_theme_constant_override("separation", 4)
+	on.add_child(seats)
+	var mjc := CheckBox.new()
+	mjc.text = "Je suis le maître du jeu"
+	mjc.tooltip_text = "Un seul par partie. Voit tout, retouche la partie, met en pause, décide qui joue les maisons libres. Il peut aussi prendre une maison à gauche (un second clic la rend)."
+	mjc.toggled.connect(func(b): pick_mj = b; pick_ready = false; _setup_check())
+	on.add_child(mjc)
+	var chat := RichTextLabel.new()
+	chat.bbcode_enabled = true
+	chat.scroll_following = true
+	chat.custom_minimum_size = Vector2(400, 150)
+	chat.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
+	on.add_child(chat)
+	var sr := HBoxContainer.new()
+	sr.add_theme_constant_override("separation", 6)
+	var say := LineEdit.new()
+	say.placeholder_text = "Écrire au salon…"
+	say.max_length = 300
+	say.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var send := func():
+		net.say(say.text)
+		say.clear()
+	say.text_submitted.connect(func(_t): send.call())
+	sr.add_child(say)
+	sr.add_child(_btn("Envoyer", send))
+	on.add_child(sr)
+	on.add_child(_btn("Quitter le salon", func(): _stop_auto(); net.leave(); net_msg = ""; _net_sent = {}; resume_data = {}; pick_mj = false; pick_ready = false; _setup_check(), "", "", "FlatButton"))
+	net_ui = {"off": off, "on": on, "port": port, "addr": addr, "status": st, "code_row": cr, "code": code,
+		"lobby": lob, "seats": seats, "mj": mjc, "chat": chat, "resume_row": resume_row, "resume_lbl": resume_lbl,
+		"saves": saves_box}
+	_fill_chat()
+	_fill_saves()
+
+
+func _fill_saves() -> void:
+	var box: VBoxContainer = net_ui.saves
+	_clear(box)
+	var saves := _list_saves()
+	if saves.is_empty():
+		box.add_child(_label("Aucune. La partie s'enregistre à chaque tour ; en ligne, chaque joueur en reçoit une copie.", "MutedLabel"))
+	for d in saves.slice(0, 5):
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var names: Array = _save_houses(d).map(func(f): return D.FACTIONS[f].n)
+		var l := _label("Tour %d · %s\n%s" % [d.turn, ", ".join(names), str(d.at).left(16).replace("T", " ")], "BodyLabel")
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(l)
+		row.add_child(_btn("Seul", func(): _resume_solo(d), "", "Reprendre seul : les autres maisons passent à l'ordinateur"))
+		row.add_child(_btn("Héberger", func(): _resume_host(d), "", "Reprendre en ligne : chacun reprend sa maison dans le salon"))
+		row.add_child(_btn("Supprimer", func(): _confirm_delete(d), "", "Effacer cette sauvegarde de cet ordinateur", "DangerButton"))
+		box.add_child(row)
+
+
+## Demande confirmation, puis efface le fichier (seulement sur cet ordinateur).
+func _confirm_delete(d: Dictionary) -> void:
+	var c := ConfirmationDialog.new()
+	c.title = "Supprimer la sauvegarde"
+	c.dialog_text = "Supprimer la partie du tour %d (%s) ?\nLe fichier est effacé de cet ordinateur ; on ne peut pas revenir en arrière.\nLes copies des autres joueurs restent chez eux." % [d.turn, ", ".join(_save_houses(d).map(func(f): return D.FACTIONS[f].n))]
+	c.ok_button_text = "Supprimer"
+	c.cancel_button_text = "Garder"
+	c.dialog_autowrap = true
+	c.min_size = Vector2i(480, 0)
+	add_child(c)
+	c.confirmed.connect(func():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_DIR + d.file))
+		if resume_data.get("id", "") == d.id:
+			resume_data = {}
+		_fill_saves()
+		_setup_check())
+	c.visibility_changed.connect(func(): if not c.visible: c.queue_free())
+	c.popup_centered()
+
+
+## Revenir dans la partie en cours (clé reçue au lancement, voir _on_key_received).
+func _reconnect() -> void:
+	var rc := ConfigFile.new()
+	if rc.load(RECONNECT_FILE) != OK:
+		return
+	net_msg = net.rejoin(rc.get_value("last", "addr", ""), rc.get_value("last", "key", ""))
+	_net_sent = {}
+	_setup_check()
+
+
+func _on_key_received(key: String, gid: String) -> void:
+	var rc := ConfigFile.new()
+	rc.set_value("last", "addr", net.last_addr)
+	rc.set_value("last", "key", key)
+	rc.set_value("last", "game", gid)
+	rc.set_value("last", "at", int(Time.get_unix_time_from_system()))
+	rc.save(RECONNECT_FILE)
+
+
+## Coupure en pleine partie : on retente seul de revenir à sa place (même maison, même
+## état : l'hôte renvoie toute la partie). Arrêté par un refus de l'hôte, « Oublier »,
+## « Quitter le salon », ou après AUTO_TRIES essais.
+func _start_auto(tries: int) -> void:
+	_auto_gen += 1
+	auto_tries = tries
+	_auto_step(_auto_gen, AUTO_DELAY)
+
+
+func _stop_auto() -> void:
+	_auto_gen += 1
+	auto_tries = 0
+
+
+func _auto_step(gen: int, delay: float) -> void:
+	if gen != _auto_gen or auto_tries <= 0 or not FileAccess.file_exists(RECONNECT_FILE):
+		auto_tries = 0
+		return
+	var n := AUTO_TRIES - auto_tries + 1
+	net_msg = "Connexion perdue. Reconnexion automatique dans %d s (essai %d)… « Oublier » l'arrête." % [int(delay), n]
+	if g == null:
+		_setup_check()
+	await get_tree().create_timer(delay).timeout
+	if gen != _auto_gen or auto_tries <= 0 or net.is_online():
+		return
+	auto_tries -= 1
+	_reconnect()
+
+
+## Au lancement du jeu : si une partie en ligne n'a pas été finie, un essai pour y
+## retourner (s'il échoue, « Reconnecter » reste proposé).
+func _auto_reconnect_at_start() -> void:
+	var rc := ConfigFile.new()
+	if rc.load(RECONNECT_FILE) != OK or rc.get_value("last", "key", "") == "":
+		return
+	if int(Time.get_unix_time_from_system()) - int(rc.get_value("last", "at", 0)) > AUTO_MAX_AGE:
+		return
+	_stop_auto()
+	_reconnect()
+
+
+func _forget_reconnect() -> void:
+	if FileAccess.file_exists(RECONNECT_FILE):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(RECONNECT_FILE))
+
+
+func _fill_net_card() -> void:
+	if net_ui.is_empty():
+		return
+	var on: bool = net.is_online()
+	net_ui.off.visible = not on
+	net_ui.on.visible = on
+	net_ui.status.text = net.status if net.status != "" else net_msg
+	net_ui.status.visible = net_ui.status.text != ""
+	net_ui.code_row.visible = net.role == "host" and net.code != ""
+	net_ui.code.text = net.link()
+	net_ui.resume_row.visible = not resume_data.is_empty() and not on
+	if not resume_data.is_empty():
+		net_ui.resume_lbl.text = "Reprise : partie au tour %d" % resume_data.turn
+	var other_mj: int = net.mj_peer()
+	net_ui.mj.set_pressed_no_signal(pick_mj)
+	net_ui.mj.disabled = other_mj != 0 and other_mj != net.my_id()
+	var n: int = net.lobby.size()
+	var title := "Salon · %d joueur%s" % [n, "s" if n > 1 else ""]
+	if not net.resume.is_empty():
+		title += " · partie reprise au tour %d" % net.resume.turn
+	net_ui.lobby.text = title
+	net_ui.lobby.visible = n > 0
+	_fill_seats()
+
+
+## Table du salon : une ligne par maison, la même pour tous. Une maison est tenue par
+## un joueur (l'hôte en est un comme les autres, marqué ★), libre (n'importe qui la
+## prend) ou réservée par le meneur (le maître du jeu, sinon l'hôte). Pour chaque maison
+## sans joueur, le meneur choisit qui la joue au lancement ; l'hôte peut faire sortir un joueur.
+func _fill_seats() -> void:
+	var box: VBoxContainer = net_ui.seats
+	_clear(box)
+	if not net.is_online():
+		return
+	var lead: bool = net.i_lead()
+	var lead_name: String = "toi" if lead else net.name_of(net.lead_peer())
+	var rh := _resume_houses()
+	for f in D.PLAYERS:
+		var holder: int = net.peer_of(f)
+		var mine: bool = holder != 0 and holder == net.my_id()
+		var card := PanelContainer.new()
+		var sb := UI.box(UI.CARD if mine else Color(UI.SUNKEN, 0.6), 6, Vector4(10, 6, 8, 6), UI.GOLD if mine else UI.BORDER, 1)
+		sb.border_width_left = 5
+		sb.border_color = Look.col(f) if not mine else UI.GOLD
+		card.add_theme_stylebox_override("panel", sb)
+		box.add_child(card)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 2)
+		card.add_child(v)
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 6)
+		v.add_child(r)
+		var nm := _nowrap(_label(D.FACTIONS[f].n, "BodyLabel", UI.fac_text(Look.col(f))))
+		nm.custom_minimum_size = Vector2(96, 0)
+		r.add_child(nm)
+		var who := _nowrap(_label("", "BodyLabel"))
+		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		who.clip_text = true
+		r.add_child(who)
+		var gone: bool = not rh.is_empty() and not f in rh
+		if holder != 0:
+			var p: Dictionary = net.lobby[holder]
+			who.text = net.name_of(holder) + (" ★" if holder == 1 else "") + (" (toi)" if mine else "") + (" · MJ" if p.get("mj", false) else "")
+			who.tooltip_text = "★ : l'hôte, qui lance la partie" if holder == 1 else ""
+			var st: String
+			if holder == 1:
+				st = "hôte"
+			elif p.get("ready", false):
+				st = "prêt ✓"
+			else:
+				st = "pas prêt"
+			var heroes_ok: bool = not net.resume.is_empty() or p.get("heroes", []).size() == 2
+			var sl := _nowrap(_label(st if heroes_ok else "choisit ses héros…", "MutedLabel", UI.SUCCESS if st == "prêt ✓" else null))
+			r.add_child(sl)
+			if mine:
+				r.add_child(_btn("Rendre", func(): house_btns[f].button_pressed = false, "", "Laisser cette maison libre (tu restes dans le salon)", "FlatButton"))
+			elif net.role == "host":
+				r.add_child(_btn("Faire sortir", _confirm_exclude.bind(holder), "", "Faire sortir ce joueur du salon", "FlatButton"))
+			continue
+		var locked: bool = net.is_locked(f)
+		who.text = "Pas dans la partie sauvegardée" if gone else ("Réservée" if locked else "Libre")
+		who.add_theme_color_override("font_color", UI.FAINT if gone or locked else UI.SUCCESS)
+		if not gone and not locked:
+			var take := _btn("Prendre", func(): house_btns[f].button_pressed = true, "", "Jouer cette maison", "ChipButton")
+			r.add_child(take)
+		if gone:
+			continue
+		# au lancement, si personne ne l'a prise
+		var r2 := HBoxContainer.new()
+		r2.add_theme_constant_override("separation", 6)
+		v.add_child(r2)
+		var al := _nowrap(_label("Sans joueur au lancement :", "MutedLabel"))
+		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r2.add_child(al)
+		var opts := [["ai", "Ordinateur", "L'ordinateur joue cette maison."],
+			["mj", "Jouée par %s" % lead_name, "%s joue cette maison, en plus de la sienne s'il en a une." % ("Le maître du jeu" if net.mj_peer() != 0 else "L'hôte")],
+			["idle", "Vide", "Personne ne la joue : elle passe tous ses tours."]]
+		if lead:
+			var ob := OptionButton.new()
+			for i in opts.size():
+				ob.add_item(opts[i][1], i)
+				ob.set_item_tooltip(i, opts[i][2])
+				if net.seat(f) == opts[i][0]:
+					ob.select(i)
+			ob.tooltip_text = "Qui joue cette maison si aucun joueur ne la prend"
+			ob.item_selected.connect(func(i): net.set_seat(f, opts[i][0]))
+			r2.add_child(ob)
+			var lk := Button.new()
+			lk.text = "Réservée" if locked else "Réserver"
+			lk.toggle_mode = true
+			lk.theme_type_variation = "ChipButton"
+			lk.set_pressed_no_signal(locked)
+			lk.tooltip_text = "Réservée : aucun joueur ne peut la prendre ; elle va à « %s »." % opts[SEATS_IDX[net.seat(f)]][1]
+			lk.toggled.connect(func(on): net.set_lock(f, on))
+			r2.add_child(lk)
+		else:
+			for o in opts:
+				if o[0] == net.seat(f):
+					var ol := _nowrap(_label(o[1], "MutedLabel", UI.TEXT))
+					ol.tooltip_text = "%s · choisi par %s" % [o[2], lead_name]
+					ol.mouse_filter = Control.MOUSE_FILTER_STOP
+					r2.add_child(ol)
+	# joueurs sans maison : maître du jeu seul, ou encore en train de choisir
+	var mj: int = net.mj_peer()
+	var loose := []
+	for id in net.lobby:
+		if net.lobby[id].get("house", "") == "" and id != mj:
+			loose.append(net.name_of(id) + (" ★" if id == 1 else "") + (" (toi)" if id == net.my_id() else ""))
+	var foot := []
+	if mj != 0:
+		foot.append("Maître du jeu : %s%s" % [net.name_of(mj), " (toi)" if mj == net.my_id() else ""])
+	if not loose.is_empty():
+		foot.append("Sans maison : " + ", ".join(loose))
+	if not foot.is_empty():
+		box.add_child(_label(" · ".join(foot), "MutedLabel"))
+
+
+const SEATS_IDX := {"ai": 0, "mj": 1, "idle": 2}
+
+
+## Hôte : demande avant de faire sortir un joueur du salon.
+func _confirm_exclude(id: int) -> void:
+	var c := ConfirmationDialog.new()
+	c.title = "Faire sortir"
+	c.dialog_text = "Faire sortir %s du salon ?\nIl pourra revenir avec ton lien : change de partie (Quitter, Héberger) pour lui fermer la porte." % net.name_of(id)
+	c.ok_button_text = "Faire sortir"
+	c.cancel_button_text = "Annuler"
+	c.confirmed.connect(func(): net.exclude(id))
+	c.visibility_changed.connect(func(): if not c.visible: c.queue_free())
+	add_child(c)
+	c.popup_centered(Vector2i(460, 0))
+
+
+func _fill_chat() -> void:
+	if net_ui.is_empty():
+		return
+	var out := []
+	for e in net.chat:
+		var t: String = str(e.text).replace("[", "[lb]")
+		if e.who == "":
+			out.append("[color=%s][i]%s[/i][/color]" % [_hex(UI.MUTED), t])
+		else:
+			out.append("[color=%s][b]%s[/b][/color] : %s" % [_hex(UI.GOLD_HI), str(e.who).replace("[", "[lb]"), t])
+	net_ui.chat.text = "\n".join(out)
+
+
+func _net_host() -> void:
+	net_msg = net.host(net_ui.port.text.to_int())
+	_net_sent = {}
+	pick_ready = false
+	_setup_check()
+
+
+func _net_join() -> void:
+	_stop_auto()
+	var rc := ConfigFile.new()
+	if rc.load(RECONNECT_FILE) == OK and rc.get_value("last", "key", "") != "" and Net.parse_link(net_ui.addr.text) == rc.get_value("last", "addr", ""):
+		_reconnect()   # même partie : on reprend sa place au lieu d'entrer comme nouveau venu
+		return
+	net_msg = net.join(net_ui.addr.text)
+	_net_sent = {}
+	pick_ready = false
+	_setup_check()
+
+
+## Lien caringie://join/… reçu au lancement (voir _register_link).
+func _join_link(arg: String) -> void:
+	if net_ui.is_empty():
+		return
+	net_ui.addr.text = Net.parse_link(arg)
+	_net_join()
+
+
+func _resume_solo(d: Dictionary) -> void:
+	resume_data = d
+	var hs := _save_houses(d)
+	pick_house = hs[0] if hs.size() == 1 else ""
+	if hs.size() == 1:
+		_start_game()
+	else:
+		_setup_check()
+
+
+func _resume_host(d: Dictionary) -> void:
+	resume_data = d
+	pick_house = ""
+	net_msg = net.host(net_ui.port.text.to_int(), {"houses": _save_houses(d), "turn": d.turn, "seats": _save_seats(d)})
+	if net_msg != "":
+		resume_data = {}
+	_net_sent = {}
+	_setup_check()
+
+
+## Windows : associe les liens caringie:// à ce jeu, pour l'utilisateur courant
+## (HKCU, sans droits d'administrateur). Refait seulement si la commande change.
+func _register_link() -> void:
+	if OS.get_name() != "Windows" or DisplayServer.get_name() == "headless":
+		return
+	var cmd := "\"%s\"" % OS.get_executable_path().replace("/", "\\")
+	if not OS.has_feature("template"):
+		cmd += " --path \"%s\"" % ProjectSettings.globalize_path("res://").trim_suffix("/").replace("/", "\\")
+	cmd += " -- \"--join=%1\""
+	var mark := "user://link_cmd.txt"
+	if FileAccess.file_exists(mark) and FileAccess.get_file_as_string(mark) == cmd:
+		return
+	var esc := cmd.replace("\\", "\\\\").replace("\"", "\\\"")
+	var reg := "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Classes\\%s]\r\n@=\"URL:Caringie\"\r\n\"URL Protocol\"=\"\"\r\n\r\n[HKEY_CURRENT_USER\\Software\\Classes\\%s\\shell\\open\\command]\r\n@=\"%s\"\r\n" % [Net.SCHEME, Net.SCHEME, esc]
+	var path := ProjectSettings.globalize_path("user://caringie_link.reg")
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_buffer(PackedByteArray([0xFF, 0xFE]) + reg.to_utf16_buffer())
+	f.close()
+	if OS.execute("reg", ["import", path.replace("/", "\\")]) == 0:
+		var m := FileAccess.open(mark, FileAccess.WRITE)
+		if m != null:
+			m.store_string(cmd)
+
+
+# --- Sauvegardes ----------------------------------------------------------------
+
+const SAVE_DIR := "user://saves/"
+
+
+## Seul ou hôte : à chaque nouveau tour.
+func _autosave() -> void:
+	if net.role == "client" or g == null or g.over or g.turn == _saved_turn or game_id == "":
+		return
+	var targs := OS.get_cmdline_user_args()
+	if "--shot" in targs or "--shot-sizes" in targs:   # captures d'écran : pas de sauvegarde dans la liste du joueur
+		return
+	_saved_turn = g.turn
+	_save_game()
+
+
+## Enregistre la partie ; en ligne, chaque joueur en reçoit une copie.
+func _save_game() -> String:
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	var st: Dictionary = g.to_state()
+	st.popups = []
+	var d := {"v": 1, "id": game_id, "at": Time.get_datetime_string_from_system(false, true), "turn": g.turn,
+		"state": st, "seed": g.rng.seed, "rng": g.rng.state, "sets": Look.sets.duplicate(),
+		"genders": Look.genders.duplicate(), "ctrl": ctrl.duplicate()}
+	var file := game_id + ".save"
+	var f := FileAccess.open_compressed(SAVE_DIR + file, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return "Sauvegarde impossible (%s)." % error_string(FileAccess.get_open_error())
+	f.store_var(d)
+	f.close()
+	if net.role == "host" and net.in_game:
+		net.send_save(file, FileAccess.get_file_as_bytes(SAVE_DIR + file))
+	return ""
+
+
+## Client : seule la sauvegarde de la partie en cours est acceptée ; un hôte ne peut
+## pas écraser les autres parties de ce joueur.
+func _on_save_received(file: String, data: PackedByteArray) -> void:
+	if net.role != "client" or game_id == "" or file != game_id + ".save":
+		return
+	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	var f := FileAccess.open(SAVE_DIR + file, FileAccess.WRITE)
+	if f != null:
+		f.store_buffer(data)
+
+
+func _read_save(file: String) -> Dictionary:
+	var f := FileAccess.open_compressed(SAVE_DIR + file, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	if f == null:
+		return {}
+	var d = f.get_var()
+	if d is Dictionary and d.get("state") is Dictionary and d.has("id") and d.has("turn") and d.has("ctrl"):
+		return d
+	return {}
+
+
+## Parties pas finies, la plus récente d'abord.
+func _list_saves() -> Array:
+	var out := []
+	if not DirAccess.dir_exists_absolute(SAVE_DIR):
+		return out
+	for file in DirAccess.get_files_at(SAVE_DIR):
+		if file.ends_with(".save"):
+			var d := _read_save(file)
+			if not d.is_empty() and not d.state.get("over", false):
+				d["file"] = file
+				out.append(d)
+	out.sort_custom(func(a, b): return str(a.at) > str(b.at))
+	return out
+
+
+# --- Hôte : état envoyé aux clients ----------------------------------------------
+
+## Envoie l'état à chaque client s'il a changé, avec les messages qui le concernent.
+func _net_push(force := false) -> void:
+	if net.role != "host" or not net.in_game or g == null:
+		return
+	var s: Dictionary = g.to_state()
+	s.erase("popups")
+	s["ai_running"] = ai_running
+	s["flash"] = map.flash if map else {}
+	s["ctrl"] = ctrl
+	s["paused"] = paused
+	s["waiting"] = waiting
+	s["lead"] = lead_peer
+	var raw := var_to_bytes(s)
+	var out := {}
+	for id in net.lobby:
+		if id != 1:
+			var e: Dictionary = net.lobby[id]
+			var pid: String = e.get("house", "")
+			var all: bool = e.get("mj", false)
+			var lead: bool = id == lead_peer
+			out[id] = g.popups.filter(func(p): return all or Game.popup_for(p, pid) or (lead and _to_mj(p)))
+	g.popups = g.popups.filter(_popup_mine)
+	var any_pop: bool = out.values().any(func(a): return not a.is_empty())
+	if not force and not any_pop and raw == _net_last:
+		return
+	_net_last = raw
+	for id in out:
+		s["popups"] = out[id]
+		s["ack"] = _net_acks.get(id, 0)
+		net.send_state(id, s)
+
+
+## Hôte : un client demande un ordre (ou une commande de MJ). Refusé si ce n'est pas
+## à lui de jouer, en pause, ou mal formé ; l'état repart dans tous les cas (le client l'attend).
+func _on_net_act(peer: int, method: String, args: Array) -> void:
+	if g == null:
+		return
+	_net_acks[peer] = _net_acks.get(peer, 0) + 1
+	var e: Dictionary = net.lobby.get(peer, {})
+	var mj: bool = e.get("mj", false)
+	if method == "lead_away":
+		if peer == lead_peer:
+			await _lead_away(args)
+	elif method.begins_with("mj_"):
+		if mj:
+			await _mj_apply(method, args)
+	else:
+		var pid: String = g.cur_pid()
+		var c: String = ctrl.get(pid, "")
+		var mine: bool = (c == "player" and e.get("house", "") == pid) or (c == "mj" and peer == lead_peer)
+		var ok: bool = mine and not g.over and not ai_running and not _halted() and _net_args_ok(method, args)
+		if ok and method == "end_turn":
+			g.end_turn()
+			await _run_ai()
+		elif ok and method == "close_orders":
+			g.close_orders()
+		elif ok:
+			g.callv(method, [pid] + args)
+	if g != null:
+		_net_push(true)
+		_refresh()
+
+
+func _net_args_ok(method: String, args: Array) -> bool:
+	if not NET_ACTS.has(method):
+		return false
+	var fits := false
+	for sig in NET_ACTS[method]:
+		if sig.size() != args.size():
+			continue
+		fits = true
+		for i in sig.size():
+			if typeof(args[i]) != sig[i]:
+				fits = false
+			elif sig[i] == TYPE_ARRAY and not args[i].all(func(x): return typeof(x) == TYPE_INT):
+				fits = false
+		if fits:
+			break
+	if fits and method == "ether":
+		fits = args[1] == "r" or g.allies.has(args[1])
+	return fits
+
+
+## Client : la partie commence, avec l'état initial de l'hôte.
+func _on_net_started(cfg: Dictionary) -> void:
+	var e: Dictionary = cfg.get("you", net.lobby.get(net.my_id(), {}))
+	_stop_auto()
+	net_msg = ""
+	net.rejoin_key = ""
+	is_mj = e.get("mj", false)
+	ctrl = cfg.get("ctrl", {})
+	game_id = cfg.get("id", "")
+	paused = false
+	Look.reset()
+	Look.sets = Dictionary(cfg.get("sets", Look.DEFAULT)).duplicate()
+	Look.genders = Dictionary(cfg.get("genders", {})).duplicate()
+	g = Game.new()
+	g.load_state(cfg.get("state", {}))
+	home = e.get("house", "")
+	me = home if home != "" else g.order[0]
+	lead_peer = cfg.get("lead", 1)
+	_last_cur = ""
+	waiting = {}
+	net_wait = false
+	_net_n = 0
+	_build_game_ui()
+	sel_prov = _my_capital()
+	_refresh()
+
+
+## Client : nouvel état de l'hôte. Les messages reçus s'ajoutent à ceux pas encore montrés.
+func _on_net_state(s: Dictionary) -> void:
+	if g == null or net.role != "client":
+		return
+	net_wait = s.get("ack", 0) < _net_n
+	var keep: Array = g.popups
+	g.load_state(s)
+	g.popups = keep + s.get("popups", [])
+	ai_running = s.get("ai_running", false)
+	ctrl = s.get("ctrl", ctrl)
+	paused = s.get("paused", false)
+	waiting = s.get("waiting", {})
+	lead_peer = s.get("lead", lead_peer)
+	if map:
+		map.flash = s.get("flash", {})
+	if g.over:
+		_forget_reconnect()
+	if not _my_turn() and mode != "mj_place":
+		mode = ""
+	_refresh()
+
+
+## Hôte : un joueur (ou le MJ) est parti en cours de partie. Sa maison passe à
+## l'ordinateur ; si c'était le MJ, l'hôte devient le meneur et garde ses maisons « MJ ».
+func _on_peer_lost(peer: int, e: Dictionary) -> void:
+	if g == null:
+		return
+	var who: String = e.get("name", "") if e.get("name", "") != "" else ("Le maître du jeu" if e.get("mj", false) else "Le joueur")
+	var t := "%s s'est déconnecté." % who
+	if peer == lead_peer:
+		lead_peer = 1
+		paused = false
+		_last_cur = ""
+		if ctrl.values().has("mj"):
+			t += " L'hôte joue désormais les maisons du maître du jeu."
+	var pid: String = e.get("house", "")
+	if pid != "" and ctrl.get(pid, "") == "player":
+		away[pid] = true
+		waiting[pid] = who
+		t += " Partie suspendue : %s attend son retour ou confie la maison %s." % ["le maître du jeu" if net.mj_peer() != 0 else "l'hôte", g.fname(pid)]
+	g.log_msg(t, "", -1, "mj")
+	g.popup("Joueur déconnecté", t, "info")
+	if not ai_running and not _halted():
+		await _run_ai()
+	_refresh()
+
+
+## Hôte : un joueur revient avec sa clé. Il retrouve sa maison (même confiée entre-temps
+## à l'ordinateur, au meneur ou laissée inactive), la partie reprend s'il était attendu,
+## et le MJ redevient le meneur.
+func _on_peer_back(peer: int, e: Dictionary) -> void:
+	if g == null:
+		return
+	var who: String = e.get("name", "") if e.get("name", "") != "" else ("Le maître du jeu" if e.get("mj", false) else "Un joueur")
+	var t := "%s revient dans la partie." % who
+	var pid: String = e.get("house", "")
+	if pid != "" and away.has(pid):
+		away.erase(pid)
+		waiting.erase(pid)
+		ctrl[pid] = "player"
+		g.humans[pid] = true
+		t += " Il reprend la maison %s." % g.fname(pid)
+	if e.get("mj", false):
+		lead_peer = peer
+		_last_cur = ""
+	g.log_msg(t, pid, -1, "mj")
+	g.popup("Retour", t, "info")
+	net.send_rejoin(peer, {"state": g.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": ctrl,
+		"id": game_id, "lead": lead_peer, "you": e})
+	_net_push(true)
+	_refresh()
+	if not ai_running and not _halted():
+		await _run_ai()
+		_refresh()
+
+
+func _halted() -> bool:
+	return paused or not waiting.is_empty()
+
+
+## Meneur : ne plus attendre le joueur de pid ; c : "ai", "idle" ou "mj" (le meneur la joue).
+## S'il revient plus tard, il retrouve sa maison.
+func _lead_decide(pid: String, c: String) -> void:
+	if net.role == "client":
+		_net_send("lead_away", [pid, c])
+		return
+	await _lead_away([pid, c])
+	_refresh()
+
+
+func _lead_away(args: Array) -> void:
+	if args.size() != 2 or not args[0] is String or not args[1] is String:
+		return
+	var pid: String = args[0]
+	var c: String = args[1]
+	if not waiting.has(pid) or not c in ["ai", "idle", "mj"]:
+		return
+	waiting.erase(pid)
+	ctrl[pid] = c
+	g.humans[pid] = c == "mj"
+	var to: String = {"ai": "l'ordinateur", "idle": "personne (elle passe ses tours)", "mj": "le maître du jeu" if net.mj_peer() != 0 else "l'hôte"}[c]
+	g.log_msg("La maison %s est confiée à %s jusqu'au retour de son joueur." % [g.fname(pid), to], pid, -1, "mj")
+	if not ai_running and not _halted():
+		await _run_ai()
+
+
+## Bandeau du haut pendant une attente : tout le monde le voit ; le meneur y choisit.
+func _fill_away() -> void:
+	if away_panel == null:
+		return
+	away_panel.visible = not waiting.is_empty() and not g.over
+	if not away_panel.visible:
+		return
+	_clear(away_box)
+	away_box.add_child(_label("Partie suspendue", "HeadingLabel"))
+	for pid in waiting:
+		away_box.add_child(_label("%s (maison %s) s'est déconnecté. La partie l'attend : de son côté, « Reconnecter » lui rend sa place." % [waiting[pid], g.fname(pid)], "BodyLabel", _fc(pid)))
+		if not _is_lead():
+			continue
+		var row := _flow()
+		row.add_child(_nowrap(_label("Ne plus attendre :", "MutedLabel")))
+		row.add_child(_btn("L'ordinateur la joue", func(): _lead_decide(pid, "ai")))
+		row.add_child(_btn("Maison inactive", func(): _lead_decide(pid, "idle"), "", "Elle passe ses tours."))
+		row.add_child(_btn("Je la joue", func(): _lead_decide(pid, "mj"), "", "Tu la joues en plus de ta maison."))
+		away_box.add_child(row)
+	if not _is_lead():
+		away_box.add_child(_label("Le maître du jeu (ou l'hôte, s'il n'y en a pas) décide d'attendre ou non.", "MutedLabel"))
+
+
+func _on_net_closed(reason: String) -> void:
+	net_msg = reason
+	var playing: bool = g != null and not g.over and net.role != "host"
+	var can_back: bool = FileAccess.file_exists(RECONNECT_FILE) and not net.refused
+	_build_setup()
+	if can_back and playing:
+		_start_auto(AUTO_TRIES)
+	elif can_back and auto_tries > 0:
+		_auto_step(_auto_gen, AUTO_DELAY)   # essai raté : le suivant
+	else:
+		auto_tries = 0
+
+
+# --- Maître du jeu ----------------------------------------------------------------
+
+func _mj_dock() -> Array:
+	return [["mj", "MJ", "Maître du jeu : maisons, retouches, pause (7 ou M)"]] if is_mj else []
+
+
+## Commande du MJ : appliquée ici s'il est l'hôte, sinon envoyée à l'hôte.
+func _mj(method: String, args: Array = []) -> void:
+	if net.role == "client":
+		_net_send(method, args)
+		return
+	await _mj_apply(method, args)
+	_refresh()
+
+
+## Hôte : applique une commande du MJ. Les retouches de règles passent par game.mj_edit().
+func _mj_apply(method: String, args: Array) -> void:
+	match method:
+		"mj_edit":
+			if args.size() == 2 and args[0] is String and args[1] is Array:
+				g.mj_edit(args[0], args[1])
+		"mj_pause":
+			if args.size() == 1 and args[0] is bool and args[0] != paused:
+				paused = args[0]
+				g.log_msg("MJ : partie en pause." if paused else "MJ : la partie reprend.", "", -1, "mj")
+				if not _halted() and not ai_running:
+					await _run_ai()
+		"mj_end_turn":
+			if not ai_running and not g.over:
+				g.log_msg("MJ : fin du tour de %s imposée." % g.fname(g.cur_pid()), g.cur_pid(), -1, "mj")
+				g.end_turn()
+				await _run_ai()
+		"mj_control":
+			if args.size() != 2 or not args[0] is String or not args[1] is String:
+				return
+			var pid: String = args[0]
+			var c: String = args[1]
+			if not pid in g.order or not c in ["ai", "player", "mj", "idle"] or ctrl.get(pid, "") == c:
+				return
+			if c == "player" and net.peer_of(pid) == 0:
+				return
+			ctrl[pid] = c
+			g.humans[pid] = c in ["player", "mj"]
+			var who: String = {"ai": "l'ordinateur", "player": "son joueur", "mj": "le maître du jeu", "idle": "personne (elle passe ses tours)"}[c]
+			g.log_msg("MJ : %s est désormais jouée par %s." % [g.fname(pid), who], pid, -1, "mj")
+			if c in ["ai", "idle"] and g.cur_pid() == pid and not ai_running and not _halted():
+				await _run_ai()
+
+
+func _fill_mj() -> void:
+	if mj_box == null:
+		return
+	_clear(mj_box)
+	_section(mj_box, "Partie")
+	mj_box.add_child(_label("Tour %d · %s joue%s" % [g.turn, g.fname(g.cur_pid()), " · en pause" if paused else ""], "BodyLabel"))
+	var row := _flow()
+	row.add_child(_btn("Reprendre" if paused else "Pause", func(): _mj("mj_pause", [not paused]), "", "En pause, personne ne joue, ni l'ordinateur.", "PrimaryButton"))
+	row.add_child(_btn("Finir le tour de %s" % g.fname(g.cur_pid()), func(): _mj("mj_end_turn"), "L'ordinateur joue en ce moment." if ai_running else "", "La maison perd ce qui lui reste ce tour."))
+	for t in D.EVENTS:
+		if not g.fired.has(t):
+			row.add_child(_btn("Déclencher : %s" % D.EVENTS[t][0], func(): _mj("mj_edit", ["event", [t]]), "", "Prévu au tour %d ; il n'aura pas lieu une seconde fois." % t))
+	mj_box.add_child(row)
+
+	_section(mj_box, "Maisons")
+	mj_box.add_child(_label("Clic sur un nom : voir la partie comme cette maison. IA / Joueur / MJ : qui la joue.", "MutedLabel"))
+	for pid in g.order:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 4)
+		var nb := _btn(("▶ " if pid == me else "") + g.fname(pid) + (" (toi)" if pid == home else ""), func(): me = pid; _refresh(), "", "Voir la partie comme cette maison", "FlatButton")
+		nb.add_theme_color_override("font_color", _fc(pid))
+		nb.custom_minimum_size = Vector2(140, 0)
+		nb.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		r.add_child(nb)
+		for c in [["ai", "IA"], ["player", "Joueur"], ["mj", "MJ"], ["idle", "Inactive"]]:
+			var why := "Aucun joueur connecté n'a pris cette maison." if c[0] == "player" and net.peer_of(pid) == 0 else ""
+			var cb := _btn(c[1], func(): _mj("mj_control", [pid, c[0]]), why, "", "ChipButton")
+			cb.toggle_mode = true
+			cb.set_pressed_no_signal(ctrl.get(pid, "") == c[0])
+			r.add_child(cb)
+		var P: Dictionary = g.players[pid]
+		r.add_child(_nowrap(_label("   %d R" % P.r)))
+		for d in [-5, 5]:
+			r.add_child(_btn("%+d" % d, func(): _mj("mj_edit", ["res", [pid, "r", d]])))
+		r.add_child(_nowrap(_label("   %d Prestige" % P.pr)))
+		for d in [-1, 1]:
+			r.add_child(_btn("%+d" % d, func(): _mj("mj_edit", ["res", [pid, "pr", d]])))
+		mj_box.add_child(r)
+
+	_section(mj_box, "Province choisie")
+	if sel_prov < 0:
+		mj_box.add_child(_label("Clique une province sur la carte.", "MutedLabel"))
+		return
+	var pr: Dictionary = g.provinces[sel_prov]
+	var facs: Array = D.FACTIONS.keys()
+	mj_box.add_child(_label("%s · à %s" % [pr.name, g.fname(pr.owner)], "BodyLabel", _fc(pr.owner)))
+	var orow := HBoxContainer.new()
+	orow.add_theme_constant_override("separation", 6)
+	orow.add_child(_nowrap(_label("Donner à", "MutedLabel")))
+	var ob := OptionButton.new()
+	for f in facs:
+		ob.add_item(D.FACTIONS[f].n)
+	ob.select(facs.find(pr.owner))
+	ob.item_selected.connect(func(i): _mj("mj_edit", ["owner", [sel_prov, facs[i]]]))
+	orow.add_child(ob)
+	mj_box.add_child(orow)
+	var arow := _flow()
+	arow.add_child(_nowrap(_label("Ajouter pour", "MutedLabel")))
+	var fb := OptionButton.new()
+	for f in facs:
+		fb.add_item(D.FACTIONS[f].n)
+	var fac: String = mj_fac if mj_fac != "" else pr.owner
+	fb.select(facs.find(fac))
+	fb.item_selected.connect(func(i): mj_fac = facs[i])
+	arow.add_child(fb)
+	for t in D.UNITS:
+		arow.add_child(_btn(D.UNITS[t].s, func(): _mj("mj_edit", ["add_unit", [t, mj_fac if mj_fac != "" else pr.owner, sel_prov]]), "", D.UNITS[t].n))
+	mj_box.add_child(arow)
+	for u in g.units_in(sel_prov):
+		var ur := HBoxContainer.new()
+		ur.add_theme_constant_override("separation", 6)
+		var ul := _label("%s · %s%s" % [D.UNITS[u.type].s, g.fname(u.fac), " · désorganisée" if u.dis else ""], "BodyLabel", _fc(u.fac))
+		ul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ur.add_child(ul)
+		ur.add_child(_btn("Placer ailleurs", func(): _mj_place("unit", u.id)))
+		ur.add_child(_btn("Retirer", func(): _mj("mj_edit", ["del_unit", [u.id]]), "", "", "DangerButton"))
+		mj_box.add_child(ur)
+	for h in g.heroes_in(sel_prov):
+		var hr := HBoxContainer.new()
+		hr.add_theme_constant_override("separation", 6)
+		var hl := _label("%s · %d/%d PV" % [h.name, h.pv, g.max_pv(h)], "BodyLabel", _fc(h.fac))
+		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hr.add_child(hl)
+		for d in [-1, 1]:
+			hr.add_child(_btn("%+d PV" % d, func(): _mj("mj_edit", ["hero_pv", [h.id, d]])))
+		hr.add_child(_btn("Placer ailleurs", func(): _mj_place("hero", h.id)))
+		mj_box.add_child(hr)
+
+
+## Le prochain clic sur la carte choisit où poser la compagnie ou le héros.
+func _mj_place(kind: String, id: int) -> void:
+	mj_place = {"kind": kind, "id": id}
+	_close_pop()
+	mode = "mj_place"
+	_refresh()
+
+
+# --- Essais réseau sans écran -------------------------------------------------------
+## godot --headless --path . -- --nettest-host        hôte, joue Ceste
+##                          ... -- --nettest-join=ADR  client, joue Contus
+##                          ... -- --nettest-mj=ADR    client maître du jeu : retouches,
+##                                                     pause, prend Pertuisane et la joue
+##                          ... -- --nettest-resume    reprend seul la dernière sauvegarde
+## Chaque humain recrute un Dhuir à sa capitale puis termine son tour, jusqu'à la fin.
+func _nettest(kind: String, addr: String) -> void:
+	layout_io = false
+	var t0 := Time.get_ticks_msec()
+	var waited := func(s: float) -> bool: return Time.get_ticks_msec() - t0 > s * 1000.0
+	if kind == "resume":
+		var saves := _list_saves()
+		if saves.is_empty():
+			print("nettest resume : aucune sauvegarde")
+			get_tree().quit(1)
+			return
+		print("nettest resume : reprise de %s au tour %d" % [saves[0].id, saves[0].turn])
+		var hs := _save_houses(saves[0])
+		resume_data = saves[0]
+		pick_house = hs[0]
+		_start_game()
+	else:
+		player_name = {"host": "Hôte-test", "join": "Client-test", "mj": "MJ-test", "rejoin": "Revenant-test"}[kind]
+		pick_mj = kind == "mj"
+		pick_house = {"host": "ceste", "join": "contus", "mj": "pertuisane", "rejoin": "contus"}[kind]
+		pick_heroes = {"str": true, "cha": true}
+		# --nettest-port=N : un autre port, si le jeu tourne déjà sur celui par défaut
+		var tport := Net.PORT
+		for arg in OS.get_cmdline_user_args():
+			if arg.begins_with("--nettest-port="):
+				tport = arg.get_slice("=", 1).to_int()
+		var err: String = net.host(tport, {}, Net.TEST_TOKEN) if kind == "host" else net.join(addr if "/" in addr else "%s/%s" % [addr, Net.TEST_TOKEN])
+		print("nettest %s : %s" % [kind, err if err != "" else "ok"])
+		var said := false
+		while g == null and not waited.call(30.0):
+			if kind != "host" and net.lobby.has(net.my_id()):
+				pick_ready = true
+			_setup_check()
+			if net.lobby.size() >= 2 and not said:
+				net.say("Bonjour de %s" % player_name)
+				said = true
+			if kind == "mj" and net.i_lead() and net.seat("framee") != "mj":
+				net.set_seat("framee", "mj")
+				net.set_seat("bravecoeur", "idle")
+				net.set_lock("bravecoeur", true)
+			if kind == "host" and net.lobby.size() >= addr.get_slice(",", 0).to_int() and net.problems().is_empty():
+				await get_tree().create_timer(0.5).timeout  # laisse arriver la discussion
+				print("nettest host : maisons réservées au lancement %s" % net.locked.keys())
+				if DisplayServer.get_name() != "headless":   # fenêtre : capture du salon
+					get_viewport().get_texture().get_image().save_png(OS.get_user_data_dir() + "/shot_lobby.png")
+				_start_game()
+			await get_tree().create_timer(0.2).timeout
+		print("nettest %s : discussion du salon : %s" % [kind, " | ".join(net.chat.map(func(e): return "%s: %s" % [e.who, e.text]))])
+	if g == null:
+		print("nettest %s : la partie n'a pas commencé" % kind)
+		get_tree().quit(1)
+		return
+	print("nettest %s : partie lancée au tour %d, je joue %s (MJ %s)" % [kind, g.turn, me, is_mj])
+	var mine := 0
+	var mj_done := false
+	var left_once := false
+	while not g.over and not waited.call(300.0):
+		await get_tree().create_timer(0.05).timeout
+		if dlg.visible:
+			dlg.hide()
+			_next_popup()
+		if kind == "host" and not waiting.is_empty() and addr.contains("decide"):
+			var t1: int = g.turn
+			print("nettest host : partie suspendue au tour %d, en attente de %s" % [t1, waiting.values()])
+			await get_tree().create_timer(4.0).timeout
+			print("nettest host : toujours au tour %d après 4 s d'attente (%s)" % [g.turn, "figée" if g.turn == t1 else "PAS figée"])
+			_lead_decide(waiting.keys()[0], "ai")
+			continue
+		if is_mj and not mj_done and not net_wait:
+			mj_done = true
+			_mj("mj_edit", ["res", ["ceste", "r", 5]])
+			_mj("mj_edit", ["add_unit", ["levee", "contus", g.capital_of("contus")]])
+			_mj("mj_pause", [true])
+			await get_tree().create_timer(0.5).timeout
+			print("nettest mj : en pause chez l'hôte : %s" % paused)
+			_mj("mj_pause", [false])
+			continue
+		if kind == "rejoin" and mine == 5 and not left_once:
+			left_once = true
+			print("nettest rejoin : je pars au tour %d" % g.turn)
+			net._fail("Coupure simulée (nettest).")   # comme une vraie coupure : reconnexion automatique
+			print("nettest rejoin : après la coupure, essais automatiques restants %d" % auto_tries)
+			while g == null and not waited.call(200.0):
+				await get_tree().create_timer(0.2).timeout
+			if g == null:
+				print("nettest rejoin : pas de retour (%s)" % net_msg)
+				get_tree().quit(1)
+				return
+			print("nettest rejoin : revenu au tour %d, maison %s jouée par %s" % [g.turn, home, ctrl.get(home, "?")])
+			continue
+		if _my_turn() and not ai_running and not net_wait:
+			mine += 1
+			_act("recruit", [_my_capital(), "dhuir"])
+			_refresh()
+			await get_tree().create_timer(0.1).timeout
+			_end_turn(true)
+	if kind == "host":
+		print("nettest host : retours dans le journal : %s" % [g.logs.filter(func(l): return str(l.m).contains("revient") or str(l.m).contains("déconnecté")).map(func(l): return "T%d %s" % [l.t, l.m])])
+	var mj_logs: int = g.logs.filter(func(l): return str(l.m).begins_with("MJ :")).size()
+	var idle: int = g.logs.filter(func(l): return str(l.m).contains("maison inactive")).size()
+	print("nettest %s : %d tours passés par une maison inactive, meneur %d" % [kind, idle, lead_peer])
+	print("nettest %s : tour %d, fini %s, %d tours joués, %d lignes MJ au journal, maisons %s, %d sauvegarde(s) · %s" % [kind, g.turn, g.over, mine, mj_logs, ctrl, DirAccess.get_files_at(SAVE_DIR).size() if DirAccess.dir_exists_absolute(SAVE_DIR) else 0, g.win_reason.split("\n")[0]])
+	var done: bool = g.over
+	await get_tree().create_timer(1.0).timeout  # l'hôte peut partir avant : g redevient null
+	net.leave()
+	get_tree().quit(0 if done else 1)

@@ -1,0 +1,11 @@
+.godot/
+
+# ICM: per-session stage marker and regenerable exports
+.ai_workspace/.active-stage
+.ai_workspace/.generated/export/
+.ai_workspace/.generated/framework-root
+.ai_workspace/.generated/layers-stamp
+.ai_workspace/.generated/connect/
+.ai_workspace/.generated/connect.json
+.ai_workspace/.generated/overview.html
+.ai_workspace/.generated/state/
