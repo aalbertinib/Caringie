@@ -107,6 +107,7 @@ var pick_set := ""        # jeu de couleurs choisi ("" = celui de la maison)
 var pick_gender := {"dip": "m", "str": "m", "cha": "m"}
 var set_btns := {}
 var gender_btns := {}
+var hero_cbs := {}        # mise en place : case de chaque profil de héros
 var house_btns := {}
 var setup_hint: Label
 
@@ -415,6 +416,13 @@ func _shot() -> void:
 	_on_turn_btn()
 	await _frames(3)
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_toast.png")
+	# fin de partie forcée : l'écran de résultats remplace la fenêtre
+	end_dlg.hide()
+	g._win(me, "Victoire d'essai (--shot).")
+	_refresh()
+	await _frames(3)
+	print("fin : fenêtre « %s » ouverte, bouton « %s »" % [open_pop, turn_btn.text])
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_end.png")
 	print("shots: ", dir)
 	get_tree().quit()
 
@@ -1091,6 +1099,7 @@ func _build_setup() -> void:
 			else: pick_heroes.erase(k)
 			_setup_check())
 		row.add_child(cb)
+		hero_cbs[k] = cb
 		var ggrp := ButtonGroup.new()
 		for gd in ["m", "f"]:
 			var b := Button.new()
@@ -1101,7 +1110,13 @@ func _build_setup() -> void:
 			b.expand_icon = true
 			b.custom_minimum_size = Vector2(48, 48)
 			b.tooltip_text = "Homme" if gd == "m" else "Femme"
-			b.toggled.connect(func(on): if on: pick_gender[k] = gd)
+			b.toggled.connect(func(on):
+				if not on:
+					return
+				pick_gender[k] = gd
+				# choisir une allure choisit aussi le héros, s'il reste une place
+				if not pick_heroes.has(k) and pick_heroes.size() < 2 and hero_cbs.has(k):
+					hero_cbs[k].button_pressed = true)
 			row.add_child(b)
 			gender_btns[k + "_" + gd] = b
 		v.add_child(row)
@@ -1117,6 +1132,18 @@ func _build_setup() -> void:
 	_build_rules(self)
 	_build_settings(self)
 	_setup_check()
+
+
+## Mon nom est-il déjà celui d'un joueur arrivé avant moi dans le salon ? (comparaison
+## exacte, majuscules comprises ; le premier arrivé garde son nom, l'hôte refuse de
+## lancer tant que deux noms sont identiques : net.problems)
+func _name_clash() -> bool:
+	for id in net.lobby:
+		if id == net.my_id():
+			return false
+		if str(net.lobby[id].get("name", "")) == player_name:
+			return true
+	return player_name in net.taken("name")   # pas encore dans le salon : tous comptent
 
 
 func _setup_check() -> void:
@@ -1135,7 +1162,14 @@ func _setup_check() -> void:
 	var hint := "Il reste à choisir : " + " et ".join(missing) + "." if not missing.is_empty() else "Prêt."
 	b.text = "Reprendre la partie" if resuming else "Commencer la partie"
 	if online:
-		if pick_house != "" and pick_house in net.taken("house"):
+		# un nom, et pas celui d'un autre joueur (comparaison exacte, majuscules comprises)
+		if player_name == "":
+			hint = "Choisis ton nom (champ « Ton nom »)."
+			missing.append(hint)
+		elif _name_clash():
+			hint = "« %s » est déjà le nom d'un autre joueur : choisis-en un autre." % player_name
+			missing.append(hint)
+		elif pick_house != "" and pick_house in net.taken("house"):
 			hint = "%s est déjà prise par un autre joueur." % D.FACTIONS[pick_house].n
 			missing.append(hint)
 		elif pick_house != "" and net.is_locked(pick_house):
@@ -1165,6 +1199,9 @@ func _setup_check() -> void:
 				missing.append(hint)
 	b.disabled = not missing.is_empty()
 	setup_hint.text = hint
+	# allure d'un héros non choisi : estompée, pour ne pas sembler sélectionnée
+	for key in gender_btns:
+		gender_btns[key].modulate.a = 1.0 if pick_heroes.has(key.get_slice("_", 0)) else 0.45
 	var th: Array = net.taken("house") if online else []
 	var ts: Array = net.taken("set") if online else []
 	for pid in house_btns:
@@ -3137,7 +3174,7 @@ func _build_net_card(parent: Node) -> void:
 	var nm := LineEdit.new()
 	nm.text = player_name
 	nm.max_length = 20
-	nm.placeholder_text = "Joueur"
+	nm.placeholder_text = "obligatoire pour jouer en ligne"
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	nm.text_changed.connect(func(t): player_name = t.strip_edges(); if net.is_online(): _setup_check())
 	nr.add_child(nm)
@@ -3187,7 +3224,7 @@ func _build_net_card(parent: Node) -> void:
 	resume_row.add_child(_btn("Annuler", func(): resume_data = {}; pick_house = ""; _setup_check(), "", "Revenir à une nouvelle partie", "FlatButton"))
 	off.add_child(resume_row)
 	off.add_child(HSeparator.new())
-	off.add_child(_label("Parties sauvegardées", "HeadingLabel"))
+	off.add_child(_label("Parties sauvegardées · seul ou en ligne", "HeadingLabel"))
 	var saves_box := VBoxContainer.new()
 	saves_box.add_theme_constant_override("separation", 6)
 	off.add_child(saves_box)

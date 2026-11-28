@@ -378,9 +378,17 @@ func problems() -> Array:
 	var houses := []
 	var sets := []
 	var mjs := 0
+	var names := {}
 	for id in lobby:
 		var p: Dictionary = lobby[id]
 		var who := name_of(id)
+		# chaque joueur a un nom, et deux joueurs n'ont pas exactement le même
+		var nm: String = p.get("name", "")
+		if nm == "":
+			out.append("%s n'a pas de nom" % who)
+		elif names.has(nm):
+			out.append("deux joueurs s'appellent « %s »" % nm)
+		names[nm] = true
 		if id != 1 and not p.get("ready", false):
 			out.append("%s n'est pas prêt" % who)
 		if p.get("mj", false):
