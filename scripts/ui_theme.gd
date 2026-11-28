@@ -1,0 +1,273 @@
+extends RefCounted
+## Thème de l'interface : jetons de couleur, tailles de texte, styles des contrôles.
+## Affichage seulement. Contrastes visés (WCAG 2.x, repris par les guides
+## d'accessibilité des jeux) : 4,5:1 pour le texte, 3:1 pour le grand texte et
+## les éléments inactifs. `tools/` n'en dépend pas ; vérifié par main.gd --shot.
+
+# --- Jetons de couleur ---------------------------------------------------------
+const BG := Color("#0f1219")        # fond de l'application, écran de mise en place
+const SURFACE := Color("#171b24")   # panneau latéral
+const CARD := Color("#1f2430")      # cartes, onglets actifs
+const RAISED := Color("#2a3040")    # boutons
+const RAISED_HI := Color("#36405a") # boutons survolés
+const SUNKEN := Color("#12151c")    # journal, barres vides
+const BORDER := Color("#3b4357")
+const TEXT := Color("#eef0f4")
+const MUTED := Color("#b3bbcb")     # texte secondaire
+const FAINT := Color("#9aa3b5")     # texte tertiaire (jamais sous 4,5:1 sur CARD)
+const DISABLED := Color("#8b93a5")  # texte des boutons inactifs (3:1 au moins)
+const GOLD := Color("#e3ad4e")      # accent : titres, action principale
+const GOLD_HI := Color("#f0c26c")
+const GOLD_INK := Color("#1b1407")  # texte posé sur l'or
+const DANGER := Color("#ef7f6b")
+const SUCCESS := Color("#7ad39b")
+const ETHER := Color("#c09af2")
+const INK := Color("#1d1208")       # encre de la carte
+const IVORY := Color("#f7f0de")     # noms clairs sur les provinces sombres
+
+# --- Tailles de texte (canevas 1600×900) ----------------------------------------
+const FS_SMALL := 14
+const FS_BODY := 15
+const FS_H3 := 17
+const FS_H2 := 20
+const FS_H1 := 26
+const FS_HERO := 44
+
+static var serif: Font
+static var serif_bold: Font
+
+
+static func _fonts() -> void:
+	if serif:
+		return
+	serif = SystemFont.new()
+	serif.font_names = PackedStringArray(["Georgia", "Cambria", "Times New Roman", "serif"])
+	serif_bold = SystemFont.new()
+	serif_bold.font_names = serif.font_names
+	serif_bold.font_weight = 700
+
+
+# --- Contraste -------------------------------------------------------------------
+
+static func _lin(x: float) -> float:
+	return x / 12.92 if x <= 0.04045 else pow((x + 0.055) / 1.055, 2.4)
+
+
+static func luminance(c: Color) -> float:
+	return 0.2126 * _lin(c.r) + 0.7152 * _lin(c.g) + 0.0722 * _lin(c.b)
+
+
+static func contrast(a: Color, b: Color) -> float:
+	var la := luminance(a)
+	var lb := luminance(b)
+	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+
+## La couleur la plus proche de c qui se lit sur bg (éclaircie ou assombrie).
+static func readable(c: Color, bg: Color, ratio := 4.5) -> Color:
+	var out := c
+	var lighten := luminance(bg) < 0.2
+	for i in 24:
+		if contrast(out, bg) >= ratio:
+			break
+		out = out.lightened(0.07) if lighten else out.darkened(0.07)
+	return out
+
+
+## Couleur d'une maison pour du texte sur les panneaux (CARD, le plus clair).
+static func fac_text(c: Color) -> Color:
+	return readable(c, CARD)
+
+
+## Encre lisible sur un aplat de couleur c (badge, bouton coloré).
+static func ink_on(c: Color) -> Color:
+	return INK if contrast(INK, c) >= contrast(IVORY, c) else IVORY
+
+
+# --- Boîtes ----------------------------------------------------------------------
+
+static func box(bg: Color, radius := 6, pad := Vector4(12, 8, 12, 8), border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.content_margin_left = pad.x
+	sb.content_margin_top = pad.y
+	sb.content_margin_right = pad.z
+	sb.content_margin_bottom = pad.w
+	if bw > 0:
+		sb.border_color = border
+		sb.set_border_width_all(bw)
+	return sb
+
+
+static func _button(th: Theme, type: String, bg: Color, hi: Color, fg: Color, fg_hi: Color, border: Color) -> void:
+	var pad := Vector4(12, 7, 12, 7)
+	th.set_stylebox("normal", type, box(bg, 6, pad, border, 1))
+	th.set_stylebox("hover", type, box(hi, 6, pad, border.lightened(0.2), 1))
+	th.set_stylebox("pressed", type, box(hi.darkened(0.15), 6, pad, GOLD, 1))
+	th.set_stylebox("hover_pressed", type, box(hi, 6, pad, GOLD, 1))
+	th.set_stylebox("disabled", type, box(Color(RAISED, 0.45), 6, pad, Color(BORDER, 0.5), 1))
+	var focus := box(Color(0, 0, 0, 0), 6, pad, GOLD_HI, 2)
+	focus.draw_center = false
+	th.set_stylebox("focus", type, focus)
+	th.set_color("font_color", type, fg)
+	th.set_color("font_hover_color", type, fg_hi)
+	th.set_color("font_pressed_color", type, fg_hi)
+	th.set_color("font_hover_pressed_color", type, fg_hi)
+	th.set_color("font_focus_color", type, fg)
+	th.set_color("font_disabled_color", type, DISABLED)
+
+
+## Le thème de toute l'application, posé sur la fenêtre racine.
+static func build() -> Theme:
+	_fonts()
+	var th := Theme.new()
+	th.default_font_size = FS_BODY
+
+	th.set_color("font_color", "Label", TEXT)
+	th.set_stylebox("panel", "PanelContainer", box(SURFACE, 0, Vector4(0, 0, 0, 0)))
+	th.set_stylebox("panel", "Panel", box(SURFACE, 0))
+
+	# boutons : standard, principal (or), danger (attaque), discret (liens)
+	_button(th, "Button", RAISED, RAISED_HI, TEXT, Color.WHITE, BORDER)
+	th.set_type_variation("PrimaryButton", "Button")
+	_button(th, "PrimaryButton", GOLD, GOLD_HI, GOLD_INK, GOLD_INK, GOLD.darkened(0.25))
+	th.set_font("font", "PrimaryButton", serif_bold)
+	th.set_font_size("font_size", "PrimaryButton", FS_H3)
+	th.set_color("font_disabled_color", "PrimaryButton", DISABLED)
+	th.set_type_variation("DangerButton", "Button")
+	_button(th, "DangerButton", Color("#4a2621"), Color("#61302a"), Color("#ffd9d1"), Color.WHITE, Color("#8a4a40"))
+	th.set_type_variation("FlatButton", "Button")
+	_button(th, "FlatButton", Color(0, 0, 0, 0), Color(RAISED, 0.7), MUTED, TEXT, Color(0, 0, 0, 0))
+	th.set_type_variation("ChipButton", "Button")
+	_button(th, "ChipButton", RAISED, RAISED_HI, TEXT, Color.WHITE, BORDER)
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled"]:
+		var sb: StyleBoxFlat = th.get_stylebox(st, "ChipButton").duplicate()
+		sb.content_margin_left = 6
+		sb.content_margin_right = 6
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+		th.set_stylebox(st, "ChipButton", sb)
+	th.set_stylebox("pressed", "ChipButton", box(CARD, 6, Vector4(6, 4, 6, 4), GOLD, 3))
+	th.set_stylebox("hover_pressed", "ChipButton", box(CARD, 6, Vector4(6, 4, 6, 4), GOLD_HI, 3))
+
+	# cases à cocher : survol discret, texte clair
+	for t in ["CheckBox", "CheckButton"]:
+		var clear := box(Color(0, 0, 0, 0), 4, Vector4(4, 4, 4, 4))
+		th.set_stylebox("normal", t, clear)
+		th.set_stylebox("pressed", t, clear)
+		th.set_stylebox("hover", t, box(Color(RAISED, 0.6), 4, Vector4(4, 4, 4, 4)))
+		th.set_stylebox("hover_pressed", t, box(Color(RAISED, 0.6), 4, Vector4(4, 4, 4, 4)))
+		th.set_stylebox("disabled", t, clear)
+		th.set_color("font_color", t, TEXT)
+		th.set_color("font_hover_color", t, Color.WHITE)
+		th.set_color("font_pressed_color", t, TEXT)
+		th.set_color("font_hover_pressed_color", t, Color.WHITE)
+		th.set_color("font_disabled_color", t, DISABLED)
+	# cases dessinées ici : celles du thème par défaut se perdent sur CARD
+	th.set_icon("unchecked", "CheckBox", _check_icon(false, MUTED))
+	th.set_icon("checked", "CheckBox", _check_icon(true, GOLD))
+	th.set_icon("unchecked_disabled", "CheckBox", _check_icon(false, Color(DISABLED, 0.7)))
+	th.set_icon("checked_disabled", "CheckBox", _check_icon(true, Color(DISABLED, 0.8)))
+
+	# onglets
+	th.set_stylebox("panel", "TabContainer", box(CARD, 6, Vector4(12, 12, 12, 12)))
+	th.set_stylebox("tab_selected", "TabContainer", box(CARD, 6, Vector4(14, 7, 14, 7), GOLD, 0))
+	var sel: StyleBoxFlat = th.get_stylebox("tab_selected", "TabContainer")
+	sel.border_width_top = 3
+	sel.border_color = GOLD
+	sel.corner_radius_bottom_left = 0
+	sel.corner_radius_bottom_right = 0
+	th.set_stylebox("tab_unselected", "TabContainer", box(Color(0, 0, 0, 0), 6, Vector4(14, 7, 14, 7)))
+	th.set_stylebox("tab_hovered", "TabContainer", box(Color(RAISED, 0.6), 6, Vector4(14, 7, 14, 7)))
+	th.set_stylebox("tab_focus", "TabContainer", box(Color(0, 0, 0, 0), 6, Vector4(14, 7, 14, 7), GOLD_HI, 2))
+	th.set_color("font_selected_color", "TabContainer", GOLD_HI)
+	th.set_color("font_unselected_color", "TabContainer", MUTED)
+	th.set_color("font_hovered_color", "TabContainer", TEXT)
+	th.set_font("font", "TabContainer", serif_bold)
+	th.set_font_size("font_size", "TabContainer", FS_BODY)
+
+	# barres de défilement fines
+	for t in ["VScrollBar", "HScrollBar"]:
+		th.set_stylebox("scroll", t, box(Color(0, 0, 0, 0), 4, Vector4(3, 3, 3, 3)))
+		th.set_stylebox("grabber", t, box(BORDER, 4, Vector4(3, 3, 3, 3)))
+		th.set_stylebox("grabber_highlight", t, box(BORDER.lightened(0.25), 4, Vector4(3, 3, 3, 3)))
+		th.set_stylebox("grabber_pressed", t, box(GOLD, 4, Vector4(3, 3, 3, 3)))
+
+	# texte riche (en-tête, journal)
+	th.set_color("default_color", "RichTextLabel", TEXT)
+	th.set_stylebox("normal", "RichTextLabel", box(Color(0, 0, 0, 0), 0, Vector4(0, 0, 0, 0)))
+	th.set_font("bold_font", "RichTextLabel", serif_bold)
+
+	# champ de saisie (recherche dans les règles)
+	th.set_stylebox("normal", "LineEdit", box(SUNKEN, 6, Vector4(10, 6, 10, 6), BORDER, 1))
+	th.set_stylebox("focus", "LineEdit", box(Color(0, 0, 0, 0), 6, Vector4(10, 6, 10, 6), GOLD, 1))
+	th.set_color("font_color", "LineEdit", TEXT)
+	th.set_color("font_placeholder_color", "LineEdit", FAINT)
+	th.set_color("caret_color", "LineEdit", GOLD_HI)
+	th.set_color("selection_color", "LineEdit", Color(GOLD, 0.35))
+
+	# jauges d'Influence
+	th.set_stylebox("background", "ProgressBar", box(SUNKEN, 4, Vector4(0, 0, 0, 0), BORDER, 1))
+	th.set_stylebox("fill", "ProgressBar", box(GOLD, 4, Vector4(0, 0, 0, 0)))
+	th.set_color("font_color", "ProgressBar", TEXT)
+
+	# fenêtres (dialogues intégrés) et infobulles
+	var win := box(CARD, 8, Vector4(16, 36, 16, 16), GOLD, 1)
+	win.expand_margin_top = 30
+	th.set_stylebox("embedded_border", "Window", win)
+	th.set_stylebox("embedded_unfocused_border", "Window", win)
+	th.set_color("title_color", "Window", GOLD_HI)
+	th.set_font("title_font", "Window", serif_bold)
+	th.set_font_size("title_font_size", "Window", FS_H3)
+	th.set_stylebox("panel", "AcceptDialog", box(CARD, 0, Vector4(8, 8, 8, 8)))
+	th.set_stylebox("panel", "TooltipPanel", box(Color("#0b0e14"), 6, Vector4(10, 8, 10, 8), BORDER, 1))
+	th.set_color("font_color", "TooltipLabel", TEXT)
+	th.set_font_size("font_size", "TooltipLabel", FS_SMALL)
+
+	# variations de libellés
+	_label_var(th, "TitleLabel", GOLD, FS_H1, serif_bold)
+	_label_var(th, "HeadingLabel", GOLD_HI, FS_H3, serif_bold)
+	_label_var(th, "SectionLabel", FAINT, 12, null)  # petites capitales des sections
+	_label_var(th, "MutedLabel", MUTED, FS_SMALL, null)
+	_label_var(th, "BodyLabel", TEXT, FS_BODY, null)
+
+	# cartes
+	th.set_type_variation("Card", "PanelContainer")
+	th.set_stylebox("panel", "Card", box(CARD, 8, Vector4(14, 12, 14, 12), BORDER, 1))
+	th.set_type_variation("Sunken", "PanelContainer")
+	th.set_stylebox("panel", "Sunken", box(SUNKEN, 6, Vector4(10, 8, 10, 8), BORDER, 1))
+	th.set_type_variation("Overlay", "PanelContainer")
+	th.set_stylebox("panel", "Overlay", box(Color(BG, 0.9), 6, Vector4(14, 6, 14, 6), GOLD, 1))
+	return th
+
+
+## Case à cocher 20×20 : cadre de 2 px, ou aplat avec une coche à l'encre.
+static func _check_icon(on: bool, col: Color) -> ImageTexture:
+	var n := 20
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	img.fill(Color(0, 0, 0, 0))
+	if on:
+		img.fill_rect(Rect2i(1, 1, n - 2, n - 2), col)
+		# coche : deux segments épais
+		var pts := [Vector2(5, 10), Vector2(8.5, 13.5), Vector2(15, 6)]
+		for s in 2:
+			var a: Vector2 = pts[s]
+			var b: Vector2 = pts[s + 1]
+			for i in 40:
+				var q := a.lerp(b, i / 39.0)
+				img.fill_rect(Rect2i(int(q.x) - 1, int(q.y) - 1, 3, 3), GOLD_INK)
+	else:
+		img.fill_rect(Rect2i(1, 1, n - 2, 2), col)
+		img.fill_rect(Rect2i(1, n - 3, n - 2, 2), col)
+		img.fill_rect(Rect2i(1, 1, 2, n - 2), col)
+		img.fill_rect(Rect2i(n - 3, 1, 2, n - 2), col)
+	return ImageTexture.create_from_image(img)
+
+
+static func _label_var(th: Theme, name: String, col: Color, fs: int, font: Font) -> void:
+	th.set_type_variation(name, "Label")
+	th.set_color("font_color", name, col)
+	th.set_font_size("font_size", name, fs)
+	if font:
+		th.set_font("font", name, font)

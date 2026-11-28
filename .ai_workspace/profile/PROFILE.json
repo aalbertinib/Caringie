@@ -1,0 +1,11 @@
+{
+  "//": "TIER 4 — this project's own profile. It lives in the repo at .ai_workspace/profile/ and is NEVER packaged with the framework: `release.sh` cannot see it; the project's own git keeps it. This is the one tier where project-specific names, modules and conventions belong.",
+  "tier": 4,
+  "id": "project",
+  "name": "Caringie — Godot 4.7 / GDScript conventions",
+  "evidence": "authored",
+  "evidence_note": "Authored from CLAUDE.md and the code (game.gd, ai.gd, main.gd, data.gd) during /icm-adapt on 2026-11-27; not yet incident-derived.",
+  "//replaces": "Optional. Take over a subtree an earlier tier seeded, when the SHAPE differs — e.g. [\".ai_workspace/feature\"] to run your own pipeline instead of the stack's. Omit unless the shape really differs; overriding one file needs nothing but a same-named file.",
+  "//var_defaults": "Optional. Values for {{VARS}} used by this profile's own files. The project's own `vars` in .ai_workspace/profile.json still win over these.",
+  "var_defaults": {}
+}
