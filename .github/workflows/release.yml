@@ -1,0 +1,73 @@
+name: Release builds
+
+# Publishing a GitHub release exports Windows, Linux and macOS builds and attaches them.
+# Run it by hand to get the same builds as workflow artifacts, without touching any release.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  export:
+    name: Export ${{ matrix.preset }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - preset: Windows
+            dir: windows
+          - preset: Linux
+            dir: linux
+          - preset: macOS
+            dir: macos
+    env:
+      TAG: ${{ github.event.release.tag_name || format('dev-{0}', github.sha) }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-godot
+        with:
+          templates: "true"
+
+      - name: Import project
+        run: godot --headless --path . --import
+
+      - name: Export
+        run: |
+          set -euo pipefail
+          out=$(grep -A12 "^name=\"${{ matrix.preset }}\"" export_presets.cfg | sed -n 's/^export_path="\(.*\)"/\1/p')
+          mkdir -p "$(dirname "$out")"
+          godot --headless --path . --export-release "${{ matrix.preset }}" "$out" 2>&1 | tee export.log
+          test -s "$out"
+
+      - name: Package
+        id: pkg
+        run: |
+          set -euo pipefail
+          name="Caringie-${TAG}-${{ matrix.dir }}"
+          cd build/${{ matrix.dir }}
+          if [ "${{ matrix.dir }}" = "macos" ]; then
+            mv Caringie.zip "../${name}.zip"     # Godot already zips the .app
+          else
+            chmod +x Caringie.* || true
+            zip -9 -r "../${name}.zip" .
+          fi
+          echo "file=build/${name}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$TAG" "${{ steps.pkg.outputs.file }}" --clobber
+
+      - name: Upload artifact
+        if: github.event_name != 'release'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Caringie-${{ matrix.dir }}
+          path: ${{ steps.pkg.outputs.file }}
