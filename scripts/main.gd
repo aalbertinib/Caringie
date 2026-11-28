@@ -38,6 +38,17 @@ var hero_bar: HFlowContainer   # … leur grille (passe à la ligne, défile au-
 var _hero_n := -1              # héros montrés au dernier remplissage
 var ctx                        # HudPanel : province ou héros choisi
 var ctx_box: VBoxContainer
+var ctx_foot: VBoxContainer    # pied de la carte de la sélection (ordres), hors défilement
+var _ctx_by_pop := false       # carte de la sélection masquée le temps d'une fenêtre centrale
+var recap: Array = []          # entrées du journal des autres maisons depuis mon dernier tour
+var _recap_top = null          # entrée du journal la plus récente à la fin de mon tour
+var _recap_flash_on := false   # la carte teinte les provinces du résumé
+## Résumé : sortes d'entrées montrées une à une (les autres sont seulement comptées).
+const RECAP_SHOW := ["battle", "conquest", "duel", "influence", "quest", "event", "end", "mj"]
+const RECAP_SKIP := ["turn", "income", ""]
+const RECAP_NOUN := {"battle": "bataille", "conquest": "conquête", "duel": "duel", "move": "déplacement",
+	"recruit": "recrue", "influence": "Influence", "hero": "héros en route", "quest": "quête",
+	"supply": "ravitaillement", "ether": "Éther", "event": "événement", "mj": "MJ", "end": "fin"}
 var ctx_kind := "prov"         # "prov" ou "hero"
 var ctx_hero := -1
 var journal_hud                # HudPanel
@@ -152,6 +163,7 @@ const MIN_CANVAS := Vector2(1280, 720)
 ## Plus petite fenêtre (pixels) : en dessous, le texte devient trop petit pour être lu.
 const MIN_WINDOW := Vector2i(1280, 720)
 const SETUP_W := 1340.0   # largeur de canevas sous laquelle les cadres de la mise en place s'empilent
+const SMALL_H := 800.0     # hauteur de canevas sous laquelle le journal démarre replié (sans disposition gardée)
 const CTX_W := 440.0
 const CTX_H := 410.0
 const JOURNAL_W := 380.0
@@ -279,6 +291,10 @@ func _shot() -> void:
 	dlg.hide()
 	g.popups.clear()
 	_clear(toasts)
+	_refresh()
+	await _frames(3)
+	print("résumé : %d entrée(s), carte « %s » ouverte %s, provinces teintées %d" % [recap.size(), ctx_kind, ctx.visible, map.flash.size()])
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_recap.png")
 	_go_capital()
 	map._zoom_at(map.size / 2.0, 1.8)
 	map.center = g.provinces[sel_prov].pos
@@ -1258,6 +1274,9 @@ func _build_game_ui() -> void:
 	sel_log = null
 	ctx_kind = "prov"
 	open_pop = ""
+	_ctx_by_pop = false
+	recap = []
+	_recap_top = null
 	pops = {}
 	dock_btns = {}
 	_hero_n = -1
@@ -1393,6 +1412,11 @@ func _build_ctx(parent: Control) -> void:
 	ctx.build("ctx", "Province", Vector2i(-1, 1), Vector2(10, DOCK_H), Vector2(CTX_W, CTX_H), Vector2(300, 180))
 	ctx.changed.connect(_on_panel_changed)
 	ctx_box = _scroll(ctx.body)
+	ctx_box.get_parent().custom_minimum_size = Vector2(0, 60)
+	# pied : ordres et recrutement, hors du défilement (toujours visibles)
+	ctx_foot = VBoxContainer.new()
+	ctx_foot.add_theme_constant_override("separation", 6)
+	ctx.body.add_child(ctx_foot)
 
 
 ## Journal en haut à droite : filtres dans la barre de titre, liste cliquable,
@@ -1539,6 +1563,8 @@ func _set_panel(k: String, on: bool) -> void:
 		layer.visible = true
 	match k:
 		"ctx":
+			if on and open_pop != "":
+				_close_pop()   # la fenêtre centrale rend sa place
 			ctx.set_open(on)
 			if on:
 				_refresh()
@@ -1577,6 +1603,8 @@ func _on_panel_changed() -> void:
 	for k in pops:
 		if pops[k].visible:
 			open_pop = k
+	if open_pop == "":
+		_restore_ctx()   # fenêtre centrale fermée par sa croix
 	_sync_dock()
 	_save_layout()
 
@@ -1588,7 +1616,10 @@ func _save_layout() -> void:
 		return
 	var cf := ConfigFile.new()
 	for p in _panels():
-		cf.set_value("panels", p.key, p.save_state())
+		var st: Dictionary = p.save_state()
+		if p == ctx and _ctx_by_pop:
+			st.open = true   # seulement masquée par une fenêtre centrale
+		cf.set_value("panels", p.key, st)
 	cf.save(LAYOUT_FILE)
 
 
@@ -1601,6 +1632,8 @@ func _load_layout() -> void:
 				p.load_state(d)
 			elif d is bool:   # ancien format : la barre des héros ne gardait que « ouverte »
 				p.visible = d
+	elif get_viewport_rect().size.y < SMALL_H:
+		journal_hud.set_collapsed(true)   # petit écran, première partie : la carte d'abord
 	for p in pops.values():
 		p.visible = false
 	_sync_dock()
@@ -1631,8 +1664,13 @@ func _build_dialogs() -> void:
 	add_child(end_dlg)
 
 
+## Une fenêtre centrale prend la place de la carte de la sélection (masquée, pas
+## fermée) : elles ne s'empilent plus ; la carte revient quand la fenêtre se ferme.
 func _open_pop(key: String) -> void:
 	open_pop = key
+	if ctx.visible:
+		_ctx_by_pop = true
+		ctx.visible = false
 	for k in pops:
 		pops[k].visible = k == key
 	pops[key].move_to_front()
@@ -1644,7 +1682,14 @@ func _close_pop() -> void:
 	open_pop = ""
 	for k in pops:
 		pops[k].visible = false
+	_restore_ctx()
 	_sync_dock()
+
+
+func _restore_ctx() -> void:
+	if _ctx_by_pop and ctx != null:
+		_ctx_by_pop = false
+		ctx.visible = true
 
 
 func _toggle_pop(key: String) -> void:
@@ -1675,6 +1720,8 @@ func _select_prov(p: int, focus: bool) -> void:
 		sel_units.clear()
 	sel_prov = p
 	ctx_kind = "prov"
+	if open_pop != "":
+		_close_pop()
 	ctx.set_open(true)
 	if focus:
 		map.focus(p)
@@ -1692,6 +1739,8 @@ func _show_hero(hid: int) -> void:
 	if h.prov != sel_prov:
 		sel_units.clear()
 	sel_prov = h.prov
+	if open_pop != "":
+		_close_pop()
 	ctx.set_open(true)
 	map.focus(h.prov)
 	_refresh()
@@ -1708,6 +1757,14 @@ func _refresh() -> void:
 			me = _last_cur
 		elif home != "":
 			me = home
+		if _last_cur == me and _recap_top != null and not ai_running:
+			_build_recap()
+	if ctx_kind == "recap" and ctx.visible and not ai_running:
+		map.flash = _recap_flash()
+		_recap_flash_on = true
+	elif _recap_flash_on:
+		map.flash = {}
+		_recap_flash_on = false
 	_autosave()
 	_net_push()
 	_fill_topbar()
@@ -1855,6 +1912,13 @@ func _fill_end() -> void:
 
 func _fill_ctx() -> void:
 	_clear(ctx_box)
+	_clear(ctx_foot)
+	if ctx_kind == "recap":
+		if not recap.is_empty() and _my_turn():
+			ctx.title_lbl.text = "Depuis ton dernier tour"
+			_fill_recap()
+			return
+		ctx_kind = "prov"
 	if ctx_kind == "hero":
 		var h: Dictionary = g.hero(ctx_hero)
 		if not h.is_empty() and h.fac == me:
@@ -1930,12 +1994,17 @@ func _fill_province() -> void:
 				box.add_child(_hintify(_label(line, "BodyLabel", _fc(h.fac)), "comb"))
 	if not _my_turn():
 		return
+	if not recap.is_empty():
+		box.add_child(_btn("Résumé des autres maisons (%d)" % recap.size(), func(): ctx_kind = "recap"; _refresh(), "", "Ce que les autres maisons ont fait depuis ton dernier tour", "FlatButton"))
 
-	# ordres
+	# ordres et recrutement : au pied de la carte, toujours visibles ; les chances restent au-dessus
+	var foot := ctx_foot
+	if mine or (p.capital and p.owner == me):
+		foot.add_child(HSeparator.new())
 	if mine:
-		_section(box, "Ordres")
+		_section(foot, "Ordres")
 		var row := _flow()
-		box.add_child(row)
+		foot.add_child(row)
 		var ids := sel_units.keys()
 		if mode == "move":
 			row.add_child(_btn("Annuler le déplacement", func(): _cancel_mode(); _refresh(), "", "Échap ou clic droit"))
@@ -1947,25 +2016,95 @@ func _fill_province() -> void:
 		var rt: Array = g.resupply_targets(me, sel_prov)
 		if not rt.is_empty():
 			row.add_child(_btn("Ravitailler %d (%d R)" % [rt.size(), 2 * rt.size()], func(): _act("resupply", [sel_prov]); _refresh(), g.resupply_reason(me, sel_prov), _tip("supply")))
-		_why(box, row.get_children())
+		_why(foot, row.get_children())
 		for t in g.battle_targets(me, sel_prov):
 			var od: Dictionary = g.battle_odds(me, sel_prov, sel_units.keys(), t)
 			var att := _btn("Attaquer %s  ·  %d %% de victoire" % [g.fname(t), od.win * 10], _attack.bind(t), g.battle_reason(me, sel_prov, t), "Cochées = engagées (toutes si aucune).\n\n" + _tip("battle"), "DangerButton")
 			att.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-			box.add_child(att)
-			_why(box, [att])
-			box.add_child(_label(_odds_text(od), "MutedLabel"))
+			foot.add_child(att)
+			_why(foot, [att])
+			box.add_child(_label("Contre %s : %s" % [g.fname(t), _odds_text(od)], "MutedLabel"))
 	if p.capital and p.owner == me:
-		_section(box, "Recruter · arrive au prochain tour")
+		_section(foot, "Recruter · arrive au prochain tour")
 		var rr := _flow()
-		box.add_child(rr)
+		foot.add_child(rr)
 		for t in D.RECRUITABLE:
 			var ut: Dictionary = D.UNITS[t]
 			rr.add_child(_btn("%s · %d R" % [ut.s, ut.c], func(): _act("recruit", [sel_prov, t]); _refresh(), g.recruit_reason(me, sel_prov, t), "En jeu : %d/%d\n\n%s" % [g.count_type(me, t), g.type_limit(me, t), _tip(t)]))
-		_why(box, rr.get_children())
+		_why(foot, rr.get_children())
 		var pend: Array = g.players[me].pending
 		if not pend.is_empty():
 			box.add_child(_label("En route : " + ", ".join(pend.map(func(x): return D.UNITS[x.type].s)), "MutedLabel"))
+
+
+## Début de mon tour : les entrées du journal des autres depuis la fin du précédent.
+func _build_recap() -> void:
+	recap = []
+	for l in g.logs:
+		if l == _recap_top:
+			break
+		if l.k in RECAP_SKIP or l.f == me:
+			continue
+		recap.push_front(l)
+	_recap_top = null
+	if recap.size() > 80:
+		recap = recap.slice(recap.size() - 80)
+	if recap.is_empty():
+		return
+	ctx_kind = "recap"
+	if open_pop == "":
+		ctx.set_open(true)
+	else:
+		_ctx_by_pop = true
+
+
+func _recap_flash() -> Dictionary:
+	var out := {}
+	for l in recap:
+		if l.p >= 0 and l.k in RECAP_SHOW:
+			out[l.p] = Look.col(l.f) if l.f != "" else UI.GOLD
+	return out
+
+
+## Ligne du résumé : la carte se centre sur la province, le résumé reste ouvert.
+func _recap_go(p: int) -> void:
+	if p < 0:
+		return
+	map.focus(p)
+	map.peek = p
+	map.queue_redraw()
+
+
+## Carte « Depuis ton dernier tour » : par maison, ce qu'elle a fait (compté), puis
+## les faits marquants (clic : la province) ; en or, ce qui te touche.
+func _fill_recap() -> void:
+	var box := ctx_box
+	var mine_name: String = g.fname(me)
+	var houses: Array = g.order.filter(func(f): return f != me) + [""]
+	for f in houses:
+		var ls: Array = recap.filter(func(l): return l.f == f)
+		if ls.is_empty():
+			continue
+		var n := {}
+		for l in ls:
+			n[l.k] = n.get(l.k, 0) + 1
+		var parts := []
+		for k in n:
+			parts.append("%d %s" % [n[k], RECAP_NOUN.get(k, k)])
+		var card := _card(box, Look.col(f) if f != "" else UI.GOLD)
+		card.add_child(_label(g.fname(f) if f != "" else "Événements", "HeadingLabel", _fc(f) if f != "" else UI.GOLD_HI))
+		card.add_child(_label(" · ".join(parts), "MutedLabel"))
+		for l in ls:
+			if not l.k in RECAP_SHOW and not mine_name in l.m:
+				continue
+			var b := _btn(l.m, _recap_go.bind(int(l.p)), "", "Clic : centre la carte sur la province" if l.p >= 0 else "", "FlatButton")
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.add_theme_font_size_override("font_size", UI.FS_SMALL)
+			if mine_name in l.m:
+				b.add_theme_color_override("font_color", UI.GOLD_HI)
+			card.add_child(b)
+	ctx_foot.add_child(_btn("Fermer le résumé", func(): ctx_kind = "prov"; _refresh(), "", "Le rouvrir : bouton en haut de la carte de la province", "FlatButton"))
 
 
 ## Chances lues dans game.battle_odds (jets sur 10, donc par pas de 10 %).
@@ -2413,6 +2552,11 @@ func _enter_end_turn() -> void:
 func _end_turn(fast := false) -> void:
 	_cancel_mode()
 	sel_units.clear()
+	# repère du journal : le résumé du prochain tour partira d'ici
+	_recap_top = g.logs[0].duplicate() if not g.logs.is_empty() else null
+	recap = []
+	if ctx_kind == "recap":
+		ctx_kind = "prov"
 	if net.role == "client":
 		_act("end_turn")
 		_refresh()

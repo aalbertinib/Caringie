@@ -29,6 +29,7 @@ const INK := UI.INK
 const GOLD := UI.GOLD
 const ETHER := UI.ETHER
 const SPRITE := 55.0   # taille des sprites, en pixels de la carte
+const BOX_MIN_PX := 17.0   # hauteur minimale à l'écran (canevas) de la case du nombre de compagnies
 const ZOOM_MAX := 3.5
 const DRAG_PX := 6.0   # au-delà, un appui devient un glisser
 const KEY_PAN := 900.0 # pixels d'écran par seconde
@@ -197,6 +198,8 @@ func _layout() -> void:
 	board.position = size / 2.0 - center * s
 	for l in small_labels:
 		l.visible = s >= 0.75
+	if marks:
+		marks.queue_redraw()   # la taille des cases suit le zoom
 	if banner and banner.visible:
 		banner.position = Vector2((size.x - banner.size.x) / 2.0, banner_y)
 
@@ -441,6 +444,7 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 			groups[k].best = u.type
 	var n := groups.size()
 	var i := 0
+	var k := maxf(1.0, BOX_MIN_PX / (17.0 * _scale()))   # carte dézoomée : la case garde une taille lisible
 	for f in groups:
 		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * (SPRITE - 6), -8)
 		var tex := Look.unit_tex(f, groups[f].best)
@@ -449,15 +453,15 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 		var label := "%d" % groups[f].n
 		if groups[f].dis > 0:
 			label += "*"
-		var box := Rect2(c + Vector2(8, 10), Vector2(22, 17))
+		var box := Rect2(c + Vector2(8, 10), Vector2(22, 17) * k)
 		marks.draw_rect(box, Look.col(f))
-		marks.draw_rect(box, BG, false, 1.5)
+		marks.draw_rect(box, BG, false, 1.5 * k)
 		var ink := UI.ink_on(Look.col(f))
-		marks.draw_string(font, box.position + Vector2(0, 14), label, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 14, ink)
+		marks.draw_string(font, box.position + Vector2(0, 14 * k), label, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(round(14 * k)), ink)
 		if groups[f].go:  # peut encore marcher ce tour : pastille verte au coin
 			var dot := box.position + Vector2(box.size.x, 0)
-			marks.draw_circle(dot, 6.5, BG)
-			marks.draw_circle(dot, 5.0, UI.SUCCESS)
+			marks.draw_circle(dot, 6.5 * k, BG)
+			marks.draw_circle(dot, 5.0 * k, UI.SUCCESS)
 		i += 1
 
 
