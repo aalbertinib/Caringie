@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: ./.github/actions/setup-godot
+
+      # First headless run imports assets and builds .godot/.
+      - name: Import project
+        run: godot --headless --path . --import
+
+      # Godot exits 0 on script errors, so fail on the error lines themselves.
+      - name: Load project (script errors)
+        run: |
+          godot --headless --path . --quit 2>&1 | tee load.log
+          ! grep -E "SCRIPT ERROR|Parse Error|Failed to load script" load.log
+
+      - name: Autotest (5 seeded AI games)
+        run: |
+          timeout 600 godot --headless --path . -- --autotest 2>&1 | tee autotest.log
+          if grep -E "SCRIPT ERROR|Parse Error" autotest.log; then exit 1; fi
+          test "$(grep -c '^seed ' autotest.log)" -eq 5

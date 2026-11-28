@@ -1,0 +1,59 @@
+name: Setup Godot
+description: Download the Godot editor (Linux x86_64) and, optionally, its export templates. The Godot version lives here only.
+
+inputs:
+  templates:
+    description: Also install the export templates
+    required: false
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Pin version
+      shell: bash
+      run: |
+        echo "GODOT_VERSION=4.7.1" >> "$GITHUB_ENV"
+        echo "GODOT_CHANNEL=stable" >> "$GITHUB_ENV"
+
+    - name: Cache Godot
+      id: cache
+      uses: actions/cache@v4
+      with:
+        path: ~/.godot-dl
+        key: godot-${{ env.GODOT_VERSION }}-${{ env.GODOT_CHANNEL }}-tpl-${{ inputs.templates }}
+
+    - name: Download
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        tag="${GODOT_VERSION}-${GODOT_CHANNEL}"
+        base="https://github.com/godotengine/godot/releases/download/${tag}"
+        mkdir -p ~/.godot-dl && cd ~/.godot-dl
+        files=("Godot_v${tag}_linux.x86_64.zip")
+        if [ "${{ inputs.templates }}" = "true" ]; then
+          files+=("Godot_v${tag}_export_templates.tpz")
+        fi
+        curl -fsSL -o SHA512-SUMS.txt "${base}/SHA512-SUMS.txt"
+        for f in "${files[@]}"; do
+          curl -fsSL -o "$f" "${base}/${f}"
+          grep " ${f}\$" SHA512-SUMS.txt | sha512sum -c -
+        done
+
+    - name: Install
+      shell: bash
+      run: |
+        set -euo pipefail
+        tag="${GODOT_VERSION}-${GODOT_CHANNEL}"
+        mkdir -p ~/.local/bin
+        unzip -oq ~/.godot-dl/"Godot_v${tag}_linux.x86_64.zip" -d ~/.local/bin
+        mv ~/.local/bin/"Godot_v${tag}_linux.x86_64" ~/.local/bin/godot
+        chmod +x ~/.local/bin/godot
+        echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+        if [ "${{ inputs.templates }}" = "true" ]; then
+          dest=~/.local/share/godot/export_templates/"${GODOT_VERSION}.${GODOT_CHANNEL}"
+          mkdir -p "$dest"
+          unzip -oq ~/.godot-dl/"Godot_v${tag}_export_templates.tpz" -d /tmp/godot-tpl
+          mv /tmp/godot-tpl/templates/* "$dest"/
+        fi

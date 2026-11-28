@@ -9,3 +9,6 @@
 .ai_workspace/.generated/connect.json
 .ai_workspace/.generated/overview.html
 .ai_workspace/.generated/state/
+
+# Export output (export_presets.cfg, CI)
+build/
