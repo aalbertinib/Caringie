@@ -2320,6 +2320,8 @@ func _on_panel_changed() -> void:
 		_restore_ctx()   # fenêtre centrale fermée par sa croix
 	_sync_dock()
 	_save_layout()
+	if g != null and is_instance_valid(turn_btn):
+		_fill_end()   # le panneau Ordres a pu bouger : l'encart de fin du tour se réajuste
 
 
 ## Disposition des panneaux (ouverts, repliés, tailles) dans user:// ; les
@@ -2676,8 +2678,12 @@ func _fill_end() -> void:
 	turn_hint.visible = not left.is_empty()
 	_turn_glow(not g.over and _my_turn() and not ai_running and left.is_empty())
 	_clear(todo_list)
+	var poss: Array = _possible() if not left.is_empty() else []
+	turn_btn.tooltip_text = "Raccourci : Entrée" + ("
+" + turn_hint.text if not left.is_empty() else "") + "".join(poss.map(func(it): return "
+• " + it[0]))
 	if not left.is_empty():
-		for it in _possible():
+		for it in poss:
 			var b := _btn(it[0], it[1], "", "", "FlatButton")
 			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
 			b.focus_mode = Control.FOCUS_NONE
@@ -2685,10 +2691,39 @@ func _fill_end() -> void:
 			b.add_theme_constant_override("h_separation", 0)
 			todo_list.add_child(b)
 	todo_pc.visible = turn_hint.visible
+	todo_list.visible = true
 	_place_toasts.call_deferred()
+	_fit_todo.call_deferred()
+	if not get_viewport().size_changed.is_connected(_on_view_resized):
+		get_viewport().size_changed.connect(_on_view_resized)
 	undo_btn.visible = _can_undo()
 	if undo_btn.visible:
 		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
+
+
+## L'encart « Reste / possibles » ne doit pas couvrir le panneau Ordres (petit écran,
+## panneau agrandi) : la liste se replie d'abord, puis l'encart se masque ; ce qu'il
+## disait reste dans l'infobulle du bouton de fin du tour.
+func _fit_todo() -> void:
+	if not is_instance_valid(todo_pc) or g == null:
+		return
+	todo_pc.visible = turn_hint.visible
+	todo_list.visible = true
+	await get_tree().process_frame   # tailles recalculées avant de comparer
+	if not is_instance_valid(todo_pc) or not todo_pc.visible or not is_instance_valid(orders) or not orders.visible:
+		return
+	var ob: Rect2 = orders.get_global_rect()
+	if not todo_pc.get_global_rect().intersects(ob):
+		return
+	todo_list.visible = false
+	await get_tree().process_frame
+	if is_instance_valid(todo_pc) and todo_pc.get_global_rect().intersects(ob):
+		todo_pc.visible = false
+
+
+func _on_view_resized() -> void:
+	if g != null:
+		_fit_todo.call_deferred()
 
 
 ## Les notifications s'empilent en bas, à gauche de la colonne de droite (Ordres, fin
