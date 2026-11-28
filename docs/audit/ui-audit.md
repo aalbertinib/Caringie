@@ -54,3 +54,31 @@ Impact H/M/L · effort S/M/L.
 3. U4, U5, U11, U13 — information for decisions.
 4. U6 — colour-blind safety.
 5. U7, U10, U12, U14, U16–U18.
+
+## Status (2026-11-28, after the implementation passes)
+
+Commits on `develop`: `752c9d0` (batch 1), `1292f57` (batch 2), `1e782a4` (batch 3 and follow-ups),
+then the pass that adds hatching, "Actions possibles", setup fixes and lobby name rules.
+
+| # | Status |
+|---|---|
+| U1 | Done: refusal reasons as "✕ …" lines under order, recruit, attack, hero and Influence rows. |
+| U2 | Done: Province orders pinned to a footer; centre windows replace the side panel instead of stacking. |
+| U3 | Done: toasts pause on hover; own battle and duel results stay until clicked. |
+| U4 | Done: "Depuis ton dernier tour" recap in the side panel; mentioned provinces tinted while open. |
+| U5 | Done (as N5): rank, ties, gap to leader; nearest capital threat in red. |
+| U6 | Partly: per-house shape emblems on the map (setting, legend in Partie); contested provinces hatched. Not done: a colour-blind colour set (house colours are baked into the unit sprites). |
+| U7 | Done: unavailable hero actions listed, greyed with the engine's reason; "Actions possibles" list above Fin du tour. |
+| U8 | Done: Actions line in words; "Reste" merged with the possible-actions box. |
+| U9 | Done: second Entrée within 2 s when the warning is off. |
+| U10 | Partly: H hides panels, so Tab moves focus between buttons. Map navigation by keyboard is unchanged. |
+| U11 | Done: rival markers and list on Influence bars. |
+| U12 | Done: end-of-game screen (winner, table, key moments, new game). No Prestige-per-turn chart (history not stored). |
+| U13 | Adapted: battles are in-province, so the map tooltip shows odds for provinces you share with an enemy. |
+| U14 | Done: SectionLabel 14 px (UI scale setting already existed). |
+| U15 | Already a setting (panel opacity). |
+| U16 | Done: unpicked heroes' look chips dimmed, picking a look picks the hero; saves heading says "seul ou en ligne" (not moved). |
+| U17 | Done: own journal lines in plain text; "›" only when there is a detail. |
+| U18 | Done: "Premiers pas" card for 3 turns, with a setting. |
+| U19 | Not done: needs the rules from `rules-audit.md` (R-4, R-7) first. |
+| N1–N10 | Done (N10 already existed: "Échap : accélérer" in the AI banner). |
