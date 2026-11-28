@@ -73,7 +73,7 @@ func _ready() -> void:
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var idx_tex: Texture2D = load("res://assets/map/provinces.png")
 	idx_img = idx_tex.get_image()
-	pal_img = Image.create(64, 3, false, Image.FORMAT_RGBA8)
+	pal_img = Image.create(64, 4, false, Image.FORMAT_RGBA8)
 	pal_tex = ImageTexture.create_from_image(pal_img)
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://assets/map/carte.gdshader")
@@ -393,6 +393,9 @@ func _draw() -> void:
 		pal_img.set_pixel(info.idx, 0, info.base)
 		pal_img.set_pixel(info.idx, 1, Look.col(p.owner))
 		pal_img.set_pixel(info.idx, 2, hi)
+		# hachures : le propriétaire a des ennemis sur place (province disputée)
+		var contested: bool = p.owner != "" and not g.hostile_in(p.id, g.ctrl(p.owner)).is_empty()
+		pal_img.set_pixel(info.idx, 3, Color(INK, 0.45) if contested else Color(0, 0, 0, 0))
 	pal_tex.update(pal_img)
 	marks.queue_redraw()
 
