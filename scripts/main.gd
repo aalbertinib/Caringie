@@ -169,7 +169,9 @@ var game_id := ""         # nom du fichier de sauvegarde
 var _saved_turn := -1
 var resume_data := {}     # sauvegarde à reprendre ({} : nouvelle partie)
 var away := {}            # hôte : maisons reprises par l'ordinateur au départ de leur joueur
-const RECONNECT_FILE := "user://reconnect.cfg"   # client : de quoi revenir dans la partie en cours
+## client : de quoi revenir dans la partie en cours (un fichier par rôle sous --nettest-* :
+## plusieurs clients d'essai sur une machine partagent user:// et se prendraient leurs clés)
+var reconnect_file := "user://reconnect.cfg"
 ## Retour automatique : après une coupure en pleine partie, AUTO_TRIES essais espacés
 ## de AUTO_DELAY s ; au lancement du jeu, un essai si la partie date de moins de AUTO_MAX_AGE s.
 const AUTO_TRIES := 12
@@ -4419,13 +4421,13 @@ func _build_net_card(parent: Node) -> void:
 	var off := VBoxContainer.new()
 	v.add_child(off)
 	var rc := ConfigFile.new()
-	if rc.load(RECONNECT_FILE) == OK and rc.get_value("last", "key", "") != "":
+	if rc.load(reconnect_file) == OK and rc.get_value("last", "key", "") != "":
 		var rr := HBoxContainer.new()
 		var rl := _label("Partie en ligne en cours", "BodyLabel", UI.GOLD_HI)
 		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rr.add_child(rl)
 		rr.add_child(_btn("Reconnecter", _reconnect, "", "Reprendre ta place dans la partie, si l'hôte est toujours en ligne", "PrimaryButton"))
-		rr.add_child(_btn("Oublier", func(): _stop_auto(); DirAccess.remove_absolute(ProjectSettings.globalize_path(RECONNECT_FILE)); net_msg = ""; rr.queue_free(); _setup_check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
+		rr.add_child(_btn("Oublier", func(): _stop_auto(); DirAccess.remove_absolute(ProjectSettings.globalize_path(reconnect_file)); net_msg = ""; rr.queue_free(); _setup_check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
 		off.add_child(rr)
 	var intro := _label("Un joueur héberge la partie sur son ordinateur ; les autres la rejoignent avec son lien d'invitation. Dans le salon, chacun prend une maison libre, l'hôte comme les autres ; celles qui restent libres sont jouées par l'ordinateur.", "MutedLabel")
 	intro.custom_minimum_size = Vector2(400, 0)
@@ -4576,7 +4578,7 @@ func _confirm_delete(d: Dictionary) -> void:
 ## Revenir dans la partie en cours (clé reçue au lancement, voir _on_key_received).
 func _reconnect() -> void:
 	var rc := ConfigFile.new()
-	if rc.load(RECONNECT_FILE) != OK:
+	if rc.load(reconnect_file) != OK:
 		return
 	net_msg = net.rejoin(rc.get_value("last", "addr", ""), rc.get_value("last", "key", ""))
 	_net_sent = {}
@@ -4589,7 +4591,7 @@ func _on_key_received(key: String, gid: String) -> void:
 	rc.set_value("last", "key", key)
 	rc.set_value("last", "game", gid)
 	rc.set_value("last", "at", int(Time.get_unix_time_from_system()))
-	rc.save(RECONNECT_FILE)
+	rc.save(reconnect_file)
 
 
 ## Coupure en pleine partie : on retente seul de revenir à sa place (même maison, même
@@ -4607,7 +4609,7 @@ func _stop_auto() -> void:
 
 
 func _auto_step(gen: int, delay: float) -> void:
-	if gen != _auto_gen or auto_tries <= 0 or not FileAccess.file_exists(RECONNECT_FILE):
+	if gen != _auto_gen or auto_tries <= 0 or not FileAccess.file_exists(reconnect_file):
 		auto_tries = 0
 		return
 	var n := AUTO_TRIES - auto_tries + 1
@@ -4625,7 +4627,7 @@ func _auto_step(gen: int, delay: float) -> void:
 ## retourner (s'il échoue, « Reconnecter » reste proposé).
 func _auto_reconnect_at_start() -> void:
 	var rc := ConfigFile.new()
-	if rc.load(RECONNECT_FILE) != OK or rc.get_value("last", "key", "") == "":
+	if rc.load(reconnect_file) != OK or rc.get_value("last", "key", "") == "":
 		return
 	if int(Time.get_unix_time_from_system()) - int(rc.get_value("last", "at", 0)) > AUTO_MAX_AGE:
 		return
@@ -4634,8 +4636,8 @@ func _auto_reconnect_at_start() -> void:
 
 
 func _forget_reconnect() -> void:
-	if FileAccess.file_exists(RECONNECT_FILE):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(RECONNECT_FILE))
+	if FileAccess.file_exists(reconnect_file):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(reconnect_file))
 
 
 ## Ligne « mise à jour » du cadre en ligne : version proposée, ou l'étape en cours.
@@ -4819,7 +4821,8 @@ func _confirm_exclude(id: int) -> void:
 
 
 func _fill_chat() -> void:
-	if net_ui.is_empty():
+	# en partie, l'écran du salon n'existe plus (un refus de version y ajoute une ligne)
+	if net_ui.is_empty() or not is_instance_valid(net_ui.get("chat")):
 		return
 	var out := []
 	for e in net.chat:
@@ -4841,7 +4844,7 @@ func _net_host() -> void:
 func _net_join() -> void:
 	_stop_auto()
 	var rc := ConfigFile.new()
-	if rc.load(RECONNECT_FILE) == OK and rc.get_value("last", "key", "") != "" and Net.parse_link(net_ui.addr.text) == rc.get_value("last", "addr", ""):
+	if rc.load(reconnect_file) == OK and rc.get_value("last", "key", "") != "" and Net.parse_link(net_ui.addr.text) == rc.get_value("last", "addr", ""):
 		_reconnect()   # même partie : on reprend sa place au lieu d'entrer comme nouveau venu
 		return
 	net_msg = net.join(net_ui.addr.text)
@@ -5006,14 +5009,20 @@ func _net_push(force := false) -> void:
 		return
 	_net_last = raw
 	var all_logs: Array = s.logs
+	var owners: Array = g.provinces.map(func(p): return p.owner)
 	for id in out:
 		var c := s.duplicate()   # superficielle : seules les clés propres au client changent
 		c["popups"] = out[id]
 		c["ack"] = _net_acks.get(id, 0)
-		# journal : seulement les entrées nouvelles pour ce client (le journal fait les 3/4 de
-		# l'état) ; tout le journal la première fois, après une demande "resync" ou un grand saut
+		# Client déjà servi : la carte ne change que par ses propriétaires (régions, noms,
+		# positions, voisins fixés par _build_map), et le journal (les 3/4 de l'état) par ses
+		# entrées nouvelles. Tout l'état la première fois, après un "resync" ou un grand saut.
 		var base: int = _net_logs.get(id, -1)
 		var add: int = g.log_seq - base
+		if base >= 0:
+			c.erase("provinces")
+			c.erase("regions")
+			c["owners"] = owners
 		if base >= 0 and add >= 0 and add <= all_logs.size():
 			c.erase("logs")
 			c["logs_add"] = all_logs.slice(0, add)
@@ -5128,6 +5137,14 @@ func _on_net_state(s: Dictionary) -> void:
 	elif s.get("logs") is Array:
 		_net_log_seq = int(s.get("logs_seq", -1))
 		_net_resync = false
+	var owners = s.get("owners")
+	if owners is Array:   # carte connue : seuls les propriétaires changent
+		if owners.size() == g.provinces.size() and owners.all(func(o): return o is String):
+			for i in owners.size():
+				g.provinces[i].owner = owners[i]
+		elif not _net_resync:
+			_net_resync = true
+			net.send_act("resync", [])
 	g.load_state(s)
 	g.popups = keep + s.get("popups", [])
 	ai_running = s.get("ai_running", false)
@@ -5254,7 +5271,7 @@ func _fill_away() -> void:
 func _on_net_closed(reason: String) -> void:
 	net_msg = reason
 	var playing: bool = g != null and not g.over and net.role != "host"
-	var can_back: bool = FileAccess.file_exists(RECONNECT_FILE) and not net.refused
+	var can_back: bool = FileAccess.file_exists(reconnect_file) and not net.refused
 	_build_setup()
 	if can_back and playing:
 		_start_auto(AUTO_TRIES)
@@ -5416,6 +5433,7 @@ func _mj_place(kind: String, id: int) -> void:
 ## Chaque humain recrute un Dhuir à sa capitale puis termine son tour, jusqu'à la fin.
 func _nettest(kind: String, addr: String) -> void:
 	layout_io = false
+	reconnect_file = "user://reconnect_%s.cfg" % kind
 	var t0 := Time.get_ticks_msec()
 	var waited := func(s: float) -> bool: return Time.get_ticks_msec() - t0 > s * 1000.0
 	if kind == "resume":
@@ -5462,7 +5480,7 @@ func _nettest(kind: String, addr: String) -> void:
 			await get_tree().create_timer(0.2).timeout
 		print("nettest %s : discussion du salon : %s" % [kind, " | ".join(net.chat.map(func(e): return "%s: %s" % [e.who, e.text]))])
 	if g == null:
-		print("nettest %s : la partie n'a pas commencé" % kind)
+		print("nettest %s : la partie n'a pas commencé (%s)" % [kind, net_msg if net_msg != "" else net.status])
 		get_tree().quit(1)
 		return
 	print("nettest %s : partie lancée au tour %d, je joue %s (MJ %s)" % [kind, g.turn, me, is_mj])
@@ -5515,6 +5533,9 @@ func _nettest(kind: String, addr: String) -> void:
 	var idle: int = g.logs.filter(func(l): return str(l.m).contains("maison inactive")).size()
 	print("nettest %s : %d tours passés par une maison inactive, meneur %d" % [kind, idle, lead_peer])
 	print("nettest %s : tour %d, fini %s, %d tours joués, %d lignes MJ au journal, maisons %s, %d sauvegarde(s) · %s" % [kind, g.turn, g.over, mine, mj_logs, ctrl, DirAccess.get_files_at(SAVE_DIR).size() if DirAccess.dir_exists_absolute(SAVE_DIR) else 0, g.win_reason.split("\n")[0]])
+	# même empreinte chez l'hôte et chaque client : journal et carte bien suivis (envois allégés)
+	print("nettest %s : empreinte journal %s (%d entrées), carte %s" % [kind, var_to_bytes(g.logs).hex_encode().sha256_text().left(12), g.logs.size(),
+		var_to_bytes(g.provinces).hex_encode().sha256_text().left(12)])
 	var done: bool = g.over
 	await get_tree().create_timer(1.0).timeout  # l'hôte peut partir avant : g redevient null
 	net.leave()

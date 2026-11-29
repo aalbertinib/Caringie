@@ -55,8 +55,12 @@ func check_latest(why := "") -> void:
 ## Une version précise (celle de l'hôte) ; à défaut la dernière, si elle est au moins aussi
 ## récente. Jamais plus ancienne que ce jeu.
 func want(v: String, why: String) -> void:
-	if Version.compare(v, Version.current()) <= 0:
+	if not Version.valid(v) or Version.compare(v, Version.current()) <= 0:
 		return
+	while _busy and is_inside_tree():   # la recherche du lancement en cours : l'attendre, pas l'abandonner
+		await get_tree().process_frame
+	if not offer.is_empty() and Version.compare(str(offer.v), v) >= 0:
+		return   # déjà proposée (ou plus récente)
 	for tag in ["tags/v" + v.trim_prefix("v"), "tags/" + v.trim_prefix("v")]:
 		if await _find(tag, why):
 			return
@@ -86,14 +90,30 @@ func _find(which: String, why: String, at_least := "") -> bool:
 		return true   # une version plus récente est déjà proposée
 	var zip := ""
 	var digest := ""
-	for a in r.get("assets", []):
+	var assets = r.get("assets", [])
+	for a in (assets if assets is Array else []):
 		if a is Dictionary and str(a.get("name", "")).ends_with("-%s.zip" % _os_suffix()):
-			zip = str(a.get("browser_download_url", ""))
-			digest = str(a.get("digest", "")) if a.get("digest") != null else ""
-	offer = {"v": v, "zip": zip, "digest": digest, "page": str(r.get("html_url", "")), "why": why}
+			var url := str(a.get("browser_download_url", ""))
+			var dg := str(a.get("digest", "")) if a.get("digest") != null else ""
+			# seulement une archive de ce dépôt, avec son empreinte : sinon installation à la main
+			if url.to_lower().begins_with((_base() + "releases/download/").to_lower()) and _digest_ok(dg):
+				zip = url
+				digest = dg
+	var page := str(r.get("html_url", ""))
+	offer = {"v": v, "zip": zip, "digest": digest, "page": page if page.to_lower().begins_with(_base().to_lower()) else "", "why": why}
 	message = ""
 	changed.emit()
 	return true
+
+
+## Adresse des pages et archives du dépôt : rien d'autre n'est téléchargé ni ouvert.
+func _base() -> String:
+	return "https://github.com/%s/" % repo()
+
+
+## "sha256:" et 64 chiffres hexadécimaux (empreinte donnée par GitHub pour chaque fichier).
+static func _digest_ok(d: String) -> bool:
+	return d.begins_with("sha256:") and d.length() == 71 and d.substr(7).is_valid_hex_number()
 
 
 func _get_json(url: String) -> Variant:
@@ -116,7 +136,7 @@ func install() -> void:
 	if offer.is_empty() or _busy:
 		return
 	if offer.zip == "" or not enabled():
-		_by_hand("Pas d'archive pour ce système : télécharge-la depuis la page de la version.")
+		_by_hand("Pas d'archive vérifiable (empreinte sha256) pour ce système : télécharge-la depuis la page de la version.")
 		return
 	var root := _install_root()
 	if root == "" or not _writable(root):
@@ -141,7 +161,7 @@ func install() -> void:
 	if res[0] != HTTPRequest.RESULT_SUCCESS or res[1] != 200:
 		_by_hand("Téléchargement impossible (code %d)." % res[1])
 		return
-	if offer.digest.begins_with("sha256:") and FileAccess.get_sha256(file) != offer.digest.substr(7).to_lower():
+	if not _digest_ok(offer.digest) or FileAccess.get_sha256(file) != offer.digest.substr(7).to_lower():
 		DirAccess.remove_absolute(file)
 		_by_hand("L'archive téléchargée est abîmée (empreinte différente) : rien n'a été changé.")
 		return
@@ -168,7 +188,7 @@ func _by_hand(why: String) -> void:
 	state = "error"
 	message = why
 	changed.emit()
-	if not offer.is_empty() and offer.page != "":
+	if not offer.is_empty() and offer.page.to_lower().begins_with(_base().to_lower()):
 		OS.shell_open(offer.page)
 
 

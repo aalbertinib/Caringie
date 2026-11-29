@@ -346,7 +346,9 @@ func _on_auth(id: int, data: PackedByteArray) -> void:
 		if meet.ok:
 			sm.complete_auth(id)
 		else:
-			_add_chat(0, _refused_line(meet.upgrade, theirs.v))
+			var line := _refused_line(meet.upgrade, theirs.v)
+			if chat.is_empty() or chat.back().text != line:   # des essais répétés : une seule ligne
+				_add_chat(0, line)
 			version_refused.emit(meet.upgrade, theirs.v)
 			_kick(id, 1.0)
 	elif role == "client" and id == 1:
