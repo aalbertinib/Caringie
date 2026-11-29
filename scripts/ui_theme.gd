@@ -92,14 +92,45 @@ static var sans: Font          # police du texte courant (celle de Godot, régl�
 static var text_mode := "net"
 
 
+## Serif livrée avec le jeu (Alegreya, licence OFL : assets/fonts/OFL.txt) : même rendu
+## sur tous les systèmes ; à défaut, la serif du système.
+const SERIF_FILE := "res://assets/fonts/Alegreya-Variable.ttf"
+const SERIF_ITALIC_FILE := "res://assets/fonts/Alegreya-Italic-Variable.ttf"
+
+
+## Fichier de police à part (ses réglages de rendu lui sont propres), ou null.
+static func _font_file(path: String) -> FontFile:
+	var f = load(path) if ResourceLoader.exists(path) else null
+	return (f as FontFile).duplicate() if f is FontFile else null
+
+
+## Graisse d'une police variable (axe « wght »), sur le même fichier.
+static func _weight(base: Font, w: int) -> FontVariation:
+	var v := FontVariation.new()
+	v.base_font = base
+	v.variation_opentype = {TextServerManager.get_primary_interface().name_to_tag("wght"): w}
+	return v
+
+
+static func _system_serif(bold: bool, italic := false) -> SystemFont:
+	var f := SystemFont.new()
+	f.font_names = PackedStringArray(["Georgia", "Cambria", "Times New Roman", "serif"])
+	if bold:
+		f.font_weight = 700
+	f.font_italic = italic
+	return f
+
+
 static func _fonts() -> void:
 	if serif:
 		return
-	serif = SystemFont.new()
-	serif.font_names = PackedStringArray(["Georgia", "Cambria", "Times New Roman", "serif"])
-	serif_bold = SystemFont.new()
-	serif_bold.font_names = serif.font_names
-	serif_bold.font_weight = 700
+	var file := _font_file(SERIF_FILE)
+	if file:
+		serif = file
+		serif_bold = _weight(file, 700)   # suit les réglages de rendu de serif
+	else:
+		serif = _system_serif(false)
+		serif_bold = _system_serif(true)
 	sans = ThemeDB.fallback_font.duplicate()
 	apply_text(text_mode)
 
@@ -124,16 +155,16 @@ static func apply_text(mode: String) -> void:
 
 ## Police vectorielle (MSDF) pour le texte posé sur la carte, qui est agrandie et
 ## réduite par le zoom : un rendu en pixels y serait flou.
-static func map_font(bold: bool, italic := false) -> SystemFont:
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Georgia", "Cambria", "Times New Roman", "serif"])
-	if bold:
-		f.font_weight = 700
-	f.font_italic = italic
-	f.multichannel_signed_distance_field = true
-	f.msdf_pixel_range = 16
-	f.msdf_size = 64
-	f.generate_mipmaps = true
+static func map_font(bold: bool, italic := false) -> Font:
+	var f: Font = _font_file(SERIF_ITALIC_FILE if italic else SERIF_FILE)
+	if f == null:
+		f = _system_serif(bold, italic)
+	f.set("multichannel_signed_distance_field", true)
+	f.set("msdf_pixel_range", 16)
+	f.set("msdf_size", 64)
+	f.set("generate_mipmaps", true)
+	if bold and f is FontFile:
+		return _weight(f, 700)
 	return f
 
 
