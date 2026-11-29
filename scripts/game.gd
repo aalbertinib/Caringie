@@ -82,7 +82,7 @@ func setup(human_heroes: Dictionary, seed_v: int = 0) -> void:
 	log_msg("La partie commence. 20 tours pour prouver qui mérite le trône d'Almyr.")
 	var lines := _roll_order()
 	log_msg("Ordre du tour : %s." % ", ".join(order.map(fname)), "", -1, "turn", "\n".join(lines))
-	popup("Qui commence ?", "Chaque maison lance un dé ; la plus haute joue en premier, les égalités relancent.\n\n%s\n\nOrdre du tour : %s." % ["\n".join(lines), ", ".join(order.map(fname))], "event")
+	popup("Qui commence ?", "Chaque maison lance un dé : le plus haut score joue en premier ; en cas d'égalité, on relance.\n\n%s\n\nOrdre du tour : %s." % ["\n".join(lines), ", ".join(order.map(fname))], "event")
 	begin_round()
 	begin_turn()
 
@@ -551,11 +551,11 @@ func _new_quest() -> void:
 		var pool := _quest_pool()
 		q.prov = pool[rng.randi_range(0, pool.size() - 1)]
 		q.req = ["dip", "str", "cha"][rng.randi_range(0, 2)]
-		var t := "Quête de province : un %s doit se rendre à %s (2 actions de héros). 1er +3 Prestige, 2e +2." % [D.HERO_TYPES[q.req].n, provinces[q.prov].name]
+		var t := "Quête de province : un %s doit se rendre à %s (2 actions de héros). 1er : +3 Prestige, 2e : +2." % [D.HERO_TYPES[q.req].n, provinces[q.prov].name]
 		log_msg(t, "", q.prov, "quest")
 		popup("Tour %d · Nouvelle quête" % turn, t, "quest", q.prov)
 	else:
-		var t := "Quête de duel : le premier héros à gagner un duel gagne +2 Prestige."
+		var t := "Quête de duel : le premier héros qui remporte un duel gagne +2 Prestige."
 		log_msg(t, "", -1, "quest")
 		popup("Tour %d · Nouvelle quête" % turn, t, "quest")
 	quests.append(q)
@@ -599,24 +599,24 @@ func count_type(pid: String, t: String) -> int:
 func recruit_reason(pid: String, p: int, t: String) -> String:
 	var P: Dictionary = players[pid]
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	if P.acts < 1:
-		return "Plus d'Action d'Autorité."
+		return "Plus aucune Action d'Autorité."
 	if not _prov_ok(p) or not D.UNITS.has(t):
 		return "Province ou compagnie inconnue."
 	var pr: Dictionary = provinces[p]
 	if not pr.capital or pr.owner != pid:
-		return "Il faut une capitale que tu contrôles."
+		return "Il faut une capitale que vous contrôlez."
 	if not hostile_in(p, pid).is_empty():
-		return "Ennemi dans la capitale."
+		return "Un ennemi occupe la capitale."
 	if p in P.rec:
-		return "Déjà un recrutement dans cette capitale ce tour."
+		return "Cette capitale a déjà recruté ce tour."
 	if t == "varh" and not fired.has(15):
-		return "Varhliges : dès le tour 15."
+		return "Varhliges : disponibles à partir du tour 15."
 	if P.r < D.UNITS[t].c:
 		return "Pas assez de Richesses."
 	if count_type(pid, t) >= type_limit(pid, t):
-		return "Plafond atteint pour ce type."
+		return "Nombre maximal atteint pour ce type de compagnie."
 	return ""
 
 
@@ -685,9 +685,9 @@ func move_budget_left() -> int:
 ## Ouvrir un ordre de marche (1 Action) ; "" aussi quand un ordre est déjà ouvert.
 func start_move_reason(pid: String) -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	if move_order.is_empty() and players[pid].acts < 1:
-		return "Plus d'Action d'Autorité."
+		return "Plus aucune Action d'Autorité."
 	return ""
 
 
@@ -712,7 +712,7 @@ func move_needs_new_order(ids: Array) -> bool:
 
 func move_reason(pid: String, ids: Array, dest: int) -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	if ids.is_empty():
 		return "Aucune compagnie choisie."
 	var seen := {}
@@ -722,14 +722,14 @@ func move_reason(pid: String, ids: Array, dest: int) -> String:
 		seen[id] = true
 	var new_order := move_needs_new_order(ids)
 	if new_order and players[pid].acts < 1:
-		return "Plus d'Action d'Autorité."
+		return "Plus aucune Action d'Autorité."
 	var room: int = 3 if new_order else 3 - move_order.ids.size()
 	if ids.size() > room:
 		return "Une action déplace 3 compagnies au plus."
 	for id in ids:
 		var u := unit(id)
 		if u.is_empty() or ctrl(u.fac) != pid:
-			return "Compagnie hors de ton commandement."
+			return "Cette compagnie n'est pas sous votre commandement."
 		if unit_range(u) <= 0:
 			return "%s a déjà fait 2 déplacements ce tour." % D.UNITS[u.type].s
 	if dest >= 0 and not unit_reach(pid, ids).has(dest):
@@ -826,9 +826,9 @@ func hero_bonus(c: String, p: int) -> Dictionary:
 
 func battle_reason(pid: String, p: int, target: String) -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	if players[pid].acts < 1:
-		return "Plus d'Action d'Autorité."
+		return "Plus aucune Action d'Autorité."
 	if not battle_targets(pid, p).has(target):
 		return "Pas d'ennemi à combattre ici."
 	return ""
@@ -872,7 +872,7 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 				units.erase(u)
 				dead += 1
 		if dead:
-			lines.append("%d compagnie(s) déjà désorganisée(s) de %s détruite(s)." % [dead, fname(loser)])
+			lines.append("%s : %d compagnie(s) déjà désorganisée(s) détruite(s)." % [fname(loser), dead])
 		var left: Array = losers.filter(func(u): return units.has(u))
 		if (eff == 2 or eff == 10) and not left.is_empty():
 			left.sort_custom(func(a, b): return D.UNITS[a.type].c > D.UNITS[b.type].c)
@@ -962,7 +962,7 @@ func _retreat(list: Array, c: String, from: int) -> String:
 	if best < 0:
 		for u in list:
 			units.erase(u)
-		return "Aucun repli possible : %d compagnie(s) de %s détruite(s)." % [list.size(), fname(c)]
+		return "Aucun repli possible : %s perd %d compagnie(s)." % [fname(c), list.size()]
 	for u in list:
 		u.prov = best
 		u.abroad = false
@@ -985,12 +985,12 @@ func resupply_targets(pid: String, p: int) -> Array:
 
 func resupply_reason(pid: String, p: int) -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	if players[pid].acts < 1:
-		return "Plus d'Action d'Autorité."
+		return "Plus aucune Action d'Autorité."
 	var t := resupply_targets(pid, p)
 	if t.is_empty():
-		return "Rien à ravitailler ici (ou ennemi présent)."
+		return "Rien à ravitailler ici (ou un ennemi est présent)."
 	if players[pid].r < 2 * t.size():
 		return "Il faut %d R." % (2 * t.size())
 	return ""
@@ -1024,7 +1024,7 @@ func infl_cost(pid: String, f: String) -> int:
 
 func influence_reason(pid: String, f: String, via_hero: int = -1) -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	if not alive.get(f, false):
 		return "Cette maison n'existe plus."
 	var P: Dictionary = players[pid]
@@ -1041,7 +1041,7 @@ func influence_reason(pid: String, f: String, via_hero: int = -1) -> String:
 		if hr != "":
 			return hr
 	elif P.acts < 1:
-		return "Plus d'Action d'Autorité."
+		return "Plus aucune Action d'Autorité."
 	return ""
 
 
@@ -1074,19 +1074,19 @@ func _gain_palier(pid: String, f: String, steps: int, how: String) -> void:
 				var dest := _free_capital(pid)
 				if dest >= 0:
 					_spawn("dhuir", pid, dest)
-					_note(pid, "%s t'offre un Clan Dhuir, à toi pour toujours." % fname(f))
+					_note(pid, "%s vous offre un Clan Dhuir, qui vous appartient définitivement." % fname(f))
 			if n >= 5 and allies[f] == "":
 				allies[f] = pid
 				P.pr += 3
-				_note(pid, "Alliance avec %s : tu commandes ses troupes (+3 Prestige)." % fname(f))
+				_note(pid, "Alliance avec %s : vous commandez ses troupes (+3 Prestige)." % fname(f))
 			if n == 10 and (allies[f] == "" or allies[f] == pid):
 				_integrate(pid, f)
 		else:
 			if n == 3:
-				_note(pid, "La Curie reconnaît ta foi : tes troupes traversent les siennes sans s'arrêter.")
+				_note(pid, "La Curie reconnaît votre foi : vos troupes traversent les siennes sans s'arrêter.")
 			if n == 10 and allies[f] == "":
 				allies[f] = pid
-				_note(pid, "Alliance sacrée avec la Curie : ses troupes sont à tes ordres.")
+				_note(pid, "Alliance sacrée avec la Curie : ses troupes sont à vos ordres.")
 
 
 func _note(pid: String, t: String) -> void:
@@ -1112,20 +1112,20 @@ func _integrate(pid: String, f: String) -> void:
 	heroes = heroes.filter(func(h): return h.fac != f)
 	allies[f] = ""
 	alive[f] = false
-	_note(pid, "%s est intégrée : ses provinces et ses revenus sont à toi." % fname(f))
+	_note(pid, "%s est intégrée : ses provinces et ses revenus vous reviennent." % fname(f))
 
 
 ## Allié : payer 1 palier = la maison lève 1 compagnie dans sa capitale.
 func levy_reason(pid: String, f: String) -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	if allies.get(f, "") != pid or kind(f) != "neutral":
 		return "Il faut être allié de cette maison."
 	if players[pid].acts < 1:
-		return "Plus d'Action d'Autorité."
+		return "Plus aucune Action d'Autorité."
 	var cap := capital_of(f)
 	if not hostile_in(cap, pid).is_empty():
-		return "Ennemi dans leur capitale."
+		return "Un ennemi occupe sa capitale."
 	if players[pid].r < infl_cost(pid, f):
 		return "Il faut %d R." % infl_cost(pid, f)
 	return ""
@@ -1144,7 +1144,7 @@ func levy(pid: String, f: String) -> bool:
 ## Curie, paliers 5 à 9 : payer 3 paliers = 1 Dhuir de la Curie.
 func curie_reason(pid: String) -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	if not alive.get("curie", false):
 		return "La Curie est tombée."
 	var P: Dictionary = players[pid]
@@ -1153,9 +1153,9 @@ func curie_reason(pid: String) -> String:
 	if P.inf.curie >= 10:
 		return "Dhuirs de la Curie : paliers 5 à 9 seulement."
 	if P.acts < 1:
-		return "Plus d'Action d'Autorité."
+		return "Plus aucune Action d'Autorité."
 	if _free_capital(pid) < 0:
-		return "Aucune capitale libre d'ennemi."
+		return "Aucune capitale sans ennemi."
 	if P.r < 3 * infl_cost(pid, "curie"):
 		return "Il faut %d R." % (3 * infl_cost(pid, "curie"))
 	return ""
@@ -1176,13 +1176,13 @@ func curie_dhuir(pid: String) -> bool:
 
 func activate_reason(pid: String, hid: int) -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	var h := hero(hid)
 	if h.is_empty() or h.fac != pid:
 		return "Héros inconnu."
 	var P: Dictionary = players[pid]
 	if P.activ < 1 and (P.traded or P.acts < 1):
-		return "Plus d'activation (1 gratuite, +1 contre une Action)."
+		return "Plus aucune activation possible (1 gratuite, +1 contre une Action d'Autorité)."
 	return ""
 
 
@@ -1232,7 +1232,7 @@ func hero_reach(h: Dictionary) -> Dictionary:
 ## dest < 0 : seulement savoir si le héros peut se déplacer.
 func hero_move_reason(pid: String, hid: int, dest: int) -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	var h := hero(hid)
 	if h.is_empty() or h.fac != pid:
 		return "Héros inconnu."
@@ -1308,7 +1308,7 @@ func duel_targets(h: Dictionary) -> Array:
 
 func duel_reason(pid: String, hid: int, tid: int, free: bool) -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	var h := hero(hid)
 	var o := hero(tid)
 	if h.is_empty() or o.is_empty() or h.fac != pid or o.prov != h.prov or ctrl(o.fac) == pid:
@@ -1399,16 +1399,16 @@ func _hurt_hero(h: Dictionary, n: int) -> String:
 ## choice : "r" (3 R) ou une maison neutre encore indépendante (+2 paliers).
 func ether_reason(pid: String, hid: int, choice := "r") -> String:
 	if over or cur_pid() != pid:
-		return "Ce n'est pas ton tour."
+		return "Ce n'est pas votre tour."
 	var h := hero(hid)
 	if choice != "r" and not (alive.get(choice, false) and kind(choice) == "neutral"):
-		return "L'Éther ne profite qu'auprès d'une maison neutre."
+		return "Les paliers de l'Éther ne s'obtiennent qu'auprès d'une maison neutre."
 	if ether_prov < 0:
 		return "Pas d'Émanation d'Éther."
 	if h.is_empty() or h.fac != pid:
 		return "Héros inconnu."
 	if players[pid].ether_used:
-		return "Déjà utilisée par ta maison."
+		return "Votre maison l'a déjà utilisée."
 	if h.prov != ether_prov:
 		return "Le héros doit être à %s." % provinces[ether_prov].name
 	return hero_ready_reason(pid, hid)

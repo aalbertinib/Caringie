@@ -67,8 +67,8 @@ const OUTCOMES := {
 }
 
 const EVENTS := {
-	5: ["Les Routiers", "Chaque maison pose 1 Routier (Att 2, Déf 1) dans une province libre de son voisin. Province sans revenu tant qu'ils restent."],
-	10: ["Émanation d'Éther", "Une province est marquée. Un héros sur place, pour 1 action de héros : 3 R ou +2 paliers d'Influence (une fois par maison)."],
+	5: ["Les Routiers", "Chaque maison pose 1 Routier (Att 2, Déf 1) dans une province libre de son voisin ; cette province ne rapporte rien tant qu'il y reste."],
+	10: ["Émanation d'Éther", "Une province est marquée. Un héros qui s'y trouve peut, pour 1 action de héros, gagner 3 R ou +2 paliers d'Influence (une fois par maison)."],
 	15: ["Varhliges", "Chaque maison peut recruter 1 compagnie de Varhliges (6 R, Att 4, Déf 3)."],
 }
 

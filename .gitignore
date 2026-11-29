@@ -12,3 +12,8 @@
 
 # Export output (export_presets.cfg, CI)
 build/
+
+# Local exports from the editor (the release builds go to build/)
+/Caringie.exe
+/Caringie.console.exe
+/Caringie.pck
