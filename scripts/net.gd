@@ -367,6 +367,49 @@ static func parse_link(t: String) -> String:
 	return t
 
 
+## L'hôte de ce lien est-il encore en ligne ? Essaie ses adresses l'une après l'autre ;
+## une connexion qui aboutit (ou un relais qui connaît encore le salon) est refermée
+## aussitôt, avant toute présentation : l'hôte l'oublie sans rien noter. Ne change rien ici.
+const PROBE_WAIT := 2.5   # secondes par adresse directe (le relais : RELAY_WAIT)
+func probe(addr: String) -> bool:
+	addr = parse_link(addr)
+	var slash := addr.rfind("/")
+	var cands := _order(Array((addr.substr(0, slash) if slash >= 0 else addr).split(",", false)))
+	for c in cands:
+		var peer: MultiplayerPeer
+		var wait := PROBE_WAIT
+		if str(c).begins_with("~"):
+			var at := str(c).find("@")
+			var room := str(c).substr(1, at - 1) if at > 0 else ""
+			var hp := Relay.Wire.parse_addr(str(c).substr(at + 1), Relay.DEFAULT_PORT) if at > 0 else []
+			var rp := Relay.ClientPeer.new()
+			if hp.is_empty() or not Relay.Wire.room_ok(room) or not rp.start(hp[0], hp[1], room):
+				continue
+			peer = rp
+			wait = RELAY_WAIT
+		else:
+			var hp := Relay.Wire.parse_addr(str(c), PORT)
+			var ep := ENetMultiplayerPeer.new()
+			if hp.is_empty() or ep.create_client(hp[0], hp[1]) != OK:
+				continue
+			peer = ep
+		var t0 := Time.get_ticks_msec()
+		var up := false
+		while Time.get_ticks_msec() - t0 < wait * 1000.0 and is_inside_tree():
+			peer.poll()
+			var st := peer.get_connection_status()
+			if st == MultiplayerPeer.CONNECTION_CONNECTED:
+				up = true
+				break
+			if st == MultiplayerPeer.CONNECTION_DISCONNECTED:
+				break
+			await get_tree().process_frame
+		peer.close()
+		if up:
+			return true
+	return false
+
+
 ## Se reconnecter à une partie en cours avec la clé reçue au lancement.
 func rejoin(addr: String, key: String) -> String:
 	var err := join(addr)

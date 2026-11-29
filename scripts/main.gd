@@ -6765,14 +6765,21 @@ func _auto_reconnect_at_start() -> void:
 	if rc.load(reconnect_file) != OK or rc.get_value("last", "key", "") == "":
 		return
 	var age: int = int(Time.get_unix_time_from_system()) - int(rc.get_value("last", "at", 0))
-	if age > AUTO_MAX_AGE:
-		return
-	# au lancement : on demande d'abord (la partie a pu finir, ou l'on veut jouer seul)
+	if age > AUTO_MAX_AGE or rc.get_value("last", "asked", false):
+		return   # trop ancienne, ou déjà proposée une fois (le bouton « Reconnecter » reste)
+	# jamais de reconnexion d'office : on demande, une seule fois par partie (la dernière
+	# rejointe, reconnect_file), et seulement si son hôte répond encore
+	if not await net.probe(str(rc.get_value("last", "addr", ""))):
+		return   # hôte parti : rien à proposer ; on redemandera s'il revient d'ici là
+	if not is_inside_tree() or g != null or net.is_online() or not FileAccess.file_exists(reconnect_file):
+		return   # entre-temps : une partie lancée, un salon rejoint, ou le lien oublié
+	rc.set_value("last", "asked", true)   # proposée : pas une deuxième fois au prochain lancement
+	rc.save(reconnect_file)
 	var d := ConfirmationDialog.new()
 	d.title = "Partie en ligne en cours"
 	d.ok_button_text = "Me reconnecter"
 	d.cancel_button_text = "Pas maintenant"
-	var l := _label("Vous avez quitté une partie en ligne il y a %s. Reprendre votre place (même maison, même état de la partie) ?\n\nSans réponse, rien ne se passe ; le bouton « Reconnecter » reste dans le cadre « Jouer en ligne »." % _ago(age))
+	var l := _label("Vous avez quitté une partie en ligne il y a %s ; son hôte est toujours en ligne. Reprendre votre place (même maison, même état de la partie) ?\n\nCette question ne revient pas ; le bouton « Reconnecter » reste dans le cadre « Jouer en ligne »." % _ago(age))
 	l.custom_minimum_size = Vector2(440, 0)
 	d.add_child(l)
 	ov_root.add_child(d)
