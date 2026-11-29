@@ -910,7 +910,15 @@ func _stat_delta(key: String, d: int, suffix: String) -> void:
 		sfx.play("coin", 1.0 if d < 0 else 1.12)
 
 
-## Grand bandeau au centre, en haut : « À toi de jouer », victoire…
+## « À toi de jouer » : dans la barre du haut seulement (son + pulsation du nom de
+## la maison et de la ligne d'état), sans bandeau qui couvre la carte.
+func _turn_cue() -> void:
+	sfx.play("turn")
+	fx.pulse(house_lbl, 1.25, _fc(me))
+	fx.pulse(whose_lbl, 1.4, UI.SUCCESS)
+
+
+## Grand bandeau au centre, en haut : victoire, défaite…
 func _banner(text: String, sub: String, col: Color, sound := "turn") -> void:
 	if is_instance_valid(turn_banner):
 		turn_banner.queue_free()
@@ -2497,7 +2505,7 @@ func _refresh() -> void:
 		if _last_cur == me and _recap_top != null and not ai_running:
 			_build_recap()
 		if _my_turn() and not ai_running:
-			_banner("À toi de jouer", "Tour %d / %d · Maison %s" % [g.turn, D.MAX_TURN, g.fname(me)], _fc(me))
+			_turn_cue()
 	_feedback()
 	if ctx_kind == "recap" and ctx.visible and not ai_running:
 		map.flash = _recap_flash()
