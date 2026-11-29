@@ -290,7 +290,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UI.use_palette(_peek_palette(targs))
 	get_window().theme = UI.build()
-	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest")))
+	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	var w := get_window()
 	if DisplayServer.get_name() != "headless":
 		var scr := DisplayServer.screen_get_usable_rect(w.current_screen).size
@@ -345,6 +345,13 @@ func _ready() -> void:
 		_tutotest()
 	if "--updatetest" in args:
 		_updatetest()
+	for arg in args:
+		if arg.begins_with("--trailer"):   # vidéos de présentation (scripts/trailer.gd)
+			# sous la racine : l'écran de jeu, bâti plus tard, vide les enfants de main
+			var tr := preload("res://scripts/trailer.gd").new(self)
+			get_tree().root.add_child.call_deferred(tr)
+			tr.run.call_deferred(arg.get_slice("=", 1) if arg.contains("=") else "bande")
+			return
 	var test := false
 	for arg in args:
 		if arg == "--nettest-resume" or arg.begins_with("--nettest-host"):
