@@ -4384,6 +4384,15 @@ func _fill_end() -> void:
 	# un seul compteur : les points de la barre du haut ; le bouton dit ce qui reste en mots
 	# (« 2 Actions · Fin du tour »), l'encart du dessus ne sert plus qu'aux messages passagers
 	turn_btn.text = "Nouvelle partie" if g.over else (("%s · Fin du tour" % left[0]) if not left.is_empty() else "Fin du tour")
+	if turn_btn.disabled:   # grisé : qui joue en ce moment, à la place de « Fin du tour »
+		var cur: String = g.cur_pid()
+		var who := _player_label(cur)
+		turn_btn.text = "Partie suspendue" if _halted() else "%s joue…" % (who if who.length() <= 28 else g.fname(cur))
+		turn_btn.icon = Icons.tex("hourglass", 22, Color.WHITE)
+		turn_btn.tooltip_text = "Pas votre tour : %s joue%s.\nLe bouton s'allume quand c'est à vous." % [who, " (ordinateur)" if ctrl.get(cur, "ai") == "ai" else ""]
+		turn_btn.add_theme_color_override("font_disabled_color", Color.WHITE)
+	else:
+		turn_btn.remove_theme_color_override("font_disabled_color")
 	turn_hint.text = ""
 	turn_hint.visible = false
 	turn_badge.visible = false
@@ -4402,7 +4411,8 @@ func _fill_end() -> void:
 	else:
 		todo_btn.tooltip_text = "Actions possibles (%d) : tout ce qui reste possible ce tour ; un clic le joue ou vous y amène%s" % [n_todo, _kb_paren("todo")]
 	var head := "Nouvelle partie" if g.over else ("Fin du tour · l'ordinateur joue…" if ai_running else "Fin du tour")
-	turn_btn.tooltip_text = head + _kb_paren("end_turn") + ("
+	if not turn_btn.disabled:   # grisé : l'infobulle « qui joue » posée plus haut reste
+		turn_btn.tooltip_text = head + _kb_paren("end_turn") + ("
 Reste : " + " · ".join(left) if not left.is_empty() else "") + "".join(poss.map(func(it): return "
 • " + it[0]))
 	_fill_alerts(poss)
