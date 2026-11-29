@@ -48,6 +48,7 @@ const SHAPES := {
 	"info": '<circle cx="12" cy="12" r="10"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r=".6" fill="FILL"/>',
 	"warn": '<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><circle cx="12" cy="18" r=".6" fill="FILL"/>',
 	"sound": '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
+	"mute": '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l6 6M22 9l-6 6"/>',
 	"next": '<path d="M9 5l7 7-7 7"/>',
 	"prev": '<path d="M15 5l-7 7 7 7"/>',
 	"end_turn": '<path d="M5 4l9 8-9 8z"/><path d="M18 4v16"/>',

@@ -38,7 +38,7 @@ func _ready() -> void:
 	_panel.custom_minimum_size = Vector2(360, 0)
 	center.add_child(_panel)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", UI.SP_2)
 	_panel.add_child(v)
 	var t := Label.new()
 	t.text = "Caringie"
@@ -51,7 +51,7 @@ func _ready() -> void:
 	v.add_child(_sub)
 	v.add_child(HSeparator.new())
 	_box = VBoxContainer.new()
-	_box.add_theme_constant_override("separation", 6)
+	_box.add_theme_constant_override("separation", UI.SP_2)
 	v.add_child(_box)
 	var hint := Label.new()
 	hint.text = "Échap : reprendre"

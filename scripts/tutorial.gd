@@ -41,7 +41,7 @@ func _ready() -> void:
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", UI.SP_2)
 	_card.add_child(v)
 	var top := HBoxContainer.new()
 	v.add_child(top)
@@ -71,7 +71,7 @@ func _ready() -> void:
 	_todo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_todo)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
+	row.add_theme_constant_override("separation", UI.SP_2)
 	v.add_child(row)
 	_prev = Button.new()
 	_prev.text = "Précédent"
