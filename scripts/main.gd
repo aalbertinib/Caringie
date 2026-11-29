@@ -363,7 +363,7 @@ func _shot() -> void:
 	for i in 7:
 		var pid: String = D.PLAYERS[i % D.PLAYERS.size()]
 		var dd := {"id": "demo%d" % i, "file": "demo%d.save" % i, "turn": 3 + i * 2, "at": "2026-11-%02dT1%d:3%d:00" % [29 - i, i, i], "ctrl": {pid: "player"},
-			"state": {"order": D.PLAYERS}, "online": i % 2 == 1, "version": Version.current(), "names": {pid: ["Adrien", "Bérénice", ""][i % 3]},
+			"state": {"order": D.PLAYERS}, "online": i % 2 == 1, "version": Version.current(), "names": {pid: ["Aubin", "Bérénice", ""][i % 3]},
 			"sum": {pid: {"pr": 12 + i, "r": 5, "caps": 2, "units": 6}}}
 		demo.append({"file": "demo%d.save" % i, "title": _save_title(dd), "sub": _save_when(dd.at) + (" · terminée" if i == 4 else " · en cours"),
 			"over": i == 4, "bad": i == 6, "current": false, "solo_reason": "", "host_reason": "", "d": dd, "details": _save_details(dd)})
@@ -4602,7 +4602,7 @@ func _house_table(box: Node) -> void:
 		var Q: Dictionary = g.players[pid]
 		var you: bool = pid == me
 		var first: bool = Q.pr == top_pr
-		var nm := _nowrap(_label(("▶ " if you else "") + g.fname(pid) + (" (toi)" if you else "") + ("  ★" if first else ""), "HeadingLabel" if you else "BodyLabel", _fc(pid)))
+		var nm := _nowrap(_label(("▶ " if you else "") + g.fname(pid) + (" (vous)" if you else "") + ("  ★" if first else ""), "HeadingLabel" if you else "BodyLabel", _fc(pid)))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if first:
 			nm.tooltip_text = "En tête au Prestige"
@@ -5302,7 +5302,7 @@ func _fill_saves() -> void:
 	fx.stagger(rows, 0.04, 0.22)
 
 
-## « Tour 5 / 20 · Ceste (Adrien), Framée » : maisons jouées, avec le nom du joueur s'il est connu.
+## « Tour 5 / 20 · Ceste (Aubin), Framée » : maisons jouées, avec le nom du joueur s'il est connu.
 func _save_title(d: Dictionary) -> String:
 	var names: Dictionary = d.get("names", {})
 	return "Tour %d / %d · %s" % [d.turn, D.MAX_TURN, ", ".join(_save_houses(d).map(func(f):
@@ -5617,7 +5617,7 @@ func _fill_seats() -> void:
 		var gone: bool = not rh.is_empty() and not f in rh
 		if holder != 0:
 			var p: Dictionary = net.lobby[holder]
-			who.text = net.name_of(holder) + (" ★" if holder == 1 else "") + (" (toi)" if mine else "") + (" · MJ" if p.get("mj", false) else "")
+			who.text = net.name_of(holder) + (" ★" if holder == 1 else "") + (" (vous)" if mine else "") + (" · MJ" if p.get("mj", false) else "")
 			who.tooltip_text = "★ : l'hôte, qui lance la partie" if holder == 1 else ""
 			var st: String
 			if holder == 1:
@@ -5681,10 +5681,10 @@ func _fill_seats() -> void:
 	var loose := []
 	for id in net.lobby:
 		if net.lobby[id].get("house", "") == "" and id != mj:
-			loose.append(net.name_of(id) + (" ★" if id == 1 else "") + (" (toi)" if id == net.my_id() else ""))
+			loose.append(net.name_of(id) + (" ★" if id == 1 else "") + (" (vous)" if id == net.my_id() else ""))
 	var foot := []
 	if mj != 0:
-		foot.append("Maître du jeu : %s%s" % [net.name_of(mj), " (toi)" if mj == net.my_id() else ""])
+		foot.append("Maître du jeu : %s%s" % [net.name_of(mj), " (vous)" if mj == net.my_id() else ""])
 	if not loose.is_empty():
 		foot.append("Sans maison : " + ", ".join(loose))
 	if not foot.is_empty():
@@ -6263,7 +6263,7 @@ func _fill_mj() -> void:
 	for pid in g.order:
 		var r := HBoxContainer.new()
 		r.add_theme_constant_override("separation", UI.SP_1)
-		var nb := _btn(("▶ " if pid == me else "") + g.fname(pid) + (" (toi)" if pid == home else ""), func(): me = pid; _refresh(), "", "Voir la partie comme cette maison", "FlatButton")
+		var nb := _btn(("▶ " if pid == me else "") + g.fname(pid) + (" (vous)" if pid == home else ""), func(): me = pid; _refresh(), "", "Voir la partie comme cette maison", "FlatButton")
 		nb.add_theme_color_override("font_color", _fc(pid))
 		nb.custom_minimum_size = Vector2(140, 0)
 		nb.alignment = HORIZONTAL_ALIGNMENT_LEFT
