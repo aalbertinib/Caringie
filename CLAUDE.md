@@ -66,7 +66,7 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 | Leave mid-game and reconnect; the host waits frozen (`--nettest-host=2,decide`: it gives the house to the bot after 4 s instead) | `godot --headless --path . -- --nettest-rejoin=127.0.0.1:24680` |
 | Resume the newest save alone, play to the end | `godot --headless --path . -- --nettest-resume` |
 
-`godot` stands for your Godot 4.7 executable. None of these was tried when this file was verified (`godot` is not on PATH here).
+`godot` stands for your Godot 4.7 executable. `godot` is not on PATH here; `--autotest` ran clean with Godot 4.7.1 on 2026-11-29 (5 games to turn 20, exit 0). The others were not tried.
 
 ## Working agreements
 
