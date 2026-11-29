@@ -212,8 +212,18 @@ func _get_json(url: String) -> Variant:
 func install() -> void:
 	if offer.is_empty() or _busy:
 		return
+	if offer.zip == "" and enabled():
+		# proposée juste après sa publication : ses archives arrivent environ une minute plus
+		# tard. On relit la version avant de renoncer.
+		await _find("tags/v" + str(offer.v), str(offer.get("why", "")))
+		if offer.zip == "":
+			await _find("tags/" + str(offer.v), str(offer.get("why", "")))
 	if offer.zip == "" or not enabled():
-		_by_hand("Pas d'archive vérifiable (empreinte sha256) pour ce système : téléchargez-la depuis la page de la version.")
+		_busy = false
+		state = "error"
+		message = "L'archive de la version %s pour ce système n'est pas encore en ligne (elle arrive environ une minute après la publication). Réessayez dans un instant." % offer.v
+		_schedule(RETRY_S)
+		changed.emit()
 		return
 	var root := _install_root()
 	if root == "" or not _writable(root):
