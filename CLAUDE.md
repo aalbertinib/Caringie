@@ -65,6 +65,7 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 | Load the project headless; script errors print | `godot --headless --path . --quit` |
 | Play | `godot --path .` |
 | Smoke test: 5 seeded AI-only games, prints stats | `godot --headless --path . -- --autotest` |
+| Tutorial stress test: a learning game, every step through menus, centre windows, hide-all, a theme change, Précédent, the gestures, Enter on a focused button, an ended turn; prints failures, exit 1 if any | `godot --headless --path . -- --tutotest` |
 | Screenshots to the user data dir | `godot --path . -- --shot` |
 | Layout checks: window sizes / every panel and centre window at ×1 and ×1.5 (prints what overflows) | `godot --path . -- --shot-sizes` / `-- --shot-panels` |
 | Design-system catalogue, one image per palette (`shot_catalog_*.png`) | `godot --path . -- --shot-catalog` |

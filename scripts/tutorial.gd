@@ -18,6 +18,7 @@ var idx := -1
 var _hole := Rect2()
 var _t := 0.0
 var _done_at := -1.0         # étape à geste : moment où le geste a été fait
+var _auto := true            # étape atteinte en avançant : le geste fait passe seul à la suivante
 var _card: PanelContainer
 var _title: Label
 var _body: Label
@@ -105,20 +106,22 @@ func running() -> bool:
 	return visible and idx >= 0
 
 
-func start() -> void:
+func start(at := 0) -> void:
 	if steps.is_empty():
 		return
 	visible = true
 	move_to_front()
-	go(0)
+	go(clampi(at, 0, steps.size() - 1))
 
 
-func stop(completed: bool) -> void:
+## silent : arrêt le temps de reconstruire l'interface (thème), sans signal de fin.
+func stop(completed: bool, silent := false) -> void:
 	if not visible:
 		return
 	visible = false
 	idx = -1
-	finished.emit(completed)
+	if not silent:
+		finished.emit(completed)
 
 
 func go(i: int) -> void:
@@ -127,6 +130,7 @@ func go(i: int) -> void:
 			sfx.play("victory")
 		stop(true)
 		return
+	_auto = i > idx   # Précédent : une étape déjà faite attend « Suivant »
 	idx = clampi(i, 0, steps.size() - 1)
 	_done_at = -1.0
 	var s: Dictionary = steps[idx]
@@ -180,9 +184,10 @@ func _process(delta: float) -> void:
 		_done_at = _t
 		_todo.text = "✓ Bien joué !"
 		_todo.add_theme_color_override("font_color", UI.SUCCESS)
-		if sfx:
+		_next.text = "Terminer" if idx == steps.size() - 1 else "Suivant"
+		if sfx and _auto:
 			sfx.play("confirm")
-	if _done_at >= 0.0 and _t - _done_at > 1.1:
+	if _auto and _done_at >= 0.0 and _t - _done_at > 1.1:
 		go(idx + 1)
 	queue_redraw()
 
