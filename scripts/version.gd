@@ -9,7 +9,7 @@ extends RefCounted
 ## Game.to_state ou de la sauvegarde envoyée, noms ou arguments des actions passées par
 ## _c_act, contenu des fiches du salon, de la config de départ ou des messages du serveur.
 ## Les RPC de net.gd (noms, arguments, modes) et la version de Godot comptent d'elles-mêmes.
-const NET_PROTOCOL := 2   # 2 : journal envoyé en entrées nouvelles (logs_add), action "resync"
+const NET_PROTOCOL := 2   # 2 : état allégé (owners, logs_add), action "resync"
 
 
 static func current() -> String:
@@ -18,9 +18,11 @@ static func current() -> String:
 
 
 ## Étiquette ou numéro bien formé : 1.2.3, v1.2.3, 1.2.3-rc1.
+static var _re: RegEx   # compilée une fois (appelée à chaque poignée de main et réponse de GitHub)
 static func valid(v: String) -> bool:
-	var re := RegEx.create_from_string("^[vV]?\\d+\\.\\d+\\.\\d+(-[0-9A-Za-z.]+)?(\\+[0-9A-Za-z.]+)?$")
-	return re.search(v.strip_edges()) != null
+	if _re == null:
+		_re = RegEx.create_from_string("^[vV]?\\d{1,9}\\.\\d{1,9}\\.\\d{1,9}(-[0-9A-Za-z.]{1,40})?(\\+[0-9A-Za-z.]{1,40})?$")
+	return v.length() <= 100 and _re.search(v.strip_edges()) != null
 
 
 ## [majeur, mineur, correctif, pré-version ("" : version finale)].
@@ -53,7 +55,25 @@ static func compare(a: String, b: String) -> int:
 		return 1
 	if y[3] == "":
 		return -1
-	return -1 if x[3] < y[3] else 1
+	return _compare_pre(x[3], y[3])
+
+
+## Pré-versions, comme semver : par morceaux séparés de points, les nombres comparés
+## comme nombres (rc.2 < rc.10) et avant les mots ; à égalité, la plus courte d'abord.
+static func _compare_pre(a: String, b: String) -> int:
+	var pa := a.split(".")
+	var pb := b.split(".")
+	for i in mini(pa.size(), pb.size()):
+		var na := pa[i].is_valid_int()
+		var nb := pb[i].is_valid_int()
+		if na and nb:
+			if pa[i].to_int() != pb[i].to_int():
+				return -1 if pa[i].to_int() < pb[i].to_int() else 1
+		elif na != nb:
+			return -1 if na else 1
+		elif pa[i] != pb[i]:
+			return -1 if pa[i] < pb[i] else 1
+	return signi(pa.size() - pb.size())
 
 
 ## Empreinte de ce que deux jeux doivent partager pour jouer ensemble : NET_PROTOCOL,
