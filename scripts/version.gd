@@ -9,7 +9,7 @@ extends RefCounted
 ## Game.to_state ou de la sauvegarde envoyée, noms ou arguments des actions passées par
 ## _c_act, contenu des fiches du salon, de la config de départ ou des messages du serveur.
 ## Les RPC de net.gd (noms, arguments, modes) et la version de Godot comptent d'elles-mêmes.
-const NET_PROTOCOL := 1
+const NET_PROTOCOL := 2   # 2 : journal envoyé en entrées nouvelles (logs_add), action "resync"
 
 
 static func current() -> String:

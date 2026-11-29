@@ -64,6 +64,10 @@ var _parent := {}      # province -> précédente sur le plus court chemin
 var _tween: Tween
 var _hi := {}          # indice de province -> [surbrillance posée par _draw, pulse ?]
 var _pulse_t := 0.0
+## La pulsation ne redessine la carte que PULSE_HZ fois par seconde : sinon, une province
+## choisie (presque toujours) fait dessiner chaque image et annule low_processor_mode.
+const PULSE_HZ := 30.0
+var _pulse_wait := 0.0
 var _fx: Array = []    # effets en cours : {k, t, dur, …} (voir _draw_fx)
 var _shake := 0.0      # secousse de la vue (pixels), amortie
 var _shake_off := Vector2.ZERO
@@ -312,12 +316,15 @@ func _animate(delta: float) -> void:
 	# pulsation de la province choisie et des provinces atteignables
 	if anim and not _hi.is_empty() and (selected >= 0 or not reach.is_empty()):
 		_pulse_t += delta
-		var k := 0.72 + 0.28 * sin(_pulse_t * 3.4)
-		for i in _hi:
-			if _hi[i][1]:
-				var c: Color = _hi[i][0]
-				pal_img.set_pixel(i, 2, Color(c, c.a * k))
-		pal_tex.update(pal_img)
+		_pulse_wait -= delta
+		if _pulse_wait <= 0.0:
+			_pulse_wait = 1.0 / PULSE_HZ
+			var k := 0.72 + 0.28 * sin(_pulse_t * 3.4)
+			for i in _hi:
+				if _hi[i][1]:
+					var c: Color = _hi[i][0]
+					pal_img.set_pixel(i, 2, Color(c, c.a * k))
+			pal_tex.update(pal_img)
 	if _shake > 0.05:
 		_shake = lerpf(_shake, 0.0, minf(1.0, delta * 9.0))
 		_shake_off = Vector2(randf_range(-1, 1), randf_range(-1, 1)) * _shake

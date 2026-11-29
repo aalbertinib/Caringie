@@ -33,10 +33,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 	_card = PanelContainer.new()
-	var sb := UI.box(Color(UI.SURFACE, 0.99), 10, Vector4(18, 14, 18, 14), UI.GOLD, 2)
-	sb.shadow_color = Color(0, 0, 0, 0.55)
-	sb.shadow_size = 16
-	_card.add_theme_stylebox_override("panel", sb)
+	restyle()
 	_card.custom_minimum_size = Vector2(CARD_W, 0)
 	_card.mouse_filter = Control.MOUSE_FILTER_STOP
 	add_child(_card)
@@ -87,6 +84,14 @@ func _ready() -> void:
 	_next.focus_mode = Control.FOCUS_NONE
 	_next.pressed.connect(func(): go(idx + 1))
 	row.add_child(_next)
+
+
+## Fond de la bulle, d'après la palette en cours (rappelé après un changement de thème).
+func restyle() -> void:
+	var sb := UI.box(Color(UI.SURFACE, 0.99), UI.R_CARD, Vector4(18, 14, 18, 14), UI.GOLD, 2)
+	sb.shadow_color = Color(0, 0, 0, 0.55)
+	sb.shadow_size = 16
+	_card.add_theme_stylebox_override("panel", sb)
 
 
 func set_steps(s: Array) -> void:
