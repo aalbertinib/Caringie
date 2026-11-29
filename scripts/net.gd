@@ -260,13 +260,13 @@ func app_link() -> String:
 	return "%s://join/%s" % [SCHEME, encode_code(code)] if code != "" else ""
 
 
-## https://<compte>.github.io/<dépôt>/join/ d'après caringie/update/repo ("" : inconnu).
+## https://<compte>.github.io/<dépôt>/ d'après caringie/update/repo ("" : inconnu).
 static func join_page() -> String:
 	var repo := str(ProjectSettings.get_setting("caringie/update/repo", "")).strip_edges()
 	var parts := repo.split("/")
 	if parts.size() != 2 or parts[0] == "" or parts[1] == "":
 		return ""
-	return "https://%s.github.io/%s/join/" % [parts[0].to_lower(), parts[1]]
+	return "https://%s.github.io/%s/" % [parts[0].to_lower(), parts[1]]
 
 
 ## Hôte : le code « adresse,adresse,…,~SALON@relais/jeton », refait à chaque nouvelle
@@ -317,11 +317,15 @@ static func _mix(b: PackedByteArray) -> PackedByteArray:
 	return out
 
 
-## « adresse:port/jeton » -> texte court pour le lien. Forme 1 : IPv4, port, jeton
-## hexadécimal (15 octets) ; forme 0 : le code tel quel (nom d'hôte, IPv6, autre jeton).
+## « adresse,adresse,…/jeton » -> texte court pour le lien. Forme 2 (la plus courte) :
+## chaque adresse en quelques octets (_enc2) ; formes 1 et 0, plus anciennes, encore lues :
+## 1 = une IPv4 et un jeton hexadécimal, 0 = le code tel quel.
 static func encode_code(raw: String) -> String:
 	if raw == "":
 		return ""
+	var e2 := _enc2(raw)
+	if not e2.is_empty():
+		return Marshalls.raw_to_base64(_mix(e2)).replace("+", "-").replace("/", "_").replace("=", "")
 	var b := PackedByteArray()
 	var addr := raw.get_slice("/", 0)
 	var tk := raw.substr(addr.length() + 1)
@@ -355,12 +359,238 @@ static func decode_code(s: String) -> String:
 	var b := _mix(Marshalls.base64_to_raw(s))
 	if b.is_empty():
 		return ""
+	if b[0] == 2:
+		return _dec2(b)
 	if b[0] == 1 and b.size() >= 8:
 		return "%d.%d.%d.%d:%d/%s" % [b[1], b[2], b[3], b[4], (b[5] << 8) | b[6], b.slice(7).hex_encode()]
 	if b[0] == 0:
 		var t := b.slice(1).get_string_from_utf8()
 		return t if t.contains("/") else ""
 	return ""
+
+
+# --- Forme 2 du code : octets ----------------------------------------------------
+# [2] puis une fiche par adresse, puis [0 ou 1] et le jeton. Fiche : un octet de sorte
+# (4 bits du haut) et de drapeaux (4 du bas), puis ses données. Drapeau 8 : port écrit
+# (2 octets) ; sans lui, le port par défaut (PORT, ou Relay.DEFAULT_PORT pour un relais).
+#   0x1_ IPv4 (4 octets) · 0x5_ 192.168.x.y (2 octets) · 0x2_ IPv6 (16 octets)
+#   0x4_ nom (longueur, UTF-8) · 0x3_ relais : salon de 10 lettres tassé en 7 octets
+#        (drapeau 1 : salon écrit en entier, longueur puis lettres), drapeau 2 : adresse du
+#        relais (une fiche) ; sans lui, le relais de ce jeu publié (caringie/net/relay).
+# Fin : 0 + jeton hexadécimal en octets, ou 1 + jeton tel quel.
+
+## Fiche d'une adresse directe ; [] si elle ne s'écrit pas ainsi.
+static func _host_rec(h: String, port: int, def_port: int) -> PackedByteArray:
+	var b := PackedByteArray()
+	var pf := 0 if port == def_port else 8
+	var o := _octets(h)
+	var v6 := _v6_bytes(h)
+	if not o.is_empty() and o[0] == 192 and o[1] == 168:
+		b.append(0x50 | pf)
+		b.append_array([o[2], o[3]])
+	elif not o.is_empty():
+		b.append(0x10 | pf)
+		b.append_array(o)
+	elif v6.size() == 16:
+		b.append(0x20 | pf)
+		b.append_array(v6)
+	else:
+		var u := h.to_utf8_buffer()
+		if u.is_empty() or u.size() > 255:
+			return PackedByteArray()
+		b.append(0x40 | pf)
+		b.append(u.size())
+		b.append_array(u)
+	if pf:
+		b.append_array([port >> 8, port & 0xff])
+	return b
+
+
+## Le relais de ce jeu publié, normalisé (« hôte:port ») ; "" : aucun.
+static func _default_relay() -> String:
+	var r := str(ProjectSettings.get_setting("caringie/net/relay", "")).strip_edges()
+	var hp := Relay.Wire.parse_addr(r, Relay.DEFAULT_PORT) if r != "" else []
+	return Relay.Wire.join_addr(hp[0], hp[1]) if not hp.is_empty() else ""
+
+
+static func _enc2(raw: String) -> PackedByteArray:
+	var slash := raw.rfind("/")
+	if slash < 0:
+		return PackedByteArray()
+	var tk := raw.substr(slash + 1)
+	var b := PackedByteArray([2])
+	for a in raw.substr(0, slash).split(",", false):
+		a = a.strip_edges()
+		if a.begins_with("~"):
+			var at := a.find("@")
+			var hp := Relay.Wire.parse_addr(a.substr(at + 1), Relay.DEFAULT_PORT) if at > 0 else []
+			var room := a.substr(1, at - 1) if at > 0 else ""
+			if hp.is_empty() or not Relay.Wire.room_ok(room):
+				return PackedByteArray()
+			var packed := _room_pack(room)
+			var dflt := _default_relay() != "" and Relay.Wire.join_addr(hp[0], hp[1]) == _default_relay()
+			b.append(0x30 | (0 if not packed.is_empty() else 1) | (0 if dflt else 2))
+			if not packed.is_empty():
+				b.append_array(packed)
+			else:
+				b.append(room.length())
+				b.append_array(room.to_ascii_buffer())
+			if not dflt:
+				var rr := _host_rec(hp[0], hp[1], Relay.DEFAULT_PORT)
+				if rr.is_empty():
+					return PackedByteArray()
+				b.append_array(rr)
+			continue
+		var hp := Relay.Wire.parse_addr(a, PORT)
+		if hp.is_empty():
+			return PackedByteArray()
+		var r := _host_rec(hp[0], hp[1], PORT)
+		if r.is_empty():
+			return PackedByteArray()
+		b.append_array(r)
+	if tk.length() % 2 == 0 and tk.length() > 0 and tk.length() <= 64 and tk.is_valid_hex_number() and tk == tk.to_lower():
+		b.append(0)
+		b.append_array(tk.hex_decode())
+	elif _token_ok(tk):
+		b.append(1)
+		b.append_array(tk.to_ascii_buffer())
+	else:
+		return PackedByteArray()
+	return b
+
+
+## Inverse de _enc2 (sans l'octet de forme lu) ; "" si les octets n'en viennent pas.
+static func _dec2(b: PackedByteArray) -> String:
+	var i := 1
+	var out := []
+	while i < b.size():
+		var tag := b[i]
+		i += 1
+		if tag <= 1:   # fin : le jeton
+			var rest := b.slice(i)
+			var tk := rest.hex_encode() if tag == 0 else rest.get_string_from_ascii()
+			return "%s/%s" % [",".join(out), tk] if _token_ok(tk) else ""
+		if tag >> 4 == 3:
+			var room := ""
+			if tag & 1:
+				if i >= b.size() or i + 1 + b[i] > b.size():
+					return ""
+				room = b.slice(i + 1, i + 1 + b[i]).get_string_from_ascii()
+				i += 1 + b[i]
+			else:
+				if i + 7 > b.size():
+					return ""
+				room = _room_unpack(b.slice(i, i + 7))
+				i += 7
+			var at := _default_relay()
+			if tag & 2:
+				var r := _host_read(b, i, Relay.DEFAULT_PORT)
+				if r.is_empty():
+					return ""
+				at = r[0]
+				i = r[1]
+			if at == "" or not Relay.Wire.room_ok(room):
+				return ""
+			out.append("~%s@%s" % [room, at])
+			continue
+		var h := _host_read(b, i - 1, PORT)
+		if h.is_empty():
+			return ""
+		out.append(h[0])
+		i = h[1]
+	return ""
+
+
+## Lit une fiche d'adresse à l'indice i : [« hôte:port », indice suivant] ; [] si abîmée.
+static func _host_read(b: PackedByteArray, i: int, def_port: int) -> Array:
+	if i >= b.size():
+		return []
+	var tag := b[i]
+	i += 1
+	var h := ""
+	match tag >> 4:
+		1:
+			if i + 4 > b.size():
+				return []
+			h = "%d.%d.%d.%d" % [b[i], b[i + 1], b[i + 2], b[i + 3]]
+			i += 4
+		5:
+			if i + 2 > b.size():
+				return []
+			h = "192.168.%d.%d" % [b[i], b[i + 1]]
+			i += 2
+		2:
+			if i + 16 > b.size():
+				return []
+			var g := []
+			for k in 8:
+				g.append("%x" % ((b[i + 2 * k] << 8) | b[i + 2 * k + 1]))
+			h = ":".join(g)
+			i += 16
+		4:
+			if i >= b.size() or i + 1 + b[i] > b.size():
+				return []
+			h = b.slice(i + 1, i + 1 + b[i]).get_string_from_utf8()
+			i += 1 + b[i]
+		_:
+			return []
+	var port := def_port
+	if tag & 8:
+		if i + 2 > b.size():
+			return []
+		port = (b[i] << 8) | b[i + 1]
+		i += 2
+	if h == "" or port <= 0:
+		return []
+	return [Relay.Wire.join_addr(h, port), i]
+
+
+## IPv6 en 16 octets ; [] si ce n'en est pas une (sans zone « % », sans IPv4 incluse).
+static func _v6_bytes(s: String) -> PackedByteArray:
+	if not s.contains(":") or s.contains("%") or s.contains(".") or s.count("::") > 1:
+		return PackedByteArray()
+	var head: Array = Array(s.get_slice("::", 0).split(":", false)) if s.contains("::") else Array(s.split(":"))
+	var tail: Array = Array(s.substr(s.find("::") + 2).split(":", false)) if s.contains("::") else []
+	var fill := 8 - head.size() - tail.size()
+	if (s.contains("::") and fill < 1) or (not s.contains("::") and head.size() != 8):
+		return PackedByteArray()
+	var groups := head + (Array(range(fill)).map(func(_x): return "0") if s.contains("::") else []) + tail
+	var out := PackedByteArray()
+	for g in groups:
+		if g == "" or g.length() > 4 or not g.is_valid_hex_number():
+			return PackedByteArray()
+		var n: int = String(g).hex_to_int()
+		out.append_array([n >> 8, n & 0xff])
+	return out
+
+
+## Salon du relais (10 lettres de Relay.ROOM_CHARS) en 7 octets ; [] sinon.
+static func _room_pack(room: String) -> PackedByteArray:
+	var al: String = Relay.ROOM_CHARS
+	if room.length() != 10:
+		return PackedByteArray()
+	var n := 0
+	for c in room:
+		var k := al.find(c)
+		if k < 0:
+			return PackedByteArray()
+		n = n * al.length() + k
+	var out := PackedByteArray()
+	for k in 7:
+		out.append((n >> (8 * (6 - k))) & 0xff)
+	return out
+
+
+static func _room_unpack(b: PackedByteArray) -> String:
+	var al: String = Relay.ROOM_CHARS
+	var n := 0
+	for x in b:
+		n = (n << 8) | x
+	var s := ""
+	for k in 10:
+		s = al[n % al.length()] + s
+		n /= al.length()
+	return s
 
 
 ## Jeton bien formé : 1 à 64 lettres ou chiffres ASCII.
@@ -380,7 +610,7 @@ static func parse_link(t: String) -> String:
 	var pre := SCHEME + "://join/"
 	if t.to_lower().begins_with(pre):
 		t = t.substr(pre.length())
-	elif t.to_lower().begins_with("http") and t.contains("/join/") and t.contains("#"):
+	elif t.to_lower().begins_with("http") and t.contains("#"):
 		t = t.substr(t.find("#") + 1)   # lien de la page d'invitation : le code suit « # »
 	t = t.trim_suffix("/").uri_decode()
 	if not t.contains("/") and not t.contains(":"):
