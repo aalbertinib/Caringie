@@ -27,7 +27,7 @@ paths:
 
 # Secrets, credentials and machine-local data
 
-_Last verified: 2026-11-28._
+_Last verified: 2026-11-29._
 
 Loads on the files secrets actually come from: env and properties files, CI, container and
 infrastructure config, anything named secret or credential. Not on `**/*.md`, `**/*.json` or

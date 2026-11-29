@@ -9,6 +9,7 @@ const M = preload("res://scripts/map_data.gd")
 const Look = preload("res://scripts/look.gd")
 const UI = preload("res://scripts/ui_theme.gd")
 const Game = preload("res://scripts/game.gd")
+const Keybinds = preload("res://scripts/keybinds.gd")
 
 signal province_clicked(id: int)
 signal hovered(id: int)            # province survolée (-1 : aucune)
@@ -36,8 +37,11 @@ const INK := UI.INK
 const GOLD := UI.GOLD
 var ETHER: Color = UI.ETHER
 const SPRITE := 55.0   # taille des sprites, en pixels de la carte
+const BURST_QUEUE := 2.0   # attente maximale (s) d'un éclat derrière les précédents ; au-delà, rayons seuls
 const BOX_MIN_PX := 17.0   # hauteur minimale à l'écran (canevas) de la case du nombre de compagnies
-const ZOOM_MAX := 3.5
+const ZOOM_MAX := 4.5
+const ZOOM_MIN := 0.8   # un peu plus loin que « toute la carte » : de l'air autour
+const PAN_PAD := 0.45   # marge autour de la carte, en part de la demi-vue : une province du bord se centre (même à côté de la colonne de droite)
 const DRAG_PX := 6.0   # au-delà, un appui devient un glisser
 const KEY_PAN := 900.0 # pixels d'écran par seconde
 const SEL_ZOOM := 1.7  # zoom minimal quand on choisit une province ou un héros
@@ -199,10 +203,11 @@ func _scale() -> float:
 func _clamp_center() -> void:
 	var half := size / (2.0 * _scale())
 	for ax in 2:
+		var pad: float = half[ax] * PAN_PAD
 		if M.SIZE[ax] > 2.0 * half[ax]:
-			center[ax] = clampf(center[ax], half[ax], M.SIZE[ax] - half[ax])
+			center[ax] = clampf(center[ax], half[ax] - pad, M.SIZE[ax] - half[ax] + pad)
 		else:
-			center[ax] = M.SIZE[ax] / 2.0
+			center[ax] = clampf(center[ax], M.SIZE[ax] / 2.0 - pad, M.SIZE[ax] / 2.0 + pad)
 
 
 func _layout() -> void:
@@ -222,7 +227,7 @@ func _layout() -> void:
 
 func _zoom_at(screen: Vector2, z: float) -> void:
 	var m := _to_map(screen)
-	zoom = clampf(z, 1.0, ZOOM_MAX)
+	zoom = clampf(z, ZOOM_MIN, ZOOM_MAX)
 	center = m - (screen - size / 2.0) / _scale()
 	_layout()
 
@@ -241,7 +246,7 @@ func focus(p: int, zoom_to := 0.0) -> void:
 		return
 	_stop_tween()
 	var z0 := zoom
-	var z1 := clampf(maxf(zoom, zoom_to), 1.0, ZOOM_MAX)
+	var z1 := clampf(maxf(zoom, zoom_to), ZOOM_MIN, ZOOM_MAX)
 	var c0 := center
 	var target: Vector2 = g.provinces[p].pos - view_offset / (_fit() * z1)
 	var step := func(t: float):
@@ -292,9 +297,18 @@ func burst(p: int, col: Color, strong := false) -> void:
 	if not anim or g == null or p < 0:
 		return
 	var m: Vector2 = g.provinces[p].pos
+	# un éclat à la fois : celui-ci attend la fin des précédents (l'œil suit chaque
+	# événement) ; au-delà de BURST_QUEUE secondes d'attente, seuls les rayons restent
+	var wait := 0.0
+	for e in _fx:
+		if e.get("burst", false):
+			wait = maxf(wait, e.dur - e.t)
+	if wait > BURST_QUEUE:
+		_fx.append({"k": "rays", "m": m, "t": 0.0, "dur": 0.5, "col": col, "r": 90.0 if strong else 60.0})
+		return
 	for i in (3 if strong else 2):
-		_fx.append({"k": "ring", "m": m, "t": -0.12 * i, "dur": 0.7, "col": col, "r0": 20.0, "r1": 120.0 if strong else 80.0, "w": 7.0})
-	_fx.append({"k": "rays", "m": m, "t": 0.0, "dur": 0.5, "col": col, "r": 90.0 if strong else 60.0})
+		_fx.append({"k": "ring", "m": m, "t": -wait - 0.12 * i, "dur": 0.7, "col": col, "r0": 20.0, "r1": 120.0 if strong else 80.0, "w": 7.0, "burst": true})
+	_fx.append({"k": "rays", "m": m, "t": -wait, "dur": 0.5, "col": col, "r": 90.0 if strong else 60.0})
 	if strong:
 		shake(7.0)
 
@@ -394,14 +408,14 @@ func _process(delta: float) -> void:
 	_animate(delta)
 	if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META):
 		return  # Ctrl+Z (annuler) ne fait pas défiler la carte
-	var d := Vector2.ZERO
-	if Input.is_physical_key_pressed(KEY_LEFT) or Input.is_physical_key_pressed(KEY_A):
+	var d := Vector2.ZERO   # touches réassignables (scripts/keybinds.gd)
+	if Keybinds.held("pan_left"):
 		d.x -= 1
-	if Input.is_physical_key_pressed(KEY_RIGHT) or Input.is_physical_key_pressed(KEY_D):
+	if Keybinds.held("pan_right"):
 		d.x += 1
-	if Input.is_physical_key_pressed(KEY_UP) or Input.is_physical_key_pressed(KEY_W):
+	if Keybinds.held("pan_up"):
 		d.y -= 1
-	if Input.is_physical_key_pressed(KEY_DOWN) or Input.is_physical_key_pressed(KEY_S):
+	if Keybinds.held("pan_down"):
 		d.y += 1
 	if d != Vector2.ZERO:
 		_stop_tween()
@@ -409,24 +423,24 @@ func _process(delta: float) -> void:
 		_layout()
 
 
-func _unhandled_key_input(ev: InputEvent) -> void:
-	var k := ev as InputEventKey
-	if g == null or k == null or not k.pressed or k.echo or not is_visible_in_tree():
-		return
-	match k.keycode:
-		KEY_HOME:
+## Raccourci de carte (main.gd les distribue) ; faux si id n'en est pas un.
+func key_action(id: String) -> bool:
+	if g == null or not is_visible_in_tree():
+		return false
+	match id:
+		"home":
 			home_requested.emit()
-		KEY_F:
+		"view_all":
 			reset_view()
-		KEY_C:
+		"recenter":
 			focus(selected)
-		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD:
+		"zoom_in":
 			_zoom_at(size / 2.0, zoom * 1.25)
-		KEY_MINUS, KEY_KP_SUBTRACT:
+		"zoom_out":
 			_zoom_at(size / 2.0, zoom / 1.25)
 		_:
-			return
-	accept_event()
+			return false
+	return true
 
 
 func _gui_input(ev: InputEvent) -> void:

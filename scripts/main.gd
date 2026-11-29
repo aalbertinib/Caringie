@@ -26,6 +26,8 @@ const Snackbar = preload("res://scripts/snackbar.gd")
 const PauseMenu = preload("res://scripts/pause_menu.gd")
 const SavesMenu = preload("res://scripts/saves_menu.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
+const StatsView = preload("res://scripts/stats_view.gd")
+const Keybinds = preload("res://scripts/keybinds.gd")
 
 var g: Game
 # calque permanent (gardé d'un écran à l'autre) : sons, effets, bandeau, menu Échap, tutoriel
@@ -42,7 +44,6 @@ var quit_dlg: ConfirmationDialog
 var _quit_action := ""     # "main", "quit" ou "load" (voir _pending_load) : ce que quit_dlg confirme
 var _seen := {}            # dernier état vu par _feedback : positions, propriétaires, ressources
 var turn_banner: PanelContainer
-var orders                 # HudPanel « Ordres » : actions de la sélection, à droite
 var ord_box: VBoxContainer
 var me := ""
 var map
@@ -65,7 +66,7 @@ var ctx                        # HudPanel : province ou héros choisi
 var ctx_box: VBoxContainer
 var ctx_foot: VBoxContainer    # pied de la carte de la sélection, hors défilement
 var _ctx_by_pop := false       # carte de la sélection masquée le temps d'une fenêtre centrale
-var _steps_open := false      # « Premiers pas » déplié après le premier tour
+var _steps_fold := -1         # « Premiers pas » : -1 selon le tour (déplié au 1er seulement), 0 déplié, 1 replié
 var _hid_by_pop: Array = []    # panneaux de côté que la fenêtre centrale couvrait : masqués, puis rendus
 var recap: Array = []          # entrées du journal des autres maisons depuis mon dernier tour
 var _recap_top = null          # entrée du journal la plus récente à la fin de mon tour
@@ -91,6 +92,7 @@ var inf_box: VBoxContainer
 var end_box: VBoxContainer      # écran de fin de partie (fenêtre centrale « end »)
 var end_text := ""              # raison de la victoire, gardée pour l'écran de fin
 var info_box: VBoxContainer
+var stats_box: VBoxContainer    # fenêtre centrale « stats » (scripts/stats_view.gd)
 var dock_btns := {}            # clé -> bouton à bascule de la barre du bas
 var layout_io := true          # lire et écrire LAYOUT_FILE (pas pendant --shot)
 # règles (mise en place et jeu)
@@ -124,6 +126,7 @@ var end_v: VBoxContainer       # coin bas droit : annuler, encart « Reste / pos
 var todo_pc: PanelContainer
 var todo_box: VBoxContainer
 var todo_list: VBoxContainer   # actions possibles (clic : la province ou la fenêtre)
+var todo_btn: Button           # à gauche de la fin du tour : ouvre « Actions possibles », avec leur nombre
 ## Actions sans dé qu'on peut annuler (seul) -> ce qu'affiche le bouton.
 const UNDO_WHAT := {"start_move": "déplacement", "move_units": "déplacement", "recruit": "recrutement",
 	"resupply": "ravitaillement", "influence": "Influence", "levy": "levée", "curie_dhuir": "Dhuir de la Curie",
@@ -164,6 +167,8 @@ var home := ""            # maison du joueur ("" : maître du jeu sans maison)
 var lead_peer := 1        # meneur : joue les maisons à "mj" (le MJ, sinon l'hôte)
 var _last_cur := ""       # maison dont c'était le tour au dernier rafraîchissement
 var ctrl := {}            # maison -> "ai", "player" ou "mj" : qui la joue
+var seat_names := {}      # maison -> nom de son joueur (au lancement) ; "" : sans nom donné
+var mj_name := ""         # nom du maître du jeu ("" : aucun)
 var paused := false       # MJ : partie en pause
 var waiting := {}         # maison -> nom de son joueur déconnecté : partie suspendue tant que le meneur attend
 var away_panel: PanelContainer   # bandeau « partie suspendue » (choix du meneur)
@@ -212,8 +217,11 @@ const CTX_W := 480.0
 const CTX_H := 410.0
 const JOURNAL_W := 410.0
 const JOURNAL_H := 300.0
-const ORD_W := 330.0      # panneau des ordres, à droite sous le journal
+const ORD_W := 330.0      # colonne de droite (sélection et ordres) : place laissée aux notifications
 const ORD_H := 270.0
+const RAIL_W := 320.0     # largeur voulue de la colonne de sélection…
+const RAIL_FRAC := 0.2    # … au plus 20 % de la vue (mesuré : carte couverte sous 25 % à 100 % et 150 %)
+const LAYOUT_VERSION := 2 # 2 : Province et Ordres réunis à droite ; une disposition plus ancienne ne reprend pas ctx ni journal
 const END_RESERVE := 82.0  # bouton de fin du tour (58) + marge du bas (12) + écart : le panneau Ordres s'arrête au-dessus
 const LAYOUT_FILE := "user://interface.cfg"   # panneaux ouverts, repliés, tailles, places
 const SETTINGS_FILE := "user://settings.cfg"
@@ -353,11 +361,17 @@ func _shot() -> void:
 	# fenêtre des sauvegardes, avec des lignes d'essai (aucun fichier touché) : deux cochées
 	var demo := []
 	for i in 7:
-		var dd := {"id": "demo%d" % i, "turn": 3 + i * 2, "at": "2026-11-%02dT1%d:3%d:00" % [29 - i, i, i], "ctrl": {D.PLAYERS[i % D.PLAYERS.size()]: "player"}, "state": {"order": D.PLAYERS}}
+		var pid: String = D.PLAYERS[i % D.PLAYERS.size()]
+		var dd := {"id": "demo%d" % i, "file": "demo%d.save" % i, "turn": 3 + i * 2, "at": "2026-11-%02dT1%d:3%d:00" % [29 - i, i, i], "ctrl": {pid: "player"},
+			"state": {"order": D.PLAYERS}, "online": i % 2 == 1, "version": Version.current(), "names": {pid: ["Adrien", "Bérénice", ""][i % 3]},
+			"sum": {pid: {"pr": 12 + i, "r": 5, "caps": 2, "units": 6}}}
 		demo.append({"file": "demo%d.save" % i, "title": _save_title(dd), "sub": _save_when(dd.at) + (" · terminée" if i == 4 else " · en cours"),
-			"over": i == 4, "bad": i == 6, "current": false, "solo_reason": "", "host_reason": "", "d": dd})
+			"over": i == 4, "bad": i == 6, "current": false, "solo_reason": "", "host_reason": "", "d": dd, "details": _save_details(dd)})
 	demo[6].title = "Fichier illisible · demo6.save"
+	demo[6].erase("details")
 	saves_menu.open(demo)
+	saves_menu._expanded["demo1.save"] = true   # détails dépliés sur une ligne
+	saves_menu._fill(false)
 	saves_menu._click("demo1.save", false)
 	saves_menu._click("demo3.save", true)
 	await get_tree().create_timer(0.6).timeout
@@ -570,8 +584,8 @@ func _shot_sizes() -> void:
 					bad.append("%s sous la barre du bas" % p.key)
 			if dock.end.x > turn_btn.get_global_rect().position.x and dock.end.y > turn_btn.get_global_rect().position.y:
 				bad.append("barre du bas sur Fin du tour")
-			if orders.visible and orders.get_global_rect().intersects(turn_btn.get_global_rect()):
-				bad.append("Fin du tour sur Ordres (%s · %s)" % [orders.get_global_rect(), turn_btn.get_global_rect()])
+			if ctx.visible and ctx.get_global_rect().intersects(turn_btn.get_global_rect()):
+				bad.append("Fin du tour sur la Sélection (%s · %s)" % [ctx.get_global_rect(), turn_btn.get_global_rect()])
 			print("partie ×%.2f (effectif ×%.2f), fenêtre %s : canevas %s · barre du bas %s · %s" % [f, w.content_scale_factor, w.size, get_viewport_rect().size.round(), dock.size.round(), ", ".join(bad) if not bad.is_empty() else "rien ne déborde"])
 			get_viewport().get_texture().get_image().save_png(dir + "/shot_size_game_%d_%dx%d.png" % [int(f * 100), sz.x, sz.y])
 	_build_setup()   # mise en place au plus petit canevas : elle défile
@@ -580,6 +594,30 @@ func _shot_sizes() -> void:
 	print("mise en place ×%.2f : canevas %s" % [w.content_scale_factor, get_viewport_rect().size.round()])
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_size_setup_125.png")
 	get_tree().quit()
+
+
+## Molette simulée en `at` (5 crans de chaque sens) : la carte ne doit pas zoomer et
+## `still_open` doit rester vrai. Renvoie "ok" ou ce qui a cloché.
+func _wheel_check(at: Vector2, still_open: Callable) -> String:
+	var z0: float = map.zoom
+	var c0: Vector2 = map.center
+	for dir in [MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_UP]:
+		for i in 5:
+			for pressed in [true, false]:
+				var ev := InputEventMouseButton.new()
+				ev.button_index = dir
+				ev.pressed = pressed
+				ev.position = at
+				ev.global_position = at
+				get_viewport().push_input(ev)
+			await _frames(1)
+	await _frames(3)
+	var bad := []
+	if not is_equal_approx(map.zoom, z0) or map.center != c0:
+		bad.append("la carte a bougé (zoom %.2f → %.2f)" % [z0, map.zoom])
+	if not still_open.call():
+		bad.append("fenêtre fermée")
+	return ", ".join(bad) if not bad.is_empty() else "ok"
 
 
 ## Contrôle des fenêtres (godot -- --shot-panels) : chaque panneau et chaque fenêtre
@@ -620,6 +658,75 @@ func _shot_panels() -> void:
 			get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_%d_%s.png" % [int(f * 100), vw[0]])
 			if open_pop != "":
 				_close_pop()
+	# Statistiques en milieu de partie : l'ordinateur joue jusqu'au tour 9, courbes remplies
+	while not g.over and g.turn < 9:
+		AI.play_turn(g, g.cur_pid())
+		g.end_turn()
+	g.popups.clear()   # messages des tours joués d'office : rien par-dessus la fenêtre
+	_clear(toasts)
+	dlg.hide()
+	# par un appui simulé : vérifie la chaîne des raccourcis (scripts/keybinds.gd)
+	var kev := InputEventKey.new()
+	kev.keycode = KEY_G
+	kev.pressed = true
+	Input.parse_input_event(kev)
+	await _frames(6)
+	if open_pop != "stats":
+		print("raccourci G : la fenêtre Statistiques ne s'est pas ouverte")
+		_set_panel("stats", true)
+		await _frames(6)
+	print("statistiques au tour %d : %s" % [g.turn, "ouvertes" if open_pop == "stats" else "fermées"])
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_stats_t9.png")
+	var sc := stats_box.get_parent() as ScrollContainer
+	if sc:
+		sc.scroll_vertical = 100000
+		await _frames(4)
+		get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_stats_t9_bas.png")
+	_close_pop()
+	# molette sur une fenêtre : ni zoom de la carte, ni fenêtre fermée
+	for k in pops:
+		if k == "end" and not g.over:
+			continue   # fenêtre de fin : seulement une partie finie
+		_open_pop(k)
+		await _frames(4)
+		var r: Rect2 = pops[k].get_global_rect()
+		var res := []
+		for at in [r.get_center(), r.position + Vector2(r.size.x / 2.0, 20), r.end - Vector2(20, 20)]:   # corps, titre, coin
+			res.append(await _wheel_check(at, func(): return open_pop == k))
+		print("molette sur %s : %s" % [k, ", ".join(res)])
+		_close_pop()
+	for p in [ctx, heroes_hud, journal_hud]:
+		p.visible = true
+		await _frames(2)
+		print("molette sur %s : %s" % [p.key, await _wheel_check(p.get_global_rect().get_center(), func(): return p.visible)])
+	# menu « Actions possibles » par sa touche (A)
+	var aev := InputEventKey.new()
+	aev.keycode = KEY_A
+	aev.pressed = true
+	Input.parse_input_event(aev)
+	await get_tree().create_timer(0.5).timeout   # apparition finie
+	if _todo_menu and is_instance_valid(_todo_menu):
+		var tc: Control = _todo_menu.get_child(0)
+		var issue := UI.fit_issue(tc, get_viewport_rect())
+		print("molette sur le menu des actions : %s" % await _wheel_check(tc.get_global_rect().get_center(), func(): return _todo_menu != null and is_instance_valid(_todo_menu)))
+		if not (_todo_menu and is_instance_valid(_todo_menu)):
+			_todo_open()
+			await _frames(4)
+			tc = _todo_menu.get_child(0)
+		print("actions possibles : %d ligne(s), %s" % [_todo_items().size(), issue if issue != "" else "carte ajustée"])
+		get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_todo.png")
+		_todo_close()
+	else:
+		print("actions possibles : le menu ne s'est pas ouvert (tour %d, à moi : %s)" % [g.turn, _my_turn()])
+	# Paramètres, liste des raccourcis
+	_set_panel("settings", true)
+	await _frames(4)
+	var ks := kb_box.get_parent().get_parent() as ScrollContainer if kb_box else null
+	if ks:
+		ks.scroll_vertical = int(kb_box.position.y) - 40
+		await _frames(4)
+		get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_keybinds.png")
+	_close_pop()
 	# changement de thème en pleine partie : tout se reconstruit, Paramètres rouverts
 	_set_cfg("palette", "sombre")
 	await _frames(8)
@@ -748,6 +855,7 @@ func _autotest() -> void:
 		print("seed %d | tour %d | %s | batailles %d, duels %d, conquêtes %d, paliers %d, quêtes %d, compagnies %d" % [s, t.turn, t.win_reason.split("\n")[0], bat, duel, conq, inf, qu, t.units.size()])
 		for pid in t.order:
 			print("   %s: %d Prestige, %d R, %d capitales, %d compagnies" % [t.fname(pid), t.players[pid].pr, t.players[pid].r, t.owned_capitals(pid).size(), t.own_units(pid).size()])
+			print("      relevés %d · compteurs %s" % [t.hist.pr[pid].size(), t.tally.get(pid, {})])
 	get_tree().quit()
 
 
@@ -825,8 +933,17 @@ func _copy(text: String, what: String) -> void:
 const PIN_MAX := 3
 var pinned: Array = []
 func _input(ev: InputEvent) -> void:
+	if _kb_capture != "":
+		_kb_capture_input(ev)
+		return
 	var mb := ev as InputEventMouseButton
-	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_MIDDLE:
+	if mb == null or not mb.pressed:
+		return
+	# raccourci lié à un bouton de souris autre que gauche / droit (molette, milieu, 4, 5)
+	if mb.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and _run_action(Keybinds.find(mb)):
+		get_viewport().set_input_as_handled()
+		return
+	if mb.button_index != MOUSE_BUTTON_MIDDLE:
 		return
 	var c := get_viewport().gui_get_hovered_control()
 	while c != null and c.tooltip_text == "":
@@ -867,6 +984,9 @@ func _pin_tip(text: String, at: Vector2) -> void:
 ## Échap : ferme ce qui est ouvert (menu, fenêtre, mode), accélère l'ordinateur,
 ## sinon ouvre le menu.
 func _escape() -> void:
+	if _todo_menu and is_instance_valid(_todo_menu):
+		_todo_close()
+		return
 	pinned = pinned.filter(func(p): return is_instance_valid(p))
 	if not pinned.is_empty():   # infobulles épinglées d'abord, la plus récente
 		pinned.pop_back().queue_free()
@@ -903,8 +1023,8 @@ func _open_menu() -> void:
 	var items := []
 	if g == null:
 		items = [["resume", "Retour", "play", "Fermer ce menu", "PrimaryButton"],
-			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche (F1)", ""],
-			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations (F10)", ""],
+			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche" + _kb_paren("p_rules"), ""],
+			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations, raccourcis" + _kb_paren("p_settings"), ""],
 			["tutorial", "Partie d'apprentissage", "tutorial", "Lance une partie seul, guidée pas à pas par le tutoriel", ""],
 			["saves", "Parties sauvegardées", "folder", "Reprendre une partie, ou en supprimer une ou plusieurs", ""],
 			"-",
@@ -912,8 +1032,8 @@ func _open_menu() -> void:
 		menu.open("Mise en place", items)
 	else:
 		items = [["resume", "Reprendre la partie", "play", "Fermer ce menu (Échap)", "PrimaryButton"],
-			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche (F1)", ""],
-			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations (F10)", ""],
+			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche" + _kb_paren("p_rules"), ""],
+			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations, raccourcis" + _kb_paren("p_settings"), ""],
 			["tutorial", "Tutoriel", "tutorial", "Visite guidée de l'interface et des gestes du jeu, sur cette partie", ""]]
 		if net.role != "client" and not g.over:
 			items.append(["save", "Sauvegarder maintenant", "save", "La partie s'enregistre aussi d'elle-même à chaque tour", ""])
@@ -1045,7 +1165,7 @@ func _start_tutorial() -> void:
 	menu.close()
 	_close_pop()
 	layer.visible = true
-	for p in [ctx, orders, heroes_hud, journal_hud]:
+	for p in [ctx, heroes_hud, journal_hud]:
 		p.set_open(true)
 	_sync_dock()
 	tuto.set_steps(_tutorial_steps())
@@ -1082,19 +1202,19 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Choisir une province", "b": "Un clic sur une province la choisit : la carte s'en rapproche et se centre dessus. ⌂ dans la barre du bas (ou Origine) ramène à ta capitale.", "todo": "Clique ta capitale, %s." % g.provinces[cap].name if cap >= 0 else "Clique une province.",
 		"target": func(): return map.screen_rect(cap), "wait": func(): return sel_prov == cap and ctx_kind == "prov",
 		"enter": func(): map.focus(cap)})
-	st.append({"t": "Ce qu'il y a ici", "b": "La carte « Province », à gauche, dit ce qui s'y trouve : propriétaire, revenu, compagnies (à cocher pour leur donner un ordre), héros, quête, chances de bataille.", "target": func(): return _rect(ctx)})
-	st.append({"t": "Ce que tu peux ordonner", "b": "Le panneau « Ordres », à droite, regroupe ce que tu peux faire avec la sélection. Un bouton grisé dit pourquoi en dessous (et au clic).", "target": func(): return _rect(orders)})
-	st.append({"t": "Recruter", "b": "Dans ta capitale, recrute une compagnie : elle coûte des Richesses et une Action, et arrive au prochain tour.", "todo": "Recrute une compagnie (Ordres → Recruter).",
-		"target": func(): return _rect(orders), "wait": func(): return g.players[me].pending.size() > pend0 or g.turn != turn0,
+	st.append({"t": "Ce qu'il y a ici", "b": "La colonne « Sélection », à droite, dit ce qui s'y trouve : propriétaire, revenu, compagnies (à cocher pour leur donner un ordre), héros, quête, chances de bataille.", "target": func(): return _rect(ctx)})
+	st.append({"t": "Ce que tu peux ordonner", "b": "Sous la province, dans la même colonne : ce que tu peux lui ordonner. Un bouton grisé dit pourquoi en dessous (et au clic).", "target": _ord_rect})
+	st.append({"t": "Recruter", "b": "Dans ta capitale, recrute une compagnie : elle coûte des Richesses et une Action, et arrive au prochain tour.", "todo": "Recrute une compagnie (Sélection → Recruter).",
+		"target": _ord_rect, "wait": func(): return g.players[me].pending.size() > pend0 or g.turn != turn0,
 		"enter": func(): if sel_prov != cap: _select_prov(cap, true)})
-	st.append({"t": "Déplacer", "b": "Coche des compagnies dans la carte Province, puis « Déplacer » dans les Ordres : les provinces atteignables passent en vert, le chemin suit la souris. Clique la destination. Échap ou clic droit : annuler.\n\nN : la prochaine province où une compagnie peut encore marcher (pastille verte sur la carte).", "target": func(): return _rect(orders)})
-	st.append({"t": "Batailles", "b": "Quand tes compagnies côtoient l'ennemi, « Attaquer » apparaît dans les Ordres avec tes chances de victoire. Survoler la province sur la carte les montre aussi. Les cochées sont engagées (toutes si aucune).", "target": func(): return _rect(orders)})
-	st.append({"t": "Tes héros", "b": "Leurs portraits sont ici. Un clic ouvre sa fiche (à gauche) et ses actions (Ordres) : se déplacer, quête, Influence, duel, Éther. Sa première action l'active.", "todo": "Clique un portrait de héros.",
+	st.append({"t": "Déplacer", "b": "Coche des compagnies dans la Sélection, puis « Déplacer » juste en dessous : les provinces atteignables passent en vert, le chemin suit la souris. Clique la destination. Échap ou clic droit : annuler.\n\nN : la prochaine province où une compagnie peut encore marcher (pastille verte sur la carte).", "target": func(): return _rect(ctx)})
+	st.append({"t": "Batailles", "b": "Quand tes compagnies côtoient l'ennemi, « Attaquer » apparaît sous les compagnies avec tes chances de victoire. Survoler la province sur la carte les montre aussi. Les cochées sont engagées (toutes si aucune).", "target": func(): return _rect(ctx)})
+	st.append({"t": "Tes héros", "b": "Leurs portraits sont ici. Un clic ouvre sa fiche et ses actions dans la Sélection, à droite : se déplacer, quête, Influence, duel, Éther. Sa première action l'active.", "todo": "Clique un portrait de héros.",
 		"target": func(): return _rect(heroes_hud), "wait": func(): return ctx_kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "Ces boutons ouvrent l'Influence (paliers auprès des autres maisons : alliance, intégration) et la Partie (classement, quêtes, événements). Survole un bouton de la barre du bas pour son nom et son raccourci.", "target": func(): return _dock_rect("inf").merge(_dock_rect("info"))})
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_hud)})
-	st.append({"t": "La barre du bas", "b": "Ouvre et ferme chaque panneau (raccourcis 1 à 6, O pour les Ordres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. H masque tout, M coupe les sons, un clic milieu épingle une infobulle. Règles (F1) et Paramètres (F10) sont aussi dans le menu (Échap).", "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
-	st.append({"t": "Finir le tour", "b": "Ici : ce qu'il te reste et les actions encore possibles (un clic y mène), puis « Fin du tour » (Entrée). Ctrl+Z annule une action sans dé. Le bouton pulse quand tout est joué.", "target": func(): return _rect(end_v)})
+	st.append({"t": "La barre du bas", "b": "Ouvre et ferme chaque panneau (chacun a son raccourci, au survol ; à changer dans les Paramètres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. %s masque tout, %s coupe les sons, un clic milieu épingle une infobulle. Règles%s et Paramètres%s sont aussi dans le menu (Échap)." % [_kb_any("hide"), _kb_any("mute"), _kb_paren("p_rules"), _kb_paren("p_settings")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
+	st.append({"t": "Finir le tour", "b": "Le bouton dit ce qu'il te reste (« 2 Actions · Fin du tour »)%s. Les actions encore possibles : clic sur « Actions », en haut%s. %s annule une action sans dé. Le bouton pulse quand tout est joué." % [_kb_paren("end_turn"), _kb_paren("todo"), _kb_any("undo")], "target": func(): return _rect(end_v)})
 	st.append({"t": "Le menu", "b": "Échap ouvre le menu : reprendre, règles, paramètres (taille de l'interface, rendu du texte, sons, animations, vitesse des infobulles…), ce tutoriel, sauvegarder, menu principal, quitter.\n\nÀ toi de jouer !"})
 	return st
 
@@ -1232,10 +1352,10 @@ func _map_safe() -> Rect2:
 	var l := 0.0
 	var r := vp.x
 	if layer.visible:
-		for p in [ctx, heroes_hud]:
+		for p in [ctx, heroes_hud, journal_hud]:
 			if p.visible and p.position.x < vp.x * 0.3:
 				l = maxf(l, p.position.x + p.size.x)
-		for p in [orders, journal_hud]:
+		for p in [ctx, heroes_hud, journal_hud]:
 			if p.visible and p.position.x + p.size.x > vp.x * 0.7:
 				r = minf(r, p.position.x)
 	if r - l < vp.x * 0.35:   # panneaux trop larges : toute la vue
@@ -1476,6 +1596,7 @@ func _on_rule_meta(meta) -> void:
 ## droite ; une section ou toutes. Ouverte depuis la mise en place et en jeu.
 func _build_rules(parent: Control, y := 0.0):
 	var p = HudPanel.new()
+	p.opaque = true
 	parent.add_child(p)
 	p.build("rules", "Règles", Vector2i(0, 0), Vector2(0, y), Vector2(940, 660), Vector2(560, 300), UI.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
@@ -1636,6 +1757,11 @@ func _load_settings() -> void:
 			var v = cf.get_value("ui", k, cfg[k])
 			if typeof(v) == typeof(cfg[k]) or (v is float and cfg[k] is int) or (v is int and cfg[k] is float):
 				cfg[k] = type_convert(v, typeof(cfg[k]))
+	var keys := {}   # raccourcis changés par le joueur : action -> [liaisons]
+	if settings_io and cf.has_section("keys"):
+		for id in cf.get_section_keys("keys"):
+			keys[id] = cf.get_value("keys", id, [])
+	Keybinds.install(keys)
 	_apply_settings()
 
 
@@ -1645,6 +1771,9 @@ func _save_settings() -> void:
 	var cf := ConfigFile.new()
 	for k in cfg:
 		cf.set_value("ui", k, cfg[k])
+	var keys := Keybinds.changed()
+	for id in keys:
+		cf.set_value("keys", id, keys[id])
 	cf.save(SETTINGS_FILE)
 
 
@@ -1757,7 +1886,7 @@ func _toggle_mute() -> void:
 
 
 func _mute_btn() -> Button:
-	var b := _icon_btn("mute" if _silent() else "sound", "Couper ou rétablir les sons", "Coupe tous les bruitages ; le volume choisi dans les Paramètres revient au rétablissement.", "M")
+	var b := _icon_btn("mute" if _silent() else "sound", "Couper ou rétablir les sons", "Coupe tous les bruitages ; le volume choisi dans les Paramètres revient au rétablissement.", "@mute")
 	b.toggle_mode = true
 	b.set_pressed_no_signal(_silent())
 	b.toggled.connect(func(_on): _toggle_mute())
@@ -1815,6 +1944,7 @@ func _cfg_check(parent: Node, k: String, title: String, tip: String) -> void:
 ## Les réglages s'appliquent tout de suite et sont gardés dans SETTINGS_FILE.
 func _build_settings(parent: Control, y := 0.0):
 	var p = HudPanel.new()
+	p.opaque = true
 	parent.add_child(p)
 	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(540, 620), Vector2(420, 260), UI.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
@@ -1855,9 +1985,244 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	v.add_child(_label("Glisser la barre de titre d'un panneau le déplace ; son coin le redimensionne ; double clic sur le titre : replier. H masque tous les panneaux ; Tab passe d'un bouton à l'autre (Entrée ou Espace l'active).", "MutedLabel"))
 	v.add_child(_btn("Réinitialiser la disposition des panneaux", _reset_layout, "", "Remet chaque panneau à sa place et à sa taille d'origine"))
 	_section(v, "Raccourcis")
-	v.add_child(_label("1 Sélection · O Ordres · 2 Héros · 3/J Journal · 4/I Influence · 5/P Partie · 6/R/F1 Règles · F10 Paramètres · H tout masquer · Tab bouton suivant · F vue d'ensemble · C recentrer sur la sélection · N compagnies prêtes à marcher · Page suiv./préc. province suivante (Maj : toutes) · Ctrl+Z annuler · Entrée fin du tour · clic droit annuler · Échap fermer, annuler, sinon menu", "MutedLabel"))
+	v.add_child(_label("Clic sur une touche, puis appuie sur la nouvelle touche ou un bouton de souris (Échap : annuler). Clic droit : la retirer ; ↺ : celle d'origine. Échap ouvre toujours le menu.", "MutedLabel"))
+	kb_box = VBoxContainer.new()
+	kb_box.add_theme_constant_override("separation", UI.SP_2)
+	v.add_child(kb_box)
+	_fill_keybinds()
 	settings_panel = p
 	return p
+
+
+# --- Raccourcis réassignables (scripts/keybinds.gd) ---------------------------
+
+var kb_box: VBoxContainer        # liste des raccourcis dans les Paramètres
+var _kb_btns: Array = []         # boutons à icône dont l'infobulle cite un raccourci
+var _kb_capture := ""            # action qui attend sa touche ("" : aucune)
+var _kb_slot := -1               # liaison remplacée (-1 : ajoutée)
+var _kb_mod := 0                 # modificateur tenu seul pendant la capture
+var _kb_card: Control            # bulle « appuie sur une touche »
+
+
+## Première liaison de l'action (« — » si aucune), pour les textes d'aide.
+func _kb_any(id: String) -> String:
+	var sp := Keybinds.specs(id)
+	return Keybinds.label(sp[0]) if not sp.is_empty() else "—"
+
+
+## « (G) » : rappel du raccourci dans un texte, "" s'il n'y en a pas.
+func _kb_paren(id: String) -> String:
+	var t := Keybinds.text(id, " ou ")
+	return " (%s)" % t if t != "" else ""
+
+
+func _fill_keybinds() -> void:
+	if kb_box == null or not is_instance_valid(kb_box):
+		return
+	_clear(kb_box)
+	# une seule grille : nom · touche principale · touche secondaire · rétablir, colonnes
+	# alignées d'un groupe à l'autre
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", UI.SP_2)
+	grid.add_theme_constant_override("v_separation", UI.SP_1)
+	kb_box.add_child(grid)
+	for grp in Keybinds.GROUPS:
+		var gl := _nowrap(_label(grp.to_upper(), "SectionLabel"))
+		gl.custom_minimum_size.y = 32
+		gl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+		grid.add_child(gl)
+		for t in (["Principale", "Secondaire"] if grp == Keybinds.GROUPS[0] else ["", ""]):
+			var hl := _nowrap(_label(t.to_upper(), "SectionLabel"))
+			hl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+			hl.custom_minimum_size.y = 32
+			grid.add_child(hl)
+		grid.add_child(Control.new())
+		for a in Keybinds.ACTIONS:
+			if a[2] != grp:
+				continue
+			var id: String = a[0]
+			var l := _nowrap(_label(a[1], "BodyLabel", UI.GOLD_HI if _kb_capture == id else null))
+			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			l.clip_text = true
+			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+			l.tooltip_text = Keybinds.HINTS.get(id, a[1])
+			l.mouse_filter = Control.MOUSE_FILTER_PASS
+			grid.add_child(l)
+			var sp := Keybinds.specs(id)
+			for slot in Keybinds.MAX_BINDS:
+				var busy := _kb_capture == id and (_kb_slot == slot or (slot >= sp.size() and _kb_slot >= sp.size()))
+				var txt := "…" if busy else (Keybinds.label(sp[slot]) if slot < sp.size() else ("—" if slot == 0 else "+"))
+				var tip := "Clic : changer · clic droit : retirer" if slot < sp.size() else "Libre · clic : ajouter une touche"
+				var b := _btn(txt, _kb_start.bind(id, slot), "", tip, "ChipButton" if slot < sp.size() or slot == 0 else "FlatButton")
+				b.focus_mode = Control.FOCUS_NONE
+				b.custom_minimum_size = Vector2(118, 0)
+				b.clip_text = true
+				b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				b.gui_input.connect(func(ev):
+					if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+						_kb_remove(id, slot))
+				grid.add_child(b)
+			var dflt := ", ".join(Keybinds.defaults(id).map(func(s): return Keybinds.label(s)))
+			var rs := _btn("↺", _kb_reset.bind(id), "Déjà la touche d'origine." if Keybinds.is_default(id) else "", "Rétablir : " + dflt, "FlatButton")
+			rs.focus_mode = Control.FOCUS_NONE
+			rs.custom_minimum_size = Vector2(36, 0)
+			grid.add_child(rs)
+	var all := _btn("Rétablir tous les raccourcis", _kb_reset_all, "Tous les raccourcis sont déjà ceux d'origine." if Keybinds.changed().is_empty() else "")
+	all.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	kb_box.add_child(all)
+
+
+## Attend la prochaine touche ou le prochain bouton de souris pour l'action id.
+func _kb_start(id: String, slot: int) -> void:
+	_kb_end()
+	_kb_capture = id
+	_kb_slot = slot
+	_kb_mod = 0
+	var pc := PanelContainer.new()
+	pc.theme_type_variation = "Overlay"
+	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ov_root.add_child(pc)
+	var l := _label("« %s » : appuie sur une touche ou un bouton de souris.\nÉchap : annuler." % Keybinds.title(id), "BodyLabel")
+	l.custom_minimum_size = Vector2(380, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pc.add_child(l)
+	_kb_card = pc
+	UI.keep_fitted(pc, func(): pc.position = (ov_root.size - pc.size) / 2.0)
+	_fill_keybinds()
+
+
+func _kb_end() -> void:
+	_kb_capture = ""
+	if _kb_card and is_instance_valid(_kb_card):
+		_kb_card.queue_free()
+	_kb_card = null
+
+
+## Pendant la capture, tout appui est pour elle (rien d'autre ne le reçoit).
+func _kb_capture_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseMotion:
+		return
+	get_viewport().set_input_as_handled()
+	if ev is InputEventKey:
+		if ev.echo:
+			return
+		var code: Key = ev.keycode
+		if ev.pressed:
+			if code == KEY_ESCAPE:
+				_kb_end()
+				_fill_keybinds()
+			elif code in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
+				_kb_mod = code   # combiné à la touche suivante, ou seul s'il est relâché
+			else:
+				_kb_mod = 0
+				_kb_set(Keybinds.spec_of(ev))
+		elif _kb_mod != 0 and code == _kb_mod:
+			_kb_set({"k": int(code)})
+	elif ev is InputEventMouseButton and ev.pressed:
+		var s := Keybinds.spec_of(ev)
+		if s.get("b", 0) == MOUSE_BUTTON_LEFT and s.size() == 1:
+			# clic gauche seul : le geste de base (choisir, cliquer un bouton), jamais un raccourci
+			_snack("Le clic gauche seul ne peut pas être un raccourci : appuie sur une touche (Échap : annuler).", "warn")
+			return
+		_kb_set(s)
+
+
+## Lie s à l'action en capture. Déjà prise par une autre action : on demande
+## (Remplacer : elle la perd ; Annuler : rien ne change).
+func _kb_set(s: Dictionary) -> void:
+	if s.is_empty() or _kb_capture == "":
+		return
+	var id := _kb_capture
+	if Keybinds.specs(id).has(s):
+		_kb_end()
+		_fill_keybinds()
+		_snack("« %s » : %s y est déjà." % [Keybinds.title(id), Keybinds.label(s)], "info")
+		return
+	var other := Keybinds.owner_of(s, id)
+	if other != "":
+		_kb_ask(id, _kb_slot, s, other)
+		return
+	_kb_apply(id, _kb_slot, s)
+
+
+## La touche est à une autre action : bulle Remplacer / Annuler (la capture est
+## terminée, la souris va aux boutons).
+func _kb_ask(id: String, slot: int, s: Dictionary, other: String) -> void:
+	_kb_end()
+	var pc := PanelContainer.new()
+	pc.theme_type_variation = "Overlay"
+	ov_root.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", UI.SP_2)
+	pc.add_child(v)
+	var l := _label("%s sert déjà à « %s ».
+La donner à « %s » ? « %s » la perdra." % [Keybinds.label(s), Keybinds.title(other), Keybinds.title(id), Keybinds.title(other)], "BodyLabel")
+	l.custom_minimum_size = Vector2(380, 0)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(l)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	h.add_theme_constant_override("separation", UI.SP_2)
+	v.add_child(h)
+	h.add_child(_btn("Remplacer", func(): _kb_end(); _kb_apply(id, slot, s, other), "", "", "PrimaryButton"))
+	h.add_child(_btn("Annuler", func(): _kb_end(); _fill_keybinds(), "", "", "FlatButton"))
+	_kb_card = pc
+	UI.keep_fitted(pc, func(): pc.position = (ov_root.size - pc.size) / 2.0)
+	_fill_keybinds()
+
+
+func _kb_apply(id: String, slot: int, s: Dictionary, other := "") -> void:
+	if other != "":
+		var os := Keybinds.specs(other)
+		os.erase(s)
+		Keybinds.set_specs(other, os)
+	var sp := Keybinds.specs(id)
+	if not sp.has(s):
+		if slot >= 0 and slot < sp.size():
+			sp[slot] = s
+		else:
+			sp.append(s)
+	Keybinds.set_specs(id, sp)
+	_kb_end()
+	_kb_changed()
+	_snack("« %s » : %s%s" % [Keybinds.title(id), Keybinds.label(s), (" (retiré de « %s »)" % Keybinds.title(other)) if other != "" else ""], "ok")
+
+
+func _kb_remove(id: String, i: int) -> void:
+	var sp := Keybinds.specs(id)
+	if i < sp.size():
+		sp.remove_at(i)
+		Keybinds.set_specs(id, sp)
+		_kb_changed()
+
+
+## Touches d'origine de l'action ; une autre action qui en avait une la perd.
+func _kb_reset(id: String) -> void:
+	for s in Keybinds.defaults(id):
+		var other := Keybinds.owner_of(s, id)
+		if other != "":
+			var os := Keybinds.specs(other)
+			os.erase(s)
+			Keybinds.set_specs(other, os)
+	Keybinds.set_specs(id, Keybinds.defaults(id))
+	_kb_changed()
+
+
+func _kb_reset_all() -> void:
+	Keybinds.install({})
+	_kb_changed()
+
+
+## Après un changement : enregistré, liste et infobulles à jour.
+func _kb_changed() -> void:
+	_save_settings()
+	_fill_keybinds()
+	_kb_btns = _kb_btns.filter(func(b): return is_instance_valid(b))
+	for b in _kb_btns:
+		var m: Array = b.get_meta("kb")
+		var key := Keybinds.text(m[2], " ou ")
+		b.tooltip_text = _wrap("%s\n%s%s" % [m[0], m[1], ("\nRaccourci : " + key) if key != "" else ""], 52)
 
 
 func _restart() -> void:
@@ -1881,8 +2246,9 @@ func _reset_layout() -> void:
 		return
 	for p in _panels():
 		p.reset()
-	for p in [ctx, orders, heroes_hud, journal_hud]:
+	for p in [ctx, heroes_hud]:
 		p.visible = true
+	journal_hud.visible = false
 	layer.visible = true
 	_sync_dock()
 	_save_layout()
@@ -2188,6 +2554,15 @@ func _start_game() -> void:
 			claimed[picks[id].house] = id
 	is_mj = picks[1].get("mj", false)
 	paused = false
+	# noms des joueurs, pour les sauvegardes ; une reprise garde ceux des maisons non reprises
+	seat_names = Dictionary(resume_data.get("names", {})).duplicate() if not resume_data.is_empty() else {}
+	mj_name = ""
+	for id in picks:
+		var nm := str(picks[id].get("name", "")).strip_edges()
+		if picks[id].get("mj", false):
+			mj_name = nm if nm != "" else "sans nom"
+		if picks[id].get("house", "") != "":
+			seat_names[picks[id].house] = nm
 	if resume_data.is_empty():
 		var hh := {}
 		var sets := {}
@@ -2296,7 +2671,7 @@ func _build_game_ui() -> void:
 	_build_hero_bar(layer)
 	_build_ctx(layer)
 	_build_journal(layer)
-	_build_orders(layer)
+	_build_scrim(layer)
 	_build_end(hud)
 	toasts = VBoxContainer.new()
 	toasts.alignment = BoxContainer.ALIGNMENT_END
@@ -2309,6 +2684,7 @@ func _build_game_ui() -> void:
 	_place_toasts()
 	inf_box = _build_pop(layer, "inf", "Influence")
 	info_box = _build_pop(layer, "info", "Partie")
+	stats_box = _build_pop(layer, "stats", "Statistiques")
 	end_box = _build_pop(layer, "end", "Fin de partie")
 	away_panel = _float_panel(hud)
 	away_panel.custom_minimum_size = Vector2(560, 0)
@@ -2326,10 +2702,13 @@ func _build_game_ui() -> void:
 	for p in _panels():
 		p.top_min = TOP_H
 		_pop_on_show(p)
-	for p in [ctx, orders, heroes_hud, journal_hud]:
+	for p in [ctx, heroes_hud, journal_hud]:
 		p.max_frac.x = 0.4   # panneaux de côté : la carte reste visible
 		p.changed.connect(_sync_view_offset.call_deferred)
-	orders.bottom_min = END_RESERVE   # le bouton de fin du tour ne couvre pas les ordres
+	ctx.max_frac.x = RAIL_FRAC
+	ctx.bottom_min = END_RESERVE   # le bouton de fin du tour ne couvre pas les ordres
+	for p in pops.values():
+		p.bottom_min = DOCK_H   # fenêtres centrales : la barre du bas ne couvre pas leurs dernières lignes
 	_build_dock(hud)
 	_load_layout()
 	_build_dialogs()
@@ -2385,7 +2764,12 @@ func _build_topbar(hud: Control) -> void:
 	acts_lbl = RichTextLabel.new()
 	acts_lbl.bbcode_enabled = true
 	acts_lbl.meta_underlined = false
-	acts_lbl.meta_clicked.connect(_on_rule_meta)
+	acts_lbl.meta_clicked.connect(func(m): _acts_meta = true; _on_rule_meta(m))
+	acts_lbl.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	acts_lbl.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_acts_meta = false
+			(func(): if not _acts_meta: _todo_toggle()).call_deferred())
 	acts_lbl.fit_content = true
 	acts_lbl.scroll_active = false
 	acts_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -2413,35 +2797,68 @@ func _build_hero_bar(parent: Control) -> void:
 	sc.add_child(hero_bar)
 
 
-## Carte de la sélection (province ou héros), en bas à gauche ; repliable,
-## refermable, redimensionnable par son coin haut droit.
+## Colonne de commande, à droite : la sélection (province ou héros) et, dessous, ses
+## ordres (un gros bouton à icône par ordre, la raison d'un refus sous les boutons
+## grisés) ; cocher et ordonner au même endroit. Largeur bornée (RAIL_FRAC) : la
+## carte garde l'essentiel de la vue, même à 150 %. Repliable, refermable.
 func _build_ctx(parent: Control) -> void:
 	ctx = HudPanel.new()
 	parent.add_child(ctx)
-	ctx.build("ctx", "Province", Vector2i(-1, 1), Vector2(10, DOCK_H), Vector2(CTX_W, CTX_H), Vector2(300, 180))
+	ctx.build("ctx", "Sélection", Vector2i(1, -1), Vector2(10, TOP_H + 6), Vector2(RAIL_W, CTX_H + ORD_H), Vector2(220, 180), UI.GOLD.darkened(0.2))
 	ctx.changed.connect(_on_panel_changed)
-	ctx_box = _scroll(ctx.body)
-	ctx_box.get_parent().custom_minimum_size = Vector2(0, 60)
-	# pied : fermer le résumé, hors du défilement (les ordres sont dans leur panneau)
+	# dans la barre de titre : recentrer la carte sur ce qui est choisi
+	var fb := _icon_btn("target", "Centrer sur la carte", "Recentre la carte sur la province ou le héros choisi.", "@recenter")
+	fb.custom_minimum_size = Vector2(32, 28)
+	fb.pressed.connect(_focus_sel)
+	ctx.extra.add_child(fb)
+	var inner := _scroll(ctx.body)
+	inner.get_parent().custom_minimum_size = Vector2(0, 60)
+	inner.add_theme_constant_override("separation", UI.SP_2)
+	ctx_box = VBoxContainer.new()
+	inner.add_child(ctx_box)
+	ord_box = VBoxContainer.new()
+	inner.add_child(ord_box)
+	# pied : fermer le résumé, hors du défilement
 	ctx_foot = VBoxContainer.new()
 	ctx.body.add_child(ctx_foot)
 	ctx.fit = func() -> float:
-		return ctx_box.get_combined_minimum_size().y + ctx_foot.get_combined_minimum_size().y + float(UI.SP_2)
-	for c in [ctx_box, ctx_foot]:
+		return inner.get_combined_minimum_size().y + ctx_foot.get_combined_minimum_size().y + float(UI.SP_2)
+	for c in [ctx_box, ord_box, ctx_foot]:
 		c.minimum_size_changed.connect(_queue_fit)   # contenu changé : le panneau reprend sa hauteur
 
 
-## Ordres de la sélection, à droite sous le journal : séparés de ce qu'on regarde
-## (carte de la sélection, à gauche), un gros bouton à icône par ordre, la raison
-## d'un refus sous les boutons grisés.
-func _build_orders(parent: Control) -> void:
-	orders = HudPanel.new()
-	parent.add_child(orders)
-	var small := get_viewport_rect().size.y < SMALL_H
-	var y := TOP_H + 6.0 + (56.0 if small else JOURNAL_H + 10.0)
-	orders.build("orders", "Ordres", Vector2i(1, -1), Vector2(10, y), Vector2(ORD_W, ORD_H), Vector2(240, 140), UI.GOLD.darkened(0.2))
-	orders.changed.connect(_on_panel_changed)
-	ord_box = _scroll(orders.body)
+## Cadre du tutoriel sur les ordres : la colonne défile jusqu'à eux, puis leur partie
+## visible ; la colonne entière s'ils sont hors de vue.
+func _ord_rect() -> Rect2:
+	var sc := ord_box.get_parent().get_parent() as ScrollContainer
+	if sc:
+		sc.ensure_control_visible(ord_box)
+	var r := _rect(ord_box).intersection(_rect(ctx))
+	return r if r.has_area() else _rect(ctx)
+
+
+## Recentre la carte sur la sélection (province, ou celle du héros), zoom de sélection.
+func _focus_sel() -> void:
+	if g == null:
+		return
+	var p := sel_prov
+	if ctx_kind == "hero":
+		var h: Dictionary = g.hero(ctx_hero)
+		if not h.is_empty():
+			p = h.prov
+	if p < 0:
+		return
+	_sync_view_offset()
+	map.focus(p, MapView.SEL_ZOOM)
+	map.ripple(g.provinces[p].pos, UI.GOLD_HI)
+
+
+## Bouton ou case dont le texte passe à la ligne : il ne force pas la largeur de la
+## colonne de sélection (bornée à RAIL_FRAC de la vue).
+func _wrap_btn(b: Button) -> Button:
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return b
 
 
 ## Bouton d'ordre : pleine largeur, icône à gauche ; grisé avec sa raison (_btn).
@@ -2462,7 +2879,9 @@ func _obtn(t: String, icon: String, cb: Callable, reason := "", tip := "", varia
 func _build_journal(parent: Control) -> void:
 	journal_hud = HudPanel.new()
 	parent.add_child(journal_hud)
-	journal_hud.build("journal", "Journal", Vector2i(1, -1), Vector2(10, TOP_H + 6), Vector2(JOURNAL_W, JOURNAL_H), Vector2(300, 160))
+	# en bas à gauche (la droite est à la sélection), fermé d'office : la barre du bas l'ouvre
+	journal_hud.build("journal", "Journal", Vector2i(-1, 1), Vector2(10, DOCK_H), Vector2(JOURNAL_W, JOURNAL_H), Vector2(300, 160))
+	journal_hud.visible = false
 	journal_hud.changed.connect(_on_panel_changed)
 	var grp := ButtonGroup.new()
 	for f in [["all", "Tout"], ["me", "Moi"], ["war", "Combats"]]:
@@ -2529,6 +2948,12 @@ func _build_end(hud: Control) -> void:
 	todo_pc = PanelContainer.new()
 	todo_pc.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.94), 6, Vector4(10, 4, 10, 4)))
 	todo_pc.size_flags_horizontal = Control.SIZE_SHRINK_END
+	todo_pc.mouse_filter = Control.MOUSE_FILTER_STOP
+	todo_pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	todo_pc.tooltip_text = "Clic : les actions encore possibles, pour les jouer ou y aller"
+	todo_pc.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_todo_toggle())
 	v.add_child(todo_pc)
 	todo_box = VBoxContainer.new()
 	todo_box.add_theme_constant_override("separation", 0)
@@ -2541,10 +2966,29 @@ func _build_end(hud: Control) -> void:
 	todo_list.add_theme_constant_override("separation", 0)
 	todo_box.add_child(todo_list)
 	end_v = v
-	turn_btn = _btn("Fin du tour", _on_turn_btn, "", "Raccourci : Entrée", "PrimaryButton")
-	turn_btn.custom_minimum_size = Vector2(260, 58)
-	turn_btn.add_theme_font_size_override("font_size", UI.FS_H2)
-	v.add_child(turn_btn)
+	# ce qui reste, en mots, puis la flèche : « 2 Actions · Fin du tour → » (_fill_end)
+	turn_btn = _btn("Fin du tour", _on_turn_btn, "", "Fin du tour", "PrimaryIconButton")
+	turn_btn.icon = Icons.tex("end_arrow", 26, Color.WHITE)
+	turn_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	turn_btn.add_theme_constant_override("h_separation", UI.SP_2)
+	turn_btn.custom_minimum_size = Vector2(96, 58)
+	turn_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
+	turn_btn.add_theme_font_size_override("font_size", UI.FS_H3)
+	# à gauche du bouton : la liste de ce qui reste possible (un clic le joue ou y mène)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", UI.SP_2)
+	row.alignment = BoxContainer.ALIGNMENT_END
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(row)
+	todo_btn = _icon_btn("orders", "Actions possibles", "Tout ce qui reste possible ce tour : un clic le joue ou t'y amène.", "@todo")
+	todo_btn.custom_minimum_size = Vector2(64, 58)
+	todo_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT   # l'icône puis le nombre
+	todo_btn.add_theme_font_size_override("font_size", UI.FS_H3)
+	todo_btn.add_theme_constant_override("h_separation", UI.SP_1)
+	todo_btn.pressed.connect(_todo_toggle)
+	todo_btn.visible = false
+	row.add_child(todo_btn)
+	row.add_child(turn_btn)
 	turn_badge = _nowrap(_label("", "Badge"))
 	turn_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	turn_badge.visible = false
@@ -2563,6 +3007,7 @@ func _build_end(hud: Control) -> void:
 ## redimensionnable par son coin bas droit.
 func _build_pop(parent: Control, key: String, title: String) -> VBoxContainer:
 	var p = HudPanel.new()
+	p.opaque = true
 	parent.add_child(p)
 	p.build(key, title, Vector2i(0, 0), Vector2(0, TOP_H / 2.0), Vector2(720, 600), Vector2(420, 260), UI.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
@@ -2574,7 +3019,7 @@ func _build_pop(parent: Control, key: String, title: String) -> VBoxContainer:
 
 ## Panneaux flottants de l'interface de jeu.
 func _panels() -> Array:
-	return [ctx, orders, heroes_hud, journal_hud] + pops.values()
+	return [ctx, heroes_hud, journal_hud] + pops.values()
 
 
 ## Barre du bas, au centre : vues de la carte, panneaux à ouvrir ou fermer.
@@ -2585,8 +3030,8 @@ func _build_dock(hud: Control) -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", UI.SP_1)
 	pc.add_child(h)
-	for spec in [["home", "Ta capitale", "Recentre la carte sur ta capitale et la choisit.", "Origine", _go_capital],
-			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "F", func(): map.reset_view()]]:
+	for spec in [["home", "Ta capitale", "Recentre la carte sur ta capitale et la choisit.", "@home", _go_capital],
+			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all", func(): map.reset_view()]]:
 		var b := _icon_btn(spec[0], spec[1], spec[2], spec[3])
 		b.pressed.connect(spec[4])
 		h.add_child(b)
@@ -2600,7 +3045,7 @@ func _build_dock(hud: Control) -> void:
 		h.add_child(b)
 		dock_btns[spec[0]] = b
 	h.add_child(VSeparator.new())
-	var hide := _icon_btn("hide", "Masquer les panneaux", "Masque ou réaffiche tous les panneaux : la carte seule.", "H")
+	var hide := _icon_btn("hide", "Masquer les panneaux", "Masque ou réaffiche tous les panneaux : la carte seule.", "@hide")
 	hide.toggle_mode = true
 	hide.toggled.connect(func(on): layer.visible = not on; _sync_dock())
 	h.add_child(hide)
@@ -2619,21 +3064,26 @@ func _build_dock(hud: Control) -> void:
 const DOCK_MENU_ONLY := ["rules", "settings"]
 ## Barre du bas : [clé, icône, nom, description, raccourci].
 const DOCK := [
-	["ctx", "target", "Sélection", "Ce qui se trouve dans la province ou sur le héros choisi.", "1"],
-	["orders", "orders", "Ordres", "Ce que tu peux ordonner à la sélection : déplacer, attaquer, recruter, actions des héros.", "O"],
-	["heroes", "heroes", "Héros", "Portraits de tes héros ; un clic ouvre sa fiche.", "2"],
-	["journal", "journal", "Journal", "Tout ce qui s'est passé, filtrable ; un clic montre la province.", "3 ou J"],
-	["inf", "influence", "Influence", "Paliers d'Influence auprès des autres maisons et de la Curie.", "4 ou I"],
-	["info", "game", "Partie", "Classement, quêtes, événements et commandes.", "5 ou P"],
-	["rules", "rules", "Règles", "Règles du jeu, par section, avec recherche.", "6, R ou F1"],
-	["settings", "settings", "Paramètres", "Affichage, texte, sons, animations, vitesse, notifications, disposition.", "F10"],
+	["ctx", "target", "Sélection", "La province ou le héros choisi, et ce que tu peux lui ordonner : déplacer, attaquer, recruter, actions des héros.", "@p_ctx"],
+	["heroes", "heroes", "Héros", "Portraits de tes héros ; un clic ouvre sa fiche.", "@p_heroes"],
+	["journal", "journal", "Journal", "Tout ce qui s'est passé, filtrable ; un clic montre la province.", "@p_journal"],
+	["inf", "influence", "Influence", "Paliers d'Influence auprès des autres maisons et de la Curie.", "@p_inf"],
+	["info", "game", "Partie", "Classement, quêtes, événements et commandes.", "@p_info"],
+	["stats", "chart", "Statistiques", "Courbes tour par tour, comparaison des maisons, bilan des combats, territoire.", "@p_stats"],
+	["rules", "rules", "Règles", "Règles du jeu, par section, avec recherche.", "@p_rules"],
+	["settings", "settings", "Paramètres", "Affichage, texte, sons, animations, vitesse, notifications, disposition, raccourcis.", "@p_settings"],
 ]
 
 
 ## Bouton à icône (barre du bas, mise en place) : nom, description et raccourci au survol.
+## key « @id » : les touches de l'action id (scripts/keybinds.gd), suivies à chaque changement.
 func _icon_btn(icon: String, title: String, desc: String, key := "") -> Button:
 	var b := Button.new()
 	b.icon = Icons.tex(icon, 22, Color.WHITE)   # blanche : teintée par icon_*_color
+	if key.begins_with("@"):
+		b.set_meta("kb", [title, desc, key.substr(1)])
+		_kb_btns.append(b)
+		key = Keybinds.text(key.substr(1), " ou ")
 	b.tooltip_text = _wrap("%s\n%s%s" % [title, desc, ("\nRaccourci : " + key) if key != "" else ""], 52)
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(44, 40)
@@ -2657,11 +3107,7 @@ func _set_panel(k: String, on: bool) -> void:
 			heroes_hud.set_open(on)
 		"journal":
 			journal_hud.set_open(on)
-		"orders":
-			orders.set_open(on)
-			if on:
-				_refresh()
-		"inf", "info", "rules", "mj", "settings":
+		"inf", "info", "stats", "rules", "mj", "settings":
 			if on:
 				_open_pop(k)
 			else:
@@ -2677,8 +3123,6 @@ func _panel_open(k: String) -> bool:
 			return heroes_hud.visible
 		"journal":
 			return journal_hud.visible
-		"orders":
-			return orders.visible
 		"hide":
 			return not layer.visible
 	return open_pop == k
@@ -2696,6 +3140,7 @@ func _on_panel_changed() -> void:
 			open_pop = k
 	if open_pop == "":
 		_restore_ctx()   # fenêtre centrale fermée par sa croix
+	_sync_scrim()
 	_sync_dock()
 	_save_layout()
 	if g != null and is_instance_valid(turn_btn):
@@ -2713,13 +3158,19 @@ func _save_layout() -> void:
 		if (p == ctx and _ctx_by_pop) or p in _hid_by_pop:
 			st.open = true   # seulement masqué par une fenêtre centrale
 		cf.set_value("panels", p.key, st)
+	cf.set_value("meta", "version", LAYOUT_VERSION)
 	cf.save(LAYOUT_FILE)
 
 
 func _load_layout() -> void:
 	var cf := ConfigFile.new()
 	if layout_io and cf.load(LAYOUT_FILE) == OK:
+		# disposition d'avant la colonne de sélection (v1) : la sélection était en bas à
+		# gauche et le journal en haut à droite ; ils reprennent leur place d'origine
+		var old: bool = int(cf.get_value("meta", "version", 1)) < LAYOUT_VERSION
 		for p in _panels():
+			if old and p in [ctx, journal_hud]:
+				continue
 			var d = cf.get_value("panels", p.key, {})
 			if d is Dictionary and not d.is_empty():
 				p.load_state(d)
@@ -2777,7 +3228,7 @@ func _open_pop(key: String) -> void:
 		ctx.visible = false
 	for k in pops:
 		pops[k].visible = k == key
-	pops[key].move_to_front()
+	_sync_scrim()
 	_sync_dock()
 	_refresh()
 	_hide_covered.call_deferred(key)
@@ -2789,7 +3240,7 @@ func _hide_covered(key: String) -> void:
 	if open_pop != key or not pops.has(key):
 		return
 	var r: Rect2 = pops[key].get_global_rect().grow(-4)
-	for p in [orders, journal_hud, heroes_hud]:
+	for p in [journal_hud, heroes_hud]:
 		if is_instance_valid(p) and p.visible and p.get_global_rect().intersects(r):
 			p.visible = false
 			_hid_by_pop.append(p)
@@ -2800,8 +3251,33 @@ func _close_pop() -> void:
 	open_pop = ""
 	for k in pops:
 		pops[k].visible = false
+	_sync_scrim()
 	_restore_ctx()
 	_sync_dock()
+
+
+## Voile sous la fenêtre centrale : la carte s'assombrit derrière (texte lisible, une
+## seule chose à lire) ; un clic dessus ferme la fenêtre, sauf l'écran de fin.
+var scrim: ColorRect
+func _build_scrim(parent: Control) -> void:
+	scrim = ColorRect.new()
+	scrim.color = Color(UI.BG, 0.55)
+	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
+	scrim.visible = false
+	scrim.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and open_pop != "end":
+			_close_pop())
+	parent.add_child(scrim)
+
+
+func _sync_scrim() -> void:
+	if not is_instance_valid(scrim):
+		return
+	scrim.visible = open_pop != "" and pops.has(open_pop)
+	if scrim.visible:
+		scrim.move_to_front()
+		pops[open_pop].move_to_front()
 
 
 func _restore_ctx() -> void:
@@ -2901,6 +3377,8 @@ func _refresh() -> void:
 	_fill_topbar()
 	_fill_hero_bar()
 	_fill_end()
+	if _todo_menu and is_instance_valid(_todo_menu):
+		_todo_open()   # menu « Actions possibles » ouvert : à jour (fermé si ce n'est plus ton tour)
 	map.selected = sel_prov
 	map.ready_pid = me if _my_turn() and not ai_running else ""
 	map.emblems = cfg.emblems
@@ -2934,6 +3412,8 @@ func _refresh() -> void:
 		_fill_influence()
 	elif open_pop == "info":
 		_fill_info()
+	elif open_pop == "stats":
+		StatsView.fill(self, stats_box, g, me)
 	elif open_pop == "end":
 		_fill_end_screen()
 	elif open_pop == "mj":
@@ -3082,7 +3562,7 @@ func _fit_heroes() -> void:
 
 
 func _fill_end() -> void:
-	turn_btn.text = "Nouvelle partie" if g.over else ("L'ordinateur joue…" if ai_running else "Fin du tour")
+	turn_btn.icon = null if g.over else Icons.tex("end_arrow", 26, Color.WHITE)
 	turn_btn.disabled = not g.over and (ai_running or not _my_turn())
 	var P: Dictionary = g.players[me]
 	var left := []
@@ -3091,17 +3571,21 @@ func _fill_end() -> void:
 			left.append("%d Action%s" % [P.acts, "s" if P.acts > 1 else ""])
 		if P.activ > 0 and g.heroes.any(func(h): return h.fac == me):
 			left.append("%d activation" % P.activ)
-	turn_hint.text = ("Reste : " + " · ".join(left)) if not left.is_empty() else ""
-	turn_hint.visible = not left.is_empty()
-	# pastille sur le bouton : ce qui reste, seulement quand l'encart « Reste » est masqué
-	# (petit écran, panneau Ordres dessous) ; _fit_todo décide
+	# un seul compteur : les points de la barre du haut ; le bouton dit ce qui reste en mots
+	# (« 2 Actions · Fin du tour »), l'encart du dessus ne sert plus qu'aux messages passagers
+	turn_btn.text = "Nouvelle partie" if g.over else (("%s · Fin du tour" % left[0]) if not left.is_empty() else "Fin du tour")
+	turn_hint.text = ""
+	turn_hint.visible = false
 	turn_badge.visible = false
-	turn_badge.text = ("reste %d Action%s" % [P.acts, "s" if P.acts > 1 else ""]) if P.acts > 0 else "reste 1 activation"
 	_turn_glow(not g.over and _my_turn() and not ai_running and left.is_empty())
 	_clear(todo_list)
 	var poss: Array = _possible() if not left.is_empty() else []
-	turn_btn.tooltip_text = "Raccourci : Entrée" + ("
-" + turn_hint.text if not left.is_empty() else "") + "".join(poss.map(func(it): return "
+	var n_todo: int = _todo_items().size() if not left.is_empty() else 0
+	todo_btn.visible = n_todo > 0
+	todo_btn.text = str(n_todo)
+	var head := "Nouvelle partie" if g.over else ("Fin du tour · l'ordinateur joue…" if ai_running else "Fin du tour")
+	turn_btn.tooltip_text = head + _kb_paren("end_turn") + ("
+Reste : " + " · ".join(left) if not left.is_empty() else "") + "".join(poss.map(func(it): return "
 • " + it[0]))
 	_fill_alerts(poss)
 	todo_pc.visible = turn_hint.visible
@@ -3149,25 +3633,13 @@ Clic : y aller" % it[0]
 	alerts.offset_right = alerts.size.x / 2.0
 
 
-## L'encart « Reste / possibles » ne doit pas couvrir le panneau Ordres (petit écran,
-## panneau agrandi) : la liste se replie d'abord, puis l'encart se masque ; ce qu'il
-## disait reste dans l'infobulle du bouton de fin du tour.
+## L'encart au-dessus du bouton de fin du tour ne montre plus que les messages passagers
+## (« Entrée à nouveau… ») ; ce qui reste est écrit sur le bouton.
 func _fit_todo() -> void:
 	if not is_instance_valid(todo_pc) or g == null:
 		return
 	todo_pc.visible = turn_hint.visible
 	todo_list.visible = true
-	await get_tree().process_frame   # tailles recalculées avant de comparer
-	if not is_instance_valid(todo_pc) or not todo_pc.visible or not is_instance_valid(orders) or not orders.visible:
-		return
-	var ob: Rect2 = orders.get_global_rect()
-	if not todo_pc.get_global_rect().intersects(ob):
-		return
-	todo_list.visible = false
-	await get_tree().process_frame
-	if is_instance_valid(todo_pc) and todo_pc.get_global_rect().intersects(ob):
-		todo_pc.visible = false
-		turn_badge.visible = true   # l'encart cède sa place : la pastille garde « reste N »
 
 
 func _on_view_resized() -> void:
@@ -3182,6 +3654,178 @@ func _place_toasts() -> void:
 		toasts.offset_right = -(maxf(ORD_W, END_W) + 22.0)
 		toasts.offset_left = toasts.offset_right - JOURNAL_W
 		toasts.offset_bottom = -(DOCK_H + 14.0)
+
+
+# --- Menu « Actions possibles » (clic sur « Reste », sur Actions, ou sa touche) ----
+
+var _acts_meta := false   # le clic sur « Actions » (barre du haut) visait un lien de règle
+var _todo_menu: Control   # voile (clic à côté : fermer) et sa carte ; null si fermé
+const TODO_W := 440.0
+
+
+## Tout ce qui reste possible ce tour, d'après les *_reason() du moteur, par groupe :
+## [groupe, libellé, icône, Callable, direct (l'action se joue tout de suite), infobulle].
+func _todo_items() -> Array:
+	var out := []
+	var P: Dictionary = g.players[me]
+	for p in g.owned_capitals(me):
+		for t in D.RECRUITABLE:
+			if g.recruit_reason(me, p, t) == "":
+				var ut: Dictionary = D.UNITS[t]
+				out.append(["Recruter", "%s à %s · %d R" % [ut.s, g.provinces[p].name, ut.c], "recruit",
+					func(): _act("recruit", [p, t]), true, "1 Action ; arrive au prochain tour. En jeu : %d/%d" % [g.count_type(me, t), g.type_limit(me, t)]])
+	var ready := {}   # province -> compagnies qui peuvent marcher
+	for u in g.units:
+		if g.ctrl(u.fac) == me and g.move_reason(me, [u.id], -1) == "":
+			ready[u.prov] = ready.get(u.prov, []) + [u.id]
+	for p in ready:
+		var ids: Array = ready[p]
+		out.append(["Marcher", "Depuis %s · %d compagnie%s" % [g.provinces[p].name, ids.size(), "s" if ids.size() > 1 else ""], "move",
+			_todo_move.bind(p, ids), false, "Choisit ces compagnies ; clique ensuite une province en vert"])
+	for pr in g.provinces:
+		for t in g.battle_targets(me, pr.id):
+			if g.battle_reason(me, pr.id, t) == "":
+				var od: Dictionary = g.battle_odds(me, pr.id, [], t)
+				out.append(["Batailles", "%s à %s · victoire %d %%" % [g.fname(t), pr.name, od.win * 10], "attack",
+					_todo_go.bind(pr.id), false, "Ouvre les ordres de %s : choisis les compagnies, puis Attaquer" % pr.name])
+	for pr in g.provinces:
+		if g.resupply_reason(me, pr.id) == "":
+			var n: int = g.resupply_targets(me, pr.id).size()
+			out.append(["Ravitailler", "%s · %d compagnie%s · %d R" % [pr.name, n, "s" if n > 1 else "", 2 * n], "supply",
+				func(): _act("resupply", [pr.id]), true, _tip("supply")])
+	for h in g.heroes:
+		if h.fac != me:
+			continue
+		var quest: bool = g.quest_reason(me, h.id) == ""
+		if quest or g.hero_ready_reason(me, h.id) == "":
+			var cost: String = {"action": "déjà activé", "free": "activation gratuite", "act": "1 Action"}.get(g.hero_cost(me, h.id), "")
+			out.append(["Héros", "%s%s · %s" % [h.name, " · quête ici" if quest else "", cost], "quest" if quest else "heroes",
+				_todo_hero.bind(h.id), false, "Ouvre sa fiche et ses ordres"])
+	for f in g.alive:
+		if g.influence_reason(me, f) == "":
+			out.append(["Influence", "+1 palier %s · %d R" % [g.fname(f), g.infl_cost(me, f)], "influence",
+				func(): _act("influence", [f]), true, "1 Action. Palier actuel : %d" % int(P.inf.get(f, 0))])
+	return out
+
+
+func _todo_move(p: int, ids: Array) -> void:
+	_todo_close()
+	_select_prov(p, true)
+	sel_units.clear()
+	for id in ids:
+		sel_units[id] = true
+	_begin_move()
+
+
+func _todo_go(p: int) -> void:
+	_todo_close()
+	_select_prov(p, true)
+	ctx.set_open(true)
+	_refresh()
+
+
+func _todo_hero(hid: int) -> void:
+	_todo_close()
+	_show_hero(hid)
+	ctx.set_open(true)
+	_refresh()
+
+
+func _todo_toggle() -> void:
+	if _todo_menu and is_instance_valid(_todo_menu):
+		_todo_close()
+	else:
+		_todo_open()
+
+
+func _todo_close() -> void:
+	if _todo_menu and is_instance_valid(_todo_menu):
+		_todo_menu.queue_free()
+	_todo_menu = null
+
+
+## Ouvre (ou reconstruit) le menu, au-dessus du bouton de fin du tour.
+func _todo_open() -> void:
+	var keep := _todo_menu != null and is_instance_valid(_todo_menu)
+	_todo_close()
+	if g == null or g.over or not _my_turn() or ai_running:
+		return
+	var veil := Control.new()
+	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
+	veil.mouse_filter = Control.MOUSE_FILTER_STOP
+	veil.gui_input.connect(func(ev):
+		# un clic à côté ferme ; la molette ne ferme pas (et ne va pas à la carte dessous)
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
+			_todo_close())
+	ov_root.add_child(veil)
+	_todo_menu = veil
+	var card := PanelContainer.new()
+	# opaque (même boîte que _card, sans l'opacité des panneaux) : rien ne transparaît dessous
+	card.add_theme_stylebox_override("panel", UI.box(Color(UI.CARD, 1.0), UI.R_CARD, Vector4(14, 12, 14, 12), UI.GOLD, 1))
+	card.custom_minimum_size = Vector2(TODO_W, 0)
+	card.mouse_filter = Control.MOUSE_FILTER_STOP   # un conteneur laisse passer : la molette remonterait au voile
+	veil.add_child(card)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", UI.SP_1)
+	card.add_child(v)
+	var P: Dictionary = g.players[me]
+	var head := HBoxContainer.new()
+	v.add_child(head)
+	var t := _nowrap(_label("Actions possibles", "HeadingLabel"))
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	var x := _icon_btn("close", "Fermer", "Échap ou clic à côté.")
+	x.custom_minimum_size = Vector2(30, 30)
+	x.pressed.connect(_todo_close)
+	head.add_child(x)
+	var left := "Reste %d Action%s · %d activation · %d R" % [P.acts, "s" if P.acts > 1 else "", P.activ, P.r]
+	v.add_child(_nowrap(_label(left, "MutedLabel")))
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 2)
+	sc.add_child(list)
+	var items := _todo_items()
+	var grp := ""
+	for it in items:
+		if it[0] != grp:
+			grp = it[0]
+			list.add_child(_label(grp.to_upper(), "SectionLabel"))
+		var b := _obtn(it[1], it[2], _todo_pick.bind(it[3], it[4]), "", it[5] + ("\nClic : le faire tout de suite" if it[4] else "\nClic : y aller"), "FlatButton")
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.clip_text = true
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		b.add_theme_color_override("font_color", UI.TEXT)
+		if not it[4]:
+			b.text += "  ›"
+		list.add_child(b)
+	if items.is_empty():
+		list.add_child(_label("Plus rien à jouer ce tour.", "BodyLabel"))
+		list.add_child(_btn("Fin du tour" + _kb_paren("end_turn"), func(): _todo_close(); _enter_end_turn(), "", "", "PrimaryButton"))
+	var foot := _label("Les actions marquées › t'amènent sur place ; les autres se jouent d'un clic.", "MutedLabel")
+	foot.custom_minimum_size = Vector2(TODO_W - 28, 0)
+	v.add_child(foot)
+	var vp := get_viewport_rect().size
+	var place := func():
+		var max_h: float = vp.y * 0.6
+		sc.custom_minimum_size = Vector2(0, minf(list.get_combined_minimum_size().y, max_h))
+		card.reset_size()
+		var r := _rect(turn_btn)
+		card.position = Vector2(clampf(r.end.x - card.size.x, 8, vp.x - card.size.x - 8), clampf(r.position.y - card.size.y - 8, TOP_H, vp.y - card.size.y - 8))
+	UI.keep_fitted(card, place)
+	place.call_deferred()
+	if fx and not keep:
+		fx.pop_in(card, 0.97, 0.12)
+
+
+## Une ligne choisie : jouée tout de suite (le menu se met à jour et reste ouvert),
+## ou le joueur est amené sur place (le menu se ferme, voir _todo_move…).
+func _todo_pick(cb: Callable, direct: bool) -> void:
+	cb.call()
+	if direct:
+		_refresh()   # le menu ouvert s'y reconstruit
 
 
 ## « Actions possibles » : ce que les *_reason() du moteur permettent encore ce tour,
@@ -3206,7 +3850,7 @@ func _possible() -> Array:
 			out.append(["Quête : %s" % h.name, _show_hero.bind(h.id), "quest", "Quête"])
 			break
 	if g.alive.keys().any(func(f): return g.influence_reason(me, f) == ""):
-		out.append(["Influence possible (I)", _open_pop.bind("inf"), "influence", "Influence"])
+		out.append(["Influence possible" + _kb_paren("p_inf"), _open_pop.bind("inf"), "influence", "Influence"])
 	return out.slice(0, 5)
 
 
@@ -3214,7 +3858,6 @@ func _fill_ctx() -> void:
 	_clear(ctx_box)
 	_clear(ctx_foot)
 	_clear(ord_box)
-	orders.title_lbl.text = "Ordres"
 	_fill_sel()
 	if ord_box.get_child_count() == 0:
 		var why := "Ce n'est pas ton tour." if not _my_turn() else "Choisis une province où sont tes compagnies, ta capitale ou un portrait de héros : ses ordres s'affichent ici."
@@ -3231,14 +3874,11 @@ func _fill_sel() -> void:
 	if ctx_kind == "hero":
 		var h: Dictionary = g.hero(ctx_hero)
 		if not h.is_empty() and h.fac == me:
-			ctx.title_lbl.text = "Héros"
-			orders.title_lbl.text = "Ordres · %s" % h.name
+			ctx.title_lbl.text = "Héros · %s" % h.name
 			_fill_hero(h)
 			return
 		ctx_kind = "prov"
-	ctx.title_lbl.text = "Province"
-	if sel_prov >= 0:
-		orders.title_lbl.text = "Ordres · %s" % g.provinces[sel_prov].name
+	ctx.title_lbl.text = "Sélection"
 	_fill_province()
 
 
@@ -3259,25 +3899,31 @@ func _fill_province() -> void:
 	if sel_prov < 0:
 		box.add_child(_label("Clique une province sur la carte.", "MutedLabel"))
 		return
-	if cfg.first_steps and g.turn <= 3 and _my_turn() and g.turn > 1 and not _steps_open:
-		# après le premier tour : une ligne seulement, la province d'abord
-		box.add_child(_btn("Premiers pas ›", func(): _steps_open = true; _refresh(), "", "Revoir les gestes de base", "FlatButton"))
+	var folded: bool = _steps_fold == 1 or (_steps_fold == -1 and g.turn > 1)
+	if cfg.first_steps and g.turn <= 3 and _my_turn() and folded:
+		# replié (par le joueur, ou d'office après le premier tour) : une ligne, la province d'abord
+		box.add_child(_btn("Premiers pas ›", func(): _steps_fold = 0; _refresh(), "", "Déplier les gestes de base", "FlatButton"))
 	elif cfg.first_steps and g.turn <= 3 and _my_turn():
 		var fpc := PanelContainer.new()
 		fpc.theme_type_variation = "ParchmentCard"
 		box.add_child(fpc)
 		var fs := VBoxContainer.new()
 		fpc.add_child(fs)
-		fs.add_child(_label("Premiers pas", "ParchmentHeading"))
-		fs.add_child(_label("1. Origine : ta capitale. Recrute dans le panneau « Ordres », à droite (arrive au prochain tour).
-2. Coche des compagnies ici, « Déplacer » dans les Ordres, puis clique une province en vert. N : la suivante qui peut marcher.
+		var fh := HBoxContainer.new()
+		fs.add_child(fh)
+		var ft := _label("Premiers pas", "ParchmentHeading")
+		ft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fh.add_child(ft)
+		var fold := _btn("▴", func(): _steps_fold = 1; _refresh(), "", "Replier « Premiers pas » (une ligne les rouvre)", "ParchmentButton")   # flèche seule : la colonne est étroite
+		fold.focus_mode = Control.FOCUS_NONE
+		fh.add_child(fold)
+		fs.add_child(_label("1. %s : ta capitale. Recrute plus bas dans cette colonne (arrive au prochain tour).
+2. Coche des compagnies ici, « Déplacer » juste en dessous, puis clique une province en vert. %s : la suivante qui peut marcher.
 3. Un portrait de héros ouvre ses actions ; sa première action l'active.
-4. Entrée : fin du tour. Ctrl+Z annule une action sans dé. Échap : menu (tutoriel complet).", "ParchmentLabel"))
+4. %s : fin du tour. %s annule une action sans dé. Échap : menu (tutoriel complet)." % [_kb_any("home"), _kb_any("next_ready"), _kb_any("end_turn"), _kb_any("undo")], "ParchmentLabel"))
 		var fr := HBoxContainer.new()
 		fs.add_child(fr)
-		fr.add_child(_btn("Compris, ne plus montrer", func(): _set_cfg("first_steps", false); _refresh(), "", "", "ParchmentButton"))
-		if g.turn > 1:
-			fr.add_child(_btn("Replier", func(): _steps_open = false; _refresh(), "", "", "ParchmentButton"))
+		fr.add_child(_wrap_btn(_btn("Compris, ne plus montrer", func(): _set_cfg("first_steps", false); _refresh(), "", "", "ParchmentButton")))
 	var p: Dictionary = g.provinces[sel_prov]
 	var reg: Dictionary = g.regions[p.region]
 	var head := _card(box, Look.col(p.owner))
@@ -3301,6 +3947,7 @@ func _fill_province() -> void:
 			mine = true
 			var cb := CheckBox.new()
 			cb.text = _unit_line(u)
+			_wrap_btn(cb)   # colonne étroite (20 % de la vue) : la ligne passe à la ligne
 			cb.tooltip_text = _tip(u.type) + ("\n\n" + _tip("dis") if u.dis else "")
 			cb.button_pressed = sel_units.has(u.id)
 			cb.disabled = not _my_turn()
@@ -3327,6 +3974,7 @@ func _fill_province() -> void:
 			if h.fac == me:
 				var b := _btn(line, _show_hero.bind(h.id), "", "Ouvrir sa fiche", "FlatButton")
 				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				_wrap_btn(b)
 				b.add_theme_color_override("font_color", _fc(h.fac))
 				box.add_child(b)
 			else:
@@ -3336,10 +3984,10 @@ func _fill_province() -> void:
 	if not recap.is_empty():
 		box.add_child(_btn("Résumé des autres maisons (%d)" % recap.size(), func(): ctx_kind = "recap"; _refresh(), "", "Ce que les autres maisons ont fait depuis ton dernier tour", "FlatButton"))
 
-	# ordres et recrutement : dans le panneau « Ordres » (à droite) ; les chances restent ici
+	# ordres et recrutement : sous la province, dans la même colonne ; les chances restent au-dessus
 	var foot := ord_box
 	if mine:
-		_section(foot, "Compagnies")
+		_section(foot, "Ordres")
 		var ids := sel_units.keys()
 		var row := []
 		if mode == "move":
@@ -3556,59 +4204,81 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		_escape()
 		get_viewport().set_input_as_handled()
 		return
-	if menu.is_open() or saves_menu.is_open():
+	if _kb_capture != "":
+		return   # Échap seul annule la capture (traitée dans _input)
+	var f := get_viewport().gui_get_focus_owner()
+	if f is LineEdit or f is TextEdit:
+		return   # on écrit : pas de raccourci
+	if _run_action(Keybinds.find(k)):
+		get_viewport().set_input_as_handled()
+
+
+## Raccourcis liés à un bouton de souris : clic gauche et droit seulement là où
+## l'interface ne les a pas pris (les autres boutons dans _input, avant elle).
+func _unhandled_input(ev: InputEvent) -> void:
+	var mb := ev as InputEventMouseButton
+	if mb == null or _kb_capture != "" or mb.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		return
-	if g == null:  # mise en place : F1 les règles, F10 les paramètres
-		if rules_panel and k.keycode == KEY_F1:
-			rules_panel.set_open(not rules_panel.visible)
-			get_viewport().set_input_as_handled()
-		elif settings_panel and k.keycode == KEY_F10:
-			settings_panel.set_open(not settings_panel.visible)
-			get_viewport().set_input_as_handled()
-		elif k.keycode == KEY_M and not (get_viewport().gui_get_focus_owner() is LineEdit):
-			_toggle_mute()
-			get_viewport().set_input_as_handled()
-		return
-	match k.keycode:
-		KEY_ENTER, KEY_KP_ENTER:
+	if _run_action(Keybinds.find(mb)):
+		get_viewport().set_input_as_handled()
+
+
+## Joue l'action id (scripts/keybinds.gd) ; faux si elle ne fait rien ici.
+func _run_action(id: String) -> bool:
+	if id == "" or menu.is_open() or saves_menu.is_open():
+		return false
+	if g == null:   # mise en place : règles, paramètres, sons
+		match id:
+			"p_rules":
+				if rules_panel:
+					rules_panel.set_open(not rules_panel.visible)
+			"p_settings":
+				if settings_panel:
+					settings_panel.set_open(not settings_panel.visible)
+			"mute":
+				_toggle_mute()
+			_:
+				return false
+		return true
+	match id:
+		"end_turn":
 			if not turn_btn.disabled and not end_dlg.visible and not dlg.visible:
 				_enter_end_turn()
-		KEY_1, KEY_KP_1:
+		"p_ctx":
 			_set_panel("ctx", not ctx.visible)
-		KEY_2, KEY_KP_2:
+		"p_heroes":
 			_set_panel("heroes", not heroes_hud.visible)
-		KEY_3, KEY_KP_3, KEY_J:
+		"p_journal":
 			_set_panel("journal", not journal_hud.visible)
-		KEY_4, KEY_KP_4, KEY_I:
+		"p_inf":
 			_toggle_pop("inf")
-		KEY_5, KEY_KP_5, KEY_P:
+		"p_info":
 			_toggle_pop("info")
-		KEY_6, KEY_KP_6, KEY_R, KEY_F1:
+		"p_stats":
+			_toggle_pop("stats")
+		"p_rules":
 			_toggle_pop("rules")
-		KEY_M:
+		"mute":
 			_toggle_mute()
-		KEY_7, KEY_KP_7:
+		"p_mj":
 			if is_mj:
 				_toggle_pop("mj")
-		KEY_F10:
+		"p_settings":
 			_toggle_pop("settings")
-		KEY_H:
+		"hide":
 			layer.visible = not layer.visible
 			_sync_dock()
-		KEY_N:
+		"next_ready":
 			_next_ready()
-		KEY_O, KEY_8, KEY_KP_8:
-			_set_panel("orders", not orders.visible)
-		KEY_PAGEDOWN, KEY_PAGEUP:
-			_step_prov(1 if k.keycode == KEY_PAGEDOWN else -1, k.shift_pressed)
-		KEY_Z:
-			if k.ctrl_pressed or k.meta_pressed:
-				_undo()
-			else:
-				return
+		"todo":
+			_todo_toggle()
+		"next_prov", "prev_prov", "next_prov_all", "prev_prov_all":
+			_step_prov(1 if id.begins_with("next") else -1, id.ends_with("_all"))
+		"undo":
+			_undo()
 		_:
-			return
-	get_viewport().set_input_as_handled()
+			return map != null and map.key_action(id)
+	return true
 
 
 ## Page suivante / précédente : choisit la province suivante où tu as quelque chose
@@ -3689,11 +4359,11 @@ func _fill_hero(h: Dictionary) -> void:
 	var card := _card(box, UI.GOLD if act else Look.col(me))
 	var top := HBoxContainer.new()
 	card.add_child(top)
-	var nm := _nowrap(_label(h.name, "TitleLabel", UI.GOLD_HI if act else UI.TEXT))
+	var nm := _label(h.name, "TitleLabel", UI.GOLD_HI if act else UI.TEXT)   # passe à la ligne : colonne étroite
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nm)
 	if act:
-		top.add_child(_nowrap(_label("ACTIVÉ · %d action(s)" % g.hap, "SectionLabel", UI.GOLD_HI)))
+		card.add_child(_label("ACTIVÉ · %d action(s)" % g.hap, "SectionLabel", UI.GOLD_HI))
 	card.add_child(_rich("%s · %s · %s · %s · à %s" % [D.HERO_TYPES[h.type].tal, _bbh("Comb %d" % g.comb(h), "comb"), _bbh("PV %d/%d" % [h.pv, g.max_pv(h)], "pv"), _bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), g.provinces[h.prov].name]))
 	if _my_turn():
 		var obox := ord_box
@@ -3729,11 +4399,10 @@ func _fill_hero(h: Dictionary) -> void:
 		if g.duel_targets(h).is_empty():
 			row.add_child(_obtn("Duel", "duel", func(): pass, g.duel_reason(me, hid, -1, false)))
 		if g.ether_prov == h.prov:
-			var er: String = g.ether_reason(me, hid)
-			row.add_child(_obtn("Éther : 3 R" + tag, "ether", func(): _act("ether", [hid, "r"]); _refresh(), er))
-			for f in g.alive:
-				if g.alive[f] and g.players[me].inf[f] < 10:
-					row.add_child(_obtn("Éther : +2 %s%s" % [g.fname(f), tag], "ether", func(): _act("ether", [hid, f]); _refresh(), er))
+			row.add_child(_obtn("Éther : 3 R" + tag, "ether", func(): _act("ether", [hid, "r"]); _refresh(), g.ether_reason(me, hid)))
+			for f in g.alive:   # les maisons que le moteur accepte (ether_reason) ; Influence au maximum : sans objet
+				if g.ether_reason(me, hid, f) == "" and g.players[me].inf[f] < 10:
+					row.add_child(_obtn("Éther : +2 %s%s" % [g.fname(f), tag], "ether", func(): _act("ether", [hid, f]); _refresh(), ""))
 		for o in g.duel_targets(h):
 			row.add_child(_obtn("Duel : %s (Comb %d)%s" % [o.name, g.comb(o), tag], "duel", func(): _act("duel", [hid, o.id, false]); _refresh(), g.duel_reason(me, hid, o.id, false), "1D6 + Combativité chacun. Écart 0–3 : les deux −1 PV ; 4–6 : perdant −1 ; 7+ : perdant −2 et recule.", "DangerButton"))
 			if h.type == "cha":
@@ -3744,7 +4413,7 @@ func _fill_hero(h: Dictionary) -> void:
 		for o in g.duel_targets(h):
 			box.add_child(_label("Contre %s : %s" % [o.name, _duel_text(hid, o.id)], "MutedLabel"))
 	box.add_child(_label("1 activation gratuite par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine.", "MutedLabel"))
-	box.add_child(_btn("Voir la province (%s)" % g.provinces[h.prov].name, _select_prov.bind(h.prov, true), "", "", "FlatButton"))
+	box.add_child(_wrap_btn(_btn("Voir la province (%s)" % g.provinces[h.prov].name, _select_prov.bind(h.prov, true), "", "", "FlatButton")))
 
 
 func _fill_influence() -> void:
@@ -3910,6 +4579,7 @@ func _fill_end_screen() -> void:
 	var row := _flow()
 	end_box.add_child(row)
 	row.add_child(_btn("Nouvelle partie", _on_turn_btn, "", "", "PrimaryButton"))
+	row.add_child(_btn("Statistiques", _open_pop.bind("stats"), "", "Courbes de chaque statistique, comparaison, bilan des combats" + _kb_paren("p_stats"), "FlatButton"))
 	row.add_child(_btn("Voir la carte", _close_pop, "", "Rouvrir : bouton « Nouvelle partie » en bas à droite, ou P pour la Partie", "FlatButton"))
 
 
@@ -3989,7 +4659,7 @@ func _fill_info() -> void:
 	info_box.add_child(_label("Repères : " + " · ".join(legend), "MutedLabel"))
 	info_box.add_child(_label("Hachures = province disputée (des ennemis du propriétaire y sont). Grand disque = capitale. Pastille colorée = compagnies (* = désorganisées ; point vert = peut encore marcher). Figurine sur disque = héros. Anneau doré = quête, violet = Éther. Montagnes : pas de passage. La carte est un placeholder : l'aide de jeu ne contient pas le plateau.", "MutedLabel"))
 	_section(info_box, "Commandes")
-	info_box.add_child(_label("Molette ou +/− : zoom · glisser : déplacer la carte · flèches/ZQSD : défiler · Origine : ta capitale · F ou double-clic dans le vide : vue d'ensemble · C : province choisie · N : compagnies qui peuvent encore marcher (pastille verte) · Page suivante / précédente : ta province suivante (Maj : toutes les provinces) · Ctrl+Z : annuler la dernière action (seul) · I : Influence · P : Partie · J : journal · H : masquer les panneaux · Tab : bouton suivant · Échap / clic droit : fermer, annuler · Entrée : fin du tour.", "MutedLabel"))
+	info_box.add_child(_label("Molette ou %s / %s : zoom · glisser : déplacer la carte · %s : défiler · %s : ta capitale · %s ou double-clic dans le vide : vue d'ensemble · %s : province choisie · %s : compagnies qui peuvent encore marcher (pastille verte) · %s / %s : ta province suivante / précédente (%s / %s : toutes les provinces) · %s : annuler la dernière action (seul) · %s : Influence · %s : Partie · %s : Statistiques · %s : journal · %s : masquer les panneaux · Tab : bouton suivant · Échap / clic droit : fermer, annuler · %s : fin du tour. Tout se change dans les Paramètres." % [_kb_any("zoom_in"), _kb_any("zoom_out"), " ".join(["pan_up", "pan_left", "pan_down", "pan_right"].map(func(i): return _kb_any(i))), _kb_any("home"), _kb_any("view_all"), _kb_any("recenter"), _kb_any("next_ready"), _kb_any("next_prov"), _kb_any("prev_prov"), _kb_any("next_prov_all"), _kb_any("prev_prov_all"), _kb_any("undo"), _kb_any("p_inf"), _kb_any("p_info"), _kb_any("p_stats"), _kb_any("p_journal"), _kb_any("hide"), _kb_any("end_turn")], "MutedLabel"))
 
 
 # --- Journal ------------------------------------------------------------------
@@ -4534,19 +5204,36 @@ func _build_net_card(parent: Node) -> void:
 	var ar := HBoxContainer.new()
 	cr.add_child(ar)
 	var pub := LineEdit.new()
-	pub.placeholder_text = "Adresse du lien (facultatif : publique, Tailscale…)"
+	pub.placeholder_text = "Autre adresse pour le lien (facultatif)"
 	pub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	pub.tooltip_text = "Si la box n'a pas pu s'ouvrir seule : ton adresse publique (port redirigé) ou celle d'un réseau privé. Le lien est refait avec elle."
+	pub.tooltip_text = "À remplir seulement si tes amis jouent depuis chez eux et que le lien ne marche pas.\nÉcris l'adresse où ils peuvent te joindre :\n• ton adresse IP publique, si tu as ouvert le port dans ta box ;\n• ou ton adresse Tailscale / ZeroTier, si vous l'utilisez.\nPuis « Appliquer » : le lien d'invitation est recréé avec cette adresse."
 	var apply_pub := func():
 		var err: String = net.set_public_addr(pub.text)
 		if err != "":
 			_snack(err, "warn")
 		else:
 			pub.clear()
-			_snack("Lien refait avec cette adresse.", "ok")
+			_snack("Lien d'invitation recréé avec cette adresse : copie-le à nouveau.", "ok")
 	pub.text_submitted.connect(func(_t): apply_pub.call())
 	ar.add_child(pub)
-	ar.add_child(_btn("Appliquer", apply_pub, "", "Refaire le lien avec cette adresse", "FlatButton"))
+	ar.add_child(_btn("Appliquer", apply_pub, "", "Recréer le lien d'invitation avec cette adresse", "FlatButton"))
+	# relais : facultatif, pour qui en fait tourner un (scripts/relay_server.gd, tools/relay/README.md)
+	var rr := HBoxContainer.new()
+	cr.add_child(rr)
+	var rel := LineEdit.new()
+	rel.placeholder_text = "Serveur relais (facultatif)"
+	rel.text = net.saved_relay()
+	rel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rel.tooltip_text = "Seulement si toi ou un ami faites tourner un serveur relais Caringie (sur un serveur loué, par exemple).\nÉcris son adresse (nom ou IP, et :port s'il n'utilise pas %d), puis « Utiliser ».\nLe lien passe alors aussi par le relais : il marche par Internet même si ta box reste fermée.\nGardé pour les prochaines parties ; vide le champ pour ne plus l'utiliser." % Net.Relay.DEFAULT_PORT
+	var apply_rel := func():
+		var err: String = net.set_relay(rel.text)
+		if err != "":
+			_snack(err, "warn")
+		else:
+			_snack("Relais enregistré : le lien sera recréé dès qu'il répond." if rel.text.strip_edges() != "" else "Plus de relais.", "ok")
+	rel.text_submitted.connect(func(_t): apply_rel.call())
+	rr.add_child(rel)
+	rr.add_child(_btn("Utiliser", apply_rel, "", "Passer aussi par ce serveur relais (gardé pour les prochaines parties)", "FlatButton"))
 	on.add_child(cr)
 	var lob := _label("", "BodyLabel")
 	lob.custom_minimum_size = Vector2(400, 0)
@@ -4613,8 +5300,56 @@ func _fill_saves() -> void:
 	fx.stagger(rows, 0.04, 0.22)
 
 
+## « Tour 5 / 20 · Ceste (Adrien), Framée » : maisons jouées, avec le nom du joueur s'il est connu.
 func _save_title(d: Dictionary) -> String:
-	return "Tour %d / %d · %s" % [d.turn, D.MAX_TURN, ", ".join(_save_houses(d).map(func(f): return D.FACTIONS[f].n))]
+	var names: Dictionary = d.get("names", {})
+	return "Tour %d / %d · %s" % [d.turn, D.MAX_TURN, ", ".join(_save_houses(d).map(func(f):
+		var nm := str(names.get(f, ""))
+		return D.FACTIONS[f].n + (" (%s)" % nm if nm != "" else "")))]
+
+
+## Détails d'une sauvegarde pour la fenêtre : {facts: [[libellé, valeur]…],
+## houses: [[maison, joué par, Prestige, capitales, Richesses]…]}. Une sauvegarde
+## d'avant les noms et le résumé (2026-11-29) montre ce qu'elle contient : « — » sinon.
+func _save_details(d: Dictionary) -> Dictionary:
+	var st: Dictionary = d.state
+	var facts := []
+	facts.append(["Enregistrée", _save_when(d.at)])
+	if d.has("online"):
+		facts.append(["Mode", "en ligne (copie de l'hôte)" if d.online else "seul contre l'ordinateur"])
+	var mj := str(d.get("mj", ""))
+	if mj != "":
+		facts.append(["Maître du jeu", mj])
+	if st.get("over", false):
+		var w := str(st.get("winner", ""))
+		facts.append(["Résultat", (D.FACTIONS[w].n + " l'emporte" if D.FACTIONS.has(w) else "partie terminée")])
+		var why := str(st.get("win_reason", "")).split("
+")[0]
+		if why != "":
+			facts.append(["", why])
+	else:
+		facts.append(["Avancement", "tour %d sur %d" % [d.turn, D.MAX_TURN]])
+	facts.append(["Version du jeu", str(d.get("version", "—")) if str(d.get("version", "")) != "" else "—"])
+	facts.append(["Fichier", str(d.file)])
+	var names: Dictionary = d.get("names", {})
+	var sum: Dictionary = d.get("sum", {})
+	var players: Dictionary = st.get("players", {})
+	var who_of := {"player": "", "ai": "ordinateur", "mj": "maître du jeu", "idle": "inactive"}
+	var houses := []
+	for pid in st.get("order", []):
+		var c := str(d.ctrl.get(pid, "ai"))
+		var who: String = str(names.get(pid, "")) if c == "player" else who_of.get(c, c)
+		if c == "player" and who == "":
+			who = "joueur"
+		elif c != "player" and str(names.get(pid, "")) != "":
+			who += " (était %s)" % names[pid]   # joueur parti, maison confiée
+		var row: Dictionary = sum.get(pid, {})
+		var P: Dictionary = players.get(pid, {})
+		houses.append([D.FACTIONS[pid].n if D.FACTIONS.has(pid) else str(pid), who,
+			str(row.get("pr", P.get("pr", "—"))), str(row.get("caps", "—")), str(row.get("r", P.get("r", "—"))),
+			c == "player"])
+	houses.sort_custom(func(a, b): return int(a[2]) > int(b[2]) if a[2].is_valid_int() and b[2].is_valid_int() else false)
+	return {"facts": facts, "houses": houses}
 
 
 ## Date d'une sauvegarde (« 2026-11-29T14:32:10 ») : aujourd'hui, hier, ou le jour.
@@ -4680,7 +5415,7 @@ func _save_rows() -> Array:
 		if current:
 			sub += " · la partie que tu joues"
 		out.append({"file": d.file, "title": _save_title(d), "sub": sub, "over": over, "bad": false, "current": current,
-			"solo_reason": solo, "host_reason": host, "d": d})
+			"solo_reason": solo, "host_reason": host, "d": d, "details": _save_details(d)})
 	return out
 
 
@@ -5080,7 +5815,9 @@ func _save_game() -> String:
 	st.popups = []
 	var d := {"v": 1, "id": game_id, "at": Time.get_datetime_string_from_system(false, true), "turn": g.turn,
 		"state": st, "seed": g.rng.seed, "rng": g.rng.state, "sets": Look.sets.duplicate(),
-		"genders": Look.genders.duplicate(), "ctrl": ctrl.duplicate()}
+		"genders": Look.genders.duplicate(), "ctrl": ctrl.duplicate(),
+		"names": seat_names.duplicate(), "mj": mj_name, "online": net.role == "host" and net.in_game,
+		"version": Version.current(), "sum": _save_summary()}
 	var file := game_id + ".save"
 	var f := FileAccess.open_compressed(SAVE_DIR + file, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
@@ -5090,6 +5827,16 @@ func _save_game() -> String:
 	if net.role == "host" and net.in_game:
 		net.send_save(file, FileAccess.get_file_as_bytes(SAVE_DIR + file))
 	return ""
+
+
+## Résumé gardé dans la sauvegarde (la fenêtre des sauvegardes le montre sans recharger
+## la partie) : par maison, Prestige, Richesses, capitales et compagnies.
+func _save_summary() -> Dictionary:
+	var out := {}
+	for pid in g.order:
+		var P: Dictionary = g.players[pid]
+		out[pid] = {"pr": P.pr, "r": P.r, "caps": g.owned_capitals(pid).size(), "units": g.own_units(pid).size()}
+	return out
 
 
 ## Client : seule la sauvegarde de la partie en cours est acceptée ; un hôte ne peut
@@ -5113,9 +5860,14 @@ func _read_save(file: String) -> Dictionary:
 	if f == null:
 		return {}
 	var d = f.get_var()
-	if d is Dictionary and d.get("state") is Dictionary and d.has("id") and d.has("turn") and d.has("ctrl"):
-		return d
-	return {}
+	# tout ce que la liste et la fenêtre des sauvegardes lisent sans vérifier ; sinon « illisible »
+	if not (d is Dictionary and d.get("state") is Dictionary and d.has("id") and d.get("turn") is int
+			and d.get("ctrl") is Dictionary and d.get("at") is String and d.state.get("order") is Array):
+		return {}
+	var known := func(f): return f is String and D.FACTIONS.has(f)
+	if not (Array(d.state.order).all(known) and d.ctrl.keys().all(known)):
+		return {}
+	return d
 
 
 ## Parties pas finies, la plus récente d'abord. every : aussi les terminées, et les
@@ -5243,7 +5995,7 @@ func _net_args_ok(method: String, args: Array) -> bool:
 		if fits:
 			break
 	if fits and method == "ether":
-		fits = args[1] == "r" or g.allies.has(args[1])
+		fits = args[1] == "r" or (g.allies.has(args[1]) and g.kind(args[1]) == "neutral")
 	return fits
 
 
@@ -5444,7 +6196,7 @@ func _on_net_closed(reason: String) -> void:
 # --- Maître du jeu ----------------------------------------------------------------
 
 func _mj_dock() -> Array:
-	return [["mj", "crown", "Maître du jeu", "Maisons, retouches de la partie, pause.", "7"]] if is_mj else []
+	return [["mj", "crown", "Maître du jeu", "Maisons, retouches de la partie, pause.", "@p_mj"]] if is_mj else []
 
 
 ## Commande du MJ : appliquée ici s'il est l'hôte, sinon envoyée à l'hôte.
@@ -5633,7 +6385,7 @@ func _nettest(kind: String, addr: String) -> void:
 				net.set_lock("bravecoeur", true)
 			if kind == "host" and net.lobby.size() >= addr.get_slice(",", 0).to_int() and net.problems().is_empty():
 				await get_tree().create_timer(0.5).timeout  # laisse arriver la discussion
-				print("nettest host : maisons réservées au lancement %s" % net.locked.keys())
+				print("nettest host : maisons réservées au lancement %s" % [net.locked.keys()])
 				if DisplayServer.get_name() != "headless":   # fenêtre : capture du salon
 					get_viewport().get_texture().get_image().save_png(OS.get_user_data_dir() + "/shot_lobby.png")
 				_start_game()

@@ -35,6 +35,13 @@ var active_hero := -1
 var hap := 0            # actions de héros restantes pour active_hero
 var fired := {}         # tour de D.EVENTS -> true quand l'événement a eu lieu
 var pr_hist := {}       # maison joueuse -> Prestige au début de chaque tour (indice = tour − 1), puis à la fin
+var hist := {}          # statistique (STATS) -> maison joueuse -> valeurs, mêmes indices que pr_hist
+var tally := {}         # maison joueuse -> {clé de TALLY: nombre} : batailles, duels, conquêtes…
+## Statistiques relevées à chaque tour (voir stat_now) ; l'affichage les nomme.
+const STATS := ["pr", "r", "inc", "prov", "cap", "units", "force", "allies", "inf"]
+## Compteurs de la partie : batailles gagnées / nulles / perdues, duels gagnés / perdus,
+## régions conquises, recrutements, compagnies perdues et détruites chez l'adversaire.
+const TALLY := ["bw", "bd", "bl", "dw", "dl", "conq", "rec", "lost", "kill"]
 
 
 # --- Mise en place -----------------------------------------------------------
@@ -275,7 +282,7 @@ static func popup_for(p: Dictionary, pid: String) -> bool:
 
 const STATE_KEYS := ["turn", "order", "cur", "humans", "provinces", "regions", "units", "heroes",
 	"players", "allies", "alive", "quests", "ether_prov", "logs", "popups", "next_id", "over",
-	"winner", "win_reason", "move_order", "active_hero", "hap", "fired", "pr_hist"]
+	"winner", "win_reason", "move_order", "active_hero", "hap", "fired", "pr_hist", "hist", "tally"]
 
 
 ## Copie de tout l'état de jeu (types simples seulement : envoyable sur le réseau).
@@ -388,16 +395,56 @@ func end_turn() -> void:
 
 ## Garde le Prestige de chaque maison à l'indice `at` de pr_hist (trous comblés
 ## par la dernière valeur connue). Sert au graphique de fin de partie.
+## Relève aussi chaque statistique de STATS dans hist (fenêtre Statistiques) ; une
+## partie d'avant hist comble ses premiers tours par la valeur du moment.
 func _note_prestige(at: int) -> void:
 	for pid in order:
-		var h: Array = pr_hist.get(pid, [])
-		while h.size() < at:
-			h.append(h.back() if not h.is_empty() else 0)
-		if h.size() == at:
-			h.append(players[pid].pr)
-		else:
-			h[at] = players[pid].pr
-		pr_hist[pid] = h
+		pr_hist[pid] = _put(pr_hist.get(pid, []), at, players[pid].pr, 0)
+		for k in STATS:
+			var by: Dictionary = hist.get(k, {})
+			var v := stat_now(pid, k)
+			by[pid] = _put(by.get(pid, []), at, v, v)
+			hist[k] = by
+
+
+func _put(h: Array, at: int, v: int, first: int) -> Array:
+	while h.size() < at:
+		h.append(h.back() if not h.is_empty() else first)
+	if h.size() == at:
+		h.append(v)
+	else:
+		h[at] = v
+	return h
+
+
+## Valeur actuelle de la statistique k (STATS) pour la maison pid.
+func stat_now(pid: String, k: String) -> int:
+	match k:
+		"pr": return players[pid].pr
+		"r": return players[pid].r
+		"inc": return income(pid)
+		"prov": return owned_provinces(pid).size()
+		"cap": return capitals_for_victory(pid)
+		"units": return own_units(pid).size()
+		"force":
+			var mine := own_units(pid)
+			return strength(mine, "a") + strength(mine, "d")
+		"allies": return allies_of(pid)
+		"inf":
+			var t := 0
+			for f in players[pid].inf:
+				t += int(players[pid].inf[f])
+			return t
+	return 0
+
+
+## Compteur de la partie (TALLY) pour une maison joueuse ; les autres ne comptent pas.
+func _count(pid: String, k: String, n := 1) -> void:
+	if not players.has(pid) or n == 0:
+		return
+	var t: Dictionary = tally.get(pid, {})
+	t[k] = int(t.get(k, 0)) + n
+	tally[pid] = t
 
 
 func _win(pid: String, why: String) -> void:
@@ -548,6 +595,7 @@ func recruit(pid: String, p: int, t: String) -> bool:
 	P.r -= D.UNITS[t].c
 	P.rec.append(p)
 	P.pending.append({"type": t, "cap": p})
+	_count(pid, "rec")
 	log_msg("%s recrute %s à %s (arrive au prochain tour)." % [fname(pid), D.UNITS[t].n, provinces[p].name], pid, p, "recruit")
 	return true
 
@@ -630,6 +678,8 @@ func move_needs_new_order(ids: Array) -> bool:
 
 
 func move_reason(pid: String, ids: Array, dest: int) -> String:
+	if over or cur_pid() != pid:
+		return "Ce n'est pas ton tour."
 	if ids.is_empty():
 		return "Aucune compagnie choisie."
 	var seen := {}
@@ -700,6 +750,7 @@ func _conquer(ri: int, pid: String) -> void:
 		P.flags[key] = true
 		gain = 5 if provinces[cap].name == "Demetras" else 3
 		P.pr += gain
+	_count(pid, "conq")
 	var t := "%s prend %s : toute la région %s passe sous sa bannière%s." % [fname(pid), provinces[cap].name, reg.name, (" (+%d Prestige)" % gain) if gain > 0 else ""]
 	log_msg(t, pid, cap, "conquest")
 	if kind(prev) == "neutral" or kind(prev) == "curie":
@@ -797,12 +848,20 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 			left.remove_at(0)
 		if not left.is_empty():
 			lines.append(_retreat(left, loser, p))
+		var gone: int = losers.filter(func(u): return not units.has(u)).size()   # sans repli possible aussi
+		_count(loser, "lost", gone)
+		_count(winner_c, "kill", gone)
+		_count(winner_c, "bw")
+		_count(loser, "bl")
 		var lh: Dictionary = (ha if loser == pid else hd).h
 		if not lh.is_empty():
 			lines.append(_hurt_hero(lh, 1))
 		if players.has(winner_c):
 			players[winner_c].pr += 2
 			lines.append("%s gagne la bataille (+2 Prestige)." % fname(winner_c))
+	else:
+		_count(pid, "bd")
+		_count(target, "bd")
 	var txt := "\n".join(lines)
 	log_msg(lines[0] + " " + res[0] + ".", pid, p, "battle", txt)
 	if involves_human(pid, target):
@@ -1114,7 +1173,7 @@ func activate(pid: String, hid: int) -> bool:
 ## Un héros activé qui n'a plus d'action peut être réactivé ; un héros activé à
 ## qui il reste moins de `need` actions ne l'est pas.
 func hero_ready_reason(pid: String, hid: int, need := 1) -> String:
-	if active_hero == hid and hap > 0:
+	if active_hero == hid and hap > 0 and not over and cur_pid() == pid:
 		return "" if hap >= need else "Il faut %d actions de héros ; il en reste %d." % [need, hap]
 	return activate_reason(pid, hid)
 
@@ -1170,7 +1229,9 @@ func quest_here(h: Dictionary) -> Dictionary:
 
 func quest_reason(pid: String, hid: int) -> String:
 	var h := hero(hid)
-	if h.is_empty() or quest_here(h).is_empty():
+	if h.is_empty() or h.fac != pid:
+		return "Héros inconnu."
+	if quest_here(h).is_empty():
 		return "Aucune quête pour ce héros ici."
 	return hero_ready_reason(pid, hid, 2)
 
@@ -1207,8 +1268,9 @@ func _hero_bonus_gain(h: Dictionary, bonus: String) -> String:
 	return ", +1 Combativité"
 
 
+## Héros d'un autre camp dans la même province (pas ceux d'un allié).
 func duel_targets(h: Dictionary) -> Array:
-	return heroes_in(h.prov).filter(func(o): return o.fac != h.fac)
+	return heroes_in(h.prov).filter(func(o): return ctrl(o.fac) != ctrl(h.fac))
 
 
 func duel_reason(pid: String, hid: int, tid: int, free: bool) -> String:
@@ -1216,7 +1278,7 @@ func duel_reason(pid: String, hid: int, tid: int, free: bool) -> String:
 		return "Ce n'est pas ton tour."
 	var h := hero(hid)
 	var o := hero(tid)
-	if h.is_empty() or o.is_empty() or h.fac != pid or o.prov != h.prov or o.fac == pid:
+	if h.is_empty() or o.is_empty() or h.fac != pid or o.prov != h.prov or ctrl(o.fac) == pid:
 		return "Aucun adversaire ici."
 	if free:
 		if h.type != "cha" or players[pid].cha_used:
@@ -1244,6 +1306,7 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 	var gap := absi(ta - tb)
 	var lines := ["Duel à %s : %s (%d + %d = %d) contre %s (%d + %d = %d)." % [provinces[h.prov].name, h.name, da, comb(h), ta, o.name, db, comb(o), tb]]
 	var won := false
+	var victor := ""   # maison joueuse qui commande le héros vainqueur ("" : nul, ou un neutre seul)
 	if gap <= 3:
 		lines.append("Écart %d : les deux héros perdent 1 PV." % gap)
 		lines.append(_hurt_hero(h, 1))
@@ -1252,6 +1315,9 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 		var w := h if ta > tb else o
 		var l := o if ta > tb else h
 		won = w == h
+		victor = ctrl(w.fac) if players.has(ctrl(w.fac)) else ""
+		_count(ctrl(w.fac), "dw")
+		_count(ctrl(l.fac), "dl")
 		var loss := 1 if gap <= 6 else 2
 		lines.append("Écart %d : %s l'emporte, %s perd %d PV." % [gap, w.name, l.name, loss])
 		var knocked_out: bool = l.pv <= loss  # à 0 PV, il rentre déjà à sa capitale
@@ -1269,12 +1335,12 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 			if dest >= 0:
 				l.prov = dest
 				lines.append("%s doit reculer vers %s." % [l.name, provinces[dest].name])
-	if won:
+	if victor != "":   # quête de duel : au premier vainqueur, qu'il ait lancé le défi ou l'ait reçu
 		for q in quests:
 			if q.kind == "duel" and not q.closed:
 				q.closed = true
-				players[pid].pr += 2
-				lines.append("Quête de duel remportée : +2 Prestige pour %s." % fname(pid))
+				players[victor].pr += 2
+				lines.append("Quête de duel remportée : +2 Prestige pour %s." % fname(victor))
 				break
 	var txt := "\n".join(lines.filter(func(s): return s != ""))
 	log_msg(lines[0] + " " + lines[1], pid, where, "duel", txt)
@@ -1297,8 +1363,13 @@ func _hurt_hero(h: Dictionary, n: int) -> String:
 	return "%s tombe à 0 PV et rentre à %s." % [h.name, provinces[home].name]
 
 
-func ether_reason(pid: String, hid: int) -> String:
+## choice : "r" (3 R) ou une maison neutre encore indépendante (+2 paliers).
+func ether_reason(pid: String, hid: int, choice := "r") -> String:
+	if over or cur_pid() != pid:
+		return "Ce n'est pas ton tour."
 	var h := hero(hid)
+	if choice != "r" and not (alive.get(choice, false) and kind(choice) == "neutral"):
+		return "L'Éther ne profite qu'auprès d'une maison neutre."
 	if ether_prov < 0:
 		return "Pas d'Émanation d'Éther."
 	if h.is_empty() or h.fac != pid:
@@ -1312,7 +1383,7 @@ func ether_reason(pid: String, hid: int) -> String:
 
 ## choice : "r" pour 3 R, sinon l'id d'une maison neutre (+2 paliers).
 func ether(pid: String, hid: int, choice: String) -> bool:
-	if ether_reason(pid, hid) != "":
+	if ether_reason(pid, hid, choice) != "":
 		return false
 	_ready_hero(pid, hid)
 	hap -= 1
