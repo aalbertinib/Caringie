@@ -583,7 +583,7 @@ func _shot() -> void:
 	journal_hud.reset()
 	for k in ["inf", "info"]:
 		_open_pop(k)
-		await _frames(3)
+		await _wait_s(0.5)   # après l'apparition en fondu
 		get_viewport().get_texture().get_image().save_png(dir + "/shot_%s.png" % k)
 	_open_rules()
 	rules_search.text = "ravitaill"
@@ -5727,8 +5727,12 @@ func _fill_influence() -> void:
 		var tr := HBoxContainer.new()
 		tr.add_theme_constant_override("separation", UI.SP_1)
 		card.add_child(tr)
+		star.size_flags_vertical = Control.SIZE_SHRINK_BEGIN   # en face de la première ligne
 		tr.add_child(star)
-		tr.add_child(_hintify(_label(txt, "MutedLabel", UI.DANGER if lead and rivals[0][0] >= 4 else null), "palier"))
+		var pl := _label(txt, "MutedLabel", UI.DANGER if lead and rivals[0][0] >= 4 else null)
+		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # sans largeur, le texte se coupait lettre par lettre
+		pl.custom_minimum_size.x = 120
+		tr.add_child(_hintify(pl, "palier"))
 		if not _my_turn():
 			continue
 		var row := _flow()
