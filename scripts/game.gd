@@ -21,6 +21,10 @@ var alive := {}    # maison neutre / curie -> encore indépendante
 var quests: Array = []
 var ether_prov := -1
 var logs: Array = []
+const LOG_MAX := 400    # entrées gardées au journal (les plus récentes d'abord)
+## Entrées ajoutées au journal par cette instance (pas dans l'état ni la sauvegarde) :
+## l'hôte en ligne n'envoie à chaque client que les entrées nouvelles (main._net_push).
+var log_seq := 0
 var popups: Array = []  # {title, text, kind, prov} à montrer au joueur humain
 var next_id := 1
 var over := false
@@ -240,8 +244,9 @@ func strength(list: Array, key: String) -> int:
 ## d : détail complet (plusieurs lignes) quand m est un résumé.
 func log_msg(m: String, who: String = "", p := -1, k := "", d := "") -> void:
 	logs.push_front({"t": turn, "m": m, "f": who, "p": p, "k": k, "d": d})
-	if logs.size() > 400:
-		logs.resize(400)
+	log_seq += 1
+	if logs.size() > LOG_MAX:
+		logs.resize(LOG_MAX)
 
 
 ## kind : "event", "end", "quest", "conquest", "battle", "duel", "influence".

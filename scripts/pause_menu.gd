@@ -31,10 +31,7 @@ func _ready() -> void:
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(center)
 	_panel = PanelContainer.new()
-	var sb := UI.box(Color(UI.SURFACE, 0.98), 12, Vector4(28, 22, 28, 24), UI.GOLD, 1)
-	sb.shadow_color = Color(0, 0, 0, 0.5)
-	sb.shadow_size = 24
-	_panel.add_theme_stylebox_override("panel", sb)
+	restyle()
 	_panel.custom_minimum_size = Vector2(360, 0)
 	center.add_child(_panel)
 	var v := VBoxContainer.new()
@@ -61,6 +58,14 @@ func _ready() -> void:
 
 
 ## items : [[id, libellé, icône, infobulle, variation ("" : bouton standard)], …] ; "-" : séparateur.
+## Fond du menu, d'après la palette en cours (rappelé après un changement de thème).
+func restyle() -> void:
+	var sb := UI.box(Color(UI.SURFACE, 0.98), UI.R_CARD, Vector4(28, 22, 28, 24), UI.GOLD, 1)
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 24
+	_panel.add_theme_stylebox_override("panel", sb)
+
+
 func open(subtitle: String, items: Array) -> void:
 	for c in _box.get_children():
 		_box.remove_child(c)

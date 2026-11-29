@@ -62,6 +62,8 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 | Play | `godot --path .` |
 | Smoke test: 5 seeded AI-only games, prints stats | `godot --headless --path . -- --autotest` |
 | Screenshots to the user data dir | `godot --path . -- --shot` |
+| Layout checks: window sizes / every panel and centre window at ×1 and ×1.5 (prints what overflows) | `godot --path . -- --shot-sizes` / `-- --shot-panels` |
+| Design-system catalogue, one image per palette (`shot_catalog_*.png`) | `godot --path . -- --shot-catalog` |
 | Network smoke test: host + player + game master on localhost play a full game | `godot --headless --path . -- --nettest-host=3`, then in two more shells `-- --nettest-join=127.0.0.1:24680` and `-- --nettest-mj=127.0.0.1:24680` (`--nettest-host` alone waits for 2). Add `--nettest-port=N` to every shell when a running game already holds 24680; a windowed (not headless) host also saves `shot_lobby.png` |
 | Leave mid-game and reconnect; the host waits frozen (`--nettest-host=2,decide`: it gives the house to the bot after 4 s instead) | `godot --headless --path . -- --nettest-rejoin=127.0.0.1:24680` |
 | Resume the newest save alone, play to the end | `godot --headless --path . -- --nettest-resume` |

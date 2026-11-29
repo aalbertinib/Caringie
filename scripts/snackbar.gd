@@ -7,8 +7,10 @@ const UI = preload("res://scripts/ui_theme.gd")
 const Icons = preload("res://scripts/icons.gd")
 
 ## Sorte -> [icône, couleur du liseré].
-var KINDS := {"info": ["info", UI.MUTED], "ok": ["check", UI.SUCCESS], "warn": ["warn", UI.GOLD],
-	"error": ["warn", UI.DANGER], "copy": ["copy", UI.SUCCESS]}
+## (lu à chaque message : suit la palette en cours)
+func _kinds() -> Dictionary:
+	return {"info": ["info", UI.MUTED], "ok": ["check", UI.SUCCESS], "warn": ["warn", UI.GOLD],
+		"error": ["warn", UI.DANGER], "copy": ["copy", UI.SUCCESS]}
 
 var bottom := 90.0       # distance au bas du canevas (au-dessus de la barre du bas)
 var anim := true
@@ -39,16 +41,17 @@ func _ready() -> void:
 	resized.connect(_place)
 
 
-## Montre text ; kind : clé de KINDS. Durée : selon la longueur du texte.
+## Montre text ; kind : clé de _kinds(). Durée : selon la longueur du texte.
 func show_msg(text: String, kind := "info") -> void:
 	if text.strip_edges() == "":
 		return
 	_gen += 1
 	var gen := _gen
-	var k: Array = KINDS.get(kind, KINDS.info)
+	var kinds := _kinds()
+	var k: Array = kinds.get(kind, kinds.info)
 	_icon.texture = Icons.tex(k[0], 20, k[1])
 	_lbl.text = text
-	var sb := UI.box(Color(UI.BG.darkened(0.3), 0.97), 8, Vector4(14, 10, 18, 10), UI.BORDER, 1)
+	var sb := UI.box(Color(UI.BG.darkened(0.3), 0.97), UI.R_CARD, Vector4(14, 10, 18, 10), UI.BORDER, 1)
 	sb.border_width_left = 4
 	sb.border_color = k[1]
 	sb.shadow_color = Color(0, 0, 0, 0.45)

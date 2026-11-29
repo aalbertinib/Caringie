@@ -19,3 +19,11 @@ _Last verified: 2026-11-28._
 - `data.gd` is taken from the game aid (`docs/Caringie, aide de jeu.html`); the map is a placeholder because the aid has no board. A rule value that differs from the aid is a finding, not a fix.
 - `*.gd.uid` are Godot's: keep each beside its script, never hand-edit.
 - No unit tests. `godot --headless --path . -- --autotest` (`main.gd:73`) plays 5 seeded AI-only games and prints stats; say whether a change was run that way or only reasoned about.
+
+## Design system (`scripts/ui_theme.gd`)
+
+- **Tokens only.** Colours by semantic name (`UI.SURFACE`, `UI.CARD`, `UI.TEXT`, `UI.MUTED`, `UI.GOLD`, `UI.DANGER`…), never a `Color("#…")` in UI code. The palette ones are `static var`s set by `UI.use_palette()` ("parchemin" by default, "sombre"); so no `const X := UI.SURFACE` in other scripts — use a `var`. Faction colours come from `look.gd` and go through `UI.readable()`.
+- **Scales.** Spacing `UI.SP_1`…`SP_6` (4, 8, 12, 16, 24, 32); radius `UI.R_CTRL` (4: buttons, fields) and `UI.R_CARD` (8: cards, panels); text `FS_SMALL` 14 (minimum) … `FS_HERO` 44.
+- **Components are type variations** built in `UI.build()`: buttons `PrimaryButton`, `DangerButton`, `FlatButton`, `ChipButton`, `IconButton`, `AlertButton`, `ParchmentButton`; labels `TitleLabel`, `HeadingLabel`, `SectionLabel`, `MutedLabel`, `BodyLabel`, `StatValue`, `Badge`, `ParchmentLabel`, `ParchmentHeading`; panels `Card`, `Sunken`, `Overlay`, `ParchmentCard`. A new look gets a variation there; `add_theme_*_override` in `main.gd` is for faction colours and one-off sizes only.
+- **New palette or token:** check contrast (text ≥ 4.5:1 on SURFACE, CARD, RAISED; disabled ≥ 3:1), then `godot --path . -- --shot-catalog` (one image per palette) before calling it done.
+- Anything under `main.gd`'s `CanvasLayer` (`ov_root`) needs `ov_root.theme` set as well: the window theme does not cross it.

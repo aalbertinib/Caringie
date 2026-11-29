@@ -148,6 +148,10 @@ var _net_sent := {}       # dernier choix envoyé au salon
 var _net_last := PackedByteArray()   # hôte : dernier état envoyé (sans les messages)
 var _net_n := 0           # client : ordres envoyés ; l'état renvoie combien l'hôte en a traité
 var _net_acks := {}       # hôte : pair -> ordres traités
+var _net_force := false  # hôte : le prochain _net_push envoie même sans changement
+var _net_logs := {}       # hôte : pair -> g.log_seq du journal qu'il a déjà reçu
+var _net_log_seq := -1    # client : log_seq de l'hôte pour le journal tenu ici (-1 : inconnu)
+var _net_resync := false  # client : journal complet demandé, pas encore reçu
 var player_name := ""     # nom montré au salon
 var pick_mj := false      # en ligne : maître du jeu, sans maison
 var pick_ready := false   # client : prêt (l'hôte lance quand tous le sont)
@@ -590,6 +594,15 @@ func _shot_panels() -> void:
 			get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_%d_%s.png" % [int(f * 100), vw[0]])
 			if open_pop != "":
 				_close_pop()
+	# changement de thème en pleine partie : tout se reconstruit, Paramètres rouverts
+	_set_cfg("palette", "sombre")
+	await _frames(8)
+	print("thème sombre en jeu : %s, Paramètres %s" % [UI.palette, "ouverts" if open_pop == "settings" else "fermés"])
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_sombre.png")
+	_open_menu()
+	_snack("Message après changement de thème", "ok")
+	await _frames(8)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_menu_sombre.png")
 	get_tree().quit()
 
 
@@ -600,7 +613,9 @@ func _shot_catalog() -> void:
 	get_window().size = Vector2i(1600, 900)
 	for pal in UI.PALETTES:
 		UI.use_palette(pal)
-		get_window().theme = UI.build()
+		var th := UI.build()
+		get_window().theme = th
+		ov_root.theme = th   # le thème de la fenêtre ne traverse pas le CanvasLayer
 		var root := PanelContainer.new()
 		root.add_theme_stylebox_override("panel", UI.box(UI.BG, 0, Vector4(24, 20, 24, 20)))
 		ov_root.add_child(root)
@@ -642,24 +657,25 @@ func _shot_catalog() -> void:
 		bt.add_child(bd)
 		var cards := HBoxContainer.new()
 		cards.add_theme_constant_override("separation", UI.SP_4)
+		cards.alignment = BoxContainer.ALIGNMENT_BEGIN
 		v.add_child(cards)
 		var c1 := _card(cards)
-		c1.add_child(_label("Card", "HeadingLabel"))
-		c1.add_child(_label("Texte courant sur une carte.", "BodyLabel"))
+		c1.add_child(_nowrap(_label("Card", "HeadingLabel")))
+		c1.add_child(_nowrap(_label("Texte courant sur une carte.", "BodyLabel")))
 		var c2 := _card(cards, UI.GOLD)
-		c2.add_child(_label("Card + liseré", "HeadingLabel"))
-		c2.add_child(_label("Accent de maison ou d'or.", "MutedLabel"))
+		c2.add_child(_nowrap(_label("Card + liseré", "HeadingLabel")))
+		c2.add_child(_nowrap(_label("Accent de maison ou d'or.", "MutedLabel")))
 		var pp := PanelContainer.new()
 		pp.theme_type_variation = "ParchmentCard"
 		cards.add_child(pp)
 		var pv := VBoxContainer.new()
 		pp.add_child(pv)
-		pv.add_child(_label("ParchmentCard", "ParchmentHeading"))
-		pv.add_child(_label("Lecture longue, encre brune.", "ParchmentLabel"))
+		pv.add_child(_nowrap(_label("ParchmentCard", "ParchmentHeading")))
+		pv.add_child(_nowrap(_label("Lecture longue, encre brune.", "ParchmentLabel")))
 		pv.add_child(_btn("ParchmentButton", func(): pass, "", "", "ParchmentButton"))
 		var sk := PanelContainer.new()
 		sk.theme_type_variation = "Sunken"
-		sk.add_child(_label("Sunken", "MutedLabel"))
+		sk.add_child(_nowrap(_label("Sunken", "MutedLabel")))
 		cards.add_child(sk)
 		var le := LineEdit.new()
 		le.placeholder_text = "LineEdit"
@@ -1513,6 +1529,8 @@ func _apply_palette() -> void:
 	get_window().theme = th
 	if ov_root:
 		ov_root.theme = th
+	menu.restyle()   # menu Échap et bulle du tutoriel : fonds posés à leur création
+	tuto.restyle()
 	if g == null:
 		_build_setup()
 		if settings_panel:
@@ -2134,6 +2152,7 @@ func _start_game() -> void:
 	if net.role == "host":
 		_net_last = PackedByteArray()
 		_net_acks = {}
+		_net_logs = {}
 		away = {}
 		waiting = {}
 		net.start({"state": g.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": ctrl, "id": game_id, "lead": lead_peer})
@@ -2791,24 +2810,6 @@ func _refresh() -> void:
 		_recap_flash_on = false
 	_autosave()
 	_net_push()
-	_queue_fit()
-
-
-## Un seul réajustement par image, quel que soit le nombre de changements.
-var _fit_queued := false
-func _queue_fit() -> void:
-	if not _fit_queued:
-		_fit_queued = true
-		_fit_panels.call_deferred()
-
-
-## Province et Journal prennent la hauteur de leur contenu (jusqu'à la taille choisie).
-func _fit_panels() -> void:
-	await get_tree().process_frame   # tailles du nouveau contenu (texte replié) calculées
-	_fit_queued = false
-	for p in [ctx, journal_hud]:
-		if is_instance_valid(p) and p.visible:
-			p.place()
 	_fill_topbar()
 	_fill_hero_bar()
 	_fill_end()
@@ -2852,6 +2853,24 @@ func _fit_panels() -> void:
 	_fill_journal()
 	_fill_away()
 	_show_popups()
+	_queue_fit()
+
+
+## Un seul réajustement par image, quel que soit le nombre de changements.
+var _fit_queued := false
+func _queue_fit() -> void:
+	if not _fit_queued:
+		_fit_queued = true
+		_fit_panels.call_deferred()
+
+
+## Province et Journal prennent la hauteur de leur contenu (jusqu'à la taille choisie).
+func _fit_panels() -> void:
+	await get_tree().process_frame   # tailles du nouveau contenu (texte replié) calculées
+	_fit_queued = false
+	for p in [ctx, journal_hud]:
+		if is_instance_valid(p) and p.visible:
+			p.place()
 
 
 func _fill_topbar() -> void:
@@ -3028,7 +3047,8 @@ func _fill_alerts(poss: Array) -> void:
 Clic : y aller" % it[0]
 		b.pressed.connect(it[1])
 		alerts.add_child(b)
-	alerts.visible = not poss.is_empty()
+	# pas pendant un ordre en cours (bandeau de la carte au même endroit) ni sous une fenêtre centrale
+	alerts.visible = not poss.is_empty() and mode == "" and open_pop == ""
 	alerts.reset_size()
 	alerts.offset_left = -alerts.size.x / 2.0
 	alerts.offset_right = alerts.size.x / 2.0
@@ -4926,6 +4946,8 @@ func _list_saves() -> Array:
 func _net_push(force := false) -> void:
 	if net.role != "host" or not net.in_game or g == null:
 		return
+	force = force or _net_force
+	_net_force = false
 	var s: Dictionary = g.to_state()
 	s.erase("popups")
 	s["ai_running"] = ai_running
@@ -4948,16 +4970,32 @@ func _net_push(force := false) -> void:
 	if not force and not any_pop and raw == _net_last:
 		return
 	_net_last = raw
+	var all_logs: Array = s.logs
 	for id in out:
-		s["popups"] = out[id]
-		s["ack"] = _net_acks.get(id, 0)
-		net.send_state(id, s)
+		var c := s.duplicate()   # superficielle : seules les clés propres au client changent
+		c["popups"] = out[id]
+		c["ack"] = _net_acks.get(id, 0)
+		# journal : seulement les entrées nouvelles pour ce client (le journal fait les 3/4 de
+		# l'état) ; tout le journal la première fois, après une demande "resync" ou un grand saut
+		var base: int = _net_logs.get(id, -1)
+		var add: int = g.log_seq - base
+		if base >= 0 and add >= 0 and add <= all_logs.size():
+			c.erase("logs")
+			c["logs_add"] = all_logs.slice(0, add)
+			c["logs_from"] = base
+		c["logs_seq"] = g.log_seq
+		_net_logs[id] = g.log_seq
+		net.send_state(id, c)
 
 
 ## Hôte : un client demande un ordre (ou une commande de MJ). Refusé si ce n'est pas
 ## à lui de jouer, en pause, ou mal formé ; l'état repart dans tous les cas (le client l'attend).
 func _on_net_act(peer: int, method: String, args: Array) -> void:
 	if g == null:
+		return
+	if method == "resync":   # journal du client désaccordé : tout le journal au prochain envoi
+		_net_logs.erase(peer)
+		_net_push(true)
 		return
 	_net_acks[peer] = _net_acks.get(peer, 0) + 1
 	var e: Dictionary = net.lobby.get(peer, {})
@@ -4981,7 +5019,7 @@ func _on_net_act(peer: int, method: String, args: Array) -> void:
 		elif ok:
 			g.callv(method, [pid] + args)
 	if g != null:
-		_net_push(true)
+		_net_force = true   # _refresh envoie l'état (une seule mise en octets)
 		_refresh()
 
 
@@ -5027,6 +5065,8 @@ func _on_net_started(cfg: Dictionary) -> void:
 	waiting = {}
 	net_wait = false
 	_net_n = 0
+	_net_log_seq = -1   # le premier état de l'hôte apporte tout le journal
+	_net_resync = false
 	_build_game_ui()
 	sel_prov = _my_capital()
 	_refresh()
@@ -5040,6 +5080,19 @@ func _on_net_state(s: Dictionary) -> void:
 		return
 	net_wait = s.get("ack", 0) < _net_n
 	var keep: Array = g.popups
+	var add = s.get("logs_add")
+	if add is Array:   # entrées nouvelles du journal, sur celui déjà reçu
+		if int(s.get("logs_from", -2)) == _net_log_seq:
+			g.logs = add + g.logs
+			if g.logs.size() > Game.LOG_MAX:
+				g.logs.resize(Game.LOG_MAX)
+			_net_log_seq = int(s.get("logs_seq", -1))
+		elif not _net_resync:   # un envoi manqué : demander tout le journal
+			_net_resync = true
+			net.send_act("resync", [])
+	elif s.get("logs") is Array:
+		_net_log_seq = int(s.get("logs_seq", -1))
+		_net_resync = false
 	g.load_state(s)
 	g.popups = keep + s.get("popups", [])
 	ai_running = s.get("ai_running", false)
@@ -5103,7 +5156,7 @@ func _on_peer_back(peer: int, e: Dictionary) -> void:
 	g.popup("Retour", t, "info")
 	net.send_rejoin(peer, {"state": g.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": ctrl,
 		"id": game_id, "lead": lead_peer, "you": e})
-	_net_push(true)
+	_net_force = true
 	_refresh()
 	if not ai_running and not _halted():
 		await _run_ai()
