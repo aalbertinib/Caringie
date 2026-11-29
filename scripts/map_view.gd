@@ -30,10 +30,10 @@ var anim := true       # animations (réglage « Animations »)
 ## de gauche et de droite mangent une partie de la carte, main.gd le recalcule.
 var view_offset := Vector2.ZERO
 
-const BG := UI.BG
+var BG: Color = UI.BG          # suit la palette (instance créée après use_palette)
 const INK := UI.INK
 const GOLD := UI.GOLD
-const ETHER := UI.ETHER
+var ETHER: Color = UI.ETHER
 const SPRITE := 55.0   # taille des sprites, en pixels de la carte
 const BOX_MIN_PX := 17.0   # hauteur minimale à l'écran (canevas) de la case du nombre de compagnies
 const ZOOM_MAX := 3.5

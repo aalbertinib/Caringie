@@ -7,7 +7,7 @@ const UI = preload("res://scripts/ui_theme.gd")
 const Icons = preload("res://scripts/icons.gd")
 
 ## Sorte -> [icône, couleur du liseré].
-const KINDS := {"info": ["info", UI.MUTED], "ok": ["check", UI.SUCCESS], "warn": ["warn", UI.GOLD],
+var KINDS := {"info": ["info", UI.MUTED], "ok": ["check", UI.SUCCESS], "warn": ["warn", UI.GOLD],
 	"error": ["warn", UI.DANGER], "copy": ["copy", UI.SUCCESS]}
 
 var bottom := 90.0       # distance au bas du canevas (au-dessus de la barre du bas)
@@ -26,7 +26,7 @@ func _ready() -> void:
 	_pc.visible = false
 	add_child(_pc)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
+	h.add_theme_constant_override("separation", UI.SP_3)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pc.add_child(h)
 	_icon = TextureRect.new()
@@ -48,7 +48,7 @@ func show_msg(text: String, kind := "info") -> void:
 	var k: Array = KINDS.get(kind, KINDS.info)
 	_icon.texture = Icons.tex(k[0], 20, k[1])
 	_lbl.text = text
-	var sb := UI.box(Color("#0b0e14", 0.97), 8, Vector4(14, 10, 18, 10), UI.BORDER, 1)
+	var sb := UI.box(Color(UI.BG.darkened(0.3), 0.97), 8, Vector4(14, 10, 18, 10), UI.BORDER, 1)
 	sb.border_width_left = 4
 	sb.border_color = k[1]
 	sb.shadow_color = Color(0, 0, 0, 0.45)

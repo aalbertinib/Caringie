@@ -5,32 +5,84 @@ extends RefCounted
 ## les éléments inactifs. `tools/` n'en dépend pas ; vérifié par main.gd --shot.
 
 # --- Jetons de couleur ---------------------------------------------------------
-const BG := Color("#0f1219")        # fond de l'application, écran de mise en place
-const SURFACE := Color("#171b24")   # panneau latéral
-const CARD := Color("#1f2430")      # cartes, onglets actifs
-const RAISED := Color("#2a3040")    # boutons
-const RAISED_HI := Color("#36405a") # boutons survolés
-const SUNKEN := Color("#12151c")    # journal, barres vides
-const BORDER := Color("#3b4357")
-const TEXT := Color("#eef0f4")
-const MUTED := Color("#b3bbcb")     # texte secondaire
-const FAINT := Color("#9aa3b5")     # texte tertiaire (jamais sous 4,5:1 sur CARD)
-const DISABLED := Color("#8b93a5")  # texte des boutons inactifs (3:1 au moins)
+# Deux palettes (réglage « Thème ») : « parchemin », chaude, cadre de bronze autour de la
+# carte (par défaut) ; « sombre », l'ancienne, neutre. use_palette() les pose avant
+# build(). Contrastes vérifiés pour les deux : texte ≥ 4,5:1 sur SURFACE, CARD, RAISED.
+const PALETTES := {
+	"parchemin": {"BG": "#14110d", "SURFACE": "#1d1a16", "CARD": "#27221b", "RAISED": "#352d23",
+		"RAISED_HI": "#463a2b", "SUNKEN": "#15120e", "BORDER": "#5e4d33", "TEXT": "#f3ead8",
+		"MUTED": "#cdbfa2", "FAINT": "#b3a588", "DISABLED": "#9a8d74", "DANGER": "#f2907a",
+		"SUCCESS": "#8fd39a", "ETHER": "#c9a6f0"},
+	"sombre": {"BG": "#0f1219", "SURFACE": "#171b24", "CARD": "#1f2430", "RAISED": "#2a3040",
+		"RAISED_HI": "#36405a", "SUNKEN": "#12151c", "BORDER": "#3b4357", "TEXT": "#eef0f4",
+		"MUTED": "#b3bbcb", "FAINT": "#9aa3b5", "DISABLED": "#8b93a5", "DANGER": "#ef7f6b",
+		"SUCCESS": "#7ad39b", "ETHER": "#c09af2"},
+}
+const PALETTE_NAMES := {"parchemin": "Parchemin (chaud)", "sombre": "Sombre neutre"}
+static var palette := "sombre"
+static var BG := Color("#0f1219")        # fond de l'application, écran de mise en place
+static var SURFACE := Color("#171b24")   # panneau latéral
+static var CARD := Color("#1f2430")      # cartes, onglets actifs
+static var RAISED := Color("#2a3040")    # boutons
+static var RAISED_HI := Color("#36405a") # boutons survolés
+static var SUNKEN := Color("#12151c")    # journal, barres vides
+static var BORDER := Color("#3b4357")
+static var TEXT := Color("#eef0f4")
+static var MUTED := Color("#b3bbcb")     # texte secondaire
+static var FAINT := Color("#9aa3b5")     # texte tertiaire (jamais sous 4,5:1 sur CARD)
+static var DISABLED := Color("#8b93a5")  # texte des boutons inactifs (3:1 au moins)
+static var DANGER := Color("#ef7f6b")
+static var SUCCESS := Color("#7ad39b")
+static var ETHER := Color("#c09af2")
+# communs aux deux palettes
 const GOLD := Color("#e3ad4e")      # accent : titres, action principale
 const GOLD_HI := Color("#f0c26c")
 const GOLD_INK := Color("#1b1407")  # texte posé sur l'or
-const DANGER := Color("#ef7f6b")
-const SUCCESS := Color("#7ad39b")
-const ETHER := Color("#c09af2")
 const INK := Color("#1d1208")       # encre de la carte
 const IVORY := Color("#f7f0de")     # noms clairs sur les provinces sombres
+const PARCHMENT := Color("#e9dcc0") # cartes de lecture longue (événements, règles)
+const PARCHMENT_INK := Color("#2a1d10")
+
+
+## Pose une palette (PALETTES) ; à appeler avant build().
+static func use_palette(name: String) -> void:
+	if not PALETTES.has(name):
+		name = "parchemin"
+	palette = name
+	var p: Dictionary = PALETTES[name]
+	BG = Color(p.BG)
+	SURFACE = Color(p.SURFACE)
+	CARD = Color(p.CARD)
+	RAISED = Color(p.RAISED)
+	RAISED_HI = Color(p.RAISED_HI)
+	SUNKEN = Color(p.SUNKEN)
+	BORDER = Color(p.BORDER)
+	TEXT = Color(p.TEXT)
+	MUTED = Color(p.MUTED)
+	FAINT = Color(p.FAINT)
+	DISABLED = Color(p.DISABLED)
+	DANGER = Color(p.DANGER)
+	SUCCESS = Color(p.SUCCESS)
+	ETHER = Color(p.ETHER)
+
+
+# --- Espacements et rayons (échelle unique) ------------------------------------
+const SP_1 := 4
+const SP_2 := 8
+const SP_3 := 12
+const SP_4 := 16
+const SP_5 := 24
+const SP_6 := 32
+const R_CTRL := 4    # boutons, champs, puces
+const R_CARD := 8    # cartes, panneaux, fenêtres
 
 # --- Tailles de texte (canevas 1600×900) ----------------------------------------
+# rapport ~1,25 entre les niveaux ; 14 px reste la taille minimale du texte
 const FS_SMALL := 14
-const FS_BODY := 15
-const FS_H3 := 17
-const FS_H2 := 20
-const FS_H1 := 26
+const FS_BODY := 16
+const FS_H3 := 18
+const FS_H2 := 22
+const FS_H1 := 28
 const FS_HERO := 44
 
 static var serif: Font
@@ -140,10 +192,10 @@ static func box(bg: Color, radius := 6, pad := Vector4(12, 8, 12, 8), border := 
 
 static func _button(th: Theme, type: String, bg: Color, hi: Color, fg: Color, fg_hi: Color, border: Color) -> void:
 	var pad := Vector4(12, 7, 12, 7)
-	th.set_stylebox("normal", type, box(bg, 6, pad, border, 1))
-	th.set_stylebox("hover", type, box(hi, 6, pad, border.lightened(0.2), 1))
-	th.set_stylebox("pressed", type, box(hi.darkened(0.15), 6, pad, GOLD, 1))
-	th.set_stylebox("hover_pressed", type, box(hi, 6, pad, GOLD, 1))
+	th.set_stylebox("normal", type, box(bg, R_CTRL, pad, border, 1))
+	th.set_stylebox("hover", type, box(hi, R_CTRL, pad, border.lightened(0.2), 1))
+	th.set_stylebox("pressed", type, box(hi.darkened(0.15), R_CTRL, pad, GOLD, 1))
+	th.set_stylebox("hover_pressed", type, box(hi, R_CTRL, pad, GOLD, 1))
 	th.set_stylebox("disabled", type, box(Color(RAISED, 0.45), 6, pad, Color(BORDER, 0.5), 1))
 	var focus := box(Color(0, 0, 0, 0), 6, pad, GOLD_HI, 2)
 	focus.draw_center = false
@@ -187,8 +239,8 @@ static func build() -> Theme:
 		sb.content_margin_top = 4
 		sb.content_margin_bottom = 4
 		th.set_stylebox(st, "ChipButton", sb)
-	th.set_stylebox("pressed", "ChipButton", box(CARD, 6, Vector4(6, 4, 6, 4), GOLD, 3))
-	th.set_stylebox("hover_pressed", "ChipButton", box(CARD, 6, Vector4(6, 4, 6, 4), GOLD_HI, 3))
+	th.set_stylebox("pressed", "ChipButton", box(CARD, R_CTRL, Vector4(6, 4, 6, 4), GOLD, 3))
+	th.set_stylebox("hover_pressed", "ChipButton", box(CARD, R_CTRL, Vector4(6, 4, 6, 4), GOLD_HI, 3))
 
 	# cases à cocher : survol discret, texte clair
 	for t in ["CheckBox", "CheckButton"]:
@@ -210,8 +262,8 @@ static func build() -> Theme:
 	th.set_icon("checked_disabled", "CheckBox", _check_icon(true, Color(DISABLED, 0.8)))
 
 	# onglets
-	th.set_stylebox("panel", "TabContainer", box(CARD, 6, Vector4(12, 12, 12, 12)))
-	th.set_stylebox("tab_selected", "TabContainer", box(CARD, 6, Vector4(14, 7, 14, 7), GOLD, 0))
+	th.set_stylebox("panel", "TabContainer", box(CARD, R_CARD, Vector4(12, 12, 12, 12)))
+	th.set_stylebox("tab_selected", "TabContainer", box(CARD, R_CTRL, Vector4(14, 7, 14, 7), GOLD, 0))
 	var sel: StyleBoxFlat = th.get_stylebox("tab_selected", "TabContainer")
 	sel.border_width_top = 3
 	sel.border_color = GOLD
@@ -229,9 +281,9 @@ static func build() -> Theme:
 	# barres de défilement fines
 	for t in ["VScrollBar", "HScrollBar"]:
 		th.set_stylebox("scroll", t, box(Color(0, 0, 0, 0), 4, Vector4(3, 3, 3, 3)))
-		th.set_stylebox("grabber", t, box(BORDER, 4, Vector4(3, 3, 3, 3)))
-		th.set_stylebox("grabber_highlight", t, box(BORDER.lightened(0.25), 4, Vector4(3, 3, 3, 3)))
-		th.set_stylebox("grabber_pressed", t, box(GOLD, 4, Vector4(3, 3, 3, 3)))
+		th.set_stylebox("grabber", t, box(BORDER, R_CTRL, Vector4(3, 3, 3, 3)))
+		th.set_stylebox("grabber_highlight", t, box(BORDER.lightened(0.25), R_CTRL, Vector4(3, 3, 3, 3)))
+		th.set_stylebox("grabber_pressed", t, box(GOLD, R_CTRL, Vector4(3, 3, 3, 3)))
 
 	# texte riche (en-tête, journal)
 	th.set_color("default_color", "RichTextLabel", TEXT)
@@ -239,7 +291,7 @@ static func build() -> Theme:
 	th.set_font("bold_font", "RichTextLabel", serif_bold)
 
 	# champ de saisie (recherche dans les règles)
-	th.set_stylebox("normal", "LineEdit", box(SUNKEN, 6, Vector4(10, 6, 10, 6), BORDER, 1))
+	th.set_stylebox("normal", "LineEdit", box(SUNKEN, R_CTRL, Vector4(10, 6, 10, 6), BORDER, 1))
 	th.set_stylebox("focus", "LineEdit", box(Color(0, 0, 0, 0), 6, Vector4(10, 6, 10, 6), GOLD, 1))
 	th.set_color("font_color", "LineEdit", TEXT)
 	th.set_color("font_placeholder_color", "LineEdit", FAINT)
@@ -247,12 +299,12 @@ static func build() -> Theme:
 	th.set_color("selection_color", "LineEdit", Color(GOLD, 0.35))
 
 	# jauges d'Influence
-	th.set_stylebox("background", "ProgressBar", box(SUNKEN, 4, Vector4(0, 0, 0, 0), BORDER, 1))
-	th.set_stylebox("fill", "ProgressBar", box(GOLD, 4, Vector4(0, 0, 0, 0)))
+	th.set_stylebox("background", "ProgressBar", box(SUNKEN, R_CTRL, Vector4(0, 0, 0, 0), BORDER, 1))
+	th.set_stylebox("fill", "ProgressBar", box(GOLD, R_CTRL, Vector4(0, 0, 0, 0)))
 	th.set_color("font_color", "ProgressBar", TEXT)
 
 	# fenêtres (dialogues intégrés) et infobulles
-	var win := box(CARD, 8, Vector4(16, 36, 16, 16), GOLD, 1)
+	var win := box(CARD, R_CARD, Vector4(16, 36, 16, 16), GOLD, 1)
 	win.expand_margin_top = 30
 	th.set_stylebox("embedded_border", "Window", win)
 	th.set_stylebox("embedded_unfocused_border", "Window", win)
@@ -260,7 +312,7 @@ static func build() -> Theme:
 	th.set_font("title_font", "Window", serif_bold)
 	th.set_font_size("title_font_size", "Window", FS_H3)
 	th.set_stylebox("panel", "AcceptDialog", box(CARD, 0, Vector4(8, 8, 8, 8)))
-	th.set_stylebox("panel", "TooltipPanel", box(Color("#0b0e14"), 6, Vector4(10, 8, 10, 8), BORDER, 1))
+	th.set_stylebox("panel", "TooltipPanel", box(BG.darkened(0.3), R_CTRL, Vector4(10, 8, 10, 8), BORDER, 1))
 	th.set_color("font_color", "TooltipLabel", TEXT)
 	th.set_font_size("font_size", "TooltipLabel", FS_SMALL)
 
@@ -273,11 +325,47 @@ static func build() -> Theme:
 
 	# cartes
 	th.set_type_variation("Card", "PanelContainer")
-	th.set_stylebox("panel", "Card", box(CARD, 8, Vector4(14, 12, 14, 12), BORDER, 1))
+	th.set_stylebox("panel", "Card", box(CARD, R_CARD, Vector4(14, 12, 14, 12), BORDER, 1))
 	th.set_type_variation("Sunken", "PanelContainer")
-	th.set_stylebox("panel", "Sunken", box(SUNKEN, 6, Vector4(10, 8, 10, 8), BORDER, 1))
+	th.set_stylebox("panel", "Sunken", box(SUNKEN, R_CARD, Vector4(10, 8, 10, 8), BORDER, 1))
 	th.set_type_variation("Overlay", "PanelContainer")
-	th.set_stylebox("panel", "Overlay", box(Color(BG, 0.9), 6, Vector4(14, 6, 14, 6), GOLD, 1))
+	th.set_stylebox("panel", "Overlay", box(Color(BG, 0.9), R_CARD, Vector4(14, 6, 14, 6), GOLD, 1))
+	# carte de lecture : parchemin clair, encre brune (Premiers pas, événements)
+	th.set_type_variation("ParchmentCard", "PanelContainer")
+	th.set_stylebox("panel", "ParchmentCard", box(PARCHMENT, R_CARD, Vector4(16, 12, 16, 12), GOLD.darkened(0.35), 1))
+	_label_var(th, "ParchmentLabel", PARCHMENT_INK, FS_BODY, null)
+	_label_var(th, "ParchmentHeading", PARCHMENT_INK, FS_H3, serif_bold)
+	th.set_type_variation("ParchmentButton", "Button")
+	_button(th, "ParchmentButton", Color(0, 0, 0, 0), Color(PARCHMENT_INK, 0.1), PARCHMENT_INK, PARCHMENT_INK, Color(0, 0, 0, 0))
+
+	# composants
+	_label_var(th, "StatValue", TEXT, FS_H2, serif_bold)   # chiffre de la barre du haut
+	th.set_type_variation("Badge", "Label")                 # pastille : compteurs, « 1 act. »
+	th.set_color("font_color", "Badge", GOLD_INK)
+	th.set_font_size("font_size", "Badge", FS_SMALL)
+	th.set_stylebox("normal", "Badge", box(GOLD, R_CTRL, Vector4(6, 0, 6, 0)))
+	# bouton à icône (barre du bas, mise en place, sons) : fond discret, icône teintée
+	th.set_type_variation("IconButton", "Button")
+	_button(th, "IconButton", Color(RAISED, 0.55), RAISED_HI, TEXT, Color.WHITE, Color(BORDER, 0.6))
+	th.set_color("icon_normal_color", "IconButton", MUTED)
+	th.set_color("icon_hover_color", "IconButton", Color.WHITE)
+	th.set_color("icon_pressed_color", "IconButton", GOLD_HI)
+	th.set_color("icon_hover_pressed_color", "IconButton", GOLD_HI)
+	th.set_color("icon_focus_color", "IconButton", TEXT)
+	# pastille d'alerte (bandeau sous la barre du haut) : ronde, icône or
+	th.set_type_variation("AlertButton", "Button")
+	_button(th, "AlertButton", Color(SURFACE, 0.94), RAISED_HI, TEXT, Color.WHITE, GOLD.darkened(0.2))
+	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
+		var sb: StyleBoxFlat = th.get_stylebox(st, "AlertButton").duplicate()
+		sb.set_corner_radius_all(20)
+		sb.content_margin_left = 8
+		sb.content_margin_right = 10
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+		th.set_stylebox(st, "AlertButton", sb)
+	th.set_color("icon_normal_color", "AlertButton", GOLD_HI)
+	th.set_color("icon_hover_color", "AlertButton", Color.WHITE)
+	th.set_font_size("font_size", "AlertButton", FS_SMALL)
 	return th
 
 

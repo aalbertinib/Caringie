@@ -62,6 +62,8 @@ var ctx                        # HudPanel : province ou héros choisi
 var ctx_box: VBoxContainer
 var ctx_foot: VBoxContainer    # pied de la carte de la sélection, hors défilement
 var _ctx_by_pop := false       # carte de la sélection masquée le temps d'une fenêtre centrale
+var _steps_open := false      # « Premiers pas » déplié après le premier tour
+var _hid_by_pop: Array = []    # panneaux de côté que la fenêtre centrale couvrait : masqués, puis rendus
 var recap: Array = []          # entrées du journal des autres maisons depuis mon dernier tour
 var _recap_top = null          # entrée du journal la plus récente à la fin de mon tour
 var _recap_flash_on := false   # la carte teinte les provinces du résumé
@@ -98,7 +100,7 @@ var settings_panel             # HudPanel « Paramètres » (mise en place et je
 ## Réglages du joueur (SETTINGS_FILE) ; valeurs par défaut ici.
 var cfg := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
-	"scale_mode": "fit", "text": "net", "tip_delay": 0.5, "volume": 0.7, "anim": true,
+	"scale_mode": "fit", "text": "net", "tip_delay": 0.5, "volume": 0.7, "mute": false, "anim": true, "palette": "parchemin",
 	"follow_sel": true, "tutorial_ask": true, "tutorial_done": false}
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
 var scale_note: Label          # Paramètres : taille de l'interface réellement appliquée
@@ -184,7 +186,7 @@ const NET_ACTS := {
 }
 const MODAL_KINDS := ["event", "end"]   # les autres messages vont en notification
 const WAR_KINDS := ["battle", "conquest", "duel"]
-const KIND_COL := {"battle": UI.DANGER, "conquest": UI.GOLD, "duel": UI.GOLD,
+var KIND_COL := {"battle": UI.DANGER, "conquest": UI.GOLD, "duel": UI.GOLD,
 	"quest": UI.GOLD, "influence": UI.ETHER, "event": UI.ETHER}
 const TOP_H := 84.0       # hauteur réservée à la barre du haut (marge comprise)
 const DOCK_H := 66.0      # hauteur réservée à la barre du bas (marge comprise) : la sélection s'ouvre au-dessus
@@ -198,7 +200,7 @@ const SETUP_W := 1340.0   # largeur de canevas sous laquelle les cadres de la mi
 const SMALL_H := 800.0     # hauteur de canevas sous laquelle le journal démarre replié (sans disposition gardée)
 const CTX_W := 440.0
 const CTX_H := 410.0
-const JOURNAL_W := 380.0
+const JOURNAL_W := 410.0
 const JOURNAL_H := 300.0
 const ORD_W := 330.0      # panneau des ordres, à droite sous le journal
 const ORD_H := 270.0
@@ -214,6 +216,7 @@ const OPT := {
 	"scale_mode": [["fit", "Suit la fenêtre"], ["native", "Pixels de l'écran (le plus net)"]],
 	"text": [["net", "Net (recommandé)"], ["lisse", "Lisse"], ["lcd", "Écran LCD (sous-pixels)"], ["msdf", "Vectoriel (MSDF)"]],
 	"tip_delay": [[0.05, "Immédiat"], [0.25, "Rapide"], [0.5, "Normal"], [0.9, "Lent"], [1.5, "Très lent"]],
+	"palette": [["parchemin", "Parchemin (chaud)"], ["sombre", "Sombre neutre"]],
 	"volume": [[0.0, "Muet"], [0.25, "25 %"], [0.5, "50 %"], [0.7, "70 %"], [1.0, "100 %"]],
 	"opacity": [[0.75, "75 %"], [0.85, "85 %"], [0.96, "96 %"], [1.0, "Opaque"]],
 	"portrait": [[44, "Petits"], [64, "Moyens"], [84, "Grands"]],
@@ -251,9 +254,10 @@ var _terms := {}   # terme -> [description, section] (index construit à la dema
 
 
 func _ready() -> void:
-	get_window().theme = UI.build()
 	var targs := OS.get_cmdline_user_args()
-	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--autotest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest")))
+	UI.use_palette(_peek_palette(targs))
+	get_window().theme = UI.build()
+	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest")))
 	var w := get_window()
 	if DisplayServer.get_name() != "headless":
 		var scr := DisplayServer.screen_get_usable_rect(w.current_screen).size
@@ -300,6 +304,10 @@ func _ready() -> void:
 		_shot()
 	if "--shot-sizes" in args:
 		_shot_sizes()
+	if "--shot-panels" in args:
+		_shot_panels()
+	if "--shot-catalog" in args:
+		_shot_catalog()
 	var test := false
 	for arg in args:
 		if arg == "--nettest-resume" or arg.begins_with("--nettest-host"):
@@ -544,6 +552,137 @@ func _shot_sizes() -> void:
 	get_tree().quit()
 
 
+## Contrôle des fenêtres (godot -- --shot-panels) : chaque panneau et chaque fenêtre
+## centrale ouverts tour à tour, à deux tailles d'interface ; signale ceux qui sortent
+## de l'écran ou dépassent la taille voulue (contenu plus grand que le panneau).
+func _shot_panels() -> void:
+	layout_io = false
+	var dir := OS.get_user_data_dir()
+	var w := get_window()
+	w.size = Vector2i(1280, 720)
+	pick_house = "ceste"
+	pick_heroes = {"str": true, "cha": true}
+	ai_fast = true
+	await _start_game()
+	for f in [1.0, 1.5]:
+		cfg.scale = f
+		_apply_settings()
+		await _frames(5)
+		var views := [["province", func(): _go_capital()],
+			["héros", func(): _show_hero(g.heroes.filter(func(h): return h.fac == me)[0].id)],
+			["résumé", func(): ctx_kind = "recap"; _refresh()]]
+		for k in pops:
+			views.append([k, func(): _set_panel(k, true)])
+		for vw in views:
+			vw[1].call()
+			await _frames(6)
+			var bad := []
+			for p in _panels():
+				if not p.visible:
+					continue
+				var r: Rect2 = p.get_global_rect()
+				var e: Vector2 = p._eff()
+				if not get_viewport_rect().encloses(r.grow(-1)):
+					bad.append("%s hors de l'écran %s" % [p.key, r])
+				if not p.collapsed and (r.size.x > e.x + 1 or r.size.y > e.y + 1):
+					bad.append("%s %s au lieu de %s (min %s : %s)" % [p.key, r.size.round(), e.round(), p.get_combined_minimum_size(), p.body.get_children().map(func(c): return "%s %s" % [c.get_class(), c.get_combined_minimum_size()])])
+			print("×%.2f %s : %s" % [f, vw[0], ", ".join(bad) if not bad.is_empty() else "ok"])
+			get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_%d_%s.png" % [int(f * 100), vw[0]])
+			if open_pop != "":
+				_close_pop()
+	get_tree().quit()
+
+
+## Catalogue du système de design (godot -- --shot-catalog) : jetons de couleur, tailles
+## de texte, composants, dans les deux palettes ; shot_catalog_<palette>.png.
+func _shot_catalog() -> void:
+	var dir := OS.get_user_data_dir()
+	get_window().size = Vector2i(1600, 900)
+	for pal in UI.PALETTES:
+		UI.use_palette(pal)
+		get_window().theme = UI.build()
+		var root := PanelContainer.new()
+		root.add_theme_stylebox_override("panel", UI.box(UI.BG, 0, Vector4(24, 20, 24, 20)))
+		ov_root.add_child(root)
+		root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", UI.SP_3)
+		root.add_child(v)
+		v.add_child(_label("Catalogue · %s" % UI.PALETTE_NAMES[pal], "TitleLabel"))
+		var sw := HFlowContainer.new()
+		v.add_child(sw)
+		for k in ["BG", "SURFACE", "CARD", "RAISED", "RAISED_HI", "SUNKEN", "BORDER", "TEXT", "MUTED", "FAINT", "DISABLED", "DANGER", "SUCCESS", "ETHER"]:
+			var c := Color(UI.PALETTES[pal][k])
+			var pc := PanelContainer.new()
+			pc.add_theme_stylebox_override("panel", UI.box(c, UI.R_CTRL, Vector4(8, 26, 8, 4), UI.BORDER, 1))
+			pc.custom_minimum_size = Vector2(98, 0)
+			var l := _nowrap(_label(k.to_lower(), "MutedLabel", UI.ink_on(c)))
+			pc.add_child(l)
+			sw.add_child(pc)
+		var ty := HBoxContainer.new()
+		ty.add_theme_constant_override("separation", UI.SP_5)
+		v.add_child(ty)
+		for vr in ["TitleLabel", "HeadingLabel", "StatValue", "BodyLabel", "MutedLabel", "SectionLabel"]:
+			ty.add_child(_nowrap(_label(vr, vr)))
+		var bt := HBoxContainer.new()
+		bt.add_theme_constant_override("separation", UI.SP_2)
+		v.add_child(bt)
+		for vr in ["", "PrimaryButton", "DangerButton", "FlatButton", "ChipButton"]:
+			bt.add_child(_btn(vr if vr != "" else "Button", func(): pass, "", "", vr))
+		bt.add_child(_btn("Inactif", func(): pass, "Raison du refus"))
+		var ib := _icon_btn("sound", "IconButton", "")
+		bt.add_child(ib)
+		var al := Button.new()
+		al.theme_type_variation = "AlertButton"
+		al.icon = Icons.tex("attack", 18, Color.WHITE)
+		al.text = "AlertButton"
+		bt.add_child(al)
+		var bd := _nowrap(_label("Badge 3", "Badge"))
+		bd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		bt.add_child(bd)
+		var cards := HBoxContainer.new()
+		cards.add_theme_constant_override("separation", UI.SP_4)
+		v.add_child(cards)
+		var c1 := _card(cards)
+		c1.add_child(_label("Card", "HeadingLabel"))
+		c1.add_child(_label("Texte courant sur une carte.", "BodyLabel"))
+		var c2 := _card(cards, UI.GOLD)
+		c2.add_child(_label("Card + liseré", "HeadingLabel"))
+		c2.add_child(_label("Accent de maison ou d'or.", "MutedLabel"))
+		var pp := PanelContainer.new()
+		pp.theme_type_variation = "ParchmentCard"
+		cards.add_child(pp)
+		var pv := VBoxContainer.new()
+		pp.add_child(pv)
+		pv.add_child(_label("ParchmentCard", "ParchmentHeading"))
+		pv.add_child(_label("Lecture longue, encre brune.", "ParchmentLabel"))
+		pv.add_child(_btn("ParchmentButton", func(): pass, "", "", "ParchmentButton"))
+		var sk := PanelContainer.new()
+		sk.theme_type_variation = "Sunken"
+		sk.add_child(_label("Sunken", "MutedLabel"))
+		cards.add_child(sk)
+		var le := LineEdit.new()
+		le.placeholder_text = "LineEdit"
+		le.custom_minimum_size = Vector2(220, 0)
+		cards.add_child(le)
+		var sp := HBoxContainer.new()
+		v.add_child(sp)
+		for n in [UI.SP_1, UI.SP_2, UI.SP_3, UI.SP_4, UI.SP_5, UI.SP_6]:
+			var r := ColorRect.new()
+			r.color = UI.GOLD
+			r.custom_minimum_size = Vector2(n, 16)
+			sp.add_child(r)
+			var gap := Control.new()
+			gap.custom_minimum_size = Vector2(UI.SP_3, 0)
+			sp.add_child(gap)
+		await _frames(6)
+		get_viewport().get_texture().get_image().save_png(dir + "/shot_catalog_%s.png" % pal)
+		print("catalogue %s : shot_catalog_%s.png" % [pal, pal])
+		root.queue_free()
+		await _frames(2)
+	get_tree().quit()
+
+
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
@@ -759,7 +898,7 @@ func _offer_tutorial() -> void:
 	d.ok_button_text = "Suivre le tutoriel"
 	d.cancel_button_text = "Pas maintenant"
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", UI.SP_3)
 	var l := _label("Une visite guidée de l'interface sur cette partie : la carte, les ressources, recruter, déplacer, attaquer, les héros, la fin du tour. Environ 5 minutes ; tu joues pendant qu'il explique.%s" % ("" if not cfg.tutorial_done else "\n\nTu l'as déjà suivi une fois."))
 	l.custom_minimum_size = Vector2(440, 0)
 	v.add_child(l)
@@ -846,7 +985,7 @@ func _tutorial_steps() -> Array:
 		"target": func(): return _rect(heroes_hud), "wait": func(): return ctx_kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "Ces boutons ouvrent l'Influence (paliers auprès des autres maisons : alliance, intégration) et la Partie (classement, quêtes, événements). Survole un bouton de la barre du bas pour son nom et son raccourci.", "target": func(): return _dock_rect("inf").merge(_dock_rect("info"))})
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_hud)})
-	st.append({"t": "La barre du bas", "b": "Ouvre et ferme chaque panneau (raccourcis 1 à 6, O pour les Ordres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. H masque tout.", "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
+	st.append({"t": "La barre du bas", "b": "Ouvre et ferme chaque panneau (raccourcis 1 à 6, O pour les Ordres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. H masque tout, M coupe les sons. Règles (F1) et Paramètres (F10) sont aussi dans le menu (Échap).", "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
 	st.append({"t": "Finir le tour", "b": "Ici : ce qu'il te reste et les actions encore possibles (un clic y mène), puis « Fin du tour » (Entrée). Ctrl+Z annule une action sans dé. Le bouton pulse quand tout est joué.", "target": func(): return _rect(end_v)})
 	st.append({"t": "Le menu", "b": "Échap ouvre le menu : reprendre, règles, paramètres (taille de l'interface, rendu du texte, sons, animations, vitesse des infobulles…), ce tutoriel, sauvegarder, menu principal, quitter.\n\nÀ toi de jouer !"})
 	return st
@@ -1043,15 +1182,33 @@ func _card(parent: Node, accent = null) -> VBoxContainer:
 	pc.theme_type_variation = "Card"
 	if accent != null:
 		# même boîte que la variation « Card », liseré gauche à la couleur donnée
-		var sb := UI.box(UI.CARD, 8, Vector4(14, 12, 14, 12), UI.BORDER, 1)
+		var sb := UI.box(UI.CARD, UI.R_CARD, Vector4(14, 12, 14, 12), UI.BORDER, 1)
 		sb.border_width_left = 4
 		sb.border_color = accent
 		pc.add_theme_stylebox_override("panel", sb)
 	parent.add_child(pc)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", UI.SP_2)
 	pc.add_child(v)
 	return v
+
+
+## En-tête de maison : l'emblème de la maison (forme, couleur) devant le titre ;
+## sans maison (province neutre), le titre seul.
+func _faction_title(parent: Node, fid: String, text: String) -> void:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", UI.SP_2)
+	parent.add_child(h)
+	if fid != "" and g != null and g.players.has(fid):
+		var em := Control.new()
+		em.custom_minimum_size = Vector2(26, 26)
+		em.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		em.tooltip_text = "Maison %s" % g.fname(fid)
+		em.draw.connect(func(): Look.draw_emblem(em, fid, em.size / 2.0, 11.0, Look.col(fid), UI.BG))
+		h.add_child(em)
+	var t := _label(text, "TitleLabel")
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(t)
 
 
 ## Panneau flottant au-dessus de la carte : fond sombre presque opaque, bord fin.
@@ -1072,6 +1229,8 @@ func _rich(t: String) -> RichTextLabel:
 	r.text = t
 	r.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
 	r.add_theme_color_override("default_color", UI.MUTED)
+	r.meta_underlined = false
+	r.meta_clicked.connect(_on_rule_meta)
 	return r
 
 
@@ -1191,7 +1350,19 @@ func _bbh(text: String, key: String) -> String:
 	var t := _tip(key).replace("\"", "'").replace("]", ")").replace("[", "(")
 	if t == "":
 		return text
+	if _tip_sec(key) != "":
+		t += " — Clic : la règle"
+		return "[url=regle:%s][hint=\"%s\"][u]%s[/u][/hint][/url]" % [key, t, text]
 	return "[hint=\"%s\"][u]%s[/u][/hint]" % [t, text]
+
+
+## Clic sur un terme souligné d'un texte riche (_bbh) : la section de la règle.
+func _on_rule_meta(meta) -> void:
+	var m := str(meta)
+	if m.begins_with("regle:"):
+		var sec := _tip_sec(m.substr(6))
+		if sec != "":
+			_open_rules(sec)
 
 
 # --- Règles -------------------------------------------------------------------
@@ -1205,12 +1376,12 @@ func _build_rules(parent: Control, y := 0.0):
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 14)
+	h.add_theme_constant_override("separation", UI.SP_4)
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	p.body.add_child(h)
 	var left := VBoxContainer.new()
 	left.custom_minimum_size = Vector2(230, 0)
-	left.add_theme_constant_override("separation", 6)
+	left.add_theme_constant_override("separation", UI.SP_2)
 	h.add_child(left)
 	rules_search = LineEdit.new()
 	rules_search.placeholder_text = "Chercher : ravitailler, palier…"
@@ -1322,6 +1493,36 @@ func _open_rules(title := "") -> void:
 
 # --- Paramètres ---------------------------------------------------------------
 
+## Palette à poser avant de construire le thème : celle des réglages, ou --palette=nom
+## (captures), sinon le parchemin.
+func _peek_palette(targs: PackedStringArray) -> String:
+	for a in targs:
+		if a.begins_with("--palette="):
+			return a.get_slice("=", 1)
+	var cf := ConfigFile.new()
+	if not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs) and cf.load(SETTINGS_FILE) == OK:
+		cfg.palette = str(cf.get_value("ui", "palette", "parchemin"))
+	return cfg.palette
+
+
+## Change de thème en jeu : nouveau thème, puis l'écran en cours reconstruit
+## (Paramètres rouverts) pour que chaque contrôle reprenne les couleurs.
+func _apply_palette() -> void:
+	UI.use_palette(cfg.palette)
+	var th := UI.build()
+	get_window().theme = th
+	if ov_root:
+		ov_root.theme = th
+	if g == null:
+		_build_setup()
+		if settings_panel:
+			settings_panel.set_open(true)
+	else:
+		_build_game_ui()
+		_set_panel("settings", true)
+	sfx.play("confirm")
+
+
 func _load_settings() -> void:
 	var cf := ConfigFile.new()
 	if settings_io and cf.load(SETTINGS_FILE) == OK:
@@ -1360,7 +1561,11 @@ func _apply_settings() -> void:
 			ov_root.theme = th
 	ProjectSettings.set_setting("gui/timers/tooltip_delay_sec", cfg.tip_delay)   # fenêtres créées ensuite
 	if sfx:
-		sfx.volume = cfg.volume
+		sfx.volume = 0.0 if cfg.mute else cfg.volume
+	for b in mute_btns:
+		if is_instance_valid(b):
+			b.icon = Icons.tex("mute" if _silent() else "sound", 22, Color.WHITE)
+			b.set_pressed_no_signal(_silent())
 	if fx:
 		fx.anim = cfg.anim
 		snack.anim = cfg.anim
@@ -1409,6 +1614,12 @@ func _stack_setup() -> void:
 
 func _set_cfg(k: String, v) -> void:
 	cfg[k] = v
+	if k == "palette":
+		_save_settings()
+		_apply_palette.call_deferred()
+		return
+	if k == "volume":
+		cfg.mute = false   # choisir un volume rétablit les sons
 	if k == "confirm_end":
 		end_ask = v
 	if k == "tip_delay":
@@ -1417,6 +1628,35 @@ func _set_cfg(k: String, v) -> void:
 	_save_settings()
 	if k == "volume" and sfx:
 		sfx.play("confirm")
+
+
+## Sons coupés : bouton haut-parleur (barre du bas, mise en place) ou touche M.
+var mute_btns: Array = []
+func _silent() -> bool:
+	return cfg.mute or cfg.volume <= 0.001
+
+
+func _toggle_mute() -> void:
+	if _silent():
+		cfg.mute = false
+		if cfg.volume <= 0.001:
+			cfg.volume = 0.7
+	else:
+		cfg.mute = true
+	_apply_settings()
+	_save_settings()
+	sfx.play("confirm")
+	if is_instance_valid(snack):
+		snack.show_msg("Sons coupés (M pour les rétablir)" if _silent() else "Sons rétablis")
+
+
+func _mute_btn() -> Button:
+	var b := _icon_btn("mute" if _silent() else "sound", "Couper ou rétablir les sons", "Coupe tous les bruitages ; le volume choisi dans les Paramètres revient au rétablissement.", "M")
+	b.toggle_mode = true
+	b.set_pressed_no_signal(_silent())
+	b.toggled.connect(func(_on): _toggle_mute())
+	mute_btns.append(b)
+	return b
 
 
 ## Réglages que Godot ne lit qu'au lancement (délai des infobulles) : fichier lu par
@@ -1433,7 +1673,7 @@ func _write_engine_cfg() -> void:
 ## Liste de choix d'un réglage (OPT[k]) ; la valeur la plus proche est cochée.
 func _cfg_option(parent: Node, k: String, title: String, tip: String) -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	row.add_theme_constant_override("separation", UI.SP_3)
 	parent.add_child(row)
 	var l := _label(title)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1475,6 +1715,8 @@ func _build_settings(parent: Control, y := 0.0):
 	p.visible = false
 	var v := _scroll(p.body)
 	_section(v, "Affichage")
+	_cfg_option(v, "palette", "Thème", "Parchemin : panneaux chauds, cadre de bronze autour de la carte.
+Sombre neutre : l'ancien thème, gris-bleu.")
 	_cfg_check(v, "fullscreen", "Plein écran", "Basculer entre fenêtre et plein écran")
 	_cfg_option(v, "scale_mode", "Mise à l'échelle", "Suit la fenêtre : l'interface grandit avec la fenêtre.\nPixels de l'écran : un pixel de l'interface est un pixel de l'écran (selon sa mise à l'échelle) ; le texte est le plus net, la taille se règle ci-dessous jusqu'à 200 %.")
 	_cfg_option(v, "scale", "Taille de l'interface", "Agrandit ou réduit tout l'affichage (texte, panneaux, carte)")
@@ -1486,7 +1728,7 @@ func _build_settings(parent: Control, y := 0.0):
 	_cfg_check(v, "emblems", "Repères de forme des maisons sur la carte", "Une forme par maison (rond, carré, triangle…) près de ses pions : les maisons se distinguent sans la couleur")
 	_cfg_option(v, "portrait", "Portraits des héros", "Petits portraits : plus de héros tiennent dans le panneau Héros")
 	_section(v, "Sons et animations")
-	_cfg_option(v, "volume", "Volume des sons", "Bruitages de l'interface et de la carte (créés par le jeu, sans fichier)")
+	_cfg_option(v, "volume", "Volume des sons", "Bruitages de l'interface et de la carte (créés par le jeu, sans fichier). M ou le haut-parleur de la barre du bas les coupe d'un coup.")
 	_cfg_check(v, "anim", "Animations", "Apparitions des panneaux, figurines qui marchent, éclats des batailles, chiffres flottants, glissement de la carte. Décoché : tout est instantané.")
 	_cfg_check(v, "follow_sel", "Recentrer la carte sur la sélection", "Choisir une province ou un héros rapproche la carte et la centre dessus (si elle est trop loin ou sous un panneau)")
 	_section(v, "Aide")
@@ -1554,7 +1796,7 @@ func _scroll(parent: Node) -> VBoxContainer:
 	parent.add_child(sc)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", UI.SP_2)
 	sc.add_child(v)
 	return v
 
@@ -1599,19 +1841,19 @@ func _build_setup() -> void:
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.add_child(center)
 	var cols := BoxContainer.new()   # côte à côte ; l'une sous l'autre si le canevas est étroit
-	cols.add_theme_constant_override("separation", 16)
+	cols.add_theme_constant_override("separation", UI.SP_4)
 	center.add_child(cols)
 	setup_cols = cols
 	_stack_setup()
 	var v := _card(cols)
 	v.custom_minimum_size = Vector2(820, 0)
-	v.add_theme_constant_override("separation", 10)
+	v.add_theme_constant_override("separation", UI.SP_3)
 	var eyebrow := HBoxContainer.new()
 	v.add_child(eyebrow)
 	var eb := _label("TIR-MIEDROLLION · ROYAUME DE CARINGIE", "SectionLabel")
 	eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	eyebrow.add_child(eb)
-	eyebrow.add_theme_constant_override("separation", 8)
+	eyebrow.add_theme_constant_override("separation", UI.SP_2)
 	for spec in [["tutorial", "Partie d'apprentissage", "Une partie seul, guidée pas à pas par le tutoriel.", "", _learning_game],
 			["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): _open_rules()],
 			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "F10", func(): settings_panel.set_open(not settings_panel.visible)],
@@ -1619,6 +1861,8 @@ func _build_setup() -> void:
 		var ib := _icon_btn(spec[0], spec[1], spec[2], spec[3])
 		ib.pressed.connect(spec[4])
 		eyebrow.add_child(ib)
+		if spec[0] == "settings":
+			eyebrow.add_child(_mute_btn())
 	var title := _label("Le trône vacant d'Almyr", "TitleLabel")
 	title.add_theme_font_size_override("font_size", UI.FS_HERO)
 	v.add_child(title)
@@ -1627,7 +1871,7 @@ func _build_setup() -> void:
 
 	v.add_child(_label("1 · Ta maison", "HeadingLabel"))
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 8)
+	hb.add_theme_constant_override("separation", UI.SP_2)
 	var grp := ButtonGroup.new()
 	grp.allow_unpress = true
 	for pid in D.PLAYERS:
@@ -1671,7 +1915,7 @@ func _build_setup() -> void:
 	v.add_child(_label("3 · Tes 2 héros (profils différents)", "HeadingLabel"))
 	for k in ["dip", "str", "cha"]:
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
+		row.add_theme_constant_override("separation", UI.SP_2)
 		var cb := CheckBox.new()
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var ht: Dictionary = D.HERO_TYPES[k]
@@ -1813,12 +2057,12 @@ func _setup_check() -> void:
 	for pid in house_btns:
 		var hb: Button = house_btns[pid]
 		var c := Look.col(pid) if pid != pick_house else Color(Look.SETS[s])
-		var n := UI.box(UI.RAISED, 6, Vector4(10, 8, 10, 8))
+		var n := UI.box(UI.RAISED, UI.R_CTRL, Vector4(10, 8, 10, 8))
 		n.border_width_bottom = 4
 		n.border_color = c
 		hb.add_theme_stylebox_override("normal", n)
 		hb.add_theme_stylebox_override("hover", n)
-		var p := UI.box(c, 6, Vector4(10, 8, 10, 8), UI.GOLD_HI, 2)
+		var p := UI.box(c, UI.R_CTRL, Vector4(10, 8, 10, 8), UI.GOLD_HI, 2)
 		hb.add_theme_stylebox_override("pressed", p)
 		hb.add_theme_stylebox_override("hover_pressed", p)
 		hb.add_theme_color_override("font_pressed_color", UI.ink_on(c))
@@ -1919,6 +2163,7 @@ func _build_game_ui() -> void:
 	ctx_kind = "prov"
 	open_pop = ""
 	_ctx_by_pop = false
+	_hid_by_pop.clear()
 	recap = []
 	_recap_top = null
 	pops = {}
@@ -1944,13 +2189,14 @@ func _build_game_ui() -> void:
 	hud.add_child(layer)
 	end_ask = cfg.confirm_end
 	_build_topbar(hud)
+	_build_alerts(hud)
 	_build_hero_bar(layer)
 	_build_ctx(layer)
 	_build_journal(layer)
 	_build_orders(layer)
 	_build_end(hud)
 	toasts = VBoxContainer.new()
-	toasts.add_theme_constant_override("separation", 6)
+	toasts.add_theme_constant_override("separation", UI.SP_2)
 	toasts.alignment = BoxContainer.ALIGNMENT_END
 	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toasts.custom_minimum_size = Vector2(JOURNAL_W, 0)
@@ -1965,7 +2211,7 @@ func _build_game_ui() -> void:
 	away_panel = _float_panel(hud)
 	away_panel.custom_minimum_size = Vector2(560, 0)
 	away_box = VBoxContainer.new()
-	away_box.add_theme_constant_override("separation", 8)
+	away_box.add_theme_constant_override("separation", UI.SP_2)
 	away_panel.add_child(away_box)
 	away_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, TOP_H + 8)
 	away_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -1979,6 +2225,8 @@ func _build_game_ui() -> void:
 	for p in _panels():
 		p.top_min = TOP_H
 		_pop_on_show(p)
+	for p in [ctx, orders, heroes_hud, journal_hud]:
+		p.max_frac.x = 0.4   # panneaux de côté : la carte reste visible
 		p.changed.connect(_sync_view_offset.call_deferred)
 	orders.bottom_min = END_RESERVE   # le bouton de fin du tour ne couvre pas les ordres
 	_build_dock(hud)
@@ -2007,7 +2255,7 @@ func _build_topbar(hud: Control) -> void:
 	sb.border_color = Look.col(me)
 	bar.add_theme_stylebox_override("panel", sb)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 22)
+	h.add_theme_constant_override("separation", UI.SP_5)
 	bar.add_child(h)
 	var who := VBoxContainer.new()
 	who.add_theme_constant_override("separation", 0)
@@ -2025,10 +2273,9 @@ func _build_topbar(hud: Control) -> void:
 		_hintify(sv, key)
 		sv.add_child(_nowrap(_label({"turn": "Tour", "r": "Richesses", "pr": "Prestige", "cap": "Capitales"}[key].to_upper(), "SectionLabel")))
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
+		row.add_theme_constant_override("separation", UI.SP_2)
 		sv.add_child(row)
-		var val := _nowrap(_label("", "HeadingLabel", UI.TEXT))
-		val.add_theme_font_size_override("font_size", UI.FS_H2)
+		var val := _nowrap(_label("", "StatValue"))
 		row.add_child(val)
 		var sub := _nowrap(_label("", "MutedLabel"))
 		sub.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -2037,6 +2284,8 @@ func _build_topbar(hud: Control) -> void:
 	h.add_child(VSeparator.new())
 	acts_lbl = RichTextLabel.new()
 	acts_lbl.bbcode_enabled = true
+	acts_lbl.meta_underlined = false
+	acts_lbl.meta_clicked.connect(_on_rule_meta)
 	acts_lbl.fit_content = true
 	acts_lbl.scroll_active = false
 	acts_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -2051,7 +2300,7 @@ func _build_topbar(hud: Control) -> void:
 func _build_hero_bar(parent: Control) -> void:
 	heroes_hud = HudPanel.new()
 	parent.add_child(heroes_hud)
-	heroes_hud.build("heroes", "Tes héros", Vector2i(-1, -1), Vector2(10, TOP_H + 6), Vector2(196, 160), Vector2(150, 110))
+	heroes_hud.build("heroes", "Tes héros", Vector2i(-1, -1), Vector2(10, TOP_H + 6), Vector2(216, 160), Vector2(150, 110))
 	heroes_hud.changed.connect(_on_panel_changed)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -2075,8 +2324,12 @@ func _build_ctx(parent: Control) -> void:
 	ctx_box.get_parent().custom_minimum_size = Vector2(0, 60)
 	# pied : fermer le résumé, hors du défilement (les ordres sont dans leur panneau)
 	ctx_foot = VBoxContainer.new()
-	ctx_foot.add_theme_constant_override("separation", 6)
+	ctx_foot.add_theme_constant_override("separation", UI.SP_2)
 	ctx.body.add_child(ctx_foot)
+	ctx.fit = func() -> float:
+		return ctx_box.get_combined_minimum_size().y + ctx_foot.get_combined_minimum_size().y + float(UI.SP_2)
+	for c in [ctx_box, ctx_foot]:
+		c.minimum_size_changed.connect(_queue_fit)   # contenu changé : le panneau reprend sa hauteur
 
 
 ## Ordres de la sélection, à droite sous le journal : séparés de ce qu'on regarde
@@ -2090,7 +2343,7 @@ func _build_orders(parent: Control) -> void:
 	orders.build("orders", "Ordres", Vector2i(1, -1), Vector2(10, y), Vector2(ORD_W, ORD_H), Vector2(240, 140), UI.GOLD.darkened(0.2))
 	orders.changed.connect(_on_panel_changed)
 	ord_box = _scroll(orders.body)
-	ord_box.add_theme_constant_override("separation", 6)
+	ord_box.add_theme_constant_override("separation", UI.SP_2)
 
 
 ## Bouton d'ordre : pleine largeur, icône à gauche ; grisé avec sa raison (_btn).
@@ -2140,8 +2393,12 @@ func _build_journal(parent: Control) -> void:
 	journal_detail.theme_type_variation = "Card"
 	journal_detail.visible = false
 	journal_hud.body.add_child(journal_detail)
+	journal_hud.fit = func() -> float:
+		if not journal.is_inside_tree() or journal.size.x < 10.0:
+			return -1.0
+		return journal.get_content_height() + 8.0 + ((journal_detail.get_combined_minimum_size().y + 6.0) if journal_detail.visible else 0.0)
 	var dv := VBoxContainer.new()
-	dv.add_theme_constant_override("separation", 2)
+	dv.add_theme_constant_override("separation", UI.SP_1)
 	journal_detail.add_child(dv)
 	var dt := HBoxContainer.new()
 	dv.add_child(dt)
@@ -2161,7 +2418,7 @@ func _build_journal(parent: Control) -> void:
 ## Bouton de fin du tour, en bas à droite, avec ce qui reste à jouer.
 func _build_end(hud: Control) -> void:
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 4)
+	v.add_theme_constant_override("separation", UI.SP_1)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.alignment = BoxContainer.ALIGNMENT_END   # la boîte garde sa plus grande hauteur : le bouton reste collé en bas
 	hud.add_child(v)
@@ -2219,7 +2476,7 @@ func _build_dock(hud: Control) -> void:
 	pc.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.96), 10, Vector4(8, 6, 8, 6), UI.BORDER, 1))
 	hud.add_child(pc)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 4)
+	h.add_theme_constant_override("separation", UI.SP_1)
 	pc.add_child(h)
 	for spec in [["home", "Ta capitale", "Recentre la carte sur ta capitale et la choisit.", "Origine", _go_capital],
 			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "F", func(): map.reset_view()]]:
@@ -2228,6 +2485,8 @@ func _build_dock(hud: Control) -> void:
 		h.add_child(b)
 	h.add_child(VSeparator.new())
 	for spec in DOCK + _mj_dock():
+		if spec[0] in DOCK_MENU_ONLY:
+			continue   # règles et paramètres : touches et menu (Échap), la barre reste courte
 		var b := _icon_btn(spec[1], spec[2], spec[3], spec[4])
 		b.toggle_mode = true
 		b.toggled.connect(func(on): _set_panel(spec[0], on))
@@ -2239,6 +2498,7 @@ func _build_dock(hud: Control) -> void:
 	hide.toggled.connect(func(on): layer.visible = not on; _sync_dock())
 	h.add_child(hide)
 	dock_btns["hide"] = hide
+	h.add_child(_mute_btn())
 	var mb := _icon_btn("menu", "Menu", "Reprendre, sauvegarder, tutoriel, menu principal, quitter.", "Échap")
 	mb.pressed.connect(_open_menu)
 	h.add_child(mb)
@@ -2248,6 +2508,8 @@ func _build_dock(hud: Control) -> void:
 	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
+## Panneaux sans bouton dans la barre du bas (F1, F10, menu Échap) : barre plus courte.
+const DOCK_MENU_ONLY := ["rules", "settings"]
 ## Barre du bas : [clé, icône, nom, description, raccourci].
 const DOCK := [
 	["ctx", "target", "Sélection", "Ce qui se trouve dans la province ou sur le héros choisi.", "1"],
@@ -2269,11 +2531,7 @@ func _icon_btn(icon: String, title: String, desc: String, key := "") -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(44, 40)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	b.add_theme_color_override("icon_normal_color", UI.MUTED)
-	b.add_theme_color_override("icon_hover_color", Color.WHITE)
-	b.add_theme_color_override("icon_pressed_color", UI.GOLD_HI)
-	b.add_theme_color_override("icon_hover_pressed_color", UI.GOLD_HI)
-	b.add_theme_color_override("icon_focus_color", UI.TEXT)
+	b.theme_type_variation = "IconButton"
 	return b
 
 
@@ -2345,8 +2603,8 @@ func _save_layout() -> void:
 	var cf := ConfigFile.new()
 	for p in _panels():
 		var st: Dictionary = p.save_state()
-		if p == ctx and _ctx_by_pop:
-			st.open = true   # seulement masquée par une fenêtre centrale
+		if (p == ctx and _ctx_by_pop) or p in _hid_by_pop:
+			st.open = true   # seulement masqué par une fenêtre centrale
 		cf.set_value("panels", p.key, st)
 	cf.save(LAYOUT_FILE)
 
@@ -2378,7 +2636,7 @@ func _build_dialogs() -> void:
 	end_dlg.ok_button_text = "Terminer le tour"
 	end_dlg.cancel_button_text = "Continuer à jouer"
 	var ev := VBoxContainer.new()
-	ev.add_theme_constant_override("separation", 10)
+	ev.add_theme_constant_override("separation", UI.SP_3)
 	end_msg = _label("")
 	end_msg.custom_minimum_size = Vector2(420, 0)
 	ev.add_child(end_msg)
@@ -2415,6 +2673,20 @@ func _open_pop(key: String) -> void:
 	pops[key].move_to_front()
 	_sync_dock()
 	_refresh()
+	_hide_covered.call_deferred(key)
+
+
+## Une fenêtre centrale ne se pose pas sur les panneaux de côté : ceux qu'elle couvre
+## se masquent le temps qu'elle reste ouverte (une seule grande chose à la fois).
+func _hide_covered(key: String) -> void:
+	if open_pop != key or not pops.has(key):
+		return
+	var r: Rect2 = pops[key].get_global_rect().grow(-4)
+	for p in [orders, journal_hud, heroes_hud]:
+		if is_instance_valid(p) and p.visible and p.get_global_rect().intersects(r):
+			p.visible = false
+			_hid_by_pop.append(p)
+	_sync_dock()
 
 
 func _close_pop() -> void:
@@ -2429,6 +2701,10 @@ func _restore_ctx() -> void:
 	if _ctx_by_pop and ctx != null:
 		_ctx_by_pop = false
 		ctx.visible = true
+	for p in _hid_by_pop:
+		if is_instance_valid(p):
+			p.visible = true
+	_hid_by_pop.clear()
 
 
 func _toggle_pop(key: String) -> void:
@@ -2515,6 +2791,24 @@ func _refresh() -> void:
 		_recap_flash_on = false
 	_autosave()
 	_net_push()
+	_queue_fit()
+
+
+## Un seul réajustement par image, quel que soit le nombre de changements.
+var _fit_queued := false
+func _queue_fit() -> void:
+	if not _fit_queued:
+		_fit_queued = true
+		_fit_panels.call_deferred()
+
+
+## Province et Journal prennent la hauteur de leur contenu (jusqu'à la taille choisie).
+func _fit_panels() -> void:
+	await get_tree().process_frame   # tailles du nouveau contenu (texte replié) calculées
+	_fit_queued = false
+	for p in [ctx, journal_hud]:
+		if is_instance_valid(p) and p.visible:
+			p.place()
 	_fill_topbar()
 	_fill_hero_bar()
 	_fill_end()
@@ -2695,14 +2989,7 @@ func _fill_end() -> void:
 	turn_btn.tooltip_text = "Raccourci : Entrée" + ("
 " + turn_hint.text if not left.is_empty() else "") + "".join(poss.map(func(it): return "
 • " + it[0]))
-	if not left.is_empty():
-		for it in poss:
-			var b := _btn(it[0], it[1], "", "", "FlatButton")
-			b.alignment = HORIZONTAL_ALIGNMENT_RIGHT
-			b.focus_mode = Control.FOCUS_NONE
-			b.add_theme_font_size_override("font_size", UI.FS_SMALL)
-			b.add_theme_constant_override("h_separation", 0)
-			todo_list.add_child(b)
+	_fill_alerts(poss)
 	todo_pc.visible = turn_hint.visible
 	todo_list.visible = true
 	_place_toasts.call_deferred()
@@ -2712,6 +2999,39 @@ func _fill_end() -> void:
 	undo_btn.visible = _can_undo()
 	if undo_btn.visible:
 		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
+
+
+## Bandeau d'alertes, au centre sous la barre du haut : une pastille par chose encore
+## possible ce tour (recruter, marcher, bataille, quête, Influence) ; un clic y mène.
+var alerts: HBoxContainer
+func _build_alerts(hud: Control) -> void:
+	alerts = HBoxContainer.new()
+	alerts.add_theme_constant_override("separation", UI.SP_1)
+	alerts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(alerts)
+	alerts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+	alerts.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	alerts.offset_top = TOP_H + 2.0
+
+
+func _fill_alerts(poss: Array) -> void:
+	if not is_instance_valid(alerts):
+		return
+	_clear(alerts)
+	for it in poss:
+		var b := Button.new()
+		b.theme_type_variation = "AlertButton"
+		b.icon = Icons.tex(it[2], 18, Color.WHITE)
+		b.text = it[3]
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "%s
+Clic : y aller" % it[0]
+		b.pressed.connect(it[1])
+		alerts.add_child(b)
+	alerts.visible = not poss.is_empty()
+	alerts.reset_size()
+	alerts.offset_left = -alerts.size.x / 2.0
+	alerts.offset_right = alerts.size.x / 2.0
 
 
 ## L'encart « Reste / possibles » ne doit pas couvrir le panneau Ordres (petit écran,
@@ -2754,23 +3074,23 @@ func _possible() -> Array:
 	var out := []
 	var cap := _my_capital()
 	if cap >= 0 and g.provinces[cap].owner == me and D.RECRUITABLE.any(func(t): return g.recruit_reason(me, cap, t) == ""):
-		out.append(["Recruter à %s" % g.provinces[cap].name, _select_prov.bind(cap, true)])
+		out.append(["Recruter à %s" % g.provinces[cap].name, _select_prov.bind(cap, true), "recruit", "Recruter"])
 	var ready: Array = g.units.filter(func(u): return g.ctrl(u.fac) == me and g.move_reason(me, [u.id], -1) == "")
 	if not ready.is_empty():
-		out.append(["%d compagnie(s) peuvent marcher (N)" % ready.size(), _next_ready])
+		out.append(["%d compagnie(s) peuvent marcher (N)" % ready.size(), _next_ready, "move", "%d prête%s" % [ready.size(), "s" if ready.size() > 1 else ""]])
 	var fights := []
 	for pr in g.provinces:
 		for t in g.battle_targets(me, pr.id):
 			if g.battle_reason(me, pr.id, t) == "" and not fights.has(pr.id):
 				fights.append(pr.id)
 	if not fights.is_empty():
-		out.append(["Bataille possible à %s%s" % [g.provinces[fights[0]].name, " (+%d)" % (fights.size() - 1) if fights.size() > 1 else ""], _select_prov.bind(fights[0], true)])
+		out.append(["Bataille possible à %s%s" % [g.provinces[fights[0]].name, " (+%d)" % (fights.size() - 1) if fights.size() > 1 else ""], _select_prov.bind(fights[0], true), "attack", "Bataille" + (" ×%d" % fights.size() if fights.size() > 1 else "")])
 	for h in g.heroes:
 		if h.fac == me and g.quest_reason(me, h.id) == "":
-			out.append(["Quête : %s" % h.name, _show_hero.bind(h.id)])
+			out.append(["Quête : %s" % h.name, _show_hero.bind(h.id), "quest", "Quête"])
 			break
 	if g.alive.keys().any(func(f): return g.influence_reason(me, f) == ""):
-		out.append(["Influence possible (I)", _open_pop.bind("inf")])
+		out.append(["Influence possible (I)", _open_pop.bind("inf"), "influence", "Influence"])
 	return out.slice(0, 5)
 
 
@@ -2823,18 +3143,30 @@ func _fill_province() -> void:
 	if sel_prov < 0:
 		box.add_child(_label("Clique une province sur la carte.", "MutedLabel"))
 		return
-	if cfg.first_steps and g.turn <= 3 and _my_turn():
-		var fs := _card(box, UI.GOLD)
-		fs.add_child(_label("Premiers pas", "HeadingLabel"))
+	if cfg.first_steps and g.turn <= 3 and _my_turn() and g.turn > 1 and not _steps_open:
+		# après le premier tour : une ligne seulement, la province d'abord
+		box.add_child(_btn("Premiers pas ›", func(): _steps_open = true; _refresh(), "", "Revoir les gestes de base", "FlatButton"))
+	elif cfg.first_steps and g.turn <= 3 and _my_turn():
+		var fpc := PanelContainer.new()
+		fpc.theme_type_variation = "ParchmentCard"
+		box.add_child(fpc)
+		var fs := VBoxContainer.new()
+		fs.add_theme_constant_override("separation", UI.SP_2)
+		fpc.add_child(fs)
+		fs.add_child(_label("Premiers pas", "ParchmentHeading"))
 		fs.add_child(_label("1. Origine : ta capitale. Recrute dans le panneau « Ordres », à droite (arrive au prochain tour).
 2. Coche des compagnies ici, « Déplacer » dans les Ordres, puis clique une province en vert. N : la suivante qui peut marcher.
 3. Un portrait de héros ouvre ses actions ; sa première action l'active.
-4. Entrée : fin du tour. Ctrl+Z annule une action sans dé. Échap : menu (tutoriel complet).", "BodyLabel"))
-		fs.add_child(_btn("Compris, ne plus montrer", func(): _set_cfg("first_steps", false); _refresh(), "", "", "FlatButton"))
+4. Entrée : fin du tour. Ctrl+Z annule une action sans dé. Échap : menu (tutoriel complet).", "ParchmentLabel"))
+		var fr := HBoxContainer.new()
+		fs.add_child(fr)
+		fr.add_child(_btn("Compris, ne plus montrer", func(): _set_cfg("first_steps", false); _refresh(), "", "", "ParchmentButton"))
+		if g.turn > 1:
+			fr.add_child(_btn("Replier", func(): _steps_open = false; _refresh(), "", "", "ParchmentButton"))
 	var p: Dictionary = g.provinces[sel_prov]
 	var reg: Dictionary = g.regions[p.region]
 	var head := _card(box, Look.col(p.owner))
-	head.add_child(_label("%s%s" % [p.name, "  ·  capitale" if p.capital else ""], "TitleLabel"))
+	_faction_title(head, p.owner, "%s%s" % [p.name, "  ·  capitale" if p.capital else ""])
 	var st: String = g.status(sel_prov, me)
 	head.add_child(_rich("Région %s  ·  [color=%s]%s[/color]  ·  %s  ·  %s" % [reg.name, _hex(_fc(p.owner)), g.fname(p.owner), _bbh(st, st), _bbh("rapporte %d R" % p.inc, "r")]))
 	for q in g.quests:
@@ -3118,6 +3450,9 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		elif settings_panel and k.keycode == KEY_F10:
 			settings_panel.set_open(not settings_panel.visible)
 			get_viewport().set_input_as_handled()
+		elif k.keycode == KEY_M and not (get_viewport().gui_get_focus_owner() is LineEdit):
+			_toggle_mute()
+			get_viewport().set_input_as_handled()
 		return
 	match k.keycode:
 		KEY_ENTER, KEY_KP_ENTER:
@@ -3135,7 +3470,9 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 			_toggle_pop("info")
 		KEY_6, KEY_KP_6, KEY_R, KEY_F1:
 			_toggle_pop("rules")
-		KEY_7, KEY_KP_7, KEY_M:
+		KEY_M:
+			_toggle_mute()
+		KEY_7, KEY_KP_7:
 			if is_mj:
 				_toggle_pop("mj")
 		KEY_F10:
@@ -3248,7 +3585,7 @@ func _fill_hero(h: Dictionary) -> void:
 		_section(obox, "Actions du héros")
 		obox.add_child(_label(_hero_cost_line(hid), "MutedLabel", UI.GOLD_HI if act else null))
 		var row := VBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
+		row.add_theme_constant_override("separation", UI.SP_2)
 		obox.add_child(row)
 		var tag := _hero_tag(hid, 1)
 		row.add_child(_obtn("Se déplacer" + tag, "move", func(): mode = "hero_move"; mode_hero = hid; map.focus(h.prov, map.SEL_ZOOM); _refresh(), g.hero_move_reason(me, hid, -1), "1er déplacement : 3 provinces, puis 2. Choisis la destination sur la carte."))
@@ -3579,6 +3916,7 @@ func _fill_journal() -> void:
 	if not lines.is_empty() and lines[-1].begins_with("[font_size=12]"):
 		lines.pop_back()
 	journal.text = "\n".join(lines)
+	_queue_fit()
 	journal_detail.visible = sel_log != null
 	if sel_log != null:
 		var d: String = sel_log.d if sel_log.d != "" else sel_log.m
@@ -3985,11 +4323,11 @@ func _save_houses(d: Dictionary) -> Array:
 func _build_net_card(parent: Node) -> void:
 	var v := _card(parent)
 	v.custom_minimum_size = Vector2(420, 0)
-	v.add_theme_constant_override("separation", 8)
+	v.add_theme_constant_override("separation", UI.SP_2)
 	v.add_child(_label("À PLUSIEURS", "SectionLabel"))
 	# mise à jour proposée (dernière version publiée, ou celle d'un hôte plus récent)
 	var up := HBoxContainer.new()
-	up.add_theme_constant_override("separation", 6)
+	up.add_theme_constant_override("separation", UI.SP_2)
 	var up_lbl := _label("", "BodyLabel", UI.GOLD_HI)
 	up_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	up.add_child(up_lbl)
@@ -3998,7 +4336,7 @@ func _build_net_card(parent: Node) -> void:
 	v.add_child(up)
 	v.add_child(_label("Jouer en ligne", "HeadingLabel"))
 	var nr := HBoxContainer.new()
-	nr.add_theme_constant_override("separation", 6)
+	nr.add_theme_constant_override("separation", UI.SP_2)
 	nr.add_child(_nowrap(_label("Ton nom", "MutedLabel")))
 	var nm := LineEdit.new()
 	nm.text = player_name
@@ -4011,12 +4349,12 @@ func _build_net_card(parent: Node) -> void:
 
 	# hors ligne : héberger, rejoindre, reprendre une sauvegarde
 	var off := VBoxContainer.new()
-	off.add_theme_constant_override("separation", 8)
+	off.add_theme_constant_override("separation", UI.SP_2)
 	v.add_child(off)
 	var rc := ConfigFile.new()
 	if rc.load(RECONNECT_FILE) == OK and rc.get_value("last", "key", "") != "":
 		var rr := HBoxContainer.new()
-		rr.add_theme_constant_override("separation", 6)
+		rr.add_theme_constant_override("separation", UI.SP_2)
 		var rl := _label("Partie en ligne en cours", "BodyLabel", UI.GOLD_HI)
 		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rr.add_child(rl)
@@ -4027,7 +4365,7 @@ func _build_net_card(parent: Node) -> void:
 	intro.custom_minimum_size = Vector2(400, 0)
 	off.add_child(intro)
 	var hr := HBoxContainer.new()
-	hr.add_theme_constant_override("separation", 6)
+	hr.add_theme_constant_override("separation", UI.SP_2)
 	var port := LineEdit.new()
 	port.text = str(Net.PORT)
 	port.custom_minimum_size = Vector2(110, 0)
@@ -4038,7 +4376,7 @@ func _build_net_card(parent: Node) -> void:
 	hr.add_child(hb)
 	off.add_child(hr)
 	var jr := HBoxContainer.new()
-	jr.add_theme_constant_override("separation", 6)
+	jr.add_theme_constant_override("separation", UI.SP_2)
 	var addr := LineEdit.new()
 	addr.placeholder_text = "Lien de l'hôte (caringie://join/…)"
 	addr.secret = false
@@ -4056,7 +4394,7 @@ func _build_net_card(parent: Node) -> void:
 	off.add_child(HSeparator.new())
 	off.add_child(_label("Parties sauvegardées · seul ou en ligne", "HeadingLabel"))
 	var saves_box := VBoxContainer.new()
-	saves_box.add_theme_constant_override("separation", 6)
+	saves_box.add_theme_constant_override("separation", UI.SP_2)
 	off.add_child(saves_box)
 
 	# statut (erreurs hors ligne, état de la connexion en ligne)
@@ -4066,14 +4404,14 @@ func _build_net_card(parent: Node) -> void:
 
 	# en ligne : invitation, joueurs, discussion
 	var on := VBoxContainer.new()
-	on.add_theme_constant_override("separation", 8)
+	on.add_theme_constant_override("separation", UI.SP_2)
 	v.add_child(on)
 	# invitation : une seule chose à partager, le lien (adresse brouillée, voir net.encode_code)
 	var cr := VBoxContainer.new()
-	cr.add_theme_constant_override("separation", 6)
+	cr.add_theme_constant_override("separation", UI.SP_2)
 	cr.add_child(_label("Lien d'invitation", "SectionLabel"))
 	var lr := HBoxContainer.new()
-	lr.add_theme_constant_override("separation", 6)
+	lr.add_theme_constant_override("separation", UI.SP_2)
 	cr.add_child(lr)
 	var code := LineEdit.new()
 	code.editable = false
@@ -4084,7 +4422,7 @@ func _build_net_card(parent: Node) -> void:
 	cp.icon = Icons.tex("copy", 18, UI.GOLD_INK)
 	lr.add_child(cp)
 	var ar := HBoxContainer.new()
-	ar.add_theme_constant_override("separation", 6)
+	ar.add_theme_constant_override("separation", UI.SP_2)
 	cr.add_child(ar)
 	var pub := LineEdit.new()
 	pub.placeholder_text = "Adresse du lien (facultatif : publique, Tailscale…)"
@@ -4105,7 +4443,7 @@ func _build_net_card(parent: Node) -> void:
 	lob.custom_minimum_size = Vector2(400, 0)
 	on.add_child(lob)
 	var seats := VBoxContainer.new()
-	seats.add_theme_constant_override("separation", 4)
+	seats.add_theme_constant_override("separation", UI.SP_1)
 	on.add_child(seats)
 	var mjc := CheckBox.new()
 	mjc.text = "Je suis le maître du jeu"
@@ -4119,7 +4457,7 @@ func _build_net_card(parent: Node) -> void:
 	chat.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
 	on.add_child(chat)
 	var sr := HBoxContainer.new()
-	sr.add_theme_constant_override("separation", 6)
+	sr.add_theme_constant_override("separation", UI.SP_2)
 	var say := LineEdit.new()
 	say.placeholder_text = "Écrire au salon…"
 	say.max_length = 300
@@ -4147,7 +4485,7 @@ func _fill_saves() -> void:
 		box.add_child(_label("Aucune. La partie s'enregistre à chaque tour ; en ligne, chaque joueur en reçoit une copie.", "MutedLabel"))
 	for d in saves.slice(0, 5):
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
+		row.add_theme_constant_override("separation", UI.SP_2)
 		var names: Array = _save_houses(d).map(func(f): return D.FACTIONS[f].n)
 		var l := _label("Tour %d · %s\n%s" % [d.turn, ", ".join(names), str(d.at).left(16).replace("T", " ")], "BodyLabel")
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4319,10 +4657,10 @@ func _fill_seats() -> void:
 		card.add_theme_stylebox_override("panel", sb)
 		box.add_child(card)
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 2)
+		v.add_theme_constant_override("separation", UI.SP_1)
 		card.add_child(v)
 		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", 6)
+		r.add_theme_constant_override("separation", UI.SP_2)
 		v.add_child(r)
 		var nm := _nowrap(_label(D.FACTIONS[f].n, "BodyLabel", UI.fac_text(Look.col(f))))
 		nm.custom_minimum_size = Vector2(96, 0)
@@ -4361,7 +4699,7 @@ func _fill_seats() -> void:
 			continue
 		# au lancement, si personne ne l'a prise
 		var r2 := HBoxContainer.new()
-		r2.add_theme_constant_override("separation", 6)
+		r2.add_theme_constant_override("separation", UI.SP_2)
 		v.add_child(r2)
 		var al := _nowrap(_label("Sans joueur au lancement :", "MutedLabel"))
 		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4841,7 +5179,7 @@ func _on_net_closed(reason: String) -> void:
 # --- Maître du jeu ----------------------------------------------------------------
 
 func _mj_dock() -> Array:
-	return [["mj", "crown", "Maître du jeu", "Maisons, retouches de la partie, pause.", "7 ou M"]] if is_mj else []
+	return [["mj", "crown", "Maître du jeu", "Maisons, retouches de la partie, pause.", "7"]] if is_mj else []
 
 
 ## Commande du MJ : appliquée ici s'il est l'hôte, sinon envoyée à l'hôte.
@@ -4905,7 +5243,7 @@ func _fill_mj() -> void:
 	mj_box.add_child(_label("Clic sur un nom : voir la partie comme cette maison. IA / Joueur / MJ : qui la joue.", "MutedLabel"))
 	for pid in g.order:
 		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", 4)
+		r.add_theme_constant_override("separation", UI.SP_1)
 		var nb := _btn(("▶ " if pid == me else "") + g.fname(pid) + (" (toi)" if pid == home else ""), func(): me = pid; _refresh(), "", "Voir la partie comme cette maison", "FlatButton")
 		nb.add_theme_color_override("font_color", _fc(pid))
 		nb.custom_minimum_size = Vector2(140, 0)
@@ -4934,7 +5272,7 @@ func _fill_mj() -> void:
 	var facs: Array = D.FACTIONS.keys()
 	mj_box.add_child(_label("%s · à %s" % [pr.name, g.fname(pr.owner)], "BodyLabel", _fc(pr.owner)))
 	var orow := HBoxContainer.new()
-	orow.add_theme_constant_override("separation", 6)
+	orow.add_theme_constant_override("separation", UI.SP_2)
 	orow.add_child(_nowrap(_label("Donner à", "MutedLabel")))
 	var ob := OptionButton.new()
 	for f in facs:
@@ -4957,7 +5295,7 @@ func _fill_mj() -> void:
 	mj_box.add_child(arow)
 	for u in g.units_in(sel_prov):
 		var ur := HBoxContainer.new()
-		ur.add_theme_constant_override("separation", 6)
+		ur.add_theme_constant_override("separation", UI.SP_2)
 		var ul := _label("%s · %s%s" % [D.UNITS[u.type].s, g.fname(u.fac), " · désorganisée" if u.dis else ""], "BodyLabel", _fc(u.fac))
 		ul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ur.add_child(ul)
@@ -4966,7 +5304,7 @@ func _fill_mj() -> void:
 		mj_box.add_child(ur)
 	for h in g.heroes_in(sel_prov):
 		var hr := HBoxContainer.new()
-		hr.add_theme_constant_override("separation", 6)
+		hr.add_theme_constant_override("separation", UI.SP_2)
 		var hl := _label("%s · %d/%d PV" % [h.name, h.pv, g.max_pv(h)], "BodyLabel", _fc(h.fac))
 		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hr.add_child(hl)

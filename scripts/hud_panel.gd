@@ -22,6 +22,9 @@ var collapsed := false
 var psize := Vector2(400, 300)
 var min_sz := Vector2(260, 140)
 var top_min := 0.0   # hauteur réservée en haut (barre du haut) : le panneau n'y monte pas
+var pfrac := Vector2.ZERO   # taille choisie par le joueur, en part de l'écran (0 : psize, taille d'origine)
+var fit := Callable()       # hauteur naturelle du contenu (-1 : inconnue) ; le panneau n'est pas plus haut
+var max_frac := Vector2(0.9, 1.0)   # part de l'écran au plus (largeur, hauteur) : une taille gardée d'un grand écran ne le remplit pas
 var bottom_min := 0.0   # hauteur réservée en bas (bouton de fin du tour) : le panneau n'y descend pas
 
 var _side := Vector2i(-1, 1)   # -1 gauche/haut, 0 centre, +1 droite/bas
@@ -51,10 +54,10 @@ func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vec
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	restyle()
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 6)
+	v.add_theme_constant_override("separation", UI.SP_2)
 	add_child(v)
 	header = HBoxContainer.new()
-	header.add_theme_constant_override("separation", 2)
+	header.add_theme_constant_override("separation", UI.SP_1)
 	header.mouse_filter = Control.MOUSE_FILTER_STOP
 	header.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	header.gui_input.connect(_head_input)
@@ -66,15 +69,16 @@ func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vec
 	title_lbl.theme_type_variation = "HeadingLabel"
 	title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	title_lbl.clip_text = true
+	title_lbl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS   # titre trop long : « … », complet en infobulle
 	title_lbl.tooltip_text = "Glisser pour déplacer · double clic : replier"
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS   # le glisser remonte à la barre de titre
 	header.add_child(title_lbl)
 	extra = HBoxContainer.new()
-	extra.add_theme_constant_override("separation", 2)
+	extra.add_theme_constant_override("separation", UI.SP_1)
 	header.add_child(extra)
 	header.add_child(_tool("✕", "Fermer (la barre du bas le rouvre)", func(): set_open(false)))
 	body = VBoxContainer.new()
-	body.add_theme_constant_override("separation", 6)
+	body.add_theme_constant_override("separation", UI.SP_2)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(body)
 	# calque sans souris par-dessus le contenu ; la poignée y est ancrée au coin,
@@ -97,7 +101,7 @@ func _ready() -> void:
 
 ## Fond et bordure, d'après l'opacité commune des panneaux.
 func restyle() -> void:
-	add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, opacity), 10, Vector4(14, 8, 14, 14), _accent, 1))
+	add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, opacity), UI.R_CARD, Vector4(14, 8, 14, 14), _accent, 1))
 
 
 ## Remet le côté, la marge et la taille d'origine (réglage « Réinitialiser la disposition »).
@@ -105,6 +109,7 @@ func reset() -> void:
 	_side = _defaults[0]
 	_margin = _defaults[1]
 	psize = _defaults[2]
+	pfrac = Vector2.ZERO
 	collapsed = false
 	_anchor_grip()
 	place()
@@ -184,11 +189,27 @@ func _area() -> Vector2:
 	return get_parent_area_size() if is_inside_tree() else Vector2(1600, 900)
 
 
-## Taille voulue (psize), réduite à ce que l'écran laisse ; psize est gardée telle quelle
-## et revient quand la fenêtre s'agrandit.
+## Taille voulue (psize), réduite à ce que l'écran laisse (max_frac, barres) ; psize est
+## gardée telle quelle et revient quand la fenêtre s'agrandit.
 func _eff() -> Vector2:
+	var m := _max_size()
+	var want := psize
+	if pfrac != Vector2.ZERO:
+		want = pfrac * _area()   # gardée en part de l'écran : même place en plein écran ou en fenêtre
+	var e := Vector2(maxf(min_sz.x, minf(want.x, m.x)), maxf(min_sz.y, minf(want.y, m.y)))
+	if fit.is_valid() and body != null and not collapsed:
+		var n: float = fit.call()
+		if n >= 0.0:
+			var chrome := get_theme_stylebox("panel").get_minimum_size().y + header.get_combined_minimum_size().y + float(UI.SP_2)
+			e.y = clampf(n + chrome, min_sz.y, e.y)
+	return e
+
+
+## Plus grande taille permise ici, jamais sous la taille minimale.
+func _max_size() -> Vector2:
 	var a := _area()
-	return Vector2(minf(psize.x, maxf(min_sz.x, a.x - 20.0)), minf(psize.y, maxf(min_sz.y, a.y - top_min - bottom_min - 20.0)))
+	return Vector2(maxf(min_sz.x, minf(a.x - 20.0, a.x * max_frac.x)),
+		maxf(min_sz.y, minf(a.y - top_min - bottom_min - 20.0, a.y * max_frac.y)))
 
 
 ## Taille réelle : _eff(), ou plus si le contenu l'exige ; replié, la barre de titre.
@@ -335,15 +356,17 @@ func _grip_input(ev: InputEvent) -> void:
 			changed.emit()
 		_grip.accept_event()
 	elif ev is InputEventMouseMotion and _drag:
-		var vp := _area()
+		var m := _max_size()
 		var s: Vector2 = _size_from + (ev.global_position - _from) * _grip_dir()
-		psize = Vector2(clampf(s.x, min_sz.x, vp.x * 0.95), clampf(s.y, min_sz.y, vp.y * 0.9))
+		psize = Vector2(clampf(s.x, min_sz.x, m.x), clampf(s.y, min_sz.y, m.y))
+		pfrac = psize / _area()
 		place()
 		_grip.accept_event()
 
 
 func save_state() -> Dictionary:
 	return {"open": visible, "collapsed": collapsed, "w": psize.x, "h": psize.y,
+		"fw": pfrac.x, "fh": pfrac.y,
 		"sx": _side.x, "sy": _side.y, "mx": _margin.x, "my": _margin.y}
 
 
@@ -351,6 +374,8 @@ func load_state(d: Dictionary) -> void:
 	visible = d.get("open", visible)
 	collapsed = d.get("collapsed", false)
 	psize = Vector2(d.get("w", psize.x), d.get("h", psize.y))
+	# part de l'écran (format du 2026-11-29) ; une ancienne disposition garde sa taille absolue
+	pfrac = Vector2(float(d.get("fw", 0.0)), float(d.get("fh", 0.0)))
 	if d.has("sx"):
 		_side = Vector2i(clampi(int(d.sx), -1, 1), clampi(int(d.sy), -1, 1))
 		_margin = Vector2(d.get("mx", _margin.x), d.get("my", _margin.y))
