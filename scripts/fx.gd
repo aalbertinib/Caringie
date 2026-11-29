@@ -220,18 +220,28 @@ func shake(c: Control) -> void:
 
 
 ## Texte qui monte et s'efface au-dessus d'un point (coordonnées du canevas).
-func float_text(at: Vector2, text: String, col: Color, size := UI.FS_H3) -> void:
+func float_text(at: Vector2, text: String, col: Color, size := UI.FS_H3, icon: Texture2D = null) -> void:
 	if layer == null or not anim:
 		return
-	var l := Label.new()
-	l.text = text
-	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_color", col)
-	l.add_theme_color_override("font_outline_color", Color(UI.BG, 0.9))
-	l.add_theme_constant_override("outline_size", 5)
+	var t := Label.new()
+	t.text = text
+	t.add_theme_font_size_override("font_size", size)
+	t.add_theme_color_override("font_color", col)
+	t.add_theme_color_override("font_outline_color", Color(UI.BG, 0.9))
+	t.add_theme_constant_override("outline_size", 5)
 	if UI.serif_bold:
-		l.add_theme_font_override("font", UI.serif_bold)
+		t.add_theme_font_override("font", UI.serif_bold)
+	var l := HBoxContainer.new()   # icône (facultative) devant le texte
+	l.add_theme_constant_override("separation", 4)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if icon != null:
+		var ic := TextureRect.new()
+		ic.texture = icon
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.add_child(ic)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	l.add_child(t)
 	layer.add_child(l)
 	l.reset_size()
 	l.position = at - l.size / 2.0

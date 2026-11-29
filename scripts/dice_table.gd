@@ -6,11 +6,18 @@ extends Control
 ## Mode manuel : le dé du joueur de cet écran attend son clic (ou Entrée) ; les autres
 ## roulent seuls. Échap ou « Passer » : tout de suite au résultat. Vit sur le CanvasLayer
 ## permanent de main.gd ; « closed » part quand le joueur commence la partie.
+## En ligne : la même table sur chaque écran, en direct. Le dé de chaque joueur attend
+## son clic ; « thrown » le signale (main.gd l'envoie à l'hôte, qui le renvoie à tous) et
+## remote_throw() lance sur cet écran le dé d'un autre. L'hôte lance lui-même un dé resté
+## en attente plus de HOST_WAIT secondes. Pas de « Passer » : tout le monde voit tout.
 
 const UI = preload("res://scripts/ui_theme.gd")
 const Look = preload("res://scripts/look.gd")
 
 signal closed(completed: bool)
+signal thrown(pid: String, round_i: int)   # en ligne : un dé lancé ici (clic du joueur, ou l'hôte à l'échéance)
+
+const HOST_WAIT := 15.0
 
 
 ## Un dé : faces à points, point d'interrogation avant le lancer, halo doré quand il
@@ -96,6 +103,13 @@ var _status: Label
 var _throw: Button
 var _pass: Button
 var _start: Button
+var _online := false
+var _remote: Array = []        # en ligne : maisons dont le dé attend un autre écran
+var _host := false             # en ligne : cet écran lance les dés restés en attente
+var _round := -1               # lancer en cours (indice dans _rounds)
+var _pend := {}                # maison -> true : dé du lancer en cours pas encore lancé (en ligne)
+var _thrown := {}              # "lancer|maison" déjà lancés
+var _queued := {}              # "lancer|maison" reçus avant que ce lancer commence ici
 var _c := Vector2.ZERO         # centre de la table
 var _rx := 300.0
 var _ry := 200.0
@@ -159,7 +173,9 @@ func is_open() -> bool:
 
 ## houses : les places, dans l'ordre de la table ; rounds : Game.start_rolls ; order :
 ## Game.order ; mine : la maison de cet écran ; manual : son dé attend le clic.
-func open(houses: Array, rounds: Array, order: Array, mine: String, manual: bool, fname: Callable) -> void:
+## remote : en ligne, les maisons des autres joueurs (leur dé attend leur clic) ; host :
+## cet écran lance à leur place un dé resté en attente. remote vide et host faux : seul.
+func open(houses: Array, rounds: Array, order: Array, mine: String, manual: bool, fname: Callable, remote: Array = [], host := false, online := false) -> void:
 	for n in _dice.values() + _names.values() + _ranks.values():
 		n.queue_free()
 	_dice = {}
@@ -169,7 +185,14 @@ func open(houses: Array, rounds: Array, order: Array, mine: String, manual: bool
 	_rounds = rounds
 	_order = order
 	_mine = mine if mine in houses else ""
-	_manual = manual and _mine != ""
+	_online = online
+	_remote = remote.filter(func(p): return p in houses and p != _mine)
+	_host = host and online
+	_manual = (manual or online) and _mine != ""
+	_round = -1
+	_pend = {}
+	_thrown = {}
+	_queued = {}
 	_fname = fname
 	_done = false
 	_waiting = false
@@ -192,7 +215,7 @@ func open(houses: Array, rounds: Array, order: Array, mine: String, manual: bool
 		add_child(k)
 		_ranks[pid] = k
 	_throw.visible = false
-	_pass.visible = true
+	_pass.visible = not _online
 	_start.visible = false
 	visible = true
 	move_to_front()
@@ -246,7 +269,7 @@ func _input(ev: InputEvent) -> void:
 		KEY_ESCAPE:
 			if _done:
 				close(true)
-			else:
+			elif not _online:
 				skip()
 
 
@@ -335,6 +358,8 @@ func _run() -> void:
 				d.face = 0
 			d.queue_redraw()
 		_left = group.size()
+		_round = r
+		_pend = {}
 		if r == 0:
 			_status.text = "Chaque maison lance un dé : le plus haut score joue en premier ; en cas d'égalité, on relance."
 		var mine_here := _manual and group.has(_mine)
@@ -346,9 +371,20 @@ func _run() -> void:
 			_status.text += "\nÀ vous : cliquez sur votre dé (ou Entrée)."
 		var k := 0
 		for pid in _houses:
-			if group.has(pid) and not (mine_here and pid == _mine):
+			if group.has(pid) and _remote.has(pid):
+				_pend[pid] = true   # attend le clic de son joueur, sur son écran
+				_dice[pid].mark = true
+			elif group.has(pid) and not (mine_here and pid == _mine):
 				_throw_die(pid, R.rolls[pid], (0.4 if r == 0 else 0.2) + 0.28 * k)
 				k += 1
+		if mine_here and _online:
+			_pend[_mine] = true
+		for pid in _pend.keys():   # lancers arrivés avant que ce tour de dés commence ici
+			if _queued.has("%d|%s" % [r, pid]):
+				remote_throw(pid, r)
+		_show_pending()
+		if _host and not _pend.is_empty():
+			_host_deadline(id, r)
 		_layout()
 		while _left > 0 and id == _run_id and is_inside_tree():
 			await get_tree().process_frame
@@ -369,9 +405,60 @@ func _throw_mine() -> void:
 	_status.text = _status.text.get_slice("\n", 0)
 	_layout()
 	_throw_die(_mine, _mine_value, 0.0)
+	if _online:
+		thrown.emit(_mine, _round)
+
+
+## En ligne : le dé de `pid` a été lancé sur un autre écran (ou par l'hôte à l'échéance).
+func remote_throw(pid: String, r: int) -> void:
+	if not visible or _done or not _dice.has(pid) or r < 0 or r >= _rounds.size():
+		return
+	var key := "%d|%s" % [r, pid]
+	if _thrown.has(key):
+		return
+	if r != _round or not _pend.has(pid):
+		if r >= _round:
+			_queued[key] = true   # ce lancer n'a pas encore commencé ici
+		return
+	if pid == _mine and _waiting:   # l'hôte a lancé mon dé à l'échéance
+		_waiting = false
+		_dice[_mine].hot = false
+		_throw.visible = false
+	_dice[pid].mark = false
+	_throw_die(pid, _rounds[r].rolls[pid], 0.0)
+
+
+## Hôte : les dés encore en attente après HOST_WAIT secondes sont lancés d'ici, pour tous.
+func _host_deadline(id: int, r: int) -> void:
+	await _pause(HOST_WAIT)
+	if id != _run_id or r != _round or not visible:
+		return
+	for pid in _pend.keys():
+		if pid == _mine and _waiting:
+			_throw_mine()
+		elif not _thrown.has("%d|%s" % [r, pid]):
+			remote_throw(pid, r)
+			thrown.emit(pid, r)
+
+
+## En ligne : sous la table, à qui de lancer.
+func _show_pending() -> void:
+	if not _online or _done:
+		return
+	var others: Array = _pend.keys().filter(func(p): return p != _mine)
+	var lines := [_status.text.get_slice("\n", 0)]
+	if _waiting:
+		lines.append("À vous : cliquez sur votre dé (ou Entrée).")
+	if not others.is_empty():
+		lines.append("En attente du dé de %s…" % _list(others))
+	_status.text = "\n".join(lines)
+	_layout()
 
 
 func _throw_die(pid: String, value: int, delay: float) -> void:
+	_thrown["%d|%s" % [_round, pid]] = true
+	if _pend.erase(pid):
+		_show_pending.call_deferred()
 	var d: Die = _dice[pid]
 	var home: Vector2 = _home[pid]
 	var dur := 0.95 if _anim() else 0.25

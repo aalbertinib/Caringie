@@ -65,7 +65,7 @@ func setup(human_heroes: Dictionary, seed_v: int = 0) -> void:
 		var types: Array = human_heroes[pid] if human_heroes.has(pid) else _random_heroes()
 		var cap: int = capital_of(pid)
 		var P := {"r": 0, "pr": 0, "acts": 3, "activ": 1, "traded": false, "inf": {}, "rec": [],
-			"pending": [], "flags": {}, "cha_used": false, "hinf_used": false, "ether_used": false}
+			"pending": [], "flags": {}, "cha_used": false, "ether_used": false}
 		for f in allies:
 			P.inf[f] = 0
 		players[pid] = P
@@ -158,7 +158,7 @@ func _spawn(t: String, f: String, p: int) -> Dictionary:
 
 
 func _spawn_hero(nm: String, t: String, f: String, p: int) -> Dictionary:
-	var h := {"id": next_id, "name": nm, "type": t, "fac": f, "prov": p, "cb": 0, "pb": 0, "pv": 3, "moves": 0}
+	var h := {"id": next_id, "name": nm, "type": t, "fac": f, "prov": p, "cb": 0, "pb": 0, "pv": 3, "moves": 0, "did": []}
 	next_id += 1
 	heroes.append(h)
 	return h
@@ -389,7 +389,6 @@ func begin_turn() -> void:
 	P.traded = false
 	P.rec = []
 	P.cha_used = false
-	P.hinf_used = false
 	move_order = {}
 	active_hero = -1
 	hap = 0
@@ -399,6 +398,7 @@ func begin_turn() -> void:
 	for h in heroes:
 		if h.fac == pid:
 			h.moves = 0
+			h["did"] = []
 	var inc := income(pid)
 	P.r += inc
 	_deploy(pid)
@@ -927,16 +927,26 @@ func battle_odds(pid: String, p: int, att_ids: Array, target: String) -> Diction
 	if att.is_empty():
 		att = units_in(p).filter(func(u): return ctrl(u.fac) == pid)
 	var dfn: Array = units_in(p).filter(func(u): return ctrl(u.fac) == target)
-	var A: int = strength(att, "a") + hero_bonus(pid, p).b
-	var Df: int = strength(dfn, "d") + hero_bonus(target, p).b
+	var ha := hero_bonus(pid, p)
+	var hd := hero_bonus(target, p)
+	var A: int = strength(att, "a") + ha.b
+	var Df: int = strength(dfn, "d") + hd.b
 	var n := {}
 	var out := {"A": A, "Df": Df, "n": n, "lose": 0, "draw": 0, "win": 0,
+		"att": att.map(func(u): return [u.type, D.UNITS[u.type].a]),   # détail du calcul (affichage)
+		"def": dfn.map(func(u): return [u.type, D.UNITS[u.type].d]),
+		"att_hero": [ha.h.get("name", ""), ha.h.get("type", ""), ha.b], "def_hero": [hd.h.get("name", ""), hd.h.get("type", ""), hd.b],
+		"rolls": {},
 		"att_dis": att.filter(func(u): return u.dis).size(),
 		"def_dis": dfn.filter(func(u): return u.dis).size()}
 	for roll in range(1, 11):
 		var eff := clampi(roll + A - Df, 2, 10)
 		n[eff] = n.get(eff, 0) + 1
-		out["lose" if eff <= 4 else ("draw" if eff <= 6 else "win")] += 1
+		var k := "lose" if eff <= 4 else ("draw" if eff <= 6 else "win")
+		out[k] += 1
+		if not out.rolls.has(k):
+			out.rolls[k] = []
+		out.rolls[k].append(roll)
 	return out
 
 
@@ -1049,8 +1059,9 @@ func influence_reason(pid: String, f: String, via_hero: int = -1) -> String:
 	if P.r < infl_cost(pid, f):
 		return "Il faut %d R." % infl_cost(pid, f)
 	if via_hero >= 0:
-		if P.hinf_used:
-			return "Influence de héros déjà utilisée ce tour."
+		var once := hero_once_reason(via_hero, "influence")
+		if once != "":
+			return once
 		if hero(via_hero).get("prov", -1) != capital_of(f):
 			return "Le héros doit être dans la capitale de %s." % fname(f)
 		var hr := hero_ready_reason(pid, via_hero)
@@ -1069,7 +1080,7 @@ func influence(pid: String, f: String, via_hero: int = -1) -> bool:
 	if via_hero >= 0:
 		_ready_hero(pid, via_hero)
 		hap -= 1
-		P.hinf_used = true
+		_hero_did(via_hero, "influence")
 	else:
 		_spend_act(pid)
 	P.r -= cost
@@ -1235,6 +1246,29 @@ func hero_cost(pid: String, hid: int) -> String:
 	return "free" if players[pid].activ > 0 else "act"
 
 
+## Chaque héros fait chaque sorte d'action une fois par tour (influence, duel, quête,
+## Éther), pas deux fois dans la même activation ; seuls les déplacements se répètent.
+## Règle donnée par l'auteur (l'aide dit « Influence : 1 fois par tour » sans préciser) :
+## l'Influence se compte donc par héros, non par maison.
+const HERO_ONCE := {"influence": "Influence", "duel": "duel", "quest": "quête", "ether": "Éther"}
+
+
+func hero_once_reason(hid: int, kind: String) -> String:
+	var h := hero(hid)
+	if h.is_empty() or not kind in h.get("did", []):
+		return ""
+	return "%s a déjà fait son action « %s » ce tour (une fois par héros ; seuls les déplacements se répètent)." % [h.name, HERO_ONCE[kind]]
+
+
+func _hero_did(hid: int, kind: String) -> void:
+	var h := hero(hid)
+	if h.is_empty():
+		return
+	if not h.has("did"):
+		h["did"] = []
+	h.did.append(kind)
+
+
 ## Active le héros si sa prochaine action le demande (après son *_reason()).
 func _ready_hero(pid: String, hid: int) -> void:
 	if active_hero != hid or hap < 1:
@@ -1282,6 +1316,9 @@ func quest_reason(pid: String, hid: int) -> String:
 		return "Héros inconnu."
 	if quest_here(h).is_empty():
 		return "Aucune quête pour ce héros ici."
+	var once := hero_once_reason(hid, "quest")
+	if once != "":
+		return once
 	return hero_ready_reason(pid, hid, 2)
 
 
@@ -1293,6 +1330,7 @@ func do_quest(pid: String, hid: int, bonus: String) -> bool:
 	var q := quest_here(h)
 	_ready_hero(pid, hid)
 	hap = 0
+	_hero_did(hid, "quest")
 	q.done.append(pid)
 	var gain := 3 if q.done.size() == 1 else 2
 	players[pid].pr += gain
@@ -1329,6 +1367,9 @@ func duel_reason(pid: String, hid: int, tid: int, free: bool) -> String:
 	var o := hero(tid)
 	if h.is_empty() or o.is_empty() or h.fac != pid or o.prov != h.prov or ctrl(o.fac) == pid:
 		return "Aucun adversaire ici."
+	var once := hero_once_reason(hid, "duel")   # le Défi du Champion compte comme son duel du tour
+	if once != "":
+		return once
 	if free:
 		if h.type != "cha" or players[pid].cha_used:
 			return "Défi du Champion déjà utilisé."
@@ -1345,6 +1386,7 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 	else:
 		_ready_hero(pid, hid)
 		hap -= 1
+	_hero_did(hid, "duel")
 	var h := hero(hid)
 	var o := hero(tid)
 	var where: int = h.prov
@@ -1425,6 +1467,9 @@ func ether_reason(pid: String, hid: int, choice := "r") -> String:
 		return "Héros inconnu."
 	if players[pid].ether_used:
 		return "Votre maison l'a déjà utilisée."
+	var once := hero_once_reason(hid, "ether")
+	if once != "":
+		return once
 	if h.prov != ether_prov:
 		return "Le héros doit être à %s." % provinces[ether_prov].name
 	return hero_ready_reason(pid, hid)
@@ -1436,6 +1481,7 @@ func ether(pid: String, hid: int, choice: String) -> bool:
 		return false
 	_ready_hero(pid, hid)
 	hap -= 1
+	_hero_did(hid, "ether")
 	players[pid].ether_used = true
 	if choice == "r":
 		players[pid].r += 3

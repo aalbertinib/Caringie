@@ -59,7 +59,18 @@ const SHAPES := {
 	"chat": '<path d="M4 5h16v11H9l-5 4z"/>',
 	"keys": '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M6 14h1M17 14h1M9.5 14h5"/>',
 	"dot": '<circle cx="12" cy="12" r="4" fill="FILL"/>',
+	"coin": '<ellipse cx="12" cy="6" rx="8" ry="3" fill="FILL" fill-opacity=".35"/><path d="M4 6v4c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 10v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4M4 14v4c0 1.7 3.6 3 8 3s8-1.3 8-3v-4"/>',
+	"prestige": '<circle cx="12" cy="15" r="6.5"/><path d="M8 2.5h8l-2.6 7M8 2.5l2.6 7"/><path d="M12 11.6l1.1 2.2 2.4.35-1.75 1.7.4 2.4L12 17.1l-2.15 1.15.4-2.4-1.75-1.7 2.4-.35z" fill="FILL"/>',
+	"influence_fill": '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z" fill="FILL" fill-opacity=".45"/>',
+	"player": '<circle cx="12" cy="8" r="4" fill="FILL"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5z" fill="FILL"/>',
+	"hourglass": '<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>',
+	"bell": '<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+	"bot": '<rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M2 13v2M22 13v2"/>',
 }
+
+## Ressources du jeu dans un texte : icône et couleur de chacune (montants repérés par rich()).
+const RES := {"R": ["coin", UI.RICHES], "Prestige": ["prestige", UI.PRESTIGE], "palier": ["influence_fill", UI.INFLUENCE]}
+static var _res_re: RegEx
 
 
 ## Texture de l'icône `name`, carrée, `px` pixels affichés, dessinée en `col`.
@@ -78,6 +89,42 @@ static func tex(name: String, px := 20, col := UI.TEXT) -> Texture2D:
 	t.set_size_override(Vector2i(px, px))
 	_cache[key] = t
 	return t
+
+
+## L'icône en BBCode pour un RichTextLabel : la texture prend un chemin res:// fictif
+## (take_over_path) que [img] retrouve dans le cache des ressources.
+static func img(name: String, px := 16, col := UI.TEXT) -> String:
+	var t := tex(name, px, col)
+	var path := "res://__icones/%s.png" % ("%s|%d|%s|%.2f" % [name, px, col.to_html(), oversample]).md5_text()
+	if t.resource_path != path:
+		t.take_over_path(path)
+	return "[img=%dx%d]%s[/img]" % [px, px, path]
+
+
+## Couleur d'une ressource (clé de RES : « R », « Prestige », « palier »).
+static func res_col(key: String) -> Color:
+	return RES[key][1]
+
+
+## Montant d'une ressource mis en forme : icône, puis le texte en gras, dans sa couleur.
+static func res(key: String, text: String, px := 16) -> String:
+	var c := res_col(key)
+	return "%s[color=#%s][b]%s[/b][/color]" % [img(RES[key][0], px, c), c.to_html(false), text]
+
+
+## Repère les montants dans un texte (déjà échappé pour le BBCode) : « 3 R », « −1 R »,
+## « +2 Prestige », « 2 paliers », « un palier d'Influence ». Affichage seulement.
+static func rich(t: String, px := 16) -> String:
+	if _res_re == null:
+		_res_re = RegEx.create_from_string("(?<![\\w/#=])((?:[+−-]?\\d+)\\s?R\\b|(?:[+−-]?\\d+|un)\\s+Prestige\\b|(?:[+−-]?\\d+|un)\\s+paliers?(?: d'Influence)?\\b)")
+	var out := ""
+	var at := 0
+	for m in _res_re.search_all(t):
+		var s := m.get_string(1)
+		var key := "R" if s.ends_with("R") else ("Prestige" if s.contains("Prestige") else "palier")
+		out += t.substr(at, m.get_start(1) - at) + res(key, s, px)
+		at = m.get_end(1)
+	return out + t.substr(at)
 
 
 ## Vide le cache (après un changement de suréchantillonnage).

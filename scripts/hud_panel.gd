@@ -13,6 +13,10 @@ signal changed   # ouvert/fermé, replié, taille ou place modifiée
 
 ## Opacité du fond des panneaux (réglage « Opacité des panneaux »).
 static var opacity := 0.96
+## Changement de taille du contenu (texte qui s'ajoute, partie repliée) : le panneau
+## glisse vers sa nouvelle taille au lieu de sauter (main.gd : réglage Animations).
+static var animate := true
+const RESIZE_S := 0.18
 
 var key := ""
 var header: HBoxContainer
@@ -43,6 +47,9 @@ var _moved := false    # … et glissée au-delà du seuil
 var _pos_from := Vector2.ZERO
 var _accent := UI.BORDER
 var _defaults := []    # [côté, marge, taille] de build(), pour reset()
+var _tw: Tween         # glissement de taille en cours
+var _goal := Vector4.ZERO   # marges visées (gauche, haut, droite, bas)
+var _placed_side := Vector2i(9, 9)   # côté de la dernière pose (un autre côté : pas d'animation)
 const GRIP := 16.0
 const EDGE := 8.0      # largeur de la bande de redimensionnement, dans le panneau
 const OUTSIDE := 4.0   # … et hors du panneau (le bord se saisit sans viser au pixel)
@@ -100,7 +107,7 @@ func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vec
 
 
 func _ready() -> void:
-	get_viewport().size_changed.connect(place)
+	get_viewport().size_changed.connect(func(): place(true))
 
 
 ## Fond et bordure, d'après l'opacité commune des panneaux.
@@ -146,7 +153,7 @@ func set_collapsed(on: bool) -> void:
 
 
 ## Pose les ancres et les marges d'après le côté, la marge et la taille voulue.
-func place() -> void:
+func place(snap := false) -> void:
 	if body == null:
 		return
 	body.visible = not collapsed
@@ -161,32 +168,58 @@ func place() -> void:
 	anchor_bottom = a.y
 	var w := e.x
 	var h := 0.0 if collapsed else e.y   # replié : la hauteur minimale (la barre de titre)
+	var o := Vector4.ZERO   # gauche, haut, droite, bas
 	match _side.x:
 		-1:
-			offset_left = _margin.x
-			offset_right = _margin.x + w
+			o.x = _margin.x
+			o.z = _margin.x + w
 			grow_horizontal = Control.GROW_DIRECTION_END
 		1:
-			offset_right = -_margin.x
-			offset_left = -_margin.x - w
+			o.z = -_margin.x
+			o.x = -_margin.x - w
 			grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_:
-			offset_left = _margin.x - w / 2.0
-			offset_right = _margin.x + w / 2.0
+			o.x = _margin.x - w / 2.0
+			o.z = _margin.x + w / 2.0
 			grow_horizontal = Control.GROW_DIRECTION_BOTH
 	match _side.y:
 		-1:
-			offset_top = _margin.y
-			offset_bottom = _margin.y + h
+			o.y = _margin.y
+			o.w = _margin.y + h
 			grow_vertical = Control.GROW_DIRECTION_END
 		1:
-			offset_bottom = -_margin.y
-			offset_top = -_margin.y - h
+			o.w = -_margin.y
+			o.y = -_margin.y - h
 			grow_vertical = Control.GROW_DIRECTION_BEGIN
 		_:
-			offset_top = _margin.y - h / 2.0
-			offset_bottom = _margin.y + h / 2.0
+			o.y = _margin.y - h / 2.0
+			o.w = _margin.y + h / 2.0
 			grow_vertical = Control.GROW_DIRECTION_BOTH
+	_set_offsets(o, snap)
+
+
+## Pose les marges ; si seule la taille change (même côté, panneau à l'écran, ni glisser
+## ni redimensionnement à la main), le panneau y glisse en RESIZE_S secondes.
+func _set_offsets(o: Vector4, snap: bool) -> void:
+	var cur := Vector4(offset_left, offset_top, offset_right, offset_bottom)
+	var smooth := animate and not snap and visible and is_inside_tree() and not _drag and not _moving 		and _placed_side == _side and size.y > 1.0 and cur != o
+	_placed_side = _side
+	if smooth and _tw != null and _tw.is_valid() and _goal == o:
+		return   # déjà en route vers cette taille
+	if _tw != null and _tw.is_valid():
+		_tw.kill()
+	_goal = o
+	if not smooth:
+		offset_left = o.x
+		offset_top = o.y
+		offset_right = o.z
+		offset_bottom = o.w
+		return
+	_tw = create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	_tw.tween_property(self, "offset_left", o.x, RESIZE_S)
+	_tw.tween_property(self, "offset_top", o.y, RESIZE_S)
+	_tw.tween_property(self, "offset_right", o.z, RESIZE_S)
+	_tw.tween_property(self, "offset_bottom", o.w, RESIZE_S)
 
 
 func _area() -> Vector2:
