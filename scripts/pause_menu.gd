@@ -12,6 +12,8 @@ var fx                  # Node (scripts/fx.gd), pour l'apparition
 var _panel: PanelContainer
 var _box: VBoxContainer
 var _sub: Label
+var _dim: ColorRect
+var _open := false
 
 
 func _ready() -> void:
@@ -23,9 +25,10 @@ func _ready() -> void:
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_STOP
 	dim.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		if _open and ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			chosen.emit("resume"))
 	add_child(dim)
+	_dim = dim
 	var center := CenterContainer.new()
 	center.set_anchors_preset(Control.PRESET_FULL_RECT)
 	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -71,9 +74,12 @@ func open(subtitle: String, items: Array) -> void:
 	_sub.text = subtitle
 	_sub.visible = subtitle != ""
 	var first: Button = null
+	var rows := []
 	for it in items:
 		if it is String and it == "-":
-			_box.add_child(HSeparator.new())
+			var sep := HSeparator.new()
+			_box.add_child(sep)
+			rows.append(sep)
 			continue
 		var b := Button.new()
 		b.text = "  " + it[1]
@@ -84,18 +90,36 @@ func open(subtitle: String, items: Array) -> void:
 		if it[4] != "":
 			b.theme_type_variation = it[4]
 		var id: String = it[0]
-		b.pressed.connect(func(): chosen.emit(id))
+		b.pressed.connect(func(): if _open: chosen.emit(id))
 		_box.add_child(b)
+		rows.append(b)
 		if first == null:
 			first = b
+	_open = true
 	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
 	move_to_front()
 	if fx:
 		_panel.reset_size()
+		fx.pop_in(self, 1.0, 0.16)          # voile en fondu (annule une fermeture en cours)
 		fx.pop_in(_panel, 0.92, 0.2)
+		fx.stagger(rows, 0.018, 0.14, 8)   # tout est là en moins de 0,3 s
 	if first:
 		first.grab_focus.call_deferred()
 
 
+## Ouvert pour le joueur (vrai dès open, faux dès close, même pendant le fondu de sortie).
+func is_open() -> bool:
+	return _open
+
+
+## Fermeture en fondu ; les clics passent au travers dès maintenant.
 func close() -> void:
-	visible = false
+	if not _open:
+		return
+	_open = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if fx:
+		fx.fade_hide(self, 0.12, Callable(), false)   # plein écran : fondu seul
+	else:
+		visible = false

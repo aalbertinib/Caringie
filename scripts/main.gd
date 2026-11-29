@@ -24,6 +24,7 @@ const Sfx = preload("res://scripts/sfx.gd")
 const Fx = preload("res://scripts/fx.gd")
 const Snackbar = preload("res://scripts/snackbar.gd")
 const PauseMenu = preload("res://scripts/pause_menu.gd")
+const SavesMenu = preload("res://scripts/saves_menu.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
 
 var g: Game
@@ -34,9 +35,11 @@ var sfx
 var fx
 var snack
 var menu
+var saves_menu   # Control (scripts/saves_menu.gd)
+var _pending_load := {}   # {d, how} : partie à reprendre après avoir quitté celle en cours
 var tuto
 var quit_dlg: ConfirmationDialog
-var _quit_action := ""     # "menu" ou "quit" : ce que quit_dlg confirme
+var _quit_action := ""     # "main", "quit" ou "load" (voir _pending_load) : ce que quit_dlg confirme
 var _seen := {}            # dernier état vu par _feedback : positions, propriétaires, ressources
 var turn_banner: PanelContainer
 var orders                 # HudPanel « Ordres » : actions de la sélection, à droite
@@ -347,6 +350,21 @@ func _shot() -> void:
 	await _frames(3)
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_setup.png")
 	rules_panel.visible = false
+	# fenêtre des sauvegardes, avec des lignes d'essai (aucun fichier touché) : deux cochées
+	var demo := []
+	for i in 7:
+		var dd := {"id": "demo%d" % i, "turn": 3 + i * 2, "at": "2026-11-%02dT1%d:3%d:00" % [29 - i, i, i], "ctrl": {D.PLAYERS[i % D.PLAYERS.size()]: "player"}, "state": {"order": D.PLAYERS}}
+		demo.append({"file": "demo%d.save" % i, "title": _save_title(dd), "sub": _save_when(dd.at) + (" · terminée" if i == 4 else " · en cours"),
+			"over": i == 4, "bad": i == 6, "current": false, "solo_reason": "", "host_reason": "", "d": dd})
+	demo[6].title = "Fichier illisible · demo6.save"
+	saves_menu.open(demo)
+	saves_menu._click("demo1.save", false)
+	saves_menu._click("demo3.save", true)
+	await get_tree().create_timer(0.6).timeout
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_saves.png")
+	print("sauvegardes : %d lignes, cochées %s" % [demo.size(), saves_menu._visible_sel()])
+	saves_menu.close()
+	await _frames(12)
 	for k in ["r", "cap", "acts", "dis", "garde", "arch", "Disputée", "palier"]:
 		print("infobulle %s : %s" % [k, _tip(k).replace("\n", " | ")])
 	pick_heroes = {"str": true, "cha": true}
@@ -492,7 +510,7 @@ func _shot() -> void:
 	print("tutoriel : %d étapes · %s" % [tuto.steps.size(), " ".join(found)])
 	tuto.stop(false)
 	_open_menu()
-	await _frames(12)
+	await get_tree().create_timer(0.5).timeout   # animations d'ouverture finies
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_menu.png")
 	menu.close()
 	_snack("Lien d'invitation copié : colle-le aux autres joueurs.", "copy")
@@ -606,7 +624,7 @@ func _shot_panels() -> void:
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_sombre.png")
 	_open_menu()
 	_snack("Message après changement de thème", "ok")
-	await _frames(8)
+	await get_tree().create_timer(0.5).timeout
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_menu_sombre.png")
 	get_tree().quit()
 
@@ -768,6 +786,12 @@ func _build_overlay() -> void:
 	menu.fx = fx
 	ov_root.add_child(menu)
 	menu.chosen.connect(_on_menu)
+	saves_menu = SavesMenu.new()
+	saves_menu.fx = fx
+	ov_root.add_child(saves_menu)
+	saves_menu.load_solo.connect(func(d): _load_from_menu(d, "solo"))
+	saves_menu.load_host.connect(func(d): _load_from_menu(d, "host"))
+	saves_menu.delete_files.connect(_delete_saves)
 	quit_dlg = ConfirmationDialog.new()
 	quit_dlg.min_size = Vector2i(460, 0)
 	quit_dlg.confirmed.connect(_do_quit)
@@ -844,7 +868,10 @@ func _escape() -> void:
 	if not pinned.is_empty():   # infobulles épinglées d'abord, la plus récente
 		pinned.pop_back().queue_free()
 		return
-	if menu.visible:
+	if saves_menu.is_open():
+		saves_menu.close()
+		return
+	if menu.is_open():
 		menu.close()
 		return
 	if quit_dlg.visible:
@@ -876,6 +903,7 @@ func _open_menu() -> void:
 			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche (F1)", ""],
 			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations (F10)", ""],
 			["tutorial", "Partie d'apprentissage", "tutorial", "Lance une partie seul, guidée pas à pas par le tutoriel", ""],
+			["saves", "Parties sauvegardées", "folder", "Reprendre une partie, ou en supprimer une ou plusieurs", ""],
 			"-",
 			["quit", "Quitter le jeu", "quit", "Fermer Caringie", "DangerButton"]]
 		menu.open("Mise en place", items)
@@ -886,6 +914,7 @@ func _open_menu() -> void:
 			["tutorial", "Tutoriel", "tutorial", "Visite guidée de l'interface et des gestes du jeu, sur cette partie", ""]]
 		if net.role != "client" and not g.over:
 			items.append(["save", "Sauvegarder maintenant", "save", "La partie s'enregistre aussi d'elle-même à chaque tour", ""])
+		items.append(["saves", "Parties sauvegardées", "folder", "Reprendre une autre partie (celle-ci est enregistrée d'abord), ou en supprimer", ""])
 		items += ["-", ["main", "Menu principal", "exit", "Quitter cette partie (en ligne : quitter le salon)", ""],
 			["quit", "Quitter le jeu", "quit", "Fermer Caringie", "DangerButton"]]
 		var sub := "Tour %d / %d · Maison %s" % [g.turn, D.MAX_TURN, g.fname(me)]
@@ -915,6 +944,8 @@ func _on_menu(id: String) -> void:
 				_learning_game()
 			else:
 				_start_tutorial()
+		"saves":
+			_open_saves()
 		"save":
 			var err := _save_game()
 			_snack(err if err != "" else "Partie enregistrée (tour %d)." % g.turn, "error" if err != "" else "ok")
@@ -925,11 +956,13 @@ func _on_menu(id: String) -> void:
 ## Menu principal ou quitter : demande confirmation (sauf à la mise en place).
 func _ask_quit(what: String) -> void:
 	_quit_action = what
+	if what != "load":
+		_pending_load = {}
 	if g == null:
 		_do_quit()
 		return
-	quit_dlg.title = "Quitter le jeu" if what == "quit" else "Menu principal"
-	quit_dlg.ok_button_text = "Quitter" if what == "quit" else "Retour au menu"
+	quit_dlg.title = {"quit": "Quitter le jeu", "load": "Reprendre une autre partie"}.get(what, "Menu principal")
+	quit_dlg.ok_button_text = {"quit": "Quitter", "load": "Quitter et reprendre"}.get(what, "Retour au menu")
 	quit_dlg.cancel_button_text = "Continuer la partie"
 	var msg := "La partie est enregistrée à chaque tour : tu la reprendras depuis la mise en place (Parties sauvegardées)."
 	if net.role == "client":
@@ -953,6 +986,10 @@ func _do_quit() -> void:
 	_stop_auto()
 	net.leave()
 	_build_setup()
+	if _quit_action == "load" and not _pending_load.is_empty():
+		var pl := _pending_load
+		_pending_load = {}
+		_resume_save(pl.d, pl.how)
 
 
 # --- Tutoriel -----------------------------------------------------------------
@@ -3516,7 +3553,7 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		_escape()
 		get_viewport().set_input_as_handled()
 		return
-	if menu.visible:
+	if menu.is_open() or saves_menu.is_open():
 		return
 	if g == null:  # mise en place : F1 les règles, F10 les paramètres
 		if rules_panel and k.keycode == KEY_F1:
@@ -4459,7 +4496,14 @@ func _build_net_card(parent: Node) -> void:
 	resume_row.add_child(_btn("Annuler", func(): resume_data = {}; pick_house = ""; _setup_check(), "", "Revenir à une nouvelle partie", "FlatButton"))
 	off.add_child(resume_row)
 	off.add_child(HSeparator.new())
-	off.add_child(_label("Parties sauvegardées · seul ou en ligne", "HeadingLabel"))
+	var sh := HBoxContainer.new()
+	var shl := _label("Parties sauvegardées · seul ou en ligne", "HeadingLabel")
+	shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sh.add_child(shl)
+	var all_btn := _btn("  Toutes…", _open_saves, "", "Toutes les sauvegardes, terminées comprises : reprendre, ou en supprimer plusieurs à la fois", "FlatButton")
+	all_btn.icon = Icons.tex("folder", 18, UI.TEXT)
+	sh.add_child(all_btn)
+	off.add_child(sh)
 	var saves_box := VBoxContainer.new()
 	off.add_child(saves_box)
 
@@ -4533,27 +4577,57 @@ func _build_net_card(parent: Node) -> void:
 	on.add_child(_btn("Quitter le salon", func(): _stop_auto(); net.leave(); net_msg = ""; _net_sent = {}; resume_data = {}; pick_mj = false; pick_ready = false; _setup_check(), "", "", "FlatButton"))
 	net_ui = {"off": off, "on": on, "port": port, "addr": addr, "status": st, "code_row": cr, "code": code,
 		"lobby": lob, "seats": seats, "mj": mjc, "chat": chat, "resume_row": resume_row, "resume_lbl": resume_lbl,
-		"saves": saves_box, "up": up, "up_lbl": up_lbl, "up_btn": up_btn}
+		"saves": saves_box, "saves_all": all_btn, "up": up, "up_lbl": up_lbl, "up_btn": up_btn}
 	_fill_chat()
 	_fill_saves()
 
 
 func _fill_saves() -> void:
-	var box: VBoxContainer = net_ui.saves
+	var box = net_ui.get("saves")
+	if not is_instance_valid(box):
+		return
 	_clear(box)
 	var saves := _list_saves()
+	var n_all := _list_saves(true).size()
+	net_ui.saves_all.text = "  Toutes (%d)…" % n_all if n_all > 0 else "  Toutes…"
 	if saves.is_empty():
-		box.add_child(_label("Aucune. La partie s'enregistre à chaque tour ; en ligne, chaque joueur en reçoit une copie.", "MutedLabel"))
+		box.add_child(_label("Aucune en cours. La partie s'enregistre à chaque tour ; en ligne, chaque joueur en reçoit une copie.", "MutedLabel"))
+	var rows := []
 	for d in saves.slice(0, 5):
 		var row := HBoxContainer.new()
-		var names: Array = _save_houses(d).map(func(f): return D.FACTIONS[f].n)
-		var l := _label("Tour %d · %s\n%s" % [d.turn, ", ".join(names), str(d.at).left(16).replace("T", " ")], "BodyLabel")
+		var l := _label("%s\n%s" % [_save_title(d), _save_when(d.at)], "BodyLabel")
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		row.add_child(l)
 		row.add_child(_btn("Seul", func(): _resume_solo(d), "", "Reprendre seul : les autres maisons passent à l'ordinateur"))
 		row.add_child(_btn("Héberger", func(): _resume_host(d), "", "Reprendre en ligne : chacun reprend sa maison dans le salon"))
 		row.add_child(_btn("Supprimer", func(): _confirm_delete(d), "", "Effacer cette sauvegarde de cet ordinateur", "DangerButton"))
 		box.add_child(row)
+		rows.append(row)
+	if saves.size() > 5:
+		var more := _label("… et %d autre%s en cours : « Toutes… »." % [saves.size() - 5, "s" if saves.size() > 6 else ""], "MutedLabel")
+		box.add_child(more)
+		rows.append(more)
+	fx.stagger(rows, 0.04, 0.22)
+
+
+func _save_title(d: Dictionary) -> String:
+	return "Tour %d / %d · %s" % [d.turn, D.MAX_TURN, ", ".join(_save_houses(d).map(func(f): return D.FACTIONS[f].n))]
+
+
+## Date d'une sauvegarde (« 2026-11-29T14:32:10 ») : aujourd'hui, hier, ou le jour.
+func _save_when(at) -> String:
+	var t := str(at)
+	if t.length() < 16:
+		return t
+	var day := t.left(10)
+	var hm := t.substr(11, 5)
+	var today := Time.get_date_string_from_system()
+	var yesterday := Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system()) + _utc_offset() - 86400)
+	if day == today:
+		return "aujourd'hui à " + hm
+	if day == yesterday:
+		return "hier à " + hm
+	return "le %s/%s/%s à %s" % [day.substr(8, 2), day.substr(5, 2), day.left(4), hm]
 
 
 ## Demande confirmation, puis efface le fichier (seulement sur cet ordinateur).
@@ -4566,14 +4640,86 @@ func _confirm_delete(d: Dictionary) -> void:
 	c.dialog_autowrap = true
 	c.min_size = Vector2i(480, 0)
 	add_child(c)
-	c.confirmed.connect(func():
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_DIR + d.file))
-		if resume_data.get("id", "") == d.id:
-			resume_data = {}
-		_fill_saves()
-		_setup_check())
+	c.confirmed.connect(func(): _delete_saves([d.file]))
 	c.visibility_changed.connect(func(): if not c.visible: c.queue_free())
 	c.popup_centered()
+
+
+# --- Fenêtre des parties sauvegardées (scripts/saves_menu.gd) -------------------
+
+func _open_saves() -> void:
+	menu.close()
+	saves_menu.open(_save_rows())
+	sfx.play("open")
+
+
+## Lignes de la fenêtre : toutes les sauvegardes, avec ce qui empêche de les reprendre.
+func _save_rows() -> Array:
+	var out := []
+	for d in _list_saves(true):
+		if d.get("bad", false):
+			out.append({"file": d.file, "title": "Fichier illisible · " + d.file,
+				"sub": "modifié %s · abîmé ou d'un format inconnu : on ne peut que le supprimer" % _save_when(d.at),
+				"over": false, "bad": true, "current": false, "solo_reason": "", "host_reason": "", "d": d})
+			continue
+		var over: bool = d.state.get("over", false)
+		var current: bool = g != null and d.id == game_id
+		var solo := ""
+		var host := ""
+		if current:
+			solo = "C'est la partie en cours."
+			host = solo
+		elif g == null and net.is_online():
+			host = "Quitte d'abord le salon en ligne."
+			if net.role == "client":
+				solo = host
+		var sub := _save_when(d.at) + (" · terminée" if over else " · en cours")
+		if current:
+			sub += " · la partie que tu joues"
+		out.append({"file": d.file, "title": _save_title(d), "sub": sub, "over": over, "bad": false, "current": current,
+			"solo_reason": solo, "host_reason": host, "d": d})
+	return out
+
+
+## Reprendre depuis la fenêtre : en pleine partie, on la quitte d'abord (enregistrée).
+func _load_from_menu(d: Dictionary, how: String) -> void:
+	saves_menu.close()
+	if g == null:
+		_resume_save(d, how)
+		return
+	_pending_load = {"d": d, "how": how}
+	_ask_quit("load")
+
+
+func _resume_save(d: Dictionary, how: String) -> void:
+	if how == "host":
+		_resume_host(d)
+	else:
+		_resume_solo(d)
+
+
+## Efface des sauvegardes (noms de fichier de SAVE_DIR), puis met les listes à jour.
+func _delete_saves(files: Array) -> void:
+	var n := 0
+	var fail := 0
+	for file in files:
+		if not (file is String and file.is_valid_filename() and file.ends_with(".save")):
+			continue
+		if DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_DIR + file)) == OK:
+			n += 1
+			if resume_data.get("file", "") == file:
+				resume_data = {}
+		else:
+			fail += 1
+	if fail > 0:
+		_snack("%d sauvegarde%s n'a pas pu être effacée." % [fail, "s" if fail > 1 else ""] if fail == 1 else "%d sauvegardes n'ont pas pu être effacées." % fail, "error")
+	elif n > 0:
+		_snack("%d sauvegarde%s supprimée%s." % [n, "s" if n > 1 else "", "s" if n > 1 else ""], "ok")
+	if saves_menu.is_open():
+		saves_menu.refresh(_save_rows())
+	if g == null:
+		_fill_saves()
+		_setup_check()
 
 
 ## Revenir dans la partie en cours (clé reçue au lancement, voir _on_key_received).
@@ -4954,6 +5100,11 @@ func _on_save_received(file: String, data: PackedByteArray) -> void:
 		f.store_buffer(data)
 
 
+## Décalage de l'heure locale (s) : les dates de fichier sont en UTC.
+func _utc_offset() -> int:
+	return int(Time.get_time_zone_from_system().get("bias", 0)) * 60
+
+
 func _read_save(file: String) -> Dictionary:
 	var f := FileAccess.open_compressed(SAVE_DIR + file, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
@@ -4964,15 +5115,20 @@ func _read_save(file: String) -> Dictionary:
 	return {}
 
 
-## Parties pas finies, la plus récente d'abord.
-func _list_saves() -> Array:
+## Parties pas finies, la plus récente d'abord. every : aussi les terminées, et les
+## fichiers illisibles ({file, bad, at}) pour qu'on puisse les supprimer.
+func _list_saves(every := false) -> Array:
 	var out := []
 	if not DirAccess.dir_exists_absolute(SAVE_DIR):
 		return out
 	for file in DirAccess.get_files_at(SAVE_DIR):
 		if file.ends_with(".save"):
 			var d := _read_save(file)
-			if not d.is_empty() and not d.state.get("over", false):
+			if d.is_empty():
+				if every:
+					var mt := FileAccess.get_modified_time(SAVE_DIR + file)
+					out.append({"file": file, "bad": true, "at": Time.get_datetime_string_from_unix_time(mt + _utc_offset())})
+			elif every or not d.state.get("over", false):
 				d["file"] = file
 				out.append(d)
 	out.sort_custom(func(a, b): return str(a.at) > str(b.at))
