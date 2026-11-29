@@ -280,7 +280,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UI.use_palette(_peek_palette(targs))
 	get_window().theme = UI.build()
-	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest")))
+	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest")))
 	var w := get_window()
 	if DisplayServer.get_name() != "headless":
 		var scr := DisplayServer.screen_get_usable_rect(w.current_screen).size
@@ -333,6 +333,8 @@ func _ready() -> void:
 		_shot_catalog()
 	if "--tutotest" in args:
 		_tutotest()
+	if "--updatetest" in args:
+		_updatetest()
 	var test := false
 	for arg in args:
 		if arg == "--nettest-resume" or arg.begins_with("--nettest-host"):
@@ -867,6 +869,23 @@ func _shot_catalog() -> void:
 func _frames(n: int) -> void:
 	for i in n:
 		await get_tree().process_frame
+
+
+## Essai de la mise à jour (jeu exporté : godot -- --updatetest) : cherche la dernière version
+## publiée, l'installe si elle est plus récente (comme le bouton « Mettre à jour »), le jeu
+## redémarre. Sans version plus récente, ou hors d'un jeu exporté, dit pourquoi et s'arrête.
+func _updatetest() -> void:
+	print("updatetest : version %s, dépôt « %s », actif %s" % [Version.current(), updater.repo(), updater.enabled()])
+	await updater.check_latest()
+	if updater.offer.is_empty():
+		print("updatetest : aucune version plus récente")
+		get_tree().quit(2)
+		return
+	print("updatetest : proposée %s, archive %s, empreinte %s" % [updater.offer.v, updater.offer.zip, updater.offer.digest])
+	updater.changed.connect(func(): print("updatetest : %s · %s" % [updater.state, updater.message]))
+	await updater.install()
+	if updater.state == "error":
+		get_tree().quit(1)
 
 
 func _wait_s(s: float) -> void:
