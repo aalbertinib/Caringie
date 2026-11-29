@@ -8,13 +8,14 @@ const D = preload("res://scripts/data.gd")
 const M = preload("res://scripts/map_data.gd")
 const Look = preload("res://scripts/look.gd")
 const UI = preload("res://scripts/ui_theme.gd")
+const Game = preload("res://scripts/game.gd")
 
 signal province_clicked(id: int)
 signal hovered(id: int)            # province survolée (-1 : aucune)
 signal cancel_requested           # clic droit sans glisser
 signal home_requested             # Origine ou bouton « Capitale »
 
-var g
+var g: Game
 var selected := -1
 var reach := {}        # provinces atteignables
 var reach_col := Color("#6cc58f")

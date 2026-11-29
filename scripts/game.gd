@@ -601,11 +601,20 @@ func move_budget_left() -> int:
 	return 3 - move_order.ids.size() if not move_order.is_empty() else 0
 
 
+## Ouvrir un ordre de marche (1 Action) ; "" aussi quand un ordre est déjà ouvert.
+func start_move_reason(pid: String) -> String:
+	if over or cur_pid() != pid:
+		return "Ce n'est pas ton tour."
+	if move_order.is_empty() and players[pid].acts < 1:
+		return "Plus d'Action d'Autorité."
+	return ""
+
+
 func start_move(pid: String) -> bool:
+	if start_move_reason(pid) != "":
+		return false
 	if not move_order.is_empty():
 		return true
-	if players[pid].acts < 1 or cur_pid() != pid:
-		return false
 	_spend_act(pid)
 	move_order = {"budget": 3, "ids": {}}
 	return true

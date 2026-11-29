@@ -26,7 +26,7 @@ const Snackbar = preload("res://scripts/snackbar.gd")
 const PauseMenu = preload("res://scripts/pause_menu.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
 
-var g
+var g: Game
 # calque permanent (gardé d'un écran à l'autre) : sons, effets, bandeau, menu Échap, tutoriel
 var overlay: CanvasLayer
 var ov_root: Control       # racine du calque, porte le thème
@@ -4268,7 +4268,7 @@ func _my_turn() -> bool:
 ## Côté client, renvoie vrai si l'ordre semble permis : l'hôte tranche.
 func _act(method: String, args: Array = []):
 	if net.role == "client":
-		if method == "start_move" and g.move_order.is_empty() and (g.players[me].acts < 1 or not _my_turn()):
+		if method == "start_move" and (g.start_move_reason(me) != "" or not _my_turn()):
 			return false
 		if method == "move_units" and g.move_reason(me, args[0], args[1]) != "":
 			return false
