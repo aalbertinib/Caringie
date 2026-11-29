@@ -27,6 +27,7 @@ const PauseMenu = preload("res://scripts/pause_menu.gd")
 const SavesMenu = preload("res://scripts/saves_menu.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
 const DiceTable = preload("res://scripts/dice_table.gd")
+const Licenses = preload("res://scripts/licenses.gd")
 const StatsView = preload("res://scripts/stats_view.gd")
 const Keybinds = preload("res://scripts/keybinds.gd")
 
@@ -106,6 +107,7 @@ var rules_view: RichTextLabel
 var rules_sel := -1            # -1 : toutes les sections
 var settings_panel             # HudPanel « Paramètres » (mise en place et jeu)
 var keys_panel                 # HudPanel « Raccourcis » (mise en place et jeu)
+var lic_panel                  # HudPanel « Licences » (mise en place et jeu)
 ## Réglages du joueur (SETTINGS_FILE) ; valeurs par défaut ici.
 var cfg := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
@@ -1243,6 +1245,8 @@ func _escape() -> void:
 			settings_panel.visible = false
 		elif keys_panel and keys_panel.visible:
 			keys_panel.visible = false
+		elif lic_panel and lic_panel.visible:
+			lic_panel.visible = false
 		else:
 			_open_menu()
 		return
@@ -1267,6 +1271,7 @@ func _open_menu() -> void:
 			["keys", "Raccourcis", "keys", "Touches et boutons de la souris de chaque commande, à changer" + _kb_paren("p_keys"), ""],
 			["tutorial", "Partie d'apprentissage", "tutorial", "Lance une partie en solo, guidée pas à pas par le tutoriel", ""],
 			["saves", "Parties sauvegardées", "folder", "Reprendre une partie, ou en supprimer une ou plusieurs", ""],
+			["licences", "Licences", "info", "Licences de la police Alegreya et du moteur Godot", ""],
 			"-",
 			["quit", "Quitter le jeu", "quit", "Fermer Caringie", "DangerButton"]]
 		menu.open("Mise en place", items)
@@ -1279,6 +1284,7 @@ func _open_menu() -> void:
 		if net.role != "client" and not g.over:
 			items.append(["save", "Sauvegarder maintenant", "save", "La partie s'enregistre aussi d'elle-même à chaque tour", ""])
 		items.append(["saves", "Parties sauvegardées", "folder", "Reprendre une autre partie (celle-ci est enregistrée d'abord), ou en supprimer", ""])
+		items.append(["licences", "Licences", "info", "Licences de la police Alegreya et du moteur Godot", ""])
 		items += ["-", ["main", "Menu principal", "exit", "Quitter cette partie (en ligne : quitter le salon)", ""],
 			["quit", "Quitter le jeu", "quit", "Fermer Caringie", "DangerButton"]]
 		var sub := "Tour %d / %d · Maison %s" % [g.turn, D.MAX_TURN, g.fname(me)]
@@ -1305,6 +1311,11 @@ func _on_menu(id: String) -> void:
 				_set_panel("settings", true)
 		"keys":
 			_open_keys()
+		"licences":
+			if g == null:
+				lic_panel.set_open(true)
+			else:
+				_set_panel("licences", true)
 		"tutorial":
 			if g == null:
 				_learning_game()
@@ -2179,6 +2190,8 @@ func _apply_settings() -> void:
 		settings_panel.restyle()
 		if keys_panel:
 			keys_panel.restyle()
+		if lic_panel:
+			lic_panel.restyle()
 		if rules_panel:
 			rules_panel.restyle()
 
@@ -2407,6 +2420,25 @@ func _build_keys(parent: Control, y := 0.0):
 	v.add_child(kb_box)
 	_fill_keybinds()
 	keys_panel = p
+	return p
+
+
+## Fenêtre « Licences » (menu Échap) : police Alegreya et moteur Godot (scripts/licenses.gd).
+func _build_licences(parent: Control, y := 0.0):
+	var p = HudPanel.new()
+	p.opaque = true
+	parent.add_child(p)
+	p.build("licences", "Licences", Vector2i(0, 0), Vector2(0, y), Vector2(760, 640), Vector2(420, 260), UI.GOLD)
+	p.title_lbl.theme_type_variation = "TitleLabel"
+	p.visible = false
+	var t := TextEdit.new()   # lecture seule : sélection, copie, défilement d'un long texte
+	t.editable = false
+	t.add_theme_color_override("font_readonly_color", UI.TEXT)   # lisible : pas grisé comme un champ inactif
+	t.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	t.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	t.text = Licenses.text()
+	p.body.add_child(t)
+	lic_panel = p
 	return p
 
 
@@ -2665,7 +2697,7 @@ func _tutorial_from_settings() -> void:
 
 func _reset_layout() -> void:
 	if g == null or ctx == null:
-		for p in [rules_panel, settings_panel, keys_panel]:
+		for p in [rules_panel, settings_panel, keys_panel, lic_panel]:
 			if p:
 				p.reset()
 		return
@@ -2853,6 +2885,8 @@ func _build_setup() -> void:
 	_build_rules(self)
 	_build_settings(self)
 	_build_keys(self)
+	_build_licences(self)
+	_pop_on_show(lic_panel)
 	_pop_on_show(rules_panel)
 	_pop_on_show(settings_panel)
 	_pop_on_show(keys_panel)
@@ -3136,6 +3170,8 @@ func _build_game_ui() -> void:
 	pops["settings"].changed.connect(_on_panel_changed)
 	pops["keys"] = _build_keys(layer, TOP_H / 2.0)
 	pops["keys"].changed.connect(_on_panel_changed)
+	pops["licences"] = _build_licences(layer, TOP_H / 2.0)
+	pops["licences"].changed.connect(_on_panel_changed)
 	for p in _panels():
 		p.top_min = TOP_H
 		_pop_on_show(p)
@@ -3560,7 +3596,7 @@ func _set_panel(k: String, on: bool) -> void:
 			heroes_hud.set_open(on)
 		"journal":
 			journal_hud.set_open(on)
-		"inf", "info", "stats", "rules", "mj", "settings", "keys":
+		"inf", "info", "stats", "rules", "mj", "settings", "keys", "licences":
 			if on:
 				_open_pop(k)
 			else:
