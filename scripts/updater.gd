@@ -136,11 +136,11 @@ func install() -> void:
 	if offer.is_empty() or _busy:
 		return
 	if offer.zip == "" or not enabled():
-		_by_hand("Pas d'archive vérifiable (empreinte sha256) pour ce système : télécharge-la depuis la page de la version.")
+		_by_hand("Pas d'archive vérifiable (empreinte sha256) pour ce système : téléchargez-la depuis la page de la version.")
 		return
 	var root := _install_root()
 	if root == "" or not _writable(root):
-		_by_hand("Le dossier du jeu est protégé en écriture : installe la nouvelle version à la main.")
+		_by_hand("Le dossier du jeu est protégé en écriture : installez la nouvelle version manuellement.")
 		return
 	_busy = true
 	state = "downloading"

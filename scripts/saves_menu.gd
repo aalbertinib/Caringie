@@ -242,7 +242,7 @@ func _fill(animate: bool) -> void:
 	var made := []
 	if shown.is_empty():
 		var e := Label.new()
-		e.text = "Rien ici. La partie s'enregistre d'elle-même à chaque tour ; en ligne, chaque joueur en reçoit une copie." if _rows.is_empty() else "Aucune partie dans ce filtre."
+		e.text = "Aucune sauvegarde. Les parties s'enregistrent automatiquement à chaque tour ; en ligne, chaque joueur en reçoit une copie." if _rows.is_empty() else "Aucune partie dans ce filtre."
 		e.theme_type_variation = "MutedLabel"
 		e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -467,7 +467,7 @@ func _sync_bar() -> void:
 	_all.set_pressed_no_signal(n > 0 and n == shown.size())
 	_del.text = "  Supprimer (%d)" % n if n > 0 else "  Supprimer"
 	_del.disabled = n == 0
-	var why := "Coche d'abord les parties à effacer (clic sur une ligne)."
+	var why := "Cochez d'abord les parties à effacer (clic sur une ligne)."
 	_del.tooltip_text = why if n == 0 else "Efface les %d partie%s cochée%s de cet ordinateur (Suppr)" % [n, "s" if n > 1 else "", "s" if n > 1 else ""]
 	if n == 0:
 		_del.set_meta("reason", why)
@@ -489,7 +489,7 @@ func _ask_delete() -> void:
 	if names.size() > 8:
 		more = "\n… et %d autre%s" % [names.size() - 8, "s" if names.size() > 9 else ""]
 		names = names.slice(0, 8)
-	_confirm.dialog_text = "Supprimer %s ?\n%s%s\n\nLes fichiers sont effacés de cet ordinateur ; on ne peut pas revenir en arrière. Les copies des autres joueurs restent chez eux.%s" % [
+	_confirm.dialog_text = "Supprimer %s ?\n%s%s\n\nLes fichiers sont effacés de cet ordinateur ; cette action est irréversible. Les copies des autres joueurs restent chez eux.%s" % [
 		"cette partie" if files.size() == 1 else "ces %d parties" % files.size(), "\n".join(names), more,
 		"\nLa partie en cours sera de nouveau enregistrée au prochain tour." if current else ""]
 	_confirm.popup_centered()

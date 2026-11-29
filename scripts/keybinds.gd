@@ -16,8 +16,8 @@ const ACTIONS := [
 	["undo", "Annuler l'action", "Partie", [{"k": KEY_Z, "ctrl": true}]],
 	["next_ready", "Compagnies prêtes", "Partie", [{"k": KEY_N}]],
 	["todo", "Actions possibles", "Partie", [{"k": KEY_A}]],
-	["next_prov", "Ta province suivante", "Partie", [{"k": KEY_PAGEDOWN}]],
-	["prev_prov", "Ta province précédente", "Partie", [{"k": KEY_PAGEUP}]],
+	["next_prov", "Votre province suivante", "Partie", [{"k": KEY_PAGEDOWN}]],
+	["prev_prov", "Votre province précédente", "Partie", [{"k": KEY_PAGEUP}]],
 	["next_prov_all", "Suivante (toutes)", "Partie", [{"k": KEY_PAGEDOWN, "shift": true}]],
 	["prev_prov_all", "Précédente (toutes)", "Partie", [{"k": KEY_PAGEUP, "shift": true}]],
 	["p_ctx", "Sélection", "Panneaux", [{"k": KEY_1}]],
@@ -31,7 +31,7 @@ const ACTIONS := [
 	["p_settings", "Paramètres", "Panneaux", [{"k": KEY_F10}]],
 	["hide", "Masquer les panneaux", "Panneaux", [{"k": KEY_H}]],
 	["mute", "Couper les sons", "Panneaux", [{"k": KEY_M}]],
-	["home", "Ta capitale", "Carte", [{"k": KEY_HOME}]],
+	["home", "Votre capitale", "Carte", [{"k": KEY_HOME}]],
 	["view_all", "Vue d'ensemble", "Carte", [{"k": KEY_F}]],
 	["recenter", "Recentrer", "Carte", [{"k": KEY_C}]],
 	["zoom_in", "Zoom avant", "Carte", [{"k": KEY_EQUAL}]],
@@ -42,11 +42,11 @@ const ACTIONS := [
 	["pan_right", "Défiler à droite", "Carte", [{"k": KEY_RIGHT}]],
 ]
 ## Explication au survol du nom, quand le nom court ne suffit pas.
-const HINTS := {"undo": "Annuler la dernière action (seul, sans dé)", "next_ready": "Choisir les compagnies qui peuvent encore marcher",
-	"next_prov": "Tes provinces et celles où sont tes troupes", "prev_prov": "Tes provinces et celles où sont tes troupes",
+const HINTS := {"undo": "Annuler la dernière action (en solo, sans jet de dé)", "next_ready": "Choisir les compagnies qui peuvent encore marcher",
+	"next_prov": "Vos provinces et celles où se trouvent vos troupes", "prev_prov": "Vos provinces et celles où se trouvent vos troupes",
 	"next_prov_all": "Toutes les provinces, une à une", "prev_prov_all": "Toutes les provinces, une à une",
 	"recenter": "Recentrer la carte sur la province choisie", "hide": "Masquer ou réafficher tous les panneaux",
-	"todo": "Liste de ce qui reste possible ce tour : un clic le joue ou t'y amène"}
+	"todo": "Ce qui reste possible ce tour : un clic le joue ou vous y amène"}
 const GROUPS := ["Partie", "Panneaux", "Carte"]
 
 

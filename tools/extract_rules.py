@@ -103,7 +103,7 @@ def body(b: str) -> str:
 
 def js_data(src: str, start: str, end: str):
     """Littéral JS (PH, ACTS) -> données Python. Les variantes « has(profil) ? a : b »
-    gardent la forme générale b : seule l'appli personnalise selon tes héros."""
+    gardent la forme générale b : seule l'appli personnalise selon les héros choisis."""
     a = src.index(start) + len(start) - 1
     b = src.index(end, a)
     js = src[a:b + 2]

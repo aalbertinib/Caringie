@@ -10,7 +10,7 @@ const Look = preload("res://scripts/look.gd")
 const STATS := [
 	["pr", "Prestige", "Points de Prestige : à la fin du tour 20, le plus haut monte sur le trône."],
 	["r", "Richesses", "Richesses en caisse (R), au début de chaque tour."],
-	["inc", "Revenu", "R encaissés par tour : provinces tenues sans ennemi."],
+	["inc", "Revenu", "R encaissés par tour (provinces tenues sans ennemi)."],
 	["prov", "Provinces", "Provinces possédées."],
 	["cap", "Capitales", "Capitales tenues ou alliées : en tenir assez donne la victoire militaire."],
 	["units", "Compagnies", "Compagnies commandées (alliés compris)."],
@@ -36,7 +36,7 @@ static var hidden := {}     # maison -> true : courbe masquée
 static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 	m._clear(box)
 	if _stat_rows(g).is_empty():
-		box.add_child(m._label("Pas encore de données : elles se relèvent au début de chaque tour.", "MutedLabel"))
+		box.add_child(m._label("Pas encore de données : elles sont relevées au début de chaque tour.", "MutedLabel"))
 		return
 
 	m._section(box, "Évolution tour par tour")
@@ -78,7 +78,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 			else: hidden[pid] = true
 			fill(m, box, g, me))
 		legend.add_child(b)
-	box.add_child(m._label("Survole la courbe pour les valeurs d'un tour. Dernier point : %s." % ("la fin de la partie" if g.over else "maintenant"), "MutedLabel"))
+	box.add_child(m._label("Survolez la courbe pour voir les valeurs d'un tour. Dernier point : %s." % ("la fin de la partie" if g.over else "maintenant"), "MutedLabel"))
 
 	m._section(box, "Comparaison, maintenant")
 	var grid := GridContainer.new()
@@ -128,7 +128,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 			l.mouse_filter = Control.MOUSE_FILTER_PASS
 			tb.add_child(l)
 	if g.tally.is_empty():
-		box.add_child(m._label("Aucun combat ni recrutement compté pour l'instant (une partie d'avant cette fenêtre compte à partir de sa reprise).", "MutedLabel"))
+		box.add_child(m._label("Aucun combat ni recrutement compté pour l'instant (pour une partie antérieure à cette fenêtre, le décompte commence à sa reprise).", "MutedLabel"))
 
 	m._section(box, "Territoire")
 	var share := ShareBar.new()
