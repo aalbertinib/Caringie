@@ -57,6 +57,7 @@ const SHAPES := {
 	"end_arrow": '<path d="M3 12h16"/><path d="M12 4.5l8 7.5-8 7.5"/>',
 	"end_turn": '<path d="M5 4l9 8-9 8z"/><path d="M18 4v16"/>',
 	"chat": '<path d="M4 5h16v11H9l-5 4z"/>',
+	"keys": '<rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9.5 10h1M13 10h1M16.5 10h1M6 14h1M17 14h1M9.5 14h5"/>',
 	"dot": '<circle cx="12" cy="12" r="4" fill="FILL"/>',
 }
 

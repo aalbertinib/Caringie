@@ -29,6 +29,7 @@ const ACTIONS := [
 	["p_rules", "Règles", "Panneaux", [{"k": KEY_F1}]],
 	["p_mj", "Maître du jeu", "Panneaux", [{"k": KEY_7}]],
 	["p_settings", "Paramètres", "Panneaux", [{"k": KEY_F10}]],
+	["p_keys", "Raccourcis", "Panneaux", [{"k": KEY_F9}]],
 	["hide", "Masquer les panneaux", "Panneaux", [{"k": KEY_H}]],
 	["mute", "Couper les sons", "Panneaux", [{"k": KEY_M}]],
 	["home", "Votre capitale", "Carte", [{"k": KEY_HOME}]],
