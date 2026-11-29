@@ -18,6 +18,7 @@ var _pc: PanelContainer
 var _icon: TextureRect
 var _lbl: Label
 var _gen := 0
+var _tw: Tween   # apparition ou disparition en cours
 
 
 func _ready() -> void:
@@ -47,6 +48,8 @@ func show_msg(text: String, kind := "info") -> void:
 		return
 	_gen += 1
 	var gen := _gen
+	if _tw and _tw.is_valid():   # message précédent encore en fondu : ne pas le laisser éteindre celui-ci
+		_tw.kill()
 	var kinds := _kinds()
 	var k: Array = kinds.get(kind, kinds.info)
 	_icon.texture = Icons.tex(k[0], 20, k[1])
@@ -71,9 +74,9 @@ func show_msg(text: String, kind := "info") -> void:
 	if anim:
 		_pc.modulate.a = 0.0
 		_pc.position.y = y + 18.0
-		var tw := _pc.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		tw.tween_property(_pc, "modulate:a", 1.0, 0.18)
-		tw.tween_property(_pc, "position:y", y, 0.22)
+		_tw = _pc.create_tween().set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		_tw.tween_property(_pc, "modulate:a", 1.0, 0.18)
+		_tw.tween_property(_pc, "position:y", y, 0.26).set_trans(Tween.TRANS_BACK)
 	else:
 		_pc.modulate.a = 1.0
 	var hold := clampf(1.8 + text.length() * 0.045, 2.2, 7.0)
@@ -83,9 +86,10 @@ func show_msg(text: String, kind := "info") -> void:
 		if not anim:
 			_pc.visible = false
 			return
-		var tw2 := _pc.create_tween()
-		tw2.tween_property(_pc, "modulate:a", 0.0, 0.3)
-		tw2.tween_callback(func(): if gen == _gen: _pc.visible = false))
+		_tw = _pc.create_tween().set_parallel()
+		_tw.tween_property(_pc, "modulate:a", 0.0, 0.3)
+		_tw.tween_property(_pc, "position:y", _pc.position.y + 10.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+		_tw.chain().tween_callback(func(): if gen == _gen: _pc.visible = false))
 
 
 func _place() -> void:

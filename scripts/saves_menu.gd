@@ -1,0 +1,427 @@
+extends Control
+## Fenêtre des parties sauvegardées : toutes les sauvegardes de cet ordinateur (en
+## cours, terminées, illisibles), filtre, reprise seul ou en ligne, et suppression
+## d'une ou de plusieurs à la fois (cases à cocher, Maj+clic pour une plage, Ctrl+A,
+## Suppr). Affichage seulement : main.gd fournit les lignes (open, refresh), reçoit
+## les choix (load_solo, load_host) et efface les fichiers (delete_files).
+
+const UI = preload("res://scripts/ui_theme.gd")
+const Icons = preload("res://scripts/icons.gd")
+
+signal load_solo(d: Dictionary)
+signal load_host(d: Dictionary)
+signal delete_files(files: Array)
+signal closed
+
+var fx                  # Node (scripts/fx.gd)
+
+## Lignes : {file, title, sub, over, bad, current, solo_reason, host_reason, d}.
+var _rows: Array = []
+var _sel := {}          # file → true
+var _anchor := ""       # dernière case cliquée sans Maj (début d'une plage)
+var _filter := "all"    # all, live, over
+var _open := false
+
+var _panel: PanelContainer
+var _sub: Label
+var _list: VBoxContainer
+var _scroll: ScrollContainer
+var _all: CheckBox
+var _del: Button
+var _chips := {}
+var _confirm: ConfirmationDialog
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	visible = false
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	dim.gui_input.connect(func(ev):
+		if _open and ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			close())
+	add_child(dim)
+	var center := CenterContainer.new()
+	center.set_anchors_preset(Control.PRESET_FULL_RECT)
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(center)
+	_panel = PanelContainer.new()
+	restyle()
+	center.add_child(_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", UI.SP_2)
+	_panel.add_child(v)
+
+	var head := HBoxContainer.new()
+	var hv := VBoxContainer.new()
+	hv.add_theme_constant_override("separation", 0)
+	hv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var t := Label.new()
+	t.text = "Parties sauvegardées"
+	t.theme_type_variation = "TitleLabel"
+	hv.add_child(t)
+	_sub = Label.new()
+	_sub.theme_type_variation = "MutedLabel"
+	hv.add_child(_sub)
+	head.add_child(hv)
+	var x := Button.new()
+	x.icon = Icons.tex("close", 20, UI.TEXT)
+	x.tooltip_text = "Fermer (Échap)"
+	x.theme_type_variation = "FlatButton"
+	x.focus_mode = Control.FOCUS_NONE
+	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	x.pressed.connect(close)
+	head.add_child(x)
+	v.add_child(head)
+
+	# filtre, tout cocher, supprimer la sélection
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", UI.SP_2)
+	var grp := ButtonGroup.new()
+	for f in [["all", "Toutes"], ["live", "En cours"], ["over", "Terminées"]]:
+		var c := Button.new()
+		c.toggle_mode = true
+		c.button_group = grp
+		c.theme_type_variation = "ChipButton"
+		c.focus_mode = Control.FOCUS_NONE
+		c.button_pressed = f[0] == _filter
+		var k: String = f[0]
+		c.pressed.connect(func(): _set_filter(k))
+		bar.add_child(c)
+		_chips[k] = [c, f[1]]
+	var sp := Control.new()
+	sp.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar.add_child(sp)
+	_all = CheckBox.new()
+	_all.text = "Tout cocher"
+	_all.tooltip_text = "Coche ou décoche toutes les parties affichées (Ctrl+A)"
+	_all.focus_mode = Control.FOCUS_NONE
+	_all.pressed.connect(func(): _check_all(_all.button_pressed))
+	bar.add_child(_all)
+	_del = Button.new()
+	_del.theme_type_variation = "DangerButton"
+	_del.icon = Icons.tex("trash", 18, UI.DANGER)
+	_del.focus_mode = Control.FOCUS_NONE
+	_del.pressed.connect(_ask_delete)
+	bar.add_child(_del)
+	v.add_child(bar)
+
+	var well := PanelContainer.new()
+	well.theme_type_variation = "Sunken"
+	v.add_child(well)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.custom_minimum_size = Vector2(0, 360)
+	well.add_child(_scroll)
+	_list = VBoxContainer.new()
+	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_list.add_theme_constant_override("separation", UI.SP_1)
+	_scroll.add_child(_list)
+	# libellés à retour à la ligne : leur hauteur n'est juste qu'une fois la largeur connue
+	_list.minimum_size_changed.connect(func(): if _open: _fit.call_deferred())
+
+	var hint := Label.new()
+	hint.text = "Clic : cocher · Maj+clic : une plage · Ctrl+A : tout · Suppr : effacer la sélection · Échap : fermer"
+	hint.theme_type_variation = "MutedLabel"
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(hint)
+
+	_confirm = ConfirmationDialog.new()
+	_confirm.title = "Supprimer des sauvegardes"
+	_confirm.ok_button_text = "Supprimer"
+	_confirm.cancel_button_text = "Garder"
+	_confirm.dialog_autowrap = true
+	_confirm.min_size = Vector2i(480, 0)
+	_confirm.confirmed.connect(func(): delete_files.emit(_visible_sel()))
+	add_child(_confirm)
+	get_viewport().size_changed.connect(_fit)
+
+
+## Fond de la fenêtre, d'après la palette en cours (rappelé après un changement de thème).
+func restyle() -> void:
+	var sb := UI.box(Color(UI.SURFACE, 0.98), UI.R_CARD, Vector4(24, 18, 24, 18), UI.GOLD, 1)
+	sb.shadow_color = Color(0, 0, 0, 0.5)
+	sb.shadow_size = 24
+	_panel.add_theme_stylebox_override("panel", sb)
+	if _open:
+		_fill(false)
+
+
+func is_open() -> bool:
+	return _open
+
+
+func open(rows: Array) -> void:
+	_sel = {}
+	_anchor = ""
+	_open = true
+	visible = true
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	move_to_front()
+	_rows = rows
+	_fill(true)
+	if fx:
+		fx.pop_in(self, 1.0, 0.16)
+		_panel.reset_size()
+		fx.pop_in(_panel, 0.94, 0.2)
+
+
+## Nouvelles lignes (après une suppression) : la sélection garde ce qui existe encore.
+func refresh(rows: Array) -> void:
+	_rows = rows
+	var files := rows.map(func(r): return r.file)
+	for f in _sel.keys():
+		if not f in files:
+			_sel.erase(f)
+	if _open:
+		_fill(false)
+
+
+func close() -> void:
+	if not _open:
+		return
+	_open = false
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_confirm.hide()
+	if fx:
+		fx.fade_hide(self, 0.12, Callable(), false)
+	else:
+		visible = false
+	closed.emit()
+
+
+## Largeur fixe ; la liste prend la hauteur de ses lignes, au plus ce que l'écran
+## permet (au-delà, elle défile).
+func _fit() -> void:
+	var vp := get_viewport_rect().size
+	_panel.custom_minimum_size = Vector2(minf(820.0, vp.x - 32.0), 0)
+	var most := clampf(vp.y - 300.0, 160.0, 560.0)
+	_scroll.custom_minimum_size.y = clampf(_list.get_combined_minimum_size().y, 96.0, most)
+	_panel.reset_size()
+
+
+func _shown() -> Array:
+	return _rows.filter(func(r):
+		match _filter:
+			"live":
+				return not r.over and not r.bad
+			"over":
+				return r.over
+		return true)
+
+
+func _visible_sel() -> Array:
+	return _shown().filter(func(r): return _sel.has(r.file)).map(func(r): return r.file)
+
+
+func _set_filter(k: String) -> void:
+	_filter = k
+	_anchor = ""
+	_fill(true)
+
+
+func _fill(animate: bool) -> void:
+	for c in _list.get_children():
+		_list.remove_child(c)
+		c.queue_free()
+	var live := _rows.filter(func(r): return not r.over and not r.bad).size()
+	var over := _rows.filter(func(r): return r.over).size()
+	_sub.text = "Aucune sauvegarde sur cet ordinateur." if _rows.is_empty() else "%d partie%s · %d en cours · %d terminée%s" % [_rows.size(), "s" if _rows.size() > 1 else "", live, over, "s" if over > 1 else ""]
+	for k in _chips:
+		var n: int = {"all": _rows.size(), "live": live, "over": over}[k]
+		_chips[k][0].text = "%s (%d)" % [_chips[k][1], n]
+	var shown := _shown()
+	var made := []
+	if shown.is_empty():
+		var e := Label.new()
+		e.text = "Rien ici. La partie s'enregistre d'elle-même à chaque tour ; en ligne, chaque joueur en reçoit une copie." if _rows.is_empty() else "Aucune partie dans ce filtre."
+		e.theme_type_variation = "MutedLabel"
+		e.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		e.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		e.custom_minimum_size = Vector2(0, 80)
+		e.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		_list.add_child(e)
+		made.append(e)
+	for r in shown:
+		var row := _row(r)
+		_list.add_child(row)
+		made.append(row)
+	_sync_bar()
+	_fit.call_deferred()
+	if animate and fx:
+		fx.stagger(made, 0.03, 0.2)
+
+
+func _row(r: Dictionary) -> Control:
+	var pc := PanelContainer.new()
+	pc.mouse_filter = Control.MOUSE_FILTER_STOP
+	pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	pc.set_meta("file", r.file)
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", UI.SP_3)
+	pc.add_child(h)
+	var cb := CheckBox.new()
+	cb.focus_mode = Control.FOCUS_NONE
+	cb.tooltip_text = "Cocher pour supprimer (Maj+clic : une plage)"
+	cb.button_pressed = _sel.has(r.file)
+	cb.mouse_filter = Control.MOUSE_FILTER_IGNORE   # le clic va à la ligne (Maj+clic compris)
+	cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	h.add_child(cb)
+	var tv := VBoxContainer.new()
+	tv.add_theme_constant_override("separation", 0)
+	tv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var tl := Label.new()
+	tl.text = r.title
+	tl.theme_type_variation = "BodyLabel"
+	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if r.bad:
+		tl.add_theme_color_override("font_color", UI.DANGER)
+	tv.add_child(tl)
+	var sl := Label.new()
+	sl.text = r.sub
+	sl.theme_type_variation = "MutedLabel"
+	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if r.current:
+		sl.add_theme_color_override("font_color", UI.GOLD_HI)
+	tv.add_child(sl)
+	h.add_child(tv)
+	if not r.bad and not r.over:
+		h.add_child(_act("Seul", r.solo_reason, "Reprendre seul : les autres maisons passent à l'ordinateur", "PrimaryButton", func(): load_solo.emit(r.d)))
+		h.add_child(_act("Héberger", r.host_reason, "Reprendre en ligne : chacun reprend sa maison dans le salon", "", func(): load_host.emit(r.d)))
+	pc.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			_click(r.file, ev.shift_pressed)
+			accept_event())
+	pc.mouse_entered.connect(func(): _style_row(pc, true))
+	pc.mouse_exited.connect(func(): _style_row(pc, false))
+	_style_row(pc, false)
+	return pc
+
+
+func _act(t: String, reason: String, tip: String, variation: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = t
+	b.disabled = reason != ""
+	b.tooltip_text = reason if reason != "" else tip
+	if reason != "":
+		b.set_meta("reason", reason)
+	if variation != "":
+		b.theme_type_variation = variation
+	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	b.pressed.connect(func(): if _open: cb.call())
+	return b
+
+
+func _style_row(pc: Control, hover: bool) -> void:
+	if not is_instance_valid(pc):
+		return
+	var on := _sel.has(pc.get_meta("file"))
+	var bg := UI.CARD if on else (UI.RAISED if hover else Color(UI.CARD, 0.0))
+	var border := UI.GOLD if on else (UI.BORDER if hover else Color(UI.BORDER, 0.0))
+	pc.add_theme_stylebox_override("panel", UI.box(bg, UI.R_CTRL, Vector4(10, 6, 10, 6), border, 2 if on else 1))
+
+
+## Clic sur une ligne : coche ou décoche ; Maj : toute la plage depuis le dernier clic
+## prend l'état de la ligne cliquée.
+func _click(file: String, shift: bool) -> void:
+	var shown := _shown().map(func(r): return r.file)
+	var on := not _sel.has(file)
+	if shift and _anchor in shown:
+		var a: int = shown.find(_anchor)
+		var b: int = shown.find(file)
+		for i in range(mini(a, b), maxi(a, b) + 1):
+			_set_sel(shown[i], on)
+	else:
+		_set_sel(file, on)
+		_anchor = file
+	_sync_rows()
+	_sync_bar()
+
+
+func _set_sel(file: String, on: bool) -> void:
+	if on:
+		_sel[file] = true
+	else:
+		_sel.erase(file)
+
+
+func _check_all(on: bool) -> void:
+	for r in _shown():
+		_set_sel(r.file, on)
+	_sync_rows()
+	_sync_bar()
+
+
+## Cases et fonds des lignes d'après la sélection, sans rebâtir la liste.
+func _sync_rows() -> void:
+	for pc in _list.get_children():
+		if not pc.has_meta("file"):
+			continue
+		var cb: CheckBox = pc.get_child(0).get_child(0)
+		var on := _sel.has(pc.get_meta("file"))
+		if cb.button_pressed != on:
+			cb.set_pressed_no_signal(on)
+			if fx:
+				fx.pulse(cb, 1.15)
+		_style_row(pc, pc.get_global_rect().has_point(pc.get_global_mouse_position()))
+
+
+func _sync_bar() -> void:
+	var shown := _shown()
+	var n := _visible_sel().size()
+	_all.disabled = shown.is_empty()
+	_all.set_pressed_no_signal(n > 0 and n == shown.size())
+	_del.text = "  Supprimer (%d)" % n if n > 0 else "  Supprimer"
+	_del.disabled = n == 0
+	var why := "Coche d'abord les parties à effacer (clic sur une ligne)."
+	_del.tooltip_text = why if n == 0 else "Efface les %d partie%s cochée%s de cet ordinateur (Suppr)" % [n, "s" if n > 1 else "", "s" if n > 1 else ""]
+	if n == 0:
+		_del.set_meta("reason", why)
+	elif _del.has_meta("reason"):
+		_del.remove_meta("reason")
+
+
+func _ask_delete() -> void:
+	var files := _visible_sel()
+	if files.is_empty():
+		return
+	var names := []
+	var current := false
+	for r in _rows:
+		if r.file in files:
+			names.append("· " + r.title)
+			current = current or r.current
+	var more := ""
+	if names.size() > 8:
+		more = "\n… et %d autre%s" % [names.size() - 8, "s" if names.size() > 9 else ""]
+		names = names.slice(0, 8)
+	_confirm.dialog_text = "Supprimer %s ?\n%s%s\n\nLes fichiers sont effacés de cet ordinateur ; on ne peut pas revenir en arrière. Les copies des autres joueurs restent chez eux.%s" % [
+		"cette partie" if files.size() == 1 else "ces %d parties" % files.size(), "\n".join(names), more,
+		"\nLa partie en cours sera de nouveau enregistrée au prochain tour." if current else ""]
+	_confirm.popup_centered()
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if not _open or _confirm.visible:
+		return
+	var k := ev as InputEventKey
+	if k == null or not k.pressed or k.echo:
+		return
+	match k.keycode:
+		KEY_ESCAPE:
+			close()
+		KEY_DELETE, KEY_BACKSPACE:
+			_ask_delete()
+		KEY_A when k.is_command_or_control_pressed():
+			var shown := _shown()
+			_check_all(_visible_sel().size() < shown.size())
+		_:
+			return
+	get_viewport().set_input_as_handled()
