@@ -202,6 +202,7 @@ const JOURNAL_W := 380.0
 const JOURNAL_H := 300.0
 const ORD_W := 330.0      # panneau des ordres, à droite sous le journal
 const ORD_H := 270.0
+const END_RESERVE := 82.0  # bouton de fin du tour (58) + marge du bas (12) + écart : le panneau Ordres s'arrête au-dessus
 const LAYOUT_FILE := "user://interface.cfg"   # panneaux ouverts, repliés, tailles, places
 const SETTINGS_FILE := "user://settings.cfg"
 ## Choix proposés par les Paramètres : [valeur, libellé].
@@ -531,6 +532,8 @@ func _shot_sizes() -> void:
 					bad.append("%s sous la barre du bas" % p.key)
 			if dock.end.x > turn_btn.get_global_rect().position.x and dock.end.y > turn_btn.get_global_rect().position.y:
 				bad.append("barre du bas sur Fin du tour")
+			if orders.visible and orders.get_global_rect().intersects(turn_btn.get_global_rect()):
+				bad.append("Fin du tour sur Ordres (%s · %s)" % [orders.get_global_rect(), turn_btn.get_global_rect()])
 			print("partie ×%.2f (effectif ×%.2f), fenêtre %s : canevas %s · barre du bas %s · %s" % [f, w.content_scale_factor, w.size, get_viewport_rect().size.round(), dock.size.round(), ", ".join(bad) if not bad.is_empty() else "rien ne déborde"])
 			get_viewport().get_texture().get_image().save_png(dir + "/shot_size_game_%d_%dx%d.png" % [int(f * 100), sz.x, sz.y])
 	_build_setup()   # mise en place au plus petit canevas : elle défile
@@ -1969,6 +1972,7 @@ func _build_game_ui() -> void:
 		p.top_min = TOP_H
 		_pop_on_show(p)
 		p.changed.connect(_sync_view_offset.call_deferred)
+	orders.bottom_min = END_RESERVE   # le bouton de fin du tour ne couvre pas les ordres
 	_build_dock(hud)
 	_load_layout()
 	_build_dialogs()
@@ -2151,6 +2155,7 @@ func _build_end(hud: Control) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 4)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.alignment = BoxContainer.ALIGNMENT_END   # la boîte garde sa plus grande hauteur : le bouton reste collé en bas
 	hud.add_child(v)
 	undo_btn = _btn("", _undo, "", "Revient à l'état d'avant la dernière action (seul, dans ton tour, tant qu'aucun dé n'a été lancé) · Ctrl+Z")
 	undo_btn.size_flags_horizontal = Control.SIZE_SHRINK_END

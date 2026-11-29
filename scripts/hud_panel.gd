@@ -22,6 +22,7 @@ var collapsed := false
 var psize := Vector2(400, 300)
 var min_sz := Vector2(260, 140)
 var top_min := 0.0   # hauteur réservée en haut (barre du haut) : le panneau n'y monte pas
+var bottom_min := 0.0   # hauteur réservée en bas (bouton de fin du tour) : le panneau n'y descend pas
 
 var _side := Vector2i(-1, 1)   # -1 gauche/haut, 0 centre, +1 droite/bas
 var _margin := Vector2(10, 10)
@@ -187,7 +188,7 @@ func _area() -> Vector2:
 ## et revient quand la fenêtre s'agrandit.
 func _eff() -> Vector2:
 	var a := _area()
-	return Vector2(minf(psize.x, maxf(min_sz.x, a.x - 20.0)), minf(psize.y, maxf(min_sz.y, a.y - top_min - 20.0)))
+	return Vector2(minf(psize.x, maxf(min_sz.x, a.x - 20.0)), minf(psize.y, maxf(min_sz.y, a.y - top_min - bottom_min - 20.0)))
 
 
 ## Taille réelle : _eff(), ou plus si le contenu l'exige ; replié, la barre de titre.
@@ -197,14 +198,15 @@ func _shown_size() -> Vector2:
 	return Vector2(maxf(e.x, m.x), m.y if collapsed else maxf(e.y, m.y))
 
 
-## Garde le panneau dans l'écran, sous top_min, même après un changement de taille de la fenêtre.
+## Garde le panneau dans l'écran, entre top_min et bottom_min, même après un changement
+## de taille de la fenêtre.
 func _clamp() -> void:
 	if not is_inside_tree():
 		return
 	var a := _area()
 	var tl := _top_left(_side, _margin)
 	var s := _shown_size()
-	var y_max := maxf(0.0, a.y - s.y)
+	var y_max := maxf(0.0, a.y - bottom_min - s.y)
 	tl.x = clampf(tl.x, 0.0, maxf(0.0, a.x - s.x))
 	tl.y = clampf(tl.y, minf(top_min, y_max), y_max)
 	_margin = _margin_for(_side, tl)
