@@ -1,0 +1,411 @@
+<title>Caringie Architecture Map</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Spectral:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a single reading column (max 1080px); the module map is the centrepiece, detail panel beside it on wide screens. */
+:root {
+  --bg: #f6f1e6; --surface: #fffaf0; --sunken: #ede5d3; --border: #cdbb98;
+  --text: #2a1d10; --muted: #5e4d33; --faint: #7a6a4e;
+  --gold: #9a6a12; --gold-soft: #e9d3a3;
+  --c-app: #8a4b2a; --c-view: #2f6b5e; --c-engine: #7a5a10; --c-look: #5b4a8a; --c-data: #4a5a6e;
+  --danger: #b0412b; --warn: #a06a10; --ok: #2f7a45;
+  --f-display: "Spectral", Georgia, "Times New Roman", serif;
+  --f-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #14110d; --surface: #1d1a16; --sunken: #15120e; --border: #5e4d33;
+  --text: #f3ead8; --muted: #cdbfa2; --faint: #b3a588;
+  --gold: #e3ad4e; --gold-soft: #463a2b;
+  --c-app: #e39a6e; --c-view: #7fc6b4; --c-engine: #e3ad4e; --c-look: #b9a6f0; --c-data: #a9bad0;
+  --danger: #f2907a; --warn: #e8b45a; --ok: #8fd39a; color-scheme: dark; } }
+:root[data-theme="dark"] {
+  --bg: #14110d; --surface: #1d1a16; --sunken: #15120e; --border: #5e4d33;
+  --text: #f3ead8; --muted: #cdbfa2; --faint: #b3a588;
+  --gold: #e3ad4e; --gold-soft: #463a2b;
+  --c-app: #e39a6e; --c-view: #7fc6b4; --c-engine: #e3ad4e; --c-look: #b9a6f0; --c-data: #a9bad0;
+  --danger: #f2907a; --warn: #e8b45a; --ok: #8fd39a; color-scheme: dark; }
+
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--text); font: 16px/1.6 var(--f-body); margin: 0; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 40px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: flex; flex-direction: column; gap: 56px; }
+h1, h2, h3 { font-family: var(--f-display); text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(2rem, 5vw, 3rem); }
+h2 { font-size: 1.75rem; }
+h3 { font-size: 1.15rem; }
+p { margin: 0; max-width: 68ch; }
+code { font-family: var(--f-mono); font-size: .88em; background: var(--sunken); padding: 1px 5px; border-radius: 4px; }
+.eyebrow { font-size: .78rem; letter-spacing: .12em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+section { display: flex; flex-direction: column; gap: 16px; }
+.lede { color: var(--muted); font-size: 1.08rem; }
+header { display: flex; flex-direction: column; gap: 12px; }
+.meta { color: var(--faint); font-size: .88rem; }
+
+/* key facts */
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.fact { border-top: 2px solid var(--gold); padding-top: 8px; display: flex; flex-direction: column; gap: 2px; }
+.fact b { font-family: var(--f-display); font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.fact span { color: var(--muted); font-size: .9rem; }
+
+/* module map */
+.map-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; align-items: start; }
+@media (max-width: 860px) { .map-grid { grid-template-columns: minmax(0, 1fr); } }
+.svgbox { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+svg#mods { display: block; width: 100%; min-width: 640px; height: auto; }
+.node rect { fill: var(--surface); stroke-width: 1.5; }
+.node text { font-family: var(--f-mono); font-size: 13px; fill: var(--text); }
+.node .sz { fill: var(--faint); font-size: 11px; }
+.node { cursor: pointer; }
+.node:focus { outline: none; }
+.node:focus rect, .node.sel rect { stroke-width: 3; }
+.edge { fill: none; stroke: var(--border); stroke-width: 1.2; opacity: .75; }
+.edge.rt { stroke-dasharray: 4 4; }
+.edge.hot { stroke: var(--gold); stroke-width: 2.2; opacity: 1; }
+.edge.dim { opacity: .12; }
+.node.dim { opacity: .35; }
+.lane { font-family: var(--f-body); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; }
+.lanebg { fill: var(--sunken); opacity: .55; }
+.detail { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.detail h3 { font-family: var(--f-mono); font-size: 1rem; }
+.detail .role { font-size: .78rem; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; }
+.detail ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: .92rem; }
+.detail .deps { font-size: .88rem; color: var(--muted); }
+.detail .deps b { color: var(--text); font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: .86rem; color: var(--muted); }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.legend .ln { width: 22px; height: 0; border-top: 2px solid var(--border); border-radius: 0; vertical-align: 3px; }
+.legend .ln.rt { border-top-style: dashed; }
+
+/* main.gd composition */
+.bar { display: flex; height: 44px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border); }
+.bar div { height: 100%; }
+.k-view { background: var(--c-view); } .k-ctrl { background: var(--danger); } .k-proto { background: var(--c-look); }
+.k-tool { background: var(--faint); } .k-head { background: var(--c-data); }
+.sections { width: 100%; border-collapse: collapse; font-size: .9rem; }
+.sections td, .sections th { padding: 5px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.sections th { font-weight: 600; color: var(--muted); font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; }
+.sections td.n { text-align: right; font-variant-numeric: tabular-nums; font-family: var(--f-mono); }
+.sections .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+.tablebox { overflow-x: auto; }
+.minibar { height: 6px; background: var(--gold); border-radius: 3px; }
+
+/* flows */
+.flow { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; overflow-x: auto; }
+pre.mermaid { margin: 0; background: transparent; font-family: var(--f-body); }
+.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 20px; }
+.two > * { min-width: 0; }
+
+/* findings */
+.findings { display: flex; flex-direction: column; gap: 10px; }
+.f { display: grid; grid-template-columns: 56px minmax(0,1fr) auto; gap: 12px; align-items: baseline; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--sev); border-radius: 6px; }
+.f .id { font-family: var(--f-mono); font-weight: 500; color: var(--sev); }
+.f .t { display: flex; flex-direction: column; gap: 4px; }
+.f .t b { font-weight: 600; }
+.f .t span { color: var(--muted); font-size: .92rem; }
+.chip { font-size: .76rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--sev); color: var(--sev); white-space: nowrap; }
+@media (max-width: 520px) { .f { grid-template-columns: 44px minmax(0,1fr); } .f .chip { grid-column: 2; justify-self: start; } }
+.s2 { --sev: var(--danger); } .s3 { --sev: var(--warn); } .s4 { --sev: var(--c-app); } .s5 { --sev: var(--c-data); } .sq { --sev: var(--faint); }
+.keep { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 10px 24px; padding: 0; margin: 0; list-style: none; }
+.keep li { padding-left: 18px; position: relative; color: var(--muted); font-size: .94rem; }
+.keep li::before { content: "✓"; position: absolute; left: 0; color: var(--ok); font-weight: 700; }
+.keep b { color: var(--text); font-weight: 600; }
+footer { color: var(--faint); font-size: .86rem; border-top: 1px solid var(--border); padding-top: 16px; }
+@media (prefers-reduced-motion: no-preference) { .edge, .node { transition: opacity .15s, stroke .15s; } }
+</style>
+
+<div class="wrap">
+<header>
+  <div class="eyebrow">Godot 4.7 · GDScript · architecture audit, 29 Nov 2026</div>
+  <h1>Caringie Architecture Map</h1>
+  <p class="lede">How the turn-based strategy prototype <i>Caringie — le trône vacant d'Almyr</i> is put together: which script owns what, how a turn runs, how online play stays in sync, and where the structure needs work. Click any module in the map.</p>
+  <p class="meta">Source: <code>scripts/*.gd</code> at commit 778c36e plus the working tree. Companion docs in the repo: <code>docs/architecture.md</code>, <code>docs/audit/architecture-audit.md</code>.</p>
+</header>
+
+<section>
+  <div class="facts">
+    <div class="fact"><b>19</b><span>scripts, about 11,000 lines</span></div>
+    <div class="fact"><b>49%</b><span>of all lines are in <code>main.gd</code> (5,445)</span></div>
+    <div class="fact"><b>13 / 14</b><span>engine actions guarded by their <code>*_reason()</code></span></div>
+    <div class="fact"><b>5 / 5</b><span><code>--autotest</code> games reach turn 20, exit 0</span></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">1 · Modules</div>
+  <h2>Who depends on whom</h2>
+  <p>Each box is a script. A solid line is a <code>preload()</code>; a dashed line is a runtime reference (an object passed in or read). Dependencies point downward toward the data. The engine never reaches up into a node.</p>
+  <div class="legend">
+    <span><i style="background:var(--c-app)"></i>Application</span>
+    <span><i style="background:var(--c-view)"></i>View</span>
+    <span><i style="background:var(--c-engine)"></i>Rules engine</span>
+    <span><i style="background:var(--c-look)"></i>Look &amp; feel</span>
+    <span><i style="background:var(--c-data)"></i>Static data</span>
+    <span><i class="ln"></i>preload</span>
+    <span><i class="ln rt"></i>runtime reference</span>
+  </div>
+  <div class="map-grid">
+    <div class="svgbox"><svg id="mods" viewBox="0 0 960 600" role="img" aria-label="Module dependency graph of the Caringie scripts"></svg></div>
+    <aside class="detail" id="detail" aria-live="polite"></aside>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">2 · The big file</div>
+  <h2>What lives inside <code>main.gd</code></h2>
+  <p>One <code>Control</code> carries the setup screen, the whole game UI, turn sequencing, undo, saves, half the network protocol, the game master and five test harnesses. The coloured bar splits it into 20 parts, drawn to scale by line count. Red and violet show the work that is not view code: the controller and the protocol.</p>
+  <div class="bar" id="bar" aria-hidden="true"></div>
+  <div class="legend">
+    <span><i class="k-view"></i>View (UI)</span>
+    <span><i class="k-ctrl"></i>Game controller</span>
+    <span><i class="k-proto"></i>Network protocol</span>
+    <span><i class="k-tool"></i>Dev / test tooling</span>
+    <span><i class="k-head"></i>Constants, state, entry</span>
+  </div>
+  <div class="tablebox"><table class="sections" id="sections">
+    <thead><tr><th>Section (marker in the file)</th><th>Kind</th><th style="text-align:right">Lines</th><th style="width:30%">Share</th></tr></thead>
+    <tbody></tbody>
+  </table></div>
+</section>
+
+<section>
+  <div class="eyebrow">3 · Runtime</div>
+  <h2>How a turn runs</h2>
+  <p>The engine emits no signals. After every change <code>main.gd</code> calls <code>_refresh()</code>, which redraws the screen, autosaves on a new round and pushes the state to clients. When the human ends their turn, <code>_run_ai()</code> plays each computer house in order, with a short pause so you can follow it.</p>
+  <div class="flow"><pre class="mermaid">
+sequenceDiagram
+  participant U as Player
+  participant M as main.gd
+  participant G as game.gd
+  participant A as ai.gd
+  U->>M: click an Orders button
+  M->>G: X_reason(pid, …)
+  G-->>M: "" or the refusal, in French
+  M->>G: _act → g.callv(X, [me, …])
+  M->>M: _refresh(): redraw · autosave · net push
+  U->>M: Fin du tour
+  M->>G: end_turn()
+  Note over G: close_orders · victory check · next house<br/>begin_round when the round wraps · begin_turn
+  loop while the house to play is not human
+    M->>A: play_turn(g, pid)
+    A->>G: *_reason, then actions
+    M->>G: end_turn()
+    M->>M: flash touched provinces, pause
+  end
+</pre></div>
+</section>
+
+<section>
+  <div class="eyebrow">4 · Online</div>
+  <h2>Host-authoritative play</h2>
+  <div class="two">
+    <p>Only the host runs <code>game.gd</code>. A client keeps a copy of the state to draw the map and to grey out buttons, but every order is a request. The host checks that it is that peer's house and turn and that the arguments match <code>NET_ACTS</code>. It then applies the order and sends each client what changed: owners and new log entries, or the whole state the first time or after a resync. <code>net.gd</code> carries the transport, lobby and hardening. The meaning of a state message lives in <code>main.gd</code>.</p>
+    <div class="flow"><pre class="mermaid">
+sequenceDiagram
+  participant C as Client
+  participant N as net.gd
+  participant H as Host main.gd
+  C->>N: ENet connect
+  N-->>C: auth: version handshake
+  C->>N: token, lobby, ready
+  H->>C: started {state, looks, ctrl}
+  loop each order
+    C->>H: send_act(method, args)
+    H->>H: _on_net_act → validate → g.callv
+    H->>C: send_state (delta)
+  end
+</pre></div>
+  </div>
+</section>
+
+<section>
+  <div class="eyebrow">5 · Audit</div>
+  <h2>Findings, ranked</h2>
+  <p>Ranks follow the project's code-health yardstick: 2 is a contract, 3 is state, 4 is missing verification, 5 is simplification. Nothing here is a crash; the core rules engine is sound. Each finding has a failure scenario in <code>docs/audit/architecture-audit.md</code>.</p>
+  <div class="findings">
+    <div class="f s3"><span class="id">A1</span><div class="t"><b><code>main.gd</code> holds the game controller and the network protocol</b><span>Turn loop, AI pacing, undo, saves, state deltas and host validation live inside a 5,445-line UI node. First step: a <code>session.gd</code> that owns <code>g</code>, <code>ctrl</code>, undo and <code>run_ai()</code>.</span></div><span class="chip">3 · state · L</span></div>
+    <div class="f s4"><span class="id">A2</span><div class="t"><b>Nothing asserts a rule</b><span><code>--autotest</code> prints stats and always exits 0, and it re-implements the turn loop, so the real <code>_run_ai()</code> (idle seats, dialog wait) never runs headless. Add <code>tools/test_rules.gd</code> with seeded assertions and a non-zero exit.</span></div><span class="chip">4 · verify · S–M</span></div>
+    <div class="f s3"><span class="id">A3</span><div class="t"><b><code>_refresh()</code> saves and broadcasts</b><span>58 call sites, including a plain province click. On a host each one runs a deep <code>to_state()</code> and <code>var_to_bytes()</code>; the cost is not measured. Move saving and pushing to a once-per-frame commit point.</span></div><span class="chip">3 · state · M</span></div>
+    <div class="f s2"><span class="id">A4</span><div class="t"><b><code>start_move</code> has no <code>*_reason()</code></b><span>The only action without one, so the client UI re-checks the rule itself, which the project rule forbids. Add <code>start_move_reason(pid)</code>.</span></div><span class="chip">2 · contract · S</span></div>
+    <div class="f s3"><span class="id">A5</span><div class="t"><b>Look state in statics, serialised by hand in six places</b><span><code>Look.sets</code> and <code>Look.genders</code> are written and sent separately at start, save, resume and rejoin. One <code>Look.to_state()</code>/<code>load_state()</code> pair closes it.</span></div><span class="chip">3 · state · S</span></div>
+    <div class="f s5"><span class="id">A6</span><div class="t"><b>About 600 lines of dev tooling ship in <code>main.gd</code></b><span><code>--shot*</code>, <code>--autotest</code>, <code>--nettest-*</code>. Move them to <code>tools/*.gd</code> scripts the way <code>bench_ui.gd</code> already works.</span></div><span class="chip">5 · simplify · M</span></div>
+    <div class="f s5"><span class="id">A7</span><div class="t"><b>Untyped engine boundary</b><span><code>var g</code> in <code>main.gd</code> and <code>map_view.gd</code>, and <code>play_turn(g, …)</code>, make roughly 250 calls dynamic. Typing them <code>Game</code> catches a renamed method at load time.</span></div><span class="chip">5 · simplify · S</span></div>
+    <div class="f sq"><span class="id">A8</span><div class="t"><b>State contract split (suspicion)</b><span>RNG and <code>log_seq</code> sit outside <code>STATE_KEYS</code>. Harmless today, as checked; no failure scenario found.</span></div><span class="chip">suspicion</span></div>
+  </div>
+  <h3>Keep these</h3>
+  <ul class="keep">
+    <li><b>Pure rules engine.</b> <code>RefCounted</code>, seeded, with no display code.</li>
+    <li><b>The <code>*_reason()</code> contract.</b> The UI and the AI ask the rules; they never re-check them.</li>
+    <li><b>Plain-data state.</b> One <code>to_state()</code> serves saves, undo and the network.</li>
+    <li><b>Hardened networking.</b> Version auth before any RPC, a token, a rate limit, size caps, argument signatures.</li>
+    <li><b>Signals up, fields down.</b> <code>map_view</code> and <code>net</code> emit, and <code>main</code> injects.</li>
+    <li><b>Design tokens.</b> Contrast-checked and catalogued with <code>--shot-catalog</code>.</li>
+  </ul>
+</section>
+
+<section>
+  <div class="eyebrow">6 · Direction</div>
+  <h2>Where A1 leads</h2>
+  <p>This change keeps behaviour the same and lands in steps: first a session object, then the protocol moved next to the transport, then <code>main.gd</code> split by window. Headless tests can then drive the same session the player uses.</p>
+  <div class="flow"><pre class="mermaid">
+flowchart LR
+  subgraph View
+    MAIN[main.gd · shell]
+    WIN[setup · lobby · orders · influence · rules · settings windows]
+    MV[map_view.gd]
+  end
+  S[session.gd · g, ctrl, undo, run_ai, autosave]
+  NS[net_sync.gd · deltas, validation]
+  NET[net.gd · transport, lobby]
+  G[game.gd]
+  AI[ai.gd]
+  T[tools/test_rules.gd]
+  MAIN --> WIN
+  MAIN --> S
+  MV -. reads .-> G
+  S --> G
+  S --> AI
+  NS --> S
+  NS --> NET
+  T --> S
+</pre></div>
+</section>
+
+<footer>Read-only audit: no source file was changed. Line counts come from the section markers in each script and drift as the code changes.</footer>
+</div>
+
+<script>
+(function () {
+  var K = { app: "--c-app", view: "--c-view", engine: "--c-engine", look: "--c-look", data: "--c-data" };
+  var KN = { app: "Application", view: "View", engine: "Rules engine", look: "Look & feel", data: "Static data" };
+  var lanes = [["app", 70], ["view", 190], ["engine", 310], ["look", 430], ["data", 540]];
+  var N = {
+    main:      { k: "app", x: 120, n: 5445, t: "Control (root)", d: ["Setup screen, game UI, rules and settings windows", "Turn sequencing, AI pacing, undo, autosave", "Host validation and state deltas (online)", "Game master, tutorial, five test harnesses"] },
+    net:       { k: "app", x: 340, n: 904, t: "Node", d: ["ENet + UPnP, caringie:// links", "Lobby, chat, ready, seats", "Version auth, token, rate limit, size caps"] },
+    updater:   { k: "app", x: 540, n: 274, t: "Node", d: ["Checks GitHub releases (exports only)", "Downloads, verifies sha256, swaps, relaunches"] },
+    version:   { k: "app", x: 740, n: 85, t: "RefCounted", d: ["Game version and protocol fingerprint", "Older side must upgrade"] },
+    map_view:  { k: "view", x: 120, n: 630, t: "Control", d: ["Board + recolour shader, MSDF labels", "Units, heroes, reach and path, effects", "Signals: province_clicked, hovered, …"] },
+    hud_panel: { k: "view", x: 290, n: 383, t: "PanelContainer", d: ["Floating panel: fold, close, resize", "Layout saved to user://interface.cfg"] },
+    tutorial:  { k: "view", x: 450, n: 218, t: "Control", d: ["Step-by-step overlay with a highlight hole"] },
+    pause_menu:{ k: "view", x: 610, n: 98, t: "Control", d: ["Escape menu"] },
+    snackbar:  { k: "view", x: 770, n: 91, t: "Control", d: ["Short message at the bottom"] },
+    game:      { k: "engine", x: 300, n: 1411, t: "RefCounted", d: ["The whole game state in plain data", "Actions + *_reason() refusals", "Rounds, turns, combat, influence, heroes, victory", "to_state() / load_state()"] },
+    ai:        { k: "engine", x: 560, n: 186, t: "RefCounted · static", d: ["Plays a house: battle, recruit, influence, march, resupply, heroes", "Only tries actions whose reason is \"\""] },
+    ui_theme:  { k: "look", x: 120, n: 400, t: "RefCounted · static", d: ["Palettes, spacing, radius, type scale", "Theme and type variations", "Contrast helpers"] },
+    look:      { k: "look", x: 290, n: 134, t: "RefCounted · static", d: ["Faction colour sets, emblems, sprites", "Holds per-game sets/genders in statics (A5)"] },
+    icons:     { k: "look", x: 450, n: 80, t: "RefCounted · static", d: ["Hand-written SVG icons, cached textures"] },
+    fx:        { k: "look", x: 610, n: 154, t: "Node", d: ["Hooks every button: hover, press, refused click", "Animation helpers"] },
+    sfx:       { k: "look", x: 770, n: 222, t: "Node", d: ["UI sounds synthesised at first use"] },
+    data:      { k: "data", x: 200, n: 92, t: "const", d: ["Houses, units, heroes, events, regions", "Taken from the game aid"] },
+    map_data:  { k: "data", x: 440, n: 151, t: "const · generated", d: ["Province positions and adjacencies", "tools/extract_map.py"] },
+    rules_data:{ k: "data", x: 680, n: 67, t: "const · generated", d: ["Rule sections and hover tips", "tools/extract_rules.py"] }
+  };
+  // [from, to, runtime?]
+  var E = [
+    ["main","data"],["main","game"],["main","ai"],["main","map_view"],["main","look"],["main","ui_theme"],["main","hud_panel"],
+    ["main","rules_data"],["main","net"],["main","updater"],["main","version"],["main","icons"],["main","sfx"],["main","fx"],
+    ["main","snackbar"],["main","pause_menu"],["main","tutorial"],
+    ["net","data"],["net","look"],["net","version"],["updater","version"],["version","net",1],
+    ["map_view","data"],["map_view","map_data"],["map_view","look"],["map_view","ui_theme"],["map_view","game",1],
+    ["hud_panel","ui_theme"],["tutorial","ui_theme"],["tutorial","icons"],["pause_menu","ui_theme"],["pause_menu","icons"],
+    ["snackbar","ui_theme"],["snackbar","icons"],
+    ["game","data"],["game","map_data"],["ai","data"],["ai","game",1],
+    ["look","data"],["icons","ui_theme"],["fx","ui_theme"],["fx","sfx",1]
+  ];
+  var W = 132, H = 44;
+  var ns = "http://www.w3.org/2000/svg";
+  var svg = document.getElementById("mods");
+  var laneY = {};
+  lanes.forEach(function (l) { laneY[l[0]] = l[1]; });
+  function el(tag, attrs, parent) { var e = document.createElementNS(ns, tag); for (var a in attrs) e.setAttribute(a, attrs[a]); (parent || svg).appendChild(e); return e; }
+  lanes.forEach(function (l) {
+    el("rect", { x: 8, y: l[1] - 34, width: 944, height: 68, rx: 6, "class": "lanebg" });
+    var t = el("text", { x: 18, y: l[1] - 20, "class": "lane", fill: "var(" + K[l[0]] + ")" }); t.textContent = KN[l[0]];
+  });
+  for (var id in N) { N[id].cx = N[id].x + W / 2; N[id].cy = laneY[N[id].k] + 4; }
+  var edgeG = el("g", {}), nodeG = el("g", {});
+  var edges = E.map(function (e) {
+    var a = N[e[0]], b = N[e[1]];
+    var y1 = a.cy + (b.cy > a.cy ? H / 2 : b.cy < a.cy ? -H / 2 : 0);
+    var y2 = b.cy + (b.cy > a.cy ? -H / 2 : b.cy < a.cy ? H / 2 : 0);
+    var d;
+    if (a.cy === b.cy) { d = "M" + (a.cx + (b.cx > a.cx ? W/2 : -W/2)) + "," + a.cy + " L" + (b.cx + (b.cx > a.cx ? -W/2 : W/2)) + "," + b.cy; }
+    else { var my = (y1 + y2) / 2; d = "M" + a.cx + "," + y1 + " C" + a.cx + "," + my + " " + b.cx + "," + my + " " + b.cx + "," + y2; }
+    var p = el("path", { d: d, "class": "edge" + (e[2] ? " rt" : "") }, edgeG);
+    return { a: e[0], b: e[1], rt: !!e[2], p: p };
+  });
+  var maxN = 5445;
+  var nodes = {};
+  Object.keys(N).forEach(function (id) {
+    var n = N[id], c = "var(" + K[n.k] + ")";
+    var g = el("g", { "class": "node", tabindex: 0, role: "button", "aria-label": id + ".gd, " + n.n + " lines" }, nodeG);
+    el("rect", { x: n.x, y: n.cy - H/2, width: W, height: H, rx: 6, stroke: c }, g);
+    var bw = Math.max(3, Math.round((W - 16) * Math.sqrt(n.n / maxN)));
+    el("rect", { x: n.x + 8, y: n.cy + H/2 - 9, width: bw, height: 3, rx: 1.5, fill: c, stroke: "none" }, g);
+    var t = el("text", { x: n.x + 8, y: n.cy - 3 }, g); t.textContent = id + ".gd";
+    var s = el("text", { x: n.x + 8, y: n.cy + 10, "class": "sz" }, g); s.textContent = n.n.toLocaleString("en") + " lines";
+    g.addEventListener("mouseenter", function () { focus(id, false); });
+    g.addEventListener("mouseleave", function () { focus(sel, false); });
+    g.addEventListener("click", function () { sel = id; focus(id, true); });
+    g.addEventListener("keydown", function (ev) { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); sel = id; focus(id, true); } });
+    nodes[id] = g;
+  });
+  var sel = "main";
+  var detail = document.getElementById("detail");
+  function focus(id, sticky) {
+    var near = {}; near[id] = true;
+    edges.forEach(function (e) {
+      var hot = e.a === id || e.b === id;
+      e.p.setAttribute("class", "edge" + (e.rt ? " rt" : "") + (hot ? " hot" : " dim"));
+      if (hot) { near[e.a] = true; near[e.b] = true; }
+    });
+    Object.keys(nodes).forEach(function (k) {
+      nodes[k].setAttribute("class", "node" + (k === sel ? " sel" : "") + (near[k] ? "" : " dim"));
+    });
+    render(id);
+  }
+  function render(id) {
+    var n = N[id];
+    var out = edges.filter(function (e) { return e.a === id; }).map(function (e) { return e.b + (e.rt ? "*" : ""); });
+    var inn = edges.filter(function (e) { return e.b === id; }).map(function (e) { return e.a + (e.rt ? "*" : ""); });
+    detail.innerHTML = "";
+    function add(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; detail.appendChild(e); return e; }
+    var r = add("div", "role", KN[n.k] + " · " + n.t); r.style.color = "var(" + K[n.k] + ")";
+    add("h3", null, "scripts/" + id + ".gd");
+    add("div", "deps", n.n.toLocaleString("en") + " lines");
+    var ul = add("ul"); n.d.forEach(function (x) { var li = document.createElement("li"); li.textContent = x; ul.appendChild(li); });
+    var d1 = add("div", "deps"); d1.innerHTML = "<b>Uses</b> "; d1.appendChild(document.createTextNode(out.length ? out.join(", ") : "nothing"));
+    var d2 = add("div", "deps"); d2.innerHTML = "<b>Used by</b> "; d2.appendChild(document.createTextNode(inn.length ? inn.join(", ") : "nothing (entry point)"));
+    if (out.concat(inn).some(function (x) { return x.indexOf("*") >= 0; })) add("div", "deps", "* runtime reference, not a preload");
+  }
+  focus("main", true);
+
+  // main.gd sections
+  var S = [
+    ["Constants, settings, ~130 member variables", "head", 259], ["_ready() · command-line dispatch", "head", 68],
+    ["Screenshot and layout checks (--shot*)", "tool", 379], ["Test automatique (--autotest)", "tool", 22],
+    ["Calque permanent (overlay, Escape, quit)", "view", 177], ["Tutoriel", "view", 104], ["Retours visuels", "view", 152],
+    ["Briques d'interface", "view", 222], ["Règles window", "view", 126], ["Paramètres window", "view", 321],
+    ["Mise en place · _start_game", "view", 344], ["Interface de jeu", "view", 1726], ["Journal", "view", 67],
+    ["Tours · _end_turn · _run_ai", "ctrl", 236], ["Partie en ligne · _act · undo", "ctrl", 137], ["Salon (lobby)", "view", 531],
+    ["Sauvegardes", "ctrl", 71], ["Hôte : état envoyé aux clients", "proto", 289], ["Maître du jeu", "ctrl", 146],
+    ["Essais réseau sans écran (--nettest)", "tool", 68]
+  ];
+  var KL = { view: "View", ctrl: "Controller", proto: "Protocol", tool: "Tooling", head: "Entry / state" };
+  var total = S.reduce(function (a, s) { return a + s[2]; }, 0);
+  var bar = document.getElementById("bar"), tb = document.querySelector("#sections tbody");
+  var maxS = Math.max.apply(null, S.map(function (s) { return s[2]; }));
+  S.forEach(function (s) {
+    var d = document.createElement("div"); d.className = "k-" + s[1]; d.style.width = (100 * s[2] / total) + "%";
+    d.title = s[0] + " · " + s[2] + " lines"; d.style.borderRight = "1px solid var(--bg)"; bar.appendChild(d);
+    var tr = document.createElement("tr");
+    var td1 = document.createElement("td"); var sw = document.createElement("span"); sw.className = "sw k-" + s[1]; td1.appendChild(sw); td1.appendChild(document.createTextNode(s[0]));
+    var td2 = document.createElement("td"); td2.textContent = KL[s[1]];
+    var td3 = document.createElement("td"); td3.className = "n"; td3.textContent = s[2].toLocaleString("en");
+    var td4 = document.createElement("td"); var mb = document.createElement("div"); mb.className = "minibar"; mb.style.width = (100 * s[2] / maxS) + "%"; td4.appendChild(mb);
+    [td1, td2, td3, td4].forEach(function (t) { tr.appendChild(t); }); tb.appendChild(tr);
+  });
+})();
+</script>

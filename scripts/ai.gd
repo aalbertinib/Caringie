@@ -3,9 +3,10 @@ extends RefCounted
 ## marche vers la capitale la plus accessible, achète de l'Influence.
 
 const D = preload("res://scripts/data.gd")
+const Game = preload("res://scripts/game.gd")
 
 
-static func play_turn(g, pid: String) -> void:
+static func play_turn(g: Game, pid: String) -> void:
 	var P: Dictionary = g.players[pid]
 	var guard := 0
 	while P.acts > 0 and not g.over and guard < 10:
