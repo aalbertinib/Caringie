@@ -1,47 +1,33 @@
-extends SceneTree
-## Écrit les mentions de licence à joindre aux archives publiées : Godot (MIT),
-## ses composants tiers, et la police Alegreya (SIL OFL). Lancé par le workflow
-## de publication :
-##   godot --headless --path . --script res://scripts/licenses.gd -- --out=CHEMIN
-## Sans --out, le texte part sur la sortie standard.
+extends RefCounted
+## Mentions de licence montrées dans la fenêtre « Licences » (menu Échap) : la police
+## Alegreya (SIL OFL 1.1, texte complet tiré d'assets/fonts/OFL.txt, exporté avec le jeu
+## par l'include_filter des préréglages d'export), puis le moteur Godot (MIT) et ses
+## composants tiers, fournis par le moteur lui-même. Affichage seulement.
+
+const OFL := "res://assets/fonts/OFL.txt"
 
 
-func _init() -> void:
-	var out := ""
-	for a in OS.get_cmdline_user_args():
-		if a.begins_with("--out="):
-			out = a.trim_prefix("--out=")
+static func text() -> String:
 	var t := PackedStringArray()
-	t.append("Caringie — mentions de licence des composants tiers")
-	t.append("=".repeat(52))
+	t.append("Caringie utilise la police Alegreya et le moteur Godot. Leurs licences demandent que ces textes accompagnent le jeu.")
 	t.append("")
-	t.append("Police Alegreya : SIL Open Font License 1.1, texte complet dans Alegreya-OFL.txt.")
+	t.append("POLICE ALEGREYA — SIL Open Font License 1.1")
 	t.append("")
-	t.append("Moteur Godot %s" % Engine.get_version_info().string)
-	t.append("-".repeat(52))
-	t.append(Engine.get_license_text())
+	var ofl := FileAccess.get_file_as_string(OFL)
+	t.append(ofl.strip_edges() if ofl != "" else "SIL Open Font License 1.1 : https://openfontlicense.org")
 	t.append("")
-	t.append("Composants tiers inclus dans Godot")
-	t.append("-".repeat(52))
+	t.append("MOTEUR GODOT %s — licence MIT" % Engine.get_version_info().string)
+	t.append("")
+	t.append(Engine.get_license_text().strip_edges())
+	t.append("")
+	t.append("COMPOSANTS TIERS DE GODOT")
+	t.append("")
 	for c in Engine.get_copyright_info():
 		for part in c.parts:
 			t.append("%s : %s — %s" % [c.name, ", ".join(part.copyright), part.license])
-	t.append("")
-	t.append("Textes des licences")
-	t.append("-".repeat(52))
 	var lic := Engine.get_license_info()
 	for k in lic:
 		t.append("")
 		t.append("[%s]" % k)
-		t.append(lic[k])
-	var text := "\n".join(t) + "\n"
-	if out == "":
-		print(text)
-	else:
-		var f := FileAccess.open(out, FileAccess.WRITE)
-		if f == null:
-			printerr("licenses.gd : impossible d'écrire %s" % out)
-			quit(1)
-			return
-		f.store_string(text)
-	quit(0)
+		t.append(str(lic[k]).strip_edges())
+	return "\n".join(t) + "\n"

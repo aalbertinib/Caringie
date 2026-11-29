@@ -75,15 +75,10 @@ jobs:
         run: |
           set -euo pipefail
           name="Caringie-${TAG}-${{ matrix.dir }}"
-          # The SIL Open Font License must travel with the embedded Alegreya fonts.
-          cp assets/fonts/OFL.txt "build/${{ matrix.dir }}/Alegreya-OFL.txt"
-          # Godot's MIT notice and its third-party components (the MIT licence requires it).
-          godot --headless --path . --script res://scripts/licenses.gd -- --out="build/${{ matrix.dir }}/THIRD-PARTY-NOTICES.txt"
-          test -s "build/${{ matrix.dir }}/THIRD-PARTY-NOTICES.txt"
+          # Licences (Alegreya OFL, Godot MIT): inside the game, menu Échap > Licences (scripts/licenses.gd).
           cd build/${{ matrix.dir }}
           if [ "${{ matrix.dir }}" = "macos" ]; then
             mv Caringie.zip "../${name}.zip"     # Godot already zips the .app
-            zip -9 "../${name}.zip" Alegreya-OFL.txt THIRD-PARTY-NOTICES.txt
           else
             chmod +x Caringie.* || true
             zip -9 -r "../${name}.zip" .
