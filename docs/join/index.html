@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rejoindre une partie · Caringie</title>
+<meta name="description" content="Invitation à une partie en ligne de Caringie, le trône vacant d'Almyr. Cliquez pour ouvrir le jeu.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Caringie">
+<meta property="og:title" content="Rejoindre une partie de Caringie">
+<meta property="og:description" content="Le trône vacant d'Almyr. Cliquez pour ouvrir le jeu et rejoindre le salon.">
+<meta name="theme-color" content="#e3ad4e">
+<meta name="robots" content="noindex">
+<!--
+  Page d'invitation : https://<compte>.github.io/<dépôt>/join/#<code>
+  Le code est après « # » : le navigateur ne l'envoie jamais au serveur (GitHub ne voit
+  ni l'adresse de l'hôte ni son jeton). La page ouvre caringie://join/<code>, que le jeu
+  installé reçoit (scripts/main.gd, _register_link). Aucun script ni ressource externe.
+-->
+<style>
+  :root {
+    --bg: #14110d; --card: #27221b; --border: #5e4d33; --text: #f3ead8; --muted: #cdbfa2;
+    --gold: #e3ad4e; --gold-hi: #f0c26c; --gold-ink: #1b1407; --danger: #f2907a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 16px;
+    background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  main {
+    width: 100%; max-width: 520px; background: var(--card); border: 1px solid var(--border);
+    border-radius: 8px; padding: 28px 28px 24px; box-shadow: 0 12px 40px rgb(0 0 0 / .45);
+  }
+  .eyebrow { margin: 0; color: var(--muted); font-size: 13px; letter-spacing: .06em; text-transform: uppercase; }
+  h1 { margin: 4px 0 12px; color: var(--gold-hi); font: 700 30px/1.2 Georgia, "Times New Roman", serif; }
+  p { margin: 0 0 16px; color: var(--muted); }
+  .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 8px; }
+  a.btn, button {
+    display: inline-flex; align-items: center; justify-content: center; min-height: 44px;
+    padding: 0 18px; border-radius: 4px; border: 1px solid var(--border); background: transparent;
+    color: var(--text); font: inherit; text-decoration: none; cursor: pointer;
+  }
+  a.btn.primary { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); font-weight: 600; }
+  a.btn:hover, button:hover { border-color: var(--gold-hi); }
+  a.btn.primary:hover { background: var(--gold-hi); }
+  a.btn:focus-visible, button:focus-visible { outline: 2px solid var(--gold-hi); outline-offset: 2px; }
+  .code { display: flex; gap: 8px; margin-top: 16px; }
+  .code input {
+    flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; border-radius: 4px;
+    border: 1px solid var(--border); background: var(--bg); color: var(--text); font: 14px ui-monospace, monospace;
+  }
+  .note { font-size: 14px; margin-top: 16px; }
+  .err { color: var(--danger); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <p class="eyebrow">Caringie · le trône vacant d'Almyr</p>
+  <h1 id="title">Rejoindre une partie</h1>
+
+  <div id="ok">
+    <p id="status">Ouverture du jeu… Si votre navigateur demande d'ouvrir Caringie, acceptez.</p>
+    <div class="actions">
+      <a class="btn primary" id="open" href="#">Ouvrir dans Caringie</a>
+      <a class="btn" id="get" href="#">Télécharger le jeu</a>
+    </div>
+    <p class="note">Le jeu ne s'ouvre pas ? Installez-le et lancez-le une fois, puis revenez sur ce lien. Ou copiez le code et collez-le dans « Jouer en ligne » → « Rejoindre ».</p>
+    <div class="code">
+      <input id="code" readonly aria-label="Code d'invitation">
+      <button id="copy" type="button">Copier le code</button>
+    </div>
+  </div>
+
+  <div id="bad" hidden>
+    <p class="err">Ce lien d'invitation est incomplet. Demandez à l'hôte de vous le renvoyer.</p>
+    <div class="actions"><a class="btn" id="get2" href="#">Télécharger le jeu</a></div>
+  </div>
+</main>
+<script>
+  window.addEventListener("hashchange", function () { location.reload(); });   // autre lien collé dans le même onglet
+  (function () {
+    // dépôt : déduit de l'adresse de la page (<compte>.github.io/<dépôt>/join/)
+    var owner = location.hostname.split(".")[0];
+    var repo = location.pathname.split("/").filter(Boolean)[0] || "";
+    var dl = "https://github.com/" + owner + "/" + repo + "/releases/latest";
+    document.getElementById("get").href = dl;
+    document.getElementById("get2").href = dl;
+
+    // code : seulement les caractères d'un code de Caringie (base64 d'URL, ou adresse en clair)
+    var code = "";
+    try { code = decodeURIComponent(location.hash.replace(/^#/, "")).trim(); } catch (e) { code = ""; }
+    if (!code || code.length > 900 || !/^[A-Za-z0-9_\-.,:~@\[\]\/]+$/.test(code)) {
+      document.getElementById("ok").hidden = true;
+      document.getElementById("bad").hidden = false;
+      return;
+    }
+    var app = "caringie://join/" + encodeURIComponent(code);
+    var open = document.getElementById("open");
+    open.href = app;
+    document.getElementById("code").value = code;
+    document.getElementById("copy").addEventListener("click", function () {
+      var input = document.getElementById("code");
+      var done = function () { document.getElementById("copy").textContent = "Copié ✓"; };
+      if (navigator.clipboard) navigator.clipboard.writeText(code).then(done, function () { input.select(); });
+      else { input.select(); document.execCommand("copy"); done(); }
+    });
+    // ouvre le jeu tout de suite ; le bouton reste si le navigateur l'a bloqué
+    setTimeout(function () { location.href = app; }, 150);
+    setTimeout(function () {
+      document.getElementById("status").textContent = "Le jeu ne s'est pas ouvert ? Cliquez sur « Ouvrir dans Caringie ».";
+    }, 2500);
+  })();
+</script>
+</body>
+</html>

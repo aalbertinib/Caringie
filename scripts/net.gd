@@ -244,8 +244,29 @@ const SCHEME := "caringie"
 const _MIX := "Almyr-trone-vacant"
 
 
+## Lien à partager : une page web (docs/join/, sur GitHub Pages) qui ouvre le jeu. Discord
+## et les autres messageries ne rendent cliquables que les liens http(s), pas caringie://.
+## Le code suit « # » : il n'est jamais envoyé au serveur de la page. Sans dépôt connu
+## (jeu lancé depuis l'éditeur), le lien caringie:// direct.
 func link() -> String:
+	if code == "":
+		return ""
+	var page := join_page()
+	return (page + "#" + encode_code(code)) if page != "" else app_link()
+
+
+## Lien que le jeu installé reçoit (enregistré par main.gd, _register_link).
+func app_link() -> String:
 	return "%s://join/%s" % [SCHEME, encode_code(code)] if code != "" else ""
+
+
+## https://<compte>.github.io/<dépôt>/join/ d'après caringie/update/repo ("" : inconnu).
+static func join_page() -> String:
+	var repo := str(ProjectSettings.get_setting("caringie/update/repo", "")).strip_edges()
+	var parts := repo.split("/")
+	if parts.size() != 2 or parts[0] == "" or parts[1] == "":
+		return ""
+	return "https://%s.github.io/%s/join/" % [parts[0].to_lower(), parts[1]]
 
 
 ## Hôte : le code « adresse,adresse,…,~SALON@relais/jeton », refait à chaque nouvelle
@@ -355,10 +376,12 @@ static func _token_ok(t: String) -> bool:
 ## Code contenu dans un lien d'invitation (adresse:port/jeton), qu'il soit codé
 ## (encode_code) ou en clair ; un code nu passe tel quel.
 static func parse_link(t: String) -> String:
-	t = t.strip_edges().trim_prefix("\"").trim_suffix("\"")
+	t = t.strip_edges().trim_prefix("\"").trim_suffix("\"").trim_prefix("<").trim_suffix(">")   # <lien> : Discord sans aperçu
 	var pre := SCHEME + "://join/"
 	if t.to_lower().begins_with(pre):
 		t = t.substr(pre.length())
+	elif t.to_lower().begins_with("http") and t.contains("/join/") and t.contains("#"):
+		t = t.substr(t.find("#") + 1)   # lien de la page d'invitation : le code suit « # »
 	t = t.trim_suffix("/").uri_decode()
 	if not t.contains("/") and not t.contains(":"):
 		var d := decode_code(t)

@@ -6448,7 +6448,7 @@ func _build_net_card(parent: Node) -> void:
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	code.tooltip_text = "À coller dans la case « Lien de l'hôte » des autres joueurs, ou à cliquer (là où ce genre de lien est cliquable : le jeu s'ouvre et rejoint)"
 	lr.add_child(code)
-	var cp := _btn("  Copier le lien", func(): _copy(net.link(), "Lien d'invitation copié : envoyez-le aux autres joueurs."), "", "Copie le lien caringie://… : l'adresse n'y est pas en clair ; sans son jeton, personne n'entre", "PrimaryButton")
+	var cp := _btn("  Copier le lien", func(): _copy(net.link(), "Lien d'invitation copié : envoyez-le aux autres joueurs."), "", "Copie le lien d'invitation : cliquable dans Discord et les autres messageries, il ouvre le jeu. L'adresse n'y est pas en clair ; sans son jeton, personne n'entre", "PrimaryButton")
 	cp.icon = Icons.tex("copy", 18, UI.GOLD_INK)
 	lr.add_child(cp)
 	var ar := HBoxContainer.new()
