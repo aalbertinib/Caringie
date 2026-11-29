@@ -82,6 +82,11 @@ func _ready() -> void:
 	_next.focus_mode = Control.FOCUS_NONE
 	_next.pressed.connect(func(): go(idx + 1))
 	row.add_child(_next)
+	# textes à retour : largeur connue dès le premier calcul, puis la fiche suit son contenu
+	var text_w := CARD_W - 36.0   # marges gauche + droite de restyle()
+	for l in [_title, _body, _todo]:
+		l.custom_minimum_size.x = text_w
+	UI.keep_fitted(_card, _place_card)
 
 
 ## Fond de la bulle, d'après la palette en cours (rappelé après un changement de thème).

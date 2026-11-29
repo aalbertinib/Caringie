@@ -505,6 +505,9 @@ func _shot() -> void:
 		tuto.go(i)
 		await _frames(2)
 		found.append("%d:%s" % [i + 1, "cadre" if tuto._hole.has_area() else ("—" if not tuto.steps[i].has("target") else "MANQUE")])
+		var misfit := UI.fit_issue(tuto._card, get_viewport_rect())
+		if misfit != "":
+			found[-1] += "(fiche %s)" % misfit
 		if i in [4, 6, 10]:
 			get_viewport().get_texture().get_image().save_png(dir + "/shot_tuto_%d.png" % (i + 1))
 	print("tutoriel : %d étapes · %s" % [tuto.steps.size(), " ".join(found)])

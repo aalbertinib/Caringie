@@ -221,6 +221,33 @@ static func box(bg: Color, radius := 6, pad := Vector4(12, 8, 12, 8), border := 
 	return sb
 
 
+## Garde une fiche flottante (un PanelContainer posé hors conteneur) à la taille de son
+## contenu. Hors conteneur, un Control grandit avec son minimum mais ne rétrécit jamais ;
+## et un Label à retour à la ligne ne connaît sa vraie hauteur qu'une fois sa largeur
+## donnée, au tri suivant (avant, un mot par ligne : très haut). Sans ce rappel, la fiche
+## garde la hauteur de ce premier calcul. `placed` est rappelé après chaque ajustement.
+static func keep_fitted(c: Control, placed := Callable()) -> void:
+	var fit := func():
+		if not is_instance_valid(c):
+			return
+		c.reset_size()
+		if placed.is_valid():
+			placed.call()
+	c.minimum_size_changed.connect(fit, CONNECT_DEFERRED)
+
+
+## Contrôle (modes --shot) : "" si la fiche flottante `c` a la taille de son contenu et
+## tient dans `vp`, sinon ce qui cloche.
+static func fit_issue(c: Control, vp: Rect2) -> String:
+	var m := c.get_combined_minimum_size()
+	if absf(c.size.y - m.y) > 1.0 or c.size.x > m.x + 1.0:   # size : sans l'échelle d'une animation en cours
+		return "taille %s au lieu de %s" % [c.size.round(), m.round()]
+	var r := Rect2(c.global_position, c.size)
+	if not vp.encloses(r.grow(-1)):
+		return "hors de l'écran %s" % r
+	return ""
+
+
 static func _button(th: Theme, type: String, bg: Color, hi: Color, fg: Color, fg_hi: Color, border: Color) -> void:
 	var pad := Vector4(12, 7, 12, 7)
 	th.set_stylebox("normal", type, box(bg, R_CTRL, pad, border, 1))
