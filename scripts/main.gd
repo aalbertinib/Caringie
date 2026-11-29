@@ -108,7 +108,7 @@ var settings_panel             # HudPanel « Paramètres » (mise en place et je
 ## Réglages du joueur (SETTINGS_FILE) ; valeurs par défaut ici.
 var cfg := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
-	"scale_mode": "fit", "text": "net", "tip_delay": 0.5, "volume": 0.7, "mute": false, "anim": true, "palette": "parchemin",
+	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "volume": 0.7, "mute": false, "anim": true, "palette": "parchemin",
 	"follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true}
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
 var scale_note: Label          # Paramètres : taille de l'interface réellement appliquée
@@ -231,9 +231,9 @@ const SETTINGS_FILE := "user://settings.cfg"
 ## Choix proposés par les Paramètres : [valeur, libellé].
 const OPT := {
 	# « Suit la fenêtre » : 125 % donne le canevas 1280×720 (MIN_CANVAS), au-delà la fenêtre doit
-	# être plus grande ; « Pixels de l'écran » : jusqu'à 200 % sur un grand écran
-	"scale": [[0.7, "70 %"], [0.8, "80 %"], [0.9, "90 %"], [1.0, "100 %"], [1.1, "110 %"], [1.25, "125 %"],
-		[1.5, "150 %"], [1.75, "175 %"], [2.0, "200 %"]],
+	# être plus grande ; « Pixels de l'écran » : jusqu'à 300 % sur un grand écran
+	"scale": [[0.5, "50 %"], [0.6, "60 %"], [0.7, "70 %"], [0.8, "80 %"], [0.9, "90 %"], [1.0, "100 %"], [1.1, "110 %"], [1.25, "125 %"],
+		[1.5, "150 %"], [1.75, "175 %"], [2.0, "200 %"], [2.5, "250 %"], [3.0, "300 %"]],
 	"scale_mode": [["fit", "Suit la fenêtre"], ["native", "Pixels de l'écran (le plus net)"]],
 	"text": [["net", "Net (recommandé)"], ["lisse", "Lisse"], ["lcd", "Écran LCD (sous-pixels)"], ["msdf", "Vectoriel (MSDF)"]],
 	"tip_delay": [[0.05, "Immédiat"], [0.25, "Rapide"], [0.5, "Normal"], [0.9, "Lent"], [1.5, "Très lent"]],
@@ -584,7 +584,7 @@ func _shot_sizes() -> void:
 	var dir := OS.get_user_data_dir()
 	var w := get_window()
 	print("écran utilisable : %s · taille mini de la fenêtre %s" % [DisplayServer.screen_get_usable_rect(), w.min_size])
-	var sizes := [Vector2i(1000, 600), Vector2i(1280, 720), Vector2i(1920, 1080), Vector2i(1280, 1000), Vector2i(1900, 640)]
+	var sizes := [Vector2i(1000, 600), Vector2i(1280, 720), Vector2i(1366, 768), Vector2i(1920, 1080), Vector2i(2560, 1440), Vector2i(3840, 2160), Vector2i(1280, 1000), Vector2i(1900, 640)]
 	for sz in sizes:
 		w.size = sz
 		await _frames(5)
@@ -595,7 +595,7 @@ func _shot_sizes() -> void:
 	ai_fast = true
 	await _start_game()
 	_go_capital()
-	for f in [1.0, 1.5]:
+	for f in [0.5, 1.0, 1.5]:
 		cfg.scale = f
 		_apply_settings()
 		for sz in sizes:
@@ -659,7 +659,7 @@ func _shot_panels() -> void:
 	pick_heroes = {"str": true, "cha": true}
 	ai_fast = true
 	await _start_game()
-	for f in [1.0, 1.5]:
+	for f in [0.5, 1.0, 1.5]:
 		cfg.scale = f
 		_apply_settings()
 		await _frames(5)
@@ -2154,7 +2154,7 @@ func _apply_settings() -> void:
 ## au moins MIN_CANVAS dans cette fenêtre. Rappelé à chaque changement de taille.
 ## « Mise à l'échelle » : fit, le canevas de base 1600×900 suit la taille de la fenêtre ;
 ## native, un pixel du canevas est un pixel de l'écran (× DPI de l'écran / 96), le
-## plus net, et la taille de l'interface peut monter jusqu'à 200 % sur un grand écran.
+## plus net, et la taille de l'interface peut monter jusqu'à 300 % sur un grand écran.
 func _fit_scale() -> void:
 	var w := get_window()
 	var base := Vector2i(1600, 900)
@@ -2282,12 +2282,12 @@ func _build_settings(parent: Control, y := 0.0):
 	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(540, 620), Vector2(420, 260), UI.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
-	var v := _scroll(p.body)
+	var v := _fit_scroll(p)
 	_section(v, "Affichage")
 	_cfg_option(v, "palette", "Thème", "Parchemin : panneaux chauds, cadre de bronze autour de la carte.
 Sombre neutre : l'ancien thème, gris-bleu.")
 	_cfg_check(v, "fullscreen", "Plein écran", "Basculer entre fenêtre et plein écran")
-	_cfg_option(v, "scale_mode", "Mise à l'échelle", "Suit la fenêtre : l'interface grandit avec la fenêtre.\nPixels de l'écran : un pixel de l'interface est un pixel de l'écran (selon sa mise à l'échelle) ; le texte est le plus net, la taille se règle ci-dessous jusqu'à 200 %.")
+	_cfg_option(v, "scale_mode", "Mise à l'échelle", "Suit la fenêtre : l'interface grandit avec la fenêtre.\nPixels de l'écran : un pixel de l'interface est un pixel de l'écran (selon sa mise à l'échelle) ; le texte est le plus net, la taille se règle ci-dessous jusqu'à 300 %.")
 	_cfg_option(v, "scale", "Taille de l'interface", "Agrandit ou réduit tout l'affichage (texte, panneaux, carte)")
 	scale_note = _label("", "MutedLabel", UI.GOLD_HI)
 	v.add_child(scale_note)
@@ -3164,6 +3164,7 @@ func _build_ctx(parent: Control) -> void:
 	# pied : fermer le résumé, hors du défilement
 	ctx_foot = VBoxContainer.new()
 	ctx.body.add_child(ctx_foot)
+	ctx.grow_fit = true
 	ctx.fit = func() -> float:
 		return inner.get_combined_minimum_size().y + ctx_foot.get_combined_minimum_size().y + float(UI.SP_2)
 	for c in [ctx_box, ord_box, ctx_foot]:
@@ -3357,7 +3358,20 @@ func _build_pop(parent: Control, key: String, title: String) -> VBoxContainer:
 	p.visible = false
 	p.changed.connect(_on_panel_changed)
 	pops[key] = p
-	return _scroll(p.body)
+	return _fit_scroll(p)
+
+
+## Contenu défilant d'une fenêtre centrale, qui prend sa hauteur à la première ouverture
+## (HudPanel.grow_fit) : rien de caché tant que l'écran le permet.
+func _fit_scroll(p) -> VBoxContainer:
+	var v := _scroll(p.body)
+	p.grow_fit = true
+	p.fit = func() -> float:
+		if not v.is_inside_tree() or v.size.x < 10.0:
+			return -1.0
+		return v.get_combined_minimum_size().y + float(UI.SP_2)
+	v.minimum_size_changed.connect(_queue_fit)
+	return v
 
 
 ## Panneaux flottants de l'interface de jeu.
@@ -3780,7 +3794,7 @@ func _queue_fit() -> void:
 func _fit_panels() -> void:
 	await get_tree().process_frame   # tailles du nouveau contenu (texte replié) calculées
 	_fit_queued = false
-	for p in [ctx, journal_hud]:
+	for p in [ctx, journal_hud] + pops.values():
 		if is_instance_valid(p) and p.visible:
 			p.place()
 

@@ -25,6 +25,7 @@ var min_sz := Vector2(260, 140)
 var top_min := 0.0   # hauteur réservée en haut (barre du haut) : le panneau n'y monte pas
 var pfrac := Vector2.ZERO   # taille choisie par le joueur, en part de l'écran (0 : psize, taille d'origine)
 var fit := Callable()       # hauteur naturelle du contenu (-1 : inconnue) ; le panneau n'est pas plus haut
+var grow_fit := false       # … et tant que le joueur ne l'a pas redimensionné, il grandit jusqu'à elle (rien de caché)
 var max_frac := Vector2(0.9, 1.0)   # part de l'écran au plus (largeur, hauteur) : une taille gardée d'un grand écran ne le remplit pas
 var bottom_min := 0.0   # hauteur réservée en bas (bouton de fin du tour) : le panneau n'y descend pas
 var opaque := false     # fenêtre centrale : fond plein quelle que soit l'opacité réglée (texte lisible sur la carte)
@@ -204,7 +205,9 @@ func _eff() -> Vector2:
 		var n: float = fit.call()
 		if n >= 0.0:
 			var chrome := get_theme_stylebox("panel").get_minimum_size().y + header.get_combined_minimum_size().y + float(UI.SP_2)
-			e.y = clampf(n + chrome, min_sz.y, e.y)
+			# jamais redimensionné par le joueur (grow_fit) : le contenu entier, jusqu'au plafond de l'écran
+			var top := m.y if grow_fit and pfrac == Vector2.ZERO else e.y
+			e.y = clampf(n + chrome, min_sz.y, top)
 	return e
 
 
