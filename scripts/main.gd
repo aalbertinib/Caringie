@@ -105,6 +105,7 @@ var rules_search: LineEdit
 var rules_view: RichTextLabel
 var rules_sel := -1            # -1 : toutes les sections
 var settings_panel             # HudPanel « Paramètres » (mise en place et jeu)
+var keys_panel                 # HudPanel « Raccourcis » (mise en place et jeu)
 ## Réglages du joueur (SETTINGS_FILE) ; valeurs par défaut ici.
 var cfg := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
@@ -517,6 +518,11 @@ func _shot() -> void:
 	_open_pop("settings")
 	await _frames(3)
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_settings.png")
+	_open_pop("keys")
+	await _frames(3)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_keys.png")
+	_open_pop("settings")
+	await _frames(3)
 	# rendu du texte vectoriel et mise à l'échelle « pixels de l'écran », puis retour
 	_set_cfg("text", "msdf")
 	_set_cfg("scale_mode", "native")
@@ -926,7 +932,7 @@ func _tutotest() -> void:
 		if menu.get_index() < tuto.get_index():
 			bad.append("%s : le menu Échap passe sous le tutoriel" % tag)
 		menu.close()
-		for k in ["inf", "info", "stats", "rules", "settings"]:
+		for k in ["inf", "info", "stats", "rules", "settings", "keys"]:
 			_set_panel(k, true)
 			await _frames(2)
 			_set_panel(k, false)
@@ -1216,6 +1222,8 @@ func _escape() -> void:
 			rules_panel.visible = false
 		elif settings_panel and settings_panel.visible:
 			settings_panel.visible = false
+		elif keys_panel and keys_panel.visible:
+			keys_panel.visible = false
 		else:
 			_open_menu()
 		return
@@ -1236,7 +1244,8 @@ func _open_menu() -> void:
 	if g == null:
 		items = [["resume", "Retour", "play", "Fermer ce menu", "PrimaryButton"],
 			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche" + _kb_paren("p_rules"), ""],
-			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations, raccourcis" + _kb_paren("p_settings"), ""],
+			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations, partie" + _kb_paren("p_settings"), ""],
+			["keys", "Raccourcis", "keys", "Touches et boutons de la souris de chaque commande, à changer" + _kb_paren("p_keys"), ""],
 			["tutorial", "Partie d'apprentissage", "tutorial", "Lance une partie en solo, guidée pas à pas par le tutoriel", ""],
 			["saves", "Parties sauvegardées", "folder", "Reprendre une partie, ou en supprimer une ou plusieurs", ""],
 			"-",
@@ -1245,7 +1254,8 @@ func _open_menu() -> void:
 	else:
 		items = [["resume", "Reprendre la partie", "play", "Fermer ce menu (Échap)", "PrimaryButton"],
 			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche" + _kb_paren("p_rules"), ""],
-			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations, raccourcis" + _kb_paren("p_settings"), ""],
+			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations, partie" + _kb_paren("p_settings"), ""],
+			["keys", "Raccourcis", "keys", "Touches et boutons de la souris de chaque commande, à changer" + _kb_paren("p_keys"), ""],
 			["tutorial", "Tutoriel", "tutorial", "Visite guidée de l'interface et des gestes du jeu, sur cette partie", ""]]
 		if net.role != "client" and not g.over:
 			items.append(["save", "Sauvegarder maintenant", "save", "La partie s'enregistre aussi d'elle-même à chaque tour", ""])
@@ -1274,6 +1284,8 @@ func _on_menu(id: String) -> void:
 				settings_panel.set_open(true)
 			else:
 				_set_panel("settings", true)
+		"keys":
+			_open_keys()
 		"tutorial":
 			if g == null:
 				_learning_game()
@@ -2146,6 +2158,8 @@ func _apply_settings() -> void:
 		_fill_hero_bar()
 	elif settings_panel:
 		settings_panel.restyle()
+		if keys_panel:
+			keys_panel.restyle()
 		if rules_panel:
 			rules_panel.restyle()
 
@@ -2282,8 +2296,9 @@ func _build_settings(parent: Control, y := 0.0):
 	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(540, 620), Vector2(420, 260), UI.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
-	var v := _fit_scroll(p)
-	_section(v, "Affichage")
+	var root := _fit_scroll(p)
+	root.add_theme_constant_override("separation", UI.SP_4)
+	var v := _settings_card(root, "Affichage", "eye")
 	_cfg_option(v, "palette", "Thème", "Parchemin : panneaux chauds, cadre de bronze autour de la carte.
 Sombre neutre : l'ancien thème, gris-bleu.")
 	_cfg_check(v, "fullscreen", "Plein écran", "Basculer entre fenêtre et plein écran")
@@ -2296,12 +2311,12 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_cfg_option(v, "opacity", "Opacité des panneaux", "Plus bas, la carte se devine sous les panneaux")
 	_cfg_check(v, "emblems", "Repères de forme des maisons sur la carte", "Une forme par maison (rond, carré, triangle…) près de ses pions : les maisons se distinguent sans la couleur")
 	_cfg_option(v, "portrait", "Portraits des héros", "Petits portraits : plus de héros tiennent dans le panneau Héros")
-	_section(v, "Sons et animations")
+	v = _settings_card(root, "Sons et animations", "sound")
 	_cfg_option(v, "volume", "Volume des sons", "Bruitages de l'interface et de la carte, et voix entre les tours. M ou le haut-parleur de la barre du bas les coupe d'un coup.")
 	_cfg_check(v, "voices", "Voix entre les tours", "Au début du tour d'une maison, parfois une courte voix : au hasard, jamais deux fois la même de suite, au plus un tour de maison sur deux. En ligne, tout le monde entend la même.")
 	_cfg_check(v, "anim", "Animations", "Apparitions des panneaux, figurines qui marchent, éclats des batailles, chiffres flottants, glissement de la carte. Décoché : tout est instantané.")
 	_cfg_check(v, "follow_sel", "Recentrer la carte sur la sélection", "Choisir une province ou un héros rapproche la carte et la centre dessus (si elle est trop loin ou sous un panneau)")
-	_section(v, "Aide")
+	v = _settings_card(root, "Aide", "help")
 	_cfg_option(v, "tip_delay", "Délai des infobulles", "Temps de survol avant qu'une infobulle s'ouvre")
 	v.add_child(_label("Godot ne lit ce délai qu'au lancement : il s'applique au prochain démarrage du jeu.", "MutedLabel"))
 	if g == null and DisplayServer.get_name() != "headless":
@@ -2311,22 +2326,78 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	var tb := _btn("Lancer le tutoriel" if g != null else "Partie d'apprentissage (tutoriel)", _tutorial_from_settings, "", "Visite guidée pas à pas de l'interface et des gestes du jeu")
 	tb.icon = Icons.tex("tutorial", 18)
 	v.add_child(tb)
-	_section(v, "Partie")
+	v = _settings_card(root, "Partie", "game")
 	_cfg_option(v, "ai_pause", "Vitesse de l'ordinateur", "Pause après chaque maison jouée par l'ordinateur (Échap pendant son tour : accélère)")
 	_cfg_option(v, "dice", "Dés de l'ordre du tour", "En début de partie, chaque maison lance un dé autour de la table pour savoir qui commence.\nJe lance mon dé : vous cliquez sur votre dé (ou Entrée) ; les autres maisons lancent le leur d'elles-mêmes.\nAutomatique : tous les dés roulent seuls.\nÉchap passe l'animation.")
 	_cfg_option(v, "toast", "Durée des notifications", "Temps avant qu'une notification se ferme seule (clic droit : la fermer)")
 	_cfg_check(v, "confirm_end", "Confirmer la fin du tour s'il reste des actions", "Demande avant de finir le tour quand il reste des Actions ou une activation")
-	_section(v, "Disposition")
+	v = _settings_card(root, "Disposition", "map")
 	v.add_child(_label("Glisser la barre de titre d'un panneau le déplace ; son coin le redimensionne ; double clic sur le titre : replier. H masque tous les panneaux ; Tab passe d'un bouton à l'autre (Entrée ou Espace l'active).", "MutedLabel"))
 	v.add_child(_btn("Réinitialiser la disposition des panneaux", _reset_layout, "", "Remet chaque panneau à sa place et à sa taille d'origine"))
-	_section(v, "Raccourcis")
+	v = _settings_card(root, "Raccourcis", "keys")
+	var kb := _btn("Changer les raccourcis…", _open_keys, "", "Ouvre la fenêtre Raccourcis" + _kb_paren("p_keys"))
+	kb.icon = Icons.tex("keys", 18)
+	v.add_child(kb)
+	settings_panel = p
+	return p
+
+
+## Une section des Paramètres : carte à liseré doré, titre à icône plus grand, réglages dedans.
+func _settings_card(parent: Node, title: String, icon: String) -> VBoxContainer:
+	var pc := PanelContainer.new()
+	var sb := UI.box(UI.CARD, UI.R_CARD, Vector4(16, 12, 16, 14), UI.BORDER, 1)
+	sb.border_width_top = 3
+	sb.border_color = UI.GOLD.darkened(0.15)
+	pc.add_theme_stylebox_override("panel", sb)
+	parent.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", UI.SP_3)
+	pc.add_child(v)
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", UI.SP_2)
+	v.add_child(head)
+	var ic := TextureRect.new()
+	ic.texture = Icons.tex(icon, 22, UI.GOLD_HI)
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	head.add_child(ic)
+	var l := _label(title, "HeadingLabel", UI.GOLD_HI)
+	l.add_theme_font_size_override("font_size", UI.FS_H2)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(l)
+	var line := ColorRect.new()
+	line.color = Color(UI.BORDER, 0.8)
+	line.custom_minimum_size = Vector2(0, 1)
+	v.add_child(line)
+	return v
+
+
+## Fenêtre « Raccourcis » : chaque commande, ses touches et boutons de souris (même niveau que Paramètres).
+func _build_keys(parent: Control, y := 0.0):
+	var p = HudPanel.new()
+	p.opaque = true
+	parent.add_child(p)
+	p.build("keys", "Raccourcis", Vector2i(0, 0), Vector2(0, y), Vector2(620, 640), Vector2(420, 260), UI.GOLD)
+	p.title_lbl.theme_type_variation = "TitleLabel"
+	p.visible = false
+	var root := _fit_scroll(p)
+	root.add_theme_constant_override("separation", UI.SP_4)
+	var v := _settings_card(root, "Touches et souris", "keys")
 	v.add_child(_label("Cliquez sur une touche, puis appuyez sur la nouvelle touche ou sur un bouton de la souris (Échap : annuler). Clic droit : la retirer ; ↺ : rétablir celle d'origine. Échap ouvre toujours le menu.", "MutedLabel"))
 	kb_box = VBoxContainer.new()
 	kb_box.add_theme_constant_override("separation", UI.SP_2)
 	v.add_child(kb_box)
 	_fill_keybinds()
-	settings_panel = p
+	keys_panel = p
 	return p
+
+
+func _open_keys() -> void:
+	if g == null:
+		if settings_panel:
+			settings_panel.set_open(false)
+		keys_panel.set_open(true)
+	else:
+		_set_panel("keys", true)
 
 
 # --- Raccourcis réassignables (scripts/keybinds.gd) ---------------------------
@@ -2391,7 +2462,7 @@ func _fill_keybinds() -> void:
 				var tip := "Clic : changer · clic droit : retirer" if slot < sp.size() else "Libre · clic : ajouter une touche"
 				var b := _btn(txt, _kb_start.bind(id, slot), "", tip, "ChipButton" if slot < sp.size() or slot == 0 else "FlatButton")
 				b.focus_mode = Control.FOCUS_NONE
-				b.custom_minimum_size = Vector2(118, 0)
+				b.custom_minimum_size = Vector2(150, 0)
 				b.clip_text = true
 				b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 				b.gui_input.connect(func(ev):
@@ -2575,7 +2646,7 @@ func _tutorial_from_settings() -> void:
 
 func _reset_layout() -> void:
 	if g == null or ctx == null:
-		for p in [rules_panel, settings_panel]:
+		for p in [rules_panel, settings_panel, keys_panel]:
 			if p:
 				p.reset()
 		return
@@ -2661,7 +2732,8 @@ func _build_setup() -> void:
 	eyebrow.add_child(eb)
 	for spec in [["tutorial", "Partie d'apprentissage", "Une partie en solo, guidée pas à pas par le tutoriel.", "", _learning_game],
 			["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): _open_rules()],
-			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "F10", func(): settings_panel.set_open(not settings_panel.visible)],
+			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "@p_settings", func(): settings_panel.set_open(not settings_panel.visible)],
+			["keys", "Raccourcis", "Touches et boutons de la souris de chaque commande, à changer.", "@p_keys", func(): keys_panel.set_open(not keys_panel.visible)],
 			["menu", "Menu", "Règles, paramètres, tutoriel, quitter le jeu.", "Échap", _open_menu]]:
 		var ib := _icon_btn(spec[0], spec[1], spec[2], spec[3])
 		ib.pressed.connect(spec[4])
@@ -2761,8 +2833,10 @@ func _build_setup() -> void:
 	_build_net_card(cols)
 	_build_rules(self)
 	_build_settings(self)
+	_build_keys(self)
 	_pop_on_show(rules_panel)
 	_pop_on_show(settings_panel)
+	_pop_on_show(keys_panel)
 	if tuto:
 		tuto.stop(false)
 	if dice_table:
@@ -3041,6 +3115,8 @@ func _build_game_ui() -> void:
 	pops["settings"] = _build_settings(layer, TOP_H / 2.0)
 	pops["settings"].visible = false
 	pops["settings"].changed.connect(_on_panel_changed)
+	pops["keys"] = _build_keys(layer, TOP_H / 2.0)
+	pops["keys"].changed.connect(_on_panel_changed)
 	for p in _panels():
 		p.top_min = TOP_H
 		_pop_on_show(p)
@@ -3418,7 +3494,7 @@ func _build_dock(hud: Control) -> void:
 
 
 ## Panneaux sans bouton dans la barre du bas (F1, F10, menu Échap) : barre plus courte.
-const DOCK_MENU_ONLY := ["rules", "settings"]
+const DOCK_MENU_ONLY := ["rules", "settings", "keys"]
 ## Barre du bas : [clé, icône, nom, description, raccourci].
 const DOCK := [
 	["ctx", "target", "Sélection", "La province ou le héros choisi, et les ordres possibles : déplacer, attaquer, recruter, actions des héros.", "@p_ctx"],
@@ -3428,7 +3504,8 @@ const DOCK := [
 	["info", "game", "Partie", "Classement, quêtes, événements et commandes.", "@p_info"],
 	["stats", "chart", "Statistiques", "Courbes tour par tour, comparaison des maisons, bilan des combats, territoire.", "@p_stats"],
 	["rules", "rules", "Règles", "Règles du jeu, par section, avec recherche.", "@p_rules"],
-	["settings", "settings", "Paramètres", "Affichage, texte, sons, animations, vitesse, notifications, disposition, raccourcis.", "@p_settings"],
+	["settings", "settings", "Paramètres", "Affichage, texte, sons, animations, vitesse, notifications, disposition.", "@p_settings"],
+	["keys", "keys", "Raccourcis", "Touches et boutons de la souris de chaque commande, à changer.", "@p_keys"],
 ]
 
 
@@ -3464,7 +3541,7 @@ func _set_panel(k: String, on: bool) -> void:
 			heroes_hud.set_open(on)
 		"journal":
 			journal_hud.set_open(on)
-		"inf", "info", "stats", "rules", "mj", "settings":
+		"inf", "info", "stats", "rules", "mj", "settings", "keys":
 			if on:
 				_open_pop(k)
 			else:
@@ -4598,6 +4675,9 @@ func _run_action(id: String) -> bool:
 			"p_settings":
 				if settings_panel:
 					settings_panel.set_open(not settings_panel.visible)
+			"p_keys":
+				if keys_panel:
+					keys_panel.set_open(not keys_panel.visible)
 			"mute":
 				_toggle_mute()
 			_:
@@ -4628,6 +4708,8 @@ func _run_action(id: String) -> bool:
 				_toggle_pop("mj")
 		"p_settings":
 			_toggle_pop("settings")
+		"p_keys":
+			_toggle_pop("keys")
 		"hide":
 			layer.visible = not layer.visible
 			_sync_dock()
@@ -5315,7 +5397,10 @@ func _toast(p: Dictionary) -> void:
 			_select_prov(p.prov, true)
 		close.call())
 	toasts.add_child(b)
-	(func(): if is_instance_valid(b): fx.pop_in(b, 0.9, 0.22, Vector2(b.size.x, b.size.y / 2.0))).call_deferred()
+	(func():   # par wb : en jeu rapide, la notification peut être libérée avant l'appel différé
+		var n = wb.get_ref()
+		if n != null and not n.is_queued_for_deletion():
+			fx.pop_in(n, 0.9, 0.22, Vector2(n.size.x, n.size.y / 2.0))).call_deferred()
 	if p.kind in ["battle", "duel"] and p.prov >= 0 and map:
 		map.burst(p.prov, UI.DANGER, p.kind == "battle")
 		sfx.play("battle")
