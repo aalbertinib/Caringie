@@ -991,14 +991,14 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
           </div>
           <div class="tbl"><table id="refBT">
             <tr><th>Jet</th><th>Effet</th></tr>
-            <tr class="hors"><td class="n">1 ou moins</td><td>Absent de la table. Lecture proposée : comme 2 (à trancher).</td></tr>
+            <tr class="hors"><td class="n">1 ou moins</td><td>Absent de la table : compte comme 2.</td></tr>
             <tr><td class="n">2</td><td>Attaquant perd 1 compagnie (choix défenseur) et recule là où le défenseur veut.</td></tr>
             <tr><td class="n">3–4</td><td>Attaquant recule.</td></tr>
             <tr><td class="n">5–6</td><td>Personne ne bouge.</td></tr>
             <tr><td class="n">7–8</td><td>Défenseur recule.</td></tr>
             <tr><td class="n">9</td><td>Défenseur recule là où l'attaquant veut.</td></tr>
             <tr><td class="n">10</td><td>Défenseur perd 1 compagnie (choix attaquant) et recule là où l'attaquant veut.</td></tr>
-            <tr class="hors"><td class="n">11 ou plus</td><td>Absent de la table. Lecture proposée : comme 10 (à trancher).</td></tr>
+            <tr class="hors"><td class="n">11 ou plus</td><td>Absent de la table : compte comme 10.</td></tr>
           </table></div>
           <ul>
             <li>Calculateur et chances de chaque issue : onglet Calculs.</li>
@@ -1080,7 +1080,7 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
             <li>Une quête est retirée d'office au tour qui suit l'annonce de la quête suivante.</li>
             <li>Règles de base : un héros dans la province de l'étape dépense 2 actions de héros pour la conclure, et gagne +1 Combativité ou +1 PV (max 3 bonus, PV max 6).</li>
           </ul>
-          <p class="note">Les règles de base prévoient aussi une quête de faction secrète en 5 étapes, qui fait gagner si elle est finie. Le module n'en parle pas, ni du bonus de héros pour ses propres quêtes : à trancher.</p>
+          <p class="note">Les règles de base prévoient aussi une quête de faction secrète en 5 étapes, qui fait gagner si elle est finie. Le module n'en parle pas : cette version ne la joue pas.</p>
         </div>
       </details>
 
@@ -1200,17 +1200,20 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
       </details>
 
       <details class="acc warn">
-        <summary><h3><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg>À trancher</h3><span>règles floues ou contradictoires</span></summary>
+        <summary><h3><svg class="ic" aria-hidden="true"><use href="#i-alert"/></svg>Choix de cette version</h3><span>points flous des règles et lecture retenue</span></summary>
         <div class="body"><ol>
-          <li>Départ : base = 3 Hommes d'armes, module = 1 Garde + 2 Dhuirs. Module retenu ici.</li>
-          <li>Hommes d'armes des neutres : pas de valeurs Att/Déf.</li>
-          <li>Victoire militaire : nombre de capitales non chiffré.</li>
-          <li>Bataille : jet sous 2 ou au-dessus de 10 non couvert.</li>
-          <li>Quêtes : victoire de quête secrète (base) toujours valable avec le module ?</li>
-          <li>Première quête : tour 1 ou tour 3 ? La piste suppose 3, 6, 9…</li>
-          <li>Alliance rompue « à 2 ou moins » mais gardée « si ≥ 2 ».</li>
-          <li>Activation de héros : gratuite 1×/tour, ou coûte une Action ? Lecture retenue : gratuite.</li>
-          <li>Les 5 maisons jouables n'ont aucun bonus propre dans les docs : seules la couleur et la région changent.</li>
+          <li>Départ : les règles de base donnent 3 Hommes d'armes, le module 1 Garde + 2 Dhuirs. Le module est retenu.</li>
+          <li>Neutres : les Hommes d'armes n'ont pas de valeurs Att/Déf ; les garnisons du module (Gardes, Dhuirs) les remplacent.</li>
+          <li>Victoire militaire : le nombre de capitales n'est pas chiffré. Retenu : 7 capitales sur 12, la majorité.</li>
+          <li>Bataille : un résultat sous 2 compte comme 2, au-dessus de 10 comme 10.</li>
+          <li>Défaite sévère et victoire décisive : le perdant perd sa compagnie la plus chère (les règles laissent le choix au vainqueur).</li>
+          <li>Quêtes : la quête de faction secrète des règles de base n'est pas jouée.</li>
+          <li>Première quête au tour 3, puis aux tours 6, 9, 12…</li>
+          <li>Alliance : l'Influence ne baisse jamais ici ; une alliance prend fin quand la capitale alliée est conquise.</li>
+          <li>Activation de héros : gratuite, 1 fois par tour.</li>
+          <li>Les 5 maisons jouables n'ont pas de bonus propre : seules la couleur et la région changent.</li>
+          <li>Plafonds par type : total en jeu, troupes de départ comprises. Le Clan Dhuir offert par un neutre peut dépasser le plafond ; on ne recrute plus ce type tant qu'on est au-dessus.</li>
+          <li>Égalité au trône : Prestige, puis nombre d'alliés, capitales, provinces, Richesses, puis ordre du tour.</li>
         </ol></div>
       </details>
     </section>
@@ -1697,7 +1700,7 @@ function renderArmy(){
       <button class="btn" data-act="addfree" data-tip-t="Ajouter sans payer" data-tip="Troupes de départ, compagnie du palier 3, correction. Disponible tout de suite.">Ajouter gratuit</button>
       ${G.army.length?"":`<button class="btn" data-act="starter">Armée de départ</button>`}
     </div>
-    <p class="note"><span class="tt" tabindex="0" data-tip-t="Plafonds par type" data-tip="Lecture retenue : total en jeu, troupes de départ comprises. Le module ne précise pas (à trancher).">Plafonds</span> : Levées ${cnt("levee")}/${caps.levee} · Dhuirs ${cnt("dhuir")}/${caps.dhuir} · Archers ${cnt("arch")}/${caps.arch} · Gardes ${cnt("garde")}/${caps.garde} · Varhliges ${cnt("varh")}/1. Recrutements ce tour : ${G.rec[G.turn]||0}/${c}.</p>
+    <p class="note"><span class="tt" tabindex="0" data-tip-t="Plafonds par type" data-tip="Total en jeu, troupes de départ et Clan Dhuir offert compris. Un cadeau peut dépasser le plafond ; on ne recrute plus ce type tant qu'on est au-dessus.">Plafonds</span> : Levées ${cnt("levee")}/${caps.levee} · Dhuirs ${cnt("dhuir")}/${caps.dhuir} · Archers ${cnt("arch")}/${caps.arch} · Gardes ${cnt("garde")}/${caps.garde} · Varhliges ${cnt("varh")}/1. Recrutements ce tour : ${G.rec[G.turn]||0}/${c}.</p>
     ${over.length?`<p class="msg">Plafond dépassé : ${over.map(t=>UNITS[t].n).join(", ")}.</p>`:""}
     <p class="msg" id="msgA" aria-live="polite"></p>`;
 }
@@ -1779,14 +1782,14 @@ const SIDE_UNITS=["levee","dhuir","arch","garde","varh","curie","rout"];
 const blank=()=>Object.fromEntries(SIDE_UNITS.map(u=>[u,0]));
 const CB={a:blank(),d:blank(),ha:0,hd:0,roll:0,me:"",loc:"",applied:false};
 const OUT=[
-  [-99,1,"Hors table","Résultat sous 2 : absent de la table. Lecture proposée : comme 2 (à trancher).","x"],
+  [-99,1,"Hors table","Résultat sous 2 : absent de la table, compte comme 2.","x"],
   [2,2,"Défaite sévère","L'attaquant perd 1 compagnie au choix du défenseur et recule là où le défenseur veut.","bad"],
   [3,4,"Repli de l'attaquant","L'attaquant recule vers une province adjacente.","bad"],
   [5,6,"Statu quo","Les deux camps restent dans la province.","mid"],
   [7,8,"Victoire mineure","Le défenseur recule vers une province adjacente.","ok"],
   [9,9,"Victoire majeure","Le défenseur recule vers la province choisie par l'attaquant.","ok"],
   [10,10,"Victoire décisive","Le défenseur perd 1 compagnie au choix de l'attaquant et recule là où l'attaquant veut.","ok"],
-  [11,99,"Hors table","Résultat au-dessus de 10 : absent de la table. Lecture proposée : comme 10 (à trancher).","x"]
+  [11,99,"Hors table","Résultat au-dessus de 10 : absent de la table, compte comme 10.","x"]
 ];
 const outOf=r=>OUT.find(o=>r>=o[0]&&r<=o[1]);
 const rangeTxt=o=>o[0]===-99?"1 ou moins":o[1]===99?"11 ou plus":o[0]===o[1]?`${o[0]}`:`${o[0]}–${o[1]}`;

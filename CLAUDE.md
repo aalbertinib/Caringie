@@ -50,6 +50,7 @@ Most work needs no stage: do not invent one.
 | `scripts/updater.gd` | exported builds only: checks GitHub releases (`caringie/update/repo`, stamped by the release workflow), downloads this OS's zip, checks its sha256, swaps the files, relaunches; never downgrades |
 | `scripts/stats_view.gd` | display only: Statistics window (G / 9): per-turn curves from `Game.hist`, current comparison bars, combat tallies from `Game.tally`, territory share; filled by `main.gd` |
 | `scripts/keybinds.gd` | display and input only: rebindable shortcuts, one InputMap action per game action (`cg_<id>`); choices saved in `settings.cfg` `[keys]` by `main.gd`; Escape is fixed |
+| `scripts/licenses.gd` | `SceneTree` script run by the release workflow: writes `THIRD-PARTY-NOTICES.txt` (Godot MIT notice, its components, the font licence pointer) into each zip |
 | `scripts/hud_panel.gd` | display only: floating panel (fold, close, corner resize) used by `main.gd`; layout saved to `user://interface.cfg` |
 | `scripts/map_view.gd` | board image + recolour shader (`assets/map/`), province names as `Label`s (MSDF fonts: sharp at any zoom), unit sprites, clicks, zoom-to-selection, effects (ripples, bursts, marching figures) |
 | `tools/` | Python sources for `assets/map/` and `assets/units/` (ignored by Godot) |

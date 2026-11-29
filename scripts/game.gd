@@ -499,7 +499,18 @@ func _final_scoring() -> void:
 			return pa > pb
 		if allies_of(a) != allies_of(b):
 			return allies_of(a) > allies_of(b)
-		return owned_capitals(a).size() > owned_capitals(b).size())
+		# Égalité non tranchée par les règles : capitales, provinces, Richesses, puis ordre du tour.
+		var ca := owned_capitals(a).size()
+		var cb := owned_capitals(b).size()
+		if ca != cb:
+			return ca > cb
+		var oa := owned_provinces(a).size()
+		var ob := owned_provinces(b).size()
+		if oa != ob:
+			return oa > ob
+		if players[a].r != players[b].r:
+			return players[a].r > players[b].r
+		return order.find(a) < order.find(b))
 	var lines := []
 	for pid in ranked:
 		lines.append("%s : %d Prestige" % [fname(pid), players[pid].pr])
@@ -562,15 +573,17 @@ func _new_quest() -> void:
 
 
 func _event_routiers() -> void:
-	for i in order.size():
-		var target: String = order[(i + 1) % order.size()]
+	# Voisin de gauche autour de la table (D.PLAYERS), pas le suivant dans l'ordre du tour tiré aux dés.
+	var seats: Array = D.PLAYERS
+	for i in seats.size():
+		var target: String = seats[(i + 1) % seats.size()]
 		var reg: Dictionary = regions[provinces[capital_of(target)].region]
 		var free: Array = reg.provs.filter(func(p): return not provinces[p].capital and units_in(p).is_empty())
 		if free.is_empty():
 			continue
 		var p: int = free[rng.randi_range(0, free.size() - 1)]
 		_spawn("rout", "routiers", p)
-		log_msg("%s lâche des Routiers à %s, chez %s." % [fname(order[i]), provinces[p].name, fname(target)], "", p, "event")
+		log_msg("%s lâche des Routiers à %s, chez %s." % [fname(seats[i]), provinces[p].name, fname(target)], "", p, "event")
 
 
 func _event_ether() -> void:
@@ -849,7 +862,7 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 	var Df: int = strength(dfn, "d") + hd.b
 	var roll := rng.randi_range(1, 10)
 	var total := roll + A - Df
-	var eff := clampi(total, 2, 10)  # hors table : lu comme 2 ou 10 (à trancher)
+	var eff := clampi(total, 2, 10)  # hors table : compte comme 2 ou 10 (aide de jeu, « Choix de cette version »)
 	var pre_dis := {}
 	for u in att + dfn:
 		if u.dis:
