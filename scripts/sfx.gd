@@ -1,6 +1,7 @@
 extends Node
-## Bruitages de l'interface, synthétisés ici à la première lecture (aucun fichier
-## son : rien à licencier). Affichage seulement : game.gd n'en sait rien.
+## Bruitages de l'interface, synthétisés ici à la première lecture (aucun fichier),
+## et les voix enregistrées d'assets/sounds (play_voice). Affichage seulement :
+## game.gd n'en sait rien.
 ## Réglage « Volume des sons » : `volume` (0 : muet).
 
 const RATE := 22050
@@ -20,6 +21,7 @@ const MIX := {
 	"coin": [-9.0, 80], "march": [-8.0, 120], "battle": [-5.0, 150], "conquest": [-7.0, 200],
 	"turn": [-7.0, 400], "notify": [-11.0, 120], "victory": [-5.0, 1000], "defeat": [-6.0, 1000],
 	"copy": [-10.0, 100], "page": [-14.0, 60], "undo": [-11.0, 80],
+	"dice": [-9.0, 40], "dice_land": [-7.0, 40],
 }
 
 
@@ -57,6 +59,21 @@ func play(name: String, pitch := 1.0) -> void:
 	p.pitch_scale = pitch
 	p.volume_db = linear_to_db(volume) + float(MIX[name][0])
 	p.play()
+
+
+## Voix enregistrée (assets/sounds, les seuls sons en fichier) : son propre lecteur,
+## une voix à la fois, au volume des sons.
+var _voice: AudioStreamPlayer
+func play_voice(stream: AudioStream) -> void:
+	if _off or volume <= 0.001 or stream == null:
+		return
+	if _voice == null:
+		_voice = AudioStreamPlayer.new()
+		add_child(_voice)
+		_players.append(_voice)   # arrêté avec les autres à la fermeture
+	_voice.stream = stream
+	_voice.volume_db = linear_to_db(volume) - 4.0
+	_voice.play()
 
 
 # --- Synthèse ------------------------------------------------------------------
@@ -193,6 +210,20 @@ func _make(name: String) -> AudioStreamWAV:
 		"undo":
 			b = _buf(0.15)
 			_note(b, 0, 0.15, 900, 500, 0.4, 20, [[1.0, 1.0], [2.0, 0.2]])
+		"dice":   # dé qui roule : chocs de bois de plus en plus espacés
+			b = _buf(0.62)
+			var t0 := 0.0
+			var gap := 0.045
+			for i in 8:
+				_note(b, t0, 0.05, 1700 - i * 90, 1100 - i * 60, 0.32 - i * 0.025, 60, [[1.0, 1.0], [2.3, 0.4]], 0.001)
+				_noise(b, t0, 0.025, 0.3 - i * 0.02, 900, 0.9, 0.6)
+				t0 += gap
+				gap *= 1.28
+		"dice_land":   # le dé se pose : un choc sourd, puis un petit claquement
+			b = _buf(0.22)
+			_note(b, 0, 0.16, 260, 170, 0.7, 26)
+			_noise(b, 0, 0.03, 0.45, 600, 0.9, 0.5)
+			_note(b, 0.05, 0.05, 1500, 1300, 0.25, 70)
 		_:
 			b = _buf(0.05)
 	return _wav(b)

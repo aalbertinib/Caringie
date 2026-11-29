@@ -36,6 +36,7 @@ var hap := 0            # actions de héros restantes pour active_hero
 var fired := {}         # tour de D.EVENTS -> true quand l'événement a eu lieu
 var pr_hist := {}       # maison joueuse -> Prestige au début de chaque tour (indice = tour − 1), puis à la fin
 var hist := {}          # statistique (STATS) -> maison joueuse -> valeurs, mêmes indices que pr_hist
+var start_rolls: Array = []  # tirage de l'ordre du tour : [{group: [maisons], rolls: {maison: 1..6}}], dans l'ordre des lancers
 var tally := {}         # maison joueuse -> {clé de TALLY: nombre} : batailles, duels, conquêtes…
 ## Statistiques relevées à chaque tour (voir stat_now) ; l'affichage les nomme.
 const STATS := ["pr", "r", "inc", "prov", "cap", "units", "force", "allies", "inf"]
@@ -82,16 +83,17 @@ func setup(human_heroes: Dictionary, seed_v: int = 0) -> void:
 	log_msg("La partie commence. 20 tours pour prouver qui mérite le trône d'Almyr.")
 	var lines := _roll_order()
 	log_msg("Ordre du tour : %s." % ", ".join(order.map(fname)), "", -1, "turn", "\n".join(lines))
-	popup("Qui commence ?", "Chaque maison lance un dé : le plus haut score joue en premier ; en cas d'égalité, on relance.\n\n%s\n\nOrdre du tour : %s." % ["\n".join(lines), ", ".join(order.map(fname))], "event")
 	begin_round()
 	begin_turn()
 
 
 ## Ordre du tour tiré au dé : chaque maison lance 1d6, de la plus haute à la plus
 ## basse ; les maisons à égalité relancent entre elles pour se départager.
-## Range le résultat dans order et renvoie le détail des lancers (une ligne par lancer).
+## Range le résultat dans order, chaque lancer dans start_rolls (la table des dés de
+## main.gd les rejoue), et renvoie le détail des lancers (une ligne par lancer).
 func _roll_order() -> Array:
 	var lines := []
+	start_rolls = []
 	order = _rank_by_dice(order, lines, 1)
 	return lines
 
@@ -102,6 +104,7 @@ func _rank_by_dice(group: Array, lines: Array, depth: int) -> Array:
 	for pid in group:
 		rolls[pid] = rng.randi_range(1, 6)
 		parts.append("%s %d" % [fname(pid), rolls[pid]])
+	start_rolls.append({"group": group.duplicate(), "rolls": rolls.duplicate()})
 	lines.append(("Lancer : " if depth == 1 else "Relance : ") + ", ".join(parts))
 	var faces: Array = rolls.values()
 	faces.sort()
@@ -315,7 +318,7 @@ static func popup_for(p: Dictionary, pid: String) -> bool:
 
 const STATE_KEYS := ["turn", "order", "cur", "humans", "provinces", "regions", "units", "heroes",
 	"players", "allies", "alive", "quests", "ether_prov", "logs", "popups", "next_id", "over",
-	"winner", "win_reason", "move_order", "active_hero", "hap", "fired", "pr_hist", "hist", "tally"]
+	"winner", "win_reason", "move_order", "active_hero", "hap", "fired", "pr_hist", "hist", "tally", "start_rolls"]
 
 
 ## Copie de tout l'état de jeu (types simples seulement : envoyable sur le réseau).
