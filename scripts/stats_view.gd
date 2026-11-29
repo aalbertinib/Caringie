@@ -68,7 +68,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 	box.add_child(legend)
 	for pid in g.order:
 		var b := Button.new()
-		b.text = ("● " if not hidden.has(pid) else "○ ") + g.fname(pid) + (" (toi)" if pid == me else "")
+		b.text = ("● " if not hidden.has(pid) else "○ ") + g.fname(pid) + (" (vous)" if pid == me else "")
 		b.theme_type_variation = "FlatButton"
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = "Clic : montrer ou masquer sa courbe"
@@ -118,7 +118,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 	for pid in g.order:
 		var t: Dictionary = g.tally.get(pid, {})
 		var you: bool = pid == me
-		var nm: Label = m._nowrap(m._label(g.fname(pid) + (" (toi)" if you else ""), "HeadingLabel" if you else "BodyLabel", m._fc(pid)))
+		var nm: Label = m._nowrap(m._label(g.fname(pid) + (" (vous)" if you else ""), "HeadingLabel" if you else "BodyLabel", m._fc(pid)))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.add_child(nm)
 		for c in TALLY_COLS:
