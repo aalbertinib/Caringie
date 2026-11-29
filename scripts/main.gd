@@ -3053,10 +3053,10 @@ func _fill_end() -> void:
 			left.append("%d activation" % P.activ)
 	turn_hint.text = ("Reste : " + " · ".join(left)) if not left.is_empty() else ""
 	turn_hint.visible = not left.is_empty()
-	# pastille sur le bouton : ce qui reste, lisible même quand l'encart est replié
-	turn_badge.visible = not left.is_empty()
-	if turn_badge.visible:
-		turn_badge.text = ("reste %d Action%s" % [P.acts, "s" if P.acts > 1 else ""]) if P.acts > 0 else "reste 1 activation"
+	# pastille sur le bouton : ce qui reste, seulement quand l'encart « Reste » est masqué
+	# (petit écran, panneau Ordres dessous) ; _fit_todo décide
+	turn_badge.visible = false
+	turn_badge.text = ("reste %d Action%s" % [P.acts, "s" if P.acts > 1 else ""]) if P.acts > 0 else "reste 1 activation"
 	_turn_glow(not g.over and _my_turn() and not ai_running and left.is_empty())
 	_clear(todo_list)
 	var poss: Array = _possible() if not left.is_empty() else []
@@ -3127,6 +3127,7 @@ func _fit_todo() -> void:
 	await get_tree().process_frame
 	if is_instance_valid(todo_pc) and todo_pc.get_global_rect().intersects(ob):
 		todo_pc.visible = false
+		turn_badge.visible = true   # l'encart cède sa place : la pastille garde « reste N »
 
 
 func _on_view_resized() -> void:
