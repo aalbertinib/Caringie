@@ -74,6 +74,7 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 | Leave mid-game and reconnect; the host waits frozen (`--nettest-host=2,decide`: it gives the house to the bot after 4 s instead) | `godot --headless --path . -- --nettest-rejoin=127.0.0.1:24680` |
 | Network smoke test through the relay, and direct-to-relay fallback | `godot --headless --path . --script res://scripts/relay_server.gd -- --port=24711`; host with `-- --nettest-host=3 --relay=127.0.0.1:24711 --relay-room=NETTEST`; join with `-- --nettest-join=~NETTEST@127.0.0.1:24711` (prefix a dead address, `127.0.0.1:1,~NETTEST@…`, to test the fallback) |
 | Resume the newest save alone, play to the end | `godot --headless --path . -- --nettest-resume` |
+| Self-update, end to end (exported build only): put `override.cfg` next to the exe with an older `config/version` and `[caringie] update/repo`, then run `Caringie.exe --headless -- --updatetest`; exit 2 = no newer public release seen | `-- --updatetest` |
 
 `godot` stands for your Godot 4.7 executable. `godot` is not on PATH here; `--autotest` ran clean with Godot 4.7.1 on 2026-11-29 (5 games to turn 20, exit 0). The others were not tried.
 
