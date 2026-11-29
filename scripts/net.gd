@@ -26,6 +26,7 @@ signal closed(reason: String)
 ## Versions incompatibles. upgrade : "me" (ce jeu est le plus ancien), "them" (l'autre),
 ## "both" (même numéro, protocoles différents) ; v : la version de l'autre.
 signal version_refused(upgrade: String, v: String)
+signal dice_thrown(pid: String, round_i: int)   # client : un dé de la table du début lancé (hôte : renvoyé à tous)
 
 const PORT := 24680
 const MAX_CLIENTS := 4   # 5 maisons jouables, dont celle de l'hôte
@@ -1012,6 +1013,11 @@ func send_act(method: String, args: Array) -> void:
 	_c_act.rpc_id(1, method, args)
 
 
+## Hôte : un dé de la table du début de partie vient d'être lancé ; chaque écran le lance aussi.
+func dice_throw(pid: String, r: int) -> void:
+	_s_dice.rpc(pid, r)
+
+
 ## Hôte : copie de la sauvegarde à chaque joueur, pour que chacun puisse reprendre la partie.
 func send_save(file_name: String, data: PackedByteArray) -> void:
 	_s_save.rpc(file_name, data)
@@ -1159,6 +1165,12 @@ func _s_lobby(l: Dictionary, r: Dictionary, st: Dictionary, lk: Dictionary) -> v
 	seats = st
 	locked = lk
 	lobby_changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _s_dice(pid: String, r: int) -> void:
+	if pid in D.PLAYERS and r >= 0 and r < 64:
+		dice_thrown.emit(pid, r)
 
 
 @rpc("authority", "call_remote", "reliable")

@@ -42,6 +42,10 @@ const INK := Color("#1d1208")       # encre de la carte
 const IVORY := Color("#f7f0de")     # noms clairs sur les provinces sombres
 const PARCHMENT := Color("#e9dcc0") # cartes de lecture longue (événements, règles)
 const PARCHMENT_INK := Color("#2a1d10")
+# ressources du jeu, reconnaissables partout (icônes et montants : icons.gd, rich())
+const RICHES := Color("#f5c84c")     # Richesses (R) : or des pièces
+const PRESTIGE := Color("#8ec5ff")   # Prestige : bleu des médailles
+const INFLUENCE := Color("#f29ccf")  # paliers d'Influence : rose de l'étoile
 
 
 ## Pose une palette (PALETTES) ; à appeler avant build().

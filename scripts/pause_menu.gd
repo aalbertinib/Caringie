@@ -5,6 +5,7 @@ extends Control
 
 const UI = preload("res://scripts/ui_theme.gd")
 const Icons = preload("res://scripts/icons.gd")
+const Version = preload("res://scripts/version.gd")
 
 signal chosen(id: String)
 
@@ -56,6 +57,12 @@ func _ready() -> void:
 	hint.theme_type_variation = "MutedLabel"
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(hint)
+	var ver := Label.new()
+	ver.text = "Version %s" % Version.current()
+	ver.theme_type_variation = "MutedLabel"
+	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	ver.add_theme_font_size_override("font_size", UI.FS_SMALL)
+	v.add_child(ver)
 
 
 ## items : [[id, libellé, icône, infobulle, variation ("" : bouton standard)], …] ; "-" : séparateur.
