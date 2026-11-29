@@ -1,6 +1,6 @@
 # Feature workspace — spec-driven, with spec-kit
 
-_Last verified: {{TODAY}}._
+_Last verified: 2026-11-29._
 
 Layer 1. Identity + routing — read on entry from `.ai_workspace/CONTEXT.md`, never auto-loaded.
 

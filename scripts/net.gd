@@ -2,12 +2,15 @@ extends Node
 ## Partie en réseau (ENet). L'hôte fait tourner la seule partie (game.gd) : les
 ## autres joueurs lui envoient leurs ordres et reçoivent l'état complet après
 ## chaque changement. Aucune règle ici : main.gd applique, game.gd décide.
-## Accès par Internet : l'hôte tente d'ouvrir le port sur sa box (UPnP) ; sinon
-## redirection manuelle du port UDP, ou réseau privé (Tailscale, ZeroTier…).
+## Accès par Internet : le lien porte plusieurs adresses, essayées dans l'ordre par le
+## joueur (même réseau d'abord, puis IPv4 publique ouverte par UPnP, IPv6, adresse écrite
+## par l'hôte) ; en dernier, le relais (relay.gd, adresse caringie/net/relay), joint vers
+## l'extérieur par les deux côtés : il marche derrière n'importe quelle box ou CGNAT.
 
 const D = preload("res://scripts/data.gd")
 const Look = preload("res://scripts/look.gd")
 const Version = preload("res://scripts/version.gd")
+const Relay = preload("res://scripts/relay.gd")
 
 signal lobby_changed
 signal status_changed
@@ -26,6 +29,8 @@ signal version_refused(upgrade: String, v: String)
 
 const PORT := 24680
 const MAX_CLIENTS := 4   # 5 maisons jouables, dont celle de l'hôte
+const DIRECT_WAIT := 4.0   # client : secondes pour un essai direct avant le suivant
+const RELAY_WAIT := 10.0   # client : secondes pour l'essai par le relais
 
 var role := ""           # "" (seul), "host", "client"
 var lobby := {}          # id de pair -> choix : {"mj", "house", "heroes", "set", "genders"}
@@ -40,7 +45,7 @@ const SEATS := ["ai", "mj", "idle"]
 var locked := {}
 var chat: Array = []     # salon : {"who": nom ("" : message du salon), "text"}
 var status := ""         # ligne d'état pour l'écran de mise en place
-var code := ""           # adresse à donner aux autres (hôte)
+var code := ""           # hôte : « adresse,adresse,~SALON@relais/jeton » à donner aux autres
 var last_addr := ""      # client : adresse jointe (pour se reconnecter)
 var refused := false     # client : l'hôte a refusé la dernière connexion (pas de nouvel essai automatique)
 ## Retour en cours de partie : l'hôte donne à chaque joueur une clé secrète au lancement.
@@ -69,13 +74,29 @@ var _upnp_port := 0
 const AUTH_TIMEOUT := 10.0
 const MAX_AUTH := 512
 var _proto := ""           # Version.protocol(), calculé une fois
+## Hôte : de quoi faire le lien. _upnp_state : "wait", "ok", "cgnat" (la box répond mais
+## son adresse n'est pas publique), "fail" ; _relay_state : "" (pas de relais), "wait", "ok", "fail".
+var _port := PORT
+var _manual := ""
+var _public := ""
+var _upnp_state := ""
+var _relay_state := ""
+var _relay_at := ""
+var _relay_room := ""
+var _relay_wish := ""
+## Client : adresses du lien encore à essayer ; chaque essai a son numéro (les anciens s'annulent).
+var _tries: Array = []
+var _try_total := 0
+var _try_gen := 0
+var _tried_relay := false
+var _relay_why := ""
 
 
 func _ready() -> void:
 	multiplayer.peer_connected.connect(_on_peer_connected)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
-	multiplayer.connection_failed.connect(func(): _fail.call_deferred("Connexion impossible : vérifie l'adresse, et que l'hôte a ouvert son port."))
+	multiplayer.connection_failed.connect(_on_conn_failed)
 	multiplayer.server_disconnected.connect(func(): _fail.call_deferred("L'hôte a quitté la partie."))
 
 
@@ -96,8 +117,8 @@ func my_id() -> int:
 ## Ouvre une partie ; "" si c'est fait, sinon la raison de l'échec.
 func host(port: int, resume_info := {}, fixed_token := "") -> String:
 	leave()
-	var peer := ENetMultiplayerPeer.new()
-	if peer.create_server(port, MAX_CLIENTS) != OK:
+	var peer := Relay.HostPeer.new()
+	if peer.start(port, MAX_CLIENTS) != OK:
 		return "Impossible d'ouvrir le port %d (déjà utilisé ?)." % port
 	_lock_down()
 	multiplayer.multiplayer_peer = peer
@@ -107,11 +128,111 @@ func host(port: int, resume_info := {}, fixed_token := "") -> String:
 	resume = resume_info
 	seats = Dictionary(resume_info.get("seats", {})).duplicate()
 	code = ""
+	_port = port
+	_upnp_state = "wait"
+	_relay_wish = _arg("--relay-room=")
+	peer.relay_changed.connect(_on_relay)
+	_relay_connect()
 	_set_status("Partie ouverte sur le port %d. Recherche de la box (UPnP)…" % port)
 	_thread = Thread.new()
 	_thread.start(_upnp_open.bind(port))
 	lobby_changed.emit()
 	return ""
+
+
+## Adresse du relais : --relay=hôte:port, sinon celle écrite par l'hôte (RELAY_FILE), sinon
+## caringie/net/relay (écrit à la publication, vide par défaut). "" : pas de relais.
+const RELAY_FILE := "user://relay.cfg"
+
+
+static func relay_addr() -> String:
+	var a := _arg("--relay=")
+	if a != "":
+		return a
+	if not _testing():
+		var r := saved_relay()
+		if r != "":
+			return r
+	return str(ProjectSettings.get_setting("caringie/net/relay", "")).strip_edges()
+
+
+static func _testing() -> bool:
+	return Array(OS.get_cmdline_user_args()).any(func(x: String): return x.begins_with("--nettest") or x == "--autotest" or x.begins_with("--shot"))
+
+
+## Le relais écrit par l'hôte dans le salon ; "" : aucun.
+static func saved_relay() -> String:
+	var c := ConfigFile.new()
+	if c.load(RELAY_FILE) != OK:
+		return ""
+	return str(c.get_value("relay", "addr", "")).strip_edges()
+
+
+## Hôte : choisit (ou retire, avec "") le relais, le garde pour les prochaines parties et
+## s'y connecte tout de suite. "" si c'est fait, sinon la raison.
+func set_relay(addr: String) -> String:
+	addr = addr.strip_edges()
+	if addr != "" and Relay.Wire.parse_addr(addr, Relay.DEFAULT_PORT).is_empty():
+		return "Adresse de relais invalide : attendu « adresse » ou « adresse:port »."
+	if not _testing():
+		var c := ConfigFile.new()
+		c.set_value("relay", "addr", addr)
+		c.save(RELAY_FILE)
+	var peer := multiplayer.multiplayer_peer as Relay.HostPeer
+	if role == "host" and peer != null:
+		_relay_room = ""   # vidé avant : _on_relay ne relance pas l'ancien relais
+		if peer.link != null:
+			peer._relay_lost("replaced")
+		_relay_wish = _arg("--relay-room=")
+		_relay_connect()
+		_rebuild_code()
+		_refresh_status()
+	return ""
+
+
+static func _arg(prefix: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with(prefix):
+			return a.substr(prefix.length())
+	return ""
+
+
+## Hôte : prend une place sur le relais (s'il y en a un) ; le lien la gagne quand elle arrive.
+func _relay_connect() -> void:
+	var peer := multiplayer.multiplayer_peer as Relay.HostPeer
+	var ra := relay_addr()
+	if peer == null or ra == "":
+		_relay_state = ""
+		return
+	var hp := Relay.Wire.parse_addr(ra, Relay.DEFAULT_PORT)
+	if hp.is_empty() or not peer.use_relay(hp[0], hp[1], _relay_wish):
+		_relay_state = "fail"
+		return
+	_relay_state = "wait"
+	_relay_at = Relay.Wire.join_addr(hp[0], hp[1])
+	get_tree().create_timer(RELAY_WAIT).timeout.connect(func():
+		if role == "host" and _relay_state == "wait" and multiplayer.multiplayer_peer == peer:
+			peer._relay_lost("timeout"))
+
+
+func _on_relay(room: String, _why: String) -> void:
+	if role != "host":
+		return
+	var had := _relay_room
+	if room != "":
+		_relay_state = "ok"
+		_relay_room = room
+		_relay_wish = room   # après une coupure, le même salon : le lien déjà donné reste bon
+	else:
+		_relay_state = "fail"
+		var peer := multiplayer.multiplayer_peer as Relay.HostPeer
+		if had != "" and peer != null:   # relais perdu en route : nouvel essai, même salon
+			get_tree().create_timer(5.0).timeout.connect(func():
+				if role == "host" and multiplayer.multiplayer_peer == peer and _relay_state == "fail":
+					_relay_connect()
+					_refresh_status())
+	_rebuild_code()
+	_refresh_status()
 
 
 ## Lien d'invitation : caringie://join/<code codé>. Le code « adresse:port/jeton » y
@@ -126,30 +247,44 @@ func link() -> String:
 	return "%s://join/%s" % [SCHEME, encode_code(code)] if code != "" else ""
 
 
-## Code à donner : adresse:port/jeton.
-func _set_code(addr: String) -> void:
-	code = "%s/%s" % [addr, token]
-
-
-## Hôte : l'adresse mise dans le lien (adresse publique, réseau privé…) ; "" : rien à changer.
-func set_public_addr(addr: String) -> String:
-	addr = addr.strip_edges()
-	if role != "host" or addr == "":
-		return "Héberge d'abord une partie."
-	if addr.count(":") == 0:
-		addr += ":%d" % _port_of_code()
-	var h := addr.substr(0, addr.rfind(":"))
-	var p := addr.substr(addr.rfind(":") + 1).to_int()
-	if h == "" or p <= 0 or p > 65535 or h.contains("/"):
-		return "Adresse invalide : attendu « adresse » ou « adresse:port »."
-	_set_code(addr)
+## Hôte : le code « adresse,adresse,…,~SALON@relais/jeton », refait à chaque nouvelle
+## adresse. Le joueur les essaie dans l'ordre qui lui convient (_order).
+func _rebuild_code() -> void:
+	if role != "host" or _upnp_state == "wait":
+		return
+	var c := []
+	if _manual != "":
+		c.append(_manual)
+	if _public != "":
+		c.append(Relay.Wire.join_addr(_public, _port))
+	var v6 := global_v6()
+	if not v6.is_empty():
+		c.append(Relay.Wire.join_addr(v6[0], _port))
+	for a in local_addresses().slice(0, 2):
+		c.append(Relay.Wire.join_addr(a, _port))
+	if c.is_empty():
+		c.append("127.0.0.1:%d" % _port)
+	if _relay_state == "ok":
+		if "--relay-only" in OS.get_cmdline_user_args():   # essais : le relais seul
+			c.clear()
+		c.append("~%s@%s" % [_relay_room, _relay_at])
+	code = "%s/%s" % [",".join(c), token]
 	lobby_changed.emit()
+
+
+## Hôte : une adresse de plus, mise en tête du lien (IP publique avec port ouvert à la
+## main, Tailscale, ZeroTier, nom de domaine…).
+func set_public_addr(addr: String) -> String:
+	if role != "host":
+		return "Héberge d'abord une partie."
+	if addr.strip_edges() == "":
+		return "Écris d'abord une adresse."
+	var hp := Relay.Wire.parse_addr(addr, _port)
+	if hp.is_empty():
+		return "Adresse invalide : attendu « adresse » ou « adresse:port »."
+	_manual = Relay.Wire.join_addr(hp[0], hp[1])
+	_rebuild_code()
 	return ""
-
-
-func _port_of_code() -> int:
-	var a := code.get_slice("/", 0)
-	return a.substr(a.rfind(":") + 1).to_int() if a.contains(":") else PORT
 
 
 static func _mix(b: PackedByteArray) -> PackedByteArray:
@@ -188,7 +323,7 @@ static func encode_code(raw: String) -> String:
 ## Inverse de encode_code ; "" si le texte n'en vient pas.
 static func decode_code(s: String) -> String:
 	s = s.strip_edges().replace("-", "+").replace("_", "/")
-	if s == "" or s.length() > 400 or s.length() % 4 == 1:   # % 4 == 1 : jamais du base64
+	if s == "" or s.length() > 900 or s.length() % 4 == 1:   # % 4 == 1 : jamais du base64
 		return ""
 	for c in s:
 		if not (c >= "0" and c <= "9" or c >= "a" and c <= "z" or c >= "A" and c <= "Z" or c == "+" or c == "/"):
@@ -240,37 +375,126 @@ func rejoin(addr: String, key: String) -> String:
 	return err
 
 
-## addr : lien d'invitation ou code "adresse:port/jeton" (port par défaut si absent).
+## addr : lien d'invitation ou code « adresse,adresse,…/jeton » (port par défaut si absent).
+## Les adresses sont essayées l'une après l'autre (_try_next) jusqu'à ce qu'une réponde.
 func join(addr: String) -> String:
 	leave()
 	refused = false
 	addr = parse_link(addr)
 	last_addr = addr
-	var tk := ""
-	var slash := addr.find("/")
-	if slash >= 0:
-		tk = addr.substr(slash + 1)
-		addr = addr.substr(0, slash)
+	var slash := addr.rfind("/")
+	var tk := addr.substr(slash + 1) if slash >= 0 else ""
 	if not _token_ok(tk):
 		return "Code incomplet : il manque le jeton de l'hôte (adresse:port/jeton). Demande-lui son lien."
-	var h := addr
-	var port := PORT
-	var i := addr.rfind(":")
-	if i > 0 and addr.count(":") == 1:
-		h = addr.substr(0, i)
-		port = addr.substr(i + 1).to_int()
-	if h == "" or port <= 0 or port > 65535:
-		return "Adresse invalide : attendu « adresse:port »."
-	var peer := ENetMultiplayerPeer.new()
-	if peer.create_client(h, port) != OK:
-		return "Impossible de joindre l'hôte (adresse du lien invalide ?)."
+	_tries = _order(Array(addr.substr(0, slash).split(",", false)))
+	if _tries.is_empty():
+		return "Lien abîmé : aucune adresse lisible. Demande à l'hôte de te le renvoyer."
+	_try_total = _tries.size()
 	_lock_down()
-	multiplayer.multiplayer_peer = peer
 	role = "client"
 	token = tk
 	lobby = {}
-	_set_status("Connexion à l'hôte…")
+	_try_next()
 	return ""
+
+
+## Ordre des essais : adresses de mon réseau local, puis publiques (IPv4, IPv6, noms), puis
+## le relais ; les adresses privées d'un autre réseau, injoignables d'ici, en tout dernier.
+func _order(cands: Array) -> Array:
+	var mine := local_addresses()
+	var near := []
+	var far := []
+	var relay := []
+	var other := []
+	for x in cands:
+		var c := str(x).strip_edges()
+		if c.begins_with("~"):
+			relay.append(c)
+			continue
+		var hp := Relay.Wire.parse_addr(c, PORT)
+		if hp.is_empty():
+			continue
+		var h: String = hp[0]
+		if h == "127.0.0.1" or h == "::1" or h == "localhost":
+			near.append(c)
+		elif is_private_v4(h):
+			var pre := h.substr(0, h.rfind(".") + 1)
+			if mine.any(func(m: String): return m.begins_with(pre)):
+				near.append(c)
+			else:
+				other.append(c)
+		else:
+			far.append(c)
+	if "--relay-only" in OS.get_cmdline_user_args() and not relay.is_empty():   # essais
+		return relay
+	return near + far + relay + other
+
+
+## Client : essaie l'adresse suivante du lien.
+func _try_next() -> void:
+	_try_gen += 1
+	var gen := _try_gen
+	if _tries.is_empty():
+		_fail.call_deferred(_no_answer())
+		return
+	var c: String = _tries.pop_front()
+	var n := _try_total - _tries.size()
+	var peer: MultiplayerPeer
+	var wait := DIRECT_WAIT
+	if c.begins_with("~"):
+		var at := c.find("@")
+		var room := c.substr(1, at - 1) if at > 0 else ""
+		var hp := Relay.Wire.parse_addr(c.substr(at + 1), Relay.DEFAULT_PORT) if at > 0 else []
+		var rp := Relay.ClientPeer.new()
+		if hp.is_empty() or not Relay.Wire.room_ok(room) or not rp.start(hp[0], hp[1], room):
+			_try_next()
+			return
+		peer = rp
+		wait = RELAY_WAIT
+		_tried_relay = true
+	else:
+		var hp := Relay.Wire.parse_addr(c, PORT)
+		var ep := ENetMultiplayerPeer.new()
+		if hp.is_empty() or ep.create_client(hp[0], hp[1]) != OK:
+			_try_next()
+			return
+		peer = ep
+	if multiplayer.multiplayer_peer != null and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
+		multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = peer   # avant l'état : main.gd y réagit en parlant au pair
+	_set_status("Connexion à l'hôte par le relais…" if peer is Relay.ClientPeer else "Connexion à l'hôte (adresse %d sur %d)…" % [n, _try_total])
+	get_tree().create_timer(wait).timeout.connect(func():
+		if gen == _try_gen and role == "client" and multiplayer.multiplayer_peer == peer \
+				and peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
+			_next_or_fail())
+
+
+func _next_or_fail() -> void:
+	var rp := multiplayer.multiplayer_peer as Relay.ClientPeer
+	if rp != null and rp.why != "":
+		_relay_why = rp.why
+	_try_next()
+
+
+func _on_conn_failed() -> void:
+	var gen := _try_gen
+	(func():
+		if gen == _try_gen and role == "client":
+			_next_or_fail()).call_deferred()
+
+
+## Client : pourquoi aucune adresse du lien n'a répondu.
+func _no_answer() -> String:
+	match _relay_why:
+		"room":
+			return "Le relais ne connaît pas cette partie : elle est fermée, ou l'hôte l'a rouverte. Demande-lui son lien actuel."
+		"version":
+			return "Le relais n'a pas la même version que ton jeu : mets le jeu à jour."
+		"full":
+			return "Le relais est plein pour le moment : réessaie dans un instant."
+	if _tried_relay:
+		return "Connexion impossible : l'hôte ne répond ni en direct ni par le relais. Vérifie que sa partie est toujours ouverte."
+	return "Connexion impossible : l'hôte ne répond pas. S'il n'est pas sur ton réseau, sa box doit laisser passer le port UDP, ou vous devez passer par Tailscale / ZeroTier."
 
 
 func leave() -> void:
@@ -284,6 +508,15 @@ func leave() -> void:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
 	role = ""
+	_try_gen += 1
+	_tries = []
+	_tried_relay = false
+	_relay_why = ""
+	_manual = ""
+	_public = ""
+	_upnp_state = ""
+	_relay_state = ""
+	_relay_room = ""
 	lobby = {}
 	resume = {}
 	seats = {}
@@ -328,6 +561,8 @@ func _auth_send(id: int, kind: String) -> void:
 ## Pair en cours d'authentification : le client se présente, l'hôte attend.
 func _on_authenticating(id: int) -> void:
 	if role == "client" and id == 1:
+		_try_gen += 1   # une adresse a répondu : plus d'autre essai
+		_tries = []
 		_auth_send(1, "hello")
 
 
@@ -446,20 +681,69 @@ func _upnp_done(u: UPNP, port: int, ext: String) -> void:
 		if u != null:
 			u.delete_port_mapping(port, "UDP")
 		return
-	var lan := local_addresses()
-	if u != null and ext != "":
+	if u != null:
 		_upnp = u
 		_upnp_port = port
-		_set_code("%s:%d" % [ext, port])
-		_set_status("Box ouverte automatiquement. Copie le lien d'invitation et donne-le aux autres joueurs.")
+	if u != null and is_public_v4(ext):
+		_public = ext
+		_upnp_state = "ok"
 	else:
-		_set_code("%s:%d" % [lan[0] if not lan.is_empty() else "127.0.0.1", port])
-		_set_status("Ouverture automatique impossible (UPnP). Même réseau local : le lien suffit. Par Internet : redirige le port UDP %d de ta box vers ce PC et mets ton adresse publique dans « Adresse du lien », ou utilisez un réseau privé (Tailscale, ZeroTier) et son adresse." % port)
+		_upnp_state = "cgnat" if u != null and ext != "" else "fail"
+	_rebuild_code()
+	_refresh_status()
+
+
+## Hôte : la ligne d'état dit si le lien marche par Internet, et sinon quoi faire.
+func _refresh_status() -> void:
+	if role != "host" or _upnp_state == "wait":
+		return
+	var t := ""
+	if _upnp_state == "ok":
+		t = "Box ouverte automatiquement : le lien marche par Internet."
+	elif _relay_state == "ok":
+		t = "Ta box n'a pas pu être ouverte, mais le lien passe aussi par le relais : il marche par Internet."
+	elif _relay_state == "wait":
+		t = "Ta box n'a pas pu être ouverte. Connexion au relais…"
+	else:
+		var why := "Ton fournisseur d'accès partage ton adresse (CGNAT) : personne ne peut te joindre directement par Internet." if _upnp_state == "cgnat" \
+			else "Ta box n'a pas pu être ouverte automatiquement."
+		if _relay_state == "fail":
+			why += " Le relais ne répond pas."
+		var manual := "" if _upnp_state == "cgnat" else " Ou ouvre le port UDP %d de ta box vers ce PC et écris ton adresse IP publique." % _port
+		t = "%s\n• Même réseau (même Wi-Fi) : le lien marche tel quel.\n• Sinon : utilisez Tailscale ou ZeroTier et écris ton adresse Tailscale / ZeroTier dans « Autre adresse pour le lien ».%s" % [why, manual]
+	_set_status(t + "\nCopie le lien d'invitation et donne-le aux autres joueurs.")
 
 
 static func local_addresses() -> Array:
 	return Array(IP.get_local_addresses()).filter(func(a: String):
 		return a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."))
+
+
+## Adresses IPv6 publiques de ce PC (2000::/3 : ni locales au lien, ni privées).
+static func global_v6() -> Array:
+	return Array(IP.get_local_addresses()).filter(func(a: String):
+		return a.contains(":") and not a.contains("%") and (a.begins_with("2") or a.begins_with("3")))
+
+
+static func _octets(a: String) -> Array:
+	var p := a.split(".")
+	if p.size() != 4 or not Array(p).all(func(x: String): return x.is_valid_int() and x.to_int() >= 0 and x.to_int() <= 255):
+		return []
+	return Array(p).map(func(x: String): return x.to_int())
+
+
+## Réseaux privés 10/8, 172.16/12, 192.168/16.
+static func is_private_v4(a: String) -> bool:
+	var o := _octets(a)
+	return not o.is_empty() and (o[0] == 10 or o[0] == 172 and o[1] >= 16 and o[1] < 32 or o[0] == 192 and o[1] == 168)
+
+
+## Joignable depuis Internet : ni privée, ni partagée par le fournisseur (100.64/10, CGNAT),
+## ni locale, ni multidiffusion.
+static func is_public_v4(a: String) -> bool:
+	var o := _octets(a)
+	return not o.is_empty() and not is_private_v4(a) and not (o[0] == 0 or o[0] == 127 or o[0] >= 224
+		or o[0] == 100 and o[1] >= 64 and o[1] < 128 or o[0] == 169 and o[1] == 254)
 
 
 # --- Salon --------------------------------------------------------------------
@@ -507,7 +791,8 @@ func set_pick(pick: Dictionary) -> bool:
 		lobby[1] = _clean(pick)
 		_push_lobby()
 		return true
-	if role == "client" and rejoin_key == "" and multiplayer.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED:
+	# l'hôte n'est un pair qu'une fois les versions vérifiées (relais : connecté avant cela)
+	if role == "client" and rejoin_key == "" and multiplayer.get_peers().has(1):
 		_c_pick.rpc_id(1, pick)
 		return true
 	return false

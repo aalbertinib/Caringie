@@ -1,6 +1,7 @@
 extends PanelContainer
 ## Panneau flottant de l'interface de jeu : barre de titre (replier ▾, fermer ✕),
-## corps, poignée de redimensionnement dans le coin opposé à son ancrage.
+## corps. Chaque bord et chaque coin se glisse pour redimensionner (une poignée
+## dessinée dans le coin opposé à l'ancrage le signale).
 ## La barre de titre se glisse pour déplacer le panneau ; au lâcher, il s'ancre
 ## au tiers de l'écran le plus proche (il suit ainsi un changement de taille de
 ## la fenêtre) et reste dans l'écran. Affichage seulement. main.gd enregistre
@@ -26,20 +27,25 @@ var pfrac := Vector2.ZERO   # taille choisie par le joueur, en part de l'écran 
 var fit := Callable()       # hauteur naturelle du contenu (-1 : inconnue) ; le panneau n'est pas plus haut
 var max_frac := Vector2(0.9, 1.0)   # part de l'écran au plus (largeur, hauteur) : une taille gardée d'un grand écran ne le remplit pas
 var bottom_min := 0.0   # hauteur réservée en bas (bouton de fin du tour) : le panneau n'y descend pas
+var opaque := false     # fenêtre centrale : fond plein quelle que soit l'opacité réglée (texte lisible sur la carte)
 
 var _side := Vector2i(-1, 1)   # -1 gauche/haut, 0 centre, +1 droite/bas
 var _margin := Vector2(10, 10)
 var _fold: Button
 var _grip: Control
-var _drag := false
+var _drag := false     # bord ou coin tenu : redimensionnement en cours
+var _edges := Vector2i.ZERO   # bords tenus : -1 gauche/haut, +1 droite/bas, 0 aucun
+var _rect_from := Rect2()     # place et taille au début du redimensionnement
 var _from := Vector2.ZERO
-var _size_from := Vector2.ZERO
 var _moving := false   # barre de titre tenue
 var _moved := false    # … et glissée au-delà du seuil
 var _pos_from := Vector2.ZERO
 var _accent := UI.BORDER
 var _defaults := []    # [côté, marge, taille] de build(), pour reset()
 const GRIP := 16.0
+const EDGE := 8.0      # largeur de la bande de redimensionnement, dans le panneau
+const OUTSIDE := 4.0   # … et hors du panneau (le bord se saisit sans viser au pixel)
+const CORNER := 18.0   # près d'un coin, sur cette longueur : les deux bords à la fois
 const DRAG_START := 4.0
 
 
@@ -85,9 +91,8 @@ func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vec
 	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(overlay)
 	_grip = Control.new()
-	_grip.tooltip_text = "Glisser pour redimensionner"
+	_grip.mouse_filter = Control.MOUSE_FILTER_IGNORE   # repère seulement : les bords du panneau redimensionnent
 	_grip.draw.connect(_draw_grip)
-	_grip.gui_input.connect(_grip_input)
 	overlay.add_child(_grip)
 	_anchor_grip()
 	place()
@@ -99,7 +104,7 @@ func _ready() -> void:
 
 ## Fond et bordure, d'après l'opacité commune des panneaux.
 func restyle() -> void:
-	add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, opacity), UI.R_CARD, Vector4(14, 8, 14, 14), _accent, 1))
+	add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 1.0 if opaque else opacity), UI.R_CARD, Vector4(14, 8, 14, 14), _accent, 1))
 
 
 ## Remet le côté, la marge et la taille d'origine (réglage « Réinitialiser la disposition »).
@@ -319,7 +324,7 @@ func _anchor(s: int) -> float:
 	return 0.0 if s < 0 else (1.0 if s > 0 else 0.5)
 
 
-## Sens dans lequel la poignée agrandit le panneau (×2 quand il est centré).
+## Coin où dessiner la poignée : opposé à l'ancrage (bas droite quand il est centré).
 func _grip_dir() -> Vector2:
 	var d := Vector2.ZERO
 	d.x = 1.0 if _side.x < 0 else (-1.0 if _side.x > 0 else 2.0)
@@ -330,7 +335,6 @@ func _grip_dir() -> Vector2:
 ## Poignée au coin opposé à l'ancrage (marges du panneau : 14 côtés, 8 haut, 14 bas).
 func _anchor_grip() -> void:
 	var d := _grip_dir()
-	_grip.mouse_default_cursor_shape = Control.CURSOR_FDIAGSIZE if d.x * d.y > 0 else Control.CURSOR_BDIAGSIZE
 	var right := d.x > 0
 	var bottom := d.y > 0
 	_grip.anchor_left = 1.0 if right else 0.0
@@ -355,24 +359,83 @@ func _draw_grip() -> void:
 		_grip.draw_line(a, b, c, 1.5, true)
 
 
-func _grip_input(ev: InputEvent) -> void:
+## La bande des bords déborde un peu du panneau : on le saisit sans viser au pixel.
+func _has_point(p: Vector2) -> bool:
+	return Rect2(Vector2.ZERO, size).grow(OUTSIDE).has_point(p)
+
+
+## Bords sous le point p (local) : x et y valent -1 (gauche/haut), +1 (droite/bas) ou 0.
+## Replié, seuls les côtés gauche et droit redimensionnent.
+func _edges_at(p: Vector2) -> Vector2i:
+	if body == null:
+		return Vector2i.ZERO
+	var s := size
+	var e := Vector2i.ZERO
+	e.x = -1 if p.x < EDGE else (1 if p.x > s.x - EDGE else 0)
+	e.y = -1 if p.y < EDGE * 0.75 else (1 if p.y > s.y - EDGE else 0)   # en haut : la barre de titre tout près
+	if e.x != 0 and e.y == 0:
+		e.y = -1 if p.y < CORNER else (1 if p.y > s.y - CORNER else 0)
+	elif e.y != 0 and e.x == 0:
+		e.x = -1 if p.x < CORNER else (1 if p.x > s.x - CORNER else 0)
+	if collapsed:
+		e.y = 0
+	return e
+
+
+func _cursor_for(e: Vector2i) -> Control.CursorShape:
+	if e.x != 0 and e.y != 0:
+		return Control.CURSOR_FDIAGSIZE if e.x == e.y else Control.CURSOR_BDIAGSIZE
+	if e.x != 0:
+		return Control.CURSOR_HSIZE
+	if e.y != 0:
+		return Control.CURSOR_VSIZE
+	return Control.CURSOR_ARROW
+
+
+## Bords et coins : survol (curseur), glisser (taille). Le bord opposé reste en place ;
+## au lâcher, la place est gardée par rapport au même ancrage.
+func _gui_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
-		_drag = ev.pressed
-		_from = ev.global_position
-		_size_from = size
-		_grip.queue_redraw()
 		if ev.pressed:
+			var e := _edges_at(ev.position)
+			if e == Vector2i.ZERO:
+				return
 			move_to_front()
-		else:
+			_drag = true
+			_edges = e
+			_from = ev.global_position
+			_rect_from = Rect2(_top_left(_side, _margin), _shown_size())
+			_grip.queue_redraw()
+			accept_event()
+		elif _drag:
+			_drag = false
+			_grip.queue_redraw()
 			changed.emit()
-		_grip.accept_event()
-	elif ev is InputEventMouseMotion and _drag:
-		var m := _max_size()
-		var s: Vector2 = _size_from + (ev.global_position - _from) * _grip_dir()
-		psize = Vector2(clampf(s.x, min_sz.x, m.x), clampf(s.y, min_sz.y, m.y))
-		pfrac = psize / _area()
-		place()
-		_grip.accept_event()
+			accept_event()
+	elif ev is InputEventMouseMotion:
+		if _drag:
+			_resize_to(ev.global_position - _from)
+			accept_event()
+		else:
+			mouse_default_cursor_shape = _cursor_for(_edges_at(ev.position))
+
+
+func _resize_to(d: Vector2) -> void:
+	var m := _max_size()
+	var r := _rect_from
+	var want := chosen()
+	for i in 2:
+		if _edges[i] != 0:
+			want[i] = clampf(r.size[i] + d[i] * _edges[i], min_sz[i], m[i])
+	psize = want
+	pfrac = psize / _area()
+	var s := _shown_size()   # le contenu peut imposer plus, ou la hauteur naturelle moins
+	var tl := r.position
+	for i in 2:
+		if _edges[i] < 0:
+			tl[i] = r.end[i] - s[i]   # bord gauche/haut tiré : le bord opposé ne bouge pas
+	_margin = _margin_for(_side, tl)
+	place()
 
 
 func save_state() -> Dictionary:

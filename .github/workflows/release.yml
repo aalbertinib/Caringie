@@ -36,6 +36,8 @@ jobs:
 
       # The tag is the version (v1.2.3 -> 1.2.3); the repository is where the game looks for updates.
       - name: Stamp version
+        env:
+          CARINGIE_RELAY: ${{ vars.CARINGIE_RELAY }}
         run: |
           set -euo pipefail
           v="${TAG#v}"
@@ -47,9 +49,15 @@ jobs:
           fi
           sed -i "s|^config/version=.*|config/version=\"$v\"|" project.godot
           sed -i "s|^update/repo=.*|update/repo=\"${GITHUB_REPOSITORY}\"|" project.godot
+          # Online relay (host:port), from the repository variable CARINGIE_RELAY; empty = no relay.
+          relay="${CARINGIE_RELAY:-}"
+          if [[ -n "$relay" && ! "$relay" =~ ^[A-Za-z0-9.:\[\]-]+$ ]]; then
+            echo "::error::CARINGIE_RELAY '$relay' is not host:port"; exit 1
+          fi
+          sed -i "s|^net/relay=.*|net/relay=\"${relay}\"|" project.godot
           short="${v%%[-+]*}"
           sed -i "s|^application/short_version=.*|application/short_version=\"$short\"|; s|^application/version=.*|application/version=\"$short\"|" export_presets.cfg
-          grep -E '^(config/version|update/repo)=' project.godot
+          grep -E '^(config/version|update/repo|net/relay)=' project.godot
 
       - name: Import project
         run: godot --headless --path . --import

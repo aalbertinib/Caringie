@@ -2,7 +2,7 @@ extends Control
 ## Fenêtre des parties sauvegardées : toutes les sauvegardes de cet ordinateur (en
 ## cours, terminées, illisibles), filtre, reprise seul ou en ligne, et suppression
 ## d'une ou de plusieurs à la fois (cases à cocher, Maj+clic pour une plage, Ctrl+A,
-## Suppr). Affichage seulement : main.gd fournit les lignes (open, refresh), reçoit
+## Suppr). « Détails » déplie sous une ligne les joueurs, les scores et la version. Affichage seulement : main.gd fournit les lignes (open, refresh), reçoit
 ## les choix (load_solo, load_host) et efface les fichiers (delete_files).
 
 const UI = preload("res://scripts/ui_theme.gd")
@@ -15,8 +15,11 @@ signal closed
 
 var fx                  # Node (scripts/fx.gd)
 
-## Lignes : {file, title, sub, over, bad, current, solo_reason, host_reason, d}.
+## Lignes : {file, title, sub, over, bad, current, solo_reason, host_reason, d, details}
+## (details : {facts: [[libellé, valeur]…], houses: [[maison, joué par, Prestige,
+## capitales, Richesses, joueur humain]…]}, absent pour un fichier illisible).
 var _rows: Array = []
+var _expanded := {}     # file → true : détails dépliés
 var _sel := {}          # file → true
 var _anchor := ""       # dernière case cliquée sans Maj (début d'une plage)
 var _filter := "all"    # all, live, over
@@ -158,6 +161,7 @@ func is_open() -> bool:
 func open(rows: Array) -> void:
 	_sel = {}
 	_anchor = ""
+	_expanded = {}
 	_open = true
 	visible = true
 	mouse_filter = Control.MOUSE_FILTER_STOP
@@ -261,10 +265,16 @@ func _row(r: Dictionary) -> Control:
 	pc.mouse_filter = Control.MOUSE_FILTER_STOP
 	pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	pc.set_meta("file", r.file)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", UI.SP_2)
+	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(col)
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", UI.SP_3)
-	pc.add_child(h)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	col.add_child(h)
 	var cb := CheckBox.new()
+	pc.set_meta("check", cb)
 	cb.focus_mode = Control.FOCUS_NONE
 	cb.tooltip_text = "Cocher pour supprimer (Maj+clic : une plage)"
 	cb.button_pressed = _sel.has(r.file)
@@ -292,6 +302,28 @@ func _row(r: Dictionary) -> Control:
 		sl.add_theme_color_override("font_color", UI.GOLD_HI)
 	tv.add_child(sl)
 	h.add_child(tv)
+	if r.has("details"):
+		var info := Button.new()
+		info.icon = Icons.tex("info", 18, UI.TEXT)
+		info.text = "Détails"
+		info.theme_type_variation = "FlatButton"
+		info.toggle_mode = true
+		info.button_pressed = _expanded.has(r.file)
+		info.focus_mode = Control.FOCUS_NONE
+		info.tooltip_text = "Joueurs, scores et version de cette partie"
+		info.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(info)
+		var box := _details(r.details)
+		box.visible = info.button_pressed
+		col.add_child(box)
+		info.toggled.connect(func(on: bool):
+			if on:
+				_expanded[r.file] = true
+			else:
+				_expanded.erase(r.file)
+			box.visible = on
+			if on and fx:
+				fx.pop_in(box, 0.98, 0.14))
 	if not r.bad and not r.over:
 		h.add_child(_act("Seul", r.solo_reason, "Reprendre seul : les autres maisons passent à l'ordinateur", "PrimaryButton", func(): load_solo.emit(r.d)))
 		h.add_child(_act("Héberger", r.host_reason, "Reprendre en ligne : chacun reprend sa maison dans le salon", "", func(): load_host.emit(r.d)))
@@ -326,6 +358,61 @@ func _style_row(pc: Control, hover: bool) -> void:
 	var bg := UI.CARD if on else (UI.RAISED if hover else Color(UI.CARD, 0.0))
 	var border := UI.GOLD if on else (UI.BORDER if hover else Color(UI.BORDER, 0.0))
 	pc.add_theme_stylebox_override("panel", UI.box(bg, UI.R_CTRL, Vector4(10, 6, 10, 6), border, 2 if on else 1))
+
+
+## Bloc déplié sous une ligne : faits (date, mode, MJ, résultat, version), puis une
+## table des maisons, la meilleure en Prestige d'abord.
+func _details(det: Dictionary) -> Control:
+	var well := PanelContainer.new()
+	well.theme_type_variation = "Sunken"
+	well.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", UI.SP_2)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	well.add_child(v)
+	var facts := GridContainer.new()
+	facts.columns = 2
+	facts.add_theme_constant_override("h_separation", UI.SP_4)
+	facts.add_theme_constant_override("v_separation", UI.SP_1)
+	facts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for f in det.get("facts", []):
+		facts.add_child(_cell(f[0], "MutedLabel"))
+		var val := _cell(f[1], "BodyLabel")
+		val.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		val.custom_minimum_size.x = 420.0   # largeur connue d'emblée (texte à retour)
+		val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		facts.add_child(val)
+	v.add_child(facts)
+	var houses: Array = det.get("houses", [])
+	if not houses.is_empty():
+		var t := GridContainer.new()
+		t.columns = 5
+		t.add_theme_constant_override("h_separation", UI.SP_4)
+		t.add_theme_constant_override("v_separation", UI.SP_1)
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for head in ["MAISON", "JOUÉE PAR", "PRESTIGE", "CAPITALES", "RICHESSES"]:
+			t.add_child(_cell(head, "SectionLabel"))
+		for hr in houses:
+			var human: bool = hr[5]
+			t.add_child(_cell(hr[0], "BodyLabel"))
+			var who := _cell(hr[1], "BodyLabel" if human else "MutedLabel")
+			if human:
+				who.add_theme_color_override("font_color", UI.GOLD_HI)
+			t.add_child(who)
+			for k in [2, 3, 4]:
+				var n := _cell(hr[k], "BodyLabel")
+				n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+				t.add_child(n)
+		v.add_child(t)
+	return well
+
+
+func _cell(text: String, variation: String) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.theme_type_variation = variation
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return l
 
 
 ## Clic sur une ligne : coche ou décoche ; Maj : toute la plage depuis le dernier clic
@@ -364,7 +451,7 @@ func _sync_rows() -> void:
 	for pc in _list.get_children():
 		if not pc.has_meta("file"):
 			continue
-		var cb: CheckBox = pc.get_child(0).get_child(0)
+		var cb: CheckBox = pc.get_meta("check")
 		var on := _sel.has(pc.get_meta("file"))
 		if cb.button_pressed != on:
 			cb.set_pressed_no_signal(on)

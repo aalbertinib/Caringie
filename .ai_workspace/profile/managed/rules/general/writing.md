@@ -8,7 +8,7 @@ paths:
 
 # Writing context and documentation
 
-_Last verified: 2026-11-28._
+_Last verified: 2026-11-29._
 
 Governs the files that steer the agent — routers, `CONTEXT.md` contracts, rules and references.
 Deliberately **not** scoped to every markdown file: a project README is not a context file, and

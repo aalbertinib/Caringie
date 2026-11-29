@@ -284,6 +284,11 @@ static func build() -> Theme:
 	th.set_font("font", "PrimaryButton", serif_bold)
 	th.set_font_size("font_size", "PrimaryButton", FS_H3)
 	th.set_color("font_disabled_color", "PrimaryButton", DISABLED)
+	# bouton principal à icône seule (Fin du tour) : icône blanche teintée à l'encre du bouton
+	th.set_type_variation("PrimaryIconButton", "PrimaryButton")
+	for st in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
+		th.set_color(st, "PrimaryIconButton", GOLD_INK)
+	th.set_color("icon_disabled_color", "PrimaryIconButton", DISABLED)
 	th.set_type_variation("DangerButton", "Button")
 	_button(th, "DangerButton", Color("#4a2621"), Color("#61302a"), Color("#ffd9d1"), Color.WHITE, Color("#8a4a40"))
 	th.set_type_variation("FlatButton", "Button")

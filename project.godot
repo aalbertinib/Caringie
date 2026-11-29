@@ -37,3 +37,4 @@ environment/defaults/default_clear_color=Color(0.05882353, 0.07058824, 0.0980392
 [caringie]
 
 update/repo=""
+net/relay=""

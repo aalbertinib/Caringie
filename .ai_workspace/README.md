@@ -14,6 +14,7 @@ already sitting in `stages/*/output/`. You name the target, never a stage number
 ```
 profile.json          which framework tiers this project runs. Hand-owned.
 CONTEXT.md            Layer 1 — routes a task to a workspace
+references/           shared yardsticks for every workspace (verification, review, git…)
 <workspace>/
   CONTEXT.md          Layer 1 — routes a task to a stage in this workspace
   references/         Layer 3 — the yardsticks this workspace judges against
@@ -22,6 +23,9 @@ CONTEXT.md            Layer 1 — routes a task to a workspace
     output/           Layer 4 — this stage's artifacts
 .generated/           composed framework state. Never hand-edit; re-run `icm compose`.
 ```
+
+`references/code-mode.md` is linked from nothing on purpose: it is pulled by name
+(`icm_reference code-mode`) only by code that calls ICM operations.
 
 `CONTEXT.md` files are agent-facing and read on entry — deliberately **not** auto-loaded, unlike
 `CLAUDE.md`. That split is the whole point, so please don't add a `CLAUDE.md` in here.
