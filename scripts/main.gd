@@ -275,7 +275,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UI.use_palette(_peek_palette(targs))
 	get_window().theme = UI.build()
-	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest")))
+	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest")))
 	var w := get_window()
 	if DisplayServer.get_name() != "headless":
 		var scr := DisplayServer.screen_get_usable_rect(w.current_screen).size
@@ -326,6 +326,8 @@ func _ready() -> void:
 		_shot_panels()
 	if "--shot-catalog" in args:
 		_shot_catalog()
+	if "--tutotest" in args:
+		_tutotest()
 	var test := false
 	for arg in args:
 		if arg == "--nettest-resume" or arg.begins_with("--nettest-host"):
@@ -336,7 +338,7 @@ func _ready() -> void:
 			_nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
 	# aucun mode de capture (--shot, --shot-sizes, --shot-panels…) : ni lien enregistré ni
 	# retour automatique dans une partie en ligne laissée par un autre essai
-	if not test and not Array(args).any(func(a): return a.begins_with("--shot")):
+	if not test and not "--tutotest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
 		_register_link()
 		_auto_reconnect_at_start()
 
@@ -836,6 +838,153 @@ func _frames(n: int) -> void:
 		await get_tree().process_frame
 
 
+func _wait_s(s: float) -> void:
+	await get_tree().create_timer(s).timeout
+
+
+## Essai du tutoriel (godot --headless -- --tutotest) : une partie d'apprentissage, chaque
+## étape soumise à ce qui pourrait la casser (menu Échap, fenêtres centrales, règles,
+## tout masquer, changement de thème, Précédent / Suivant), les gestes faits, Entrée sur
+## un bouton qui a le focus, puis un tour fini en plein tutoriel. Imprime les échecs.
+func _tutotest() -> void:
+	layout_io = false
+	var bad := []
+	await _frames(2)
+	pick_house = D.PLAYERS[0]
+	pick_heroes = {"str": true, "cha": true}
+	ai_fast = true
+	_learning_game()
+	for i in 6000:
+		if tuto.running():
+			break
+		if is_instance_valid(dlg) and dlg.visible:
+			dlg.hide()
+		await get_tree().process_frame
+	if not tuto.running():
+		print("tutotest : ÉCHEC, le tutoriel ne démarre pas")
+		get_tree().quit(1)
+		return
+	if not _my_turn():
+		bad.append("début : ce n'est pas le tour du joueur (tour %d, %s)" % [g.turn, g.cur_pid()])
+	var cap := _my_capital()
+	var n: int = tuto.steps.size()
+	var i := 0
+	while i < n and tuto.running():
+		var s: Dictionary = tuto.steps[i]
+		var tag := "étape %d « %s »" % [i + 1, s.t]
+		if tuto.idx != i:
+			tuto.go(i)
+		await _frames(3)
+		if s.has("target") and not tuto._hole.has_area():
+			bad.append("%s : élément montré introuvable" % tag)
+		if s.has("target") and tuto._hole.has_area() and not tuto._hole.intersects(get_viewport_rect()):
+			bad.append("%s : élément hors de l'écran" % tag)
+		var misfit := UI.fit_issue(tuto._card, get_viewport_rect())
+		if misfit != "":
+			bad.append("%s : fiche %s" % [tag, misfit])
+		# ce qui pourrait casser l'étape : menu, fenêtres centrales, tout masquer
+		_open_menu()
+		await _frames(2)
+		if menu.get_index() < tuto.get_index():
+			bad.append("%s : le menu Échap passe sous le tutoriel" % tag)
+		menu.close()
+		for k in ["inf", "info", "stats", "rules", "settings"]:
+			_set_panel(k, true)
+			await _frames(2)
+			_set_panel(k, false)
+		_run_action("hide")
+		await _frames(2)
+		_run_action("hide")
+		await _frames(3)
+		if not tuto.running() or tuto.idx != i:
+			bad.append("%s : fenêtres ouvertes / fermées → tutoriel %s, étape %d" % [tag, "actif" if tuto.running() else "fermé", tuto.idx + 1])
+			break
+		if s.has("target") and not tuto._hole.has_area():
+			bad.append("%s : élément perdu après menus / fenêtres" % tag)
+		if i == 2:   # thème changé en pleine étape
+			_set_cfg("palette", "sombre")
+			await _frames(6)
+			if not tuto.running() or tuto.idx != i:
+				bad.append("%s : changement de thème → tutoriel %s, étape %d" % [tag, "actif" if tuto.running() else "fermé", tuto.idx + 1])
+				break
+			_set_cfg("palette", "parchemin")
+			await _frames(6)
+		# le geste attendu
+		if s.has("wait"):
+			var hs: Array = g.heroes.filter(func(hh): return hh.fac == me)
+			if s.t == "Choisir une province":
+				_select_prov(cap, true)
+			elif s.t == "Recruter":
+				var done := false
+				for t in D.RECRUITABLE:
+					if not done and g.recruit_reason(me, cap, t) == "":
+						_act("recruit", [cap, t])
+						_refresh()
+						done = true
+				if not done:
+					bad.append("%s : aucun recrutement possible (%s)" % [tag, g.recruit_reason(me, cap, "levee")])
+			elif s.t == "Vos héros" and not hs.is_empty():
+				_show_hero(hs[0].id)
+			await _wait_s(1.6)
+			if tuto.idx != i + 1:
+				bad.append("%s : le geste fait ne fait pas avancer (étape %d)" % [tag, tuto.idx + 1])
+				tuto.go(i + 1)
+			# revenir sur une étape déjà faite : elle doit attendre « Suivant », pas repartir seule
+			tuto.go(i)
+			await _wait_s(1.6)
+			if tuto.idx != i:
+				bad.append("%s : Précédent puis repart seule à l'étape %d" % [tag, tuto.idx + 1])
+		i += 1
+	# Entrée quand un bouton d'ordre a le focus (après un clic) : pas de deuxième ordre
+	if tuto.running():
+		_select_prov(cap, true)
+		await _frames(3)
+		var btn: Button = null
+		for b in ctx_box.find_children("*", "Button", true, false):
+			if btn == null and b.is_visible_in_tree() and not b.disabled and b.focus_mode == Control.FOCUS_ALL:
+				btn = b
+		if btn != null:
+			var acts0: int = g.players[me].acts
+			var pend0: int = g.players[me].pending.size()
+			var hits := [0]
+			btn.pressed.connect(func(): hits[0] += 1)
+			btn.grab_focus()
+			var ev := InputEventKey.new()
+			ev.keycode = KEY_ENTER
+			ev.pressed = true
+			Input.parse_input_event(ev)
+			await _frames(2)
+			ev = ev.duplicate()
+			ev.pressed = false
+			Input.parse_input_event(ev)
+			await _frames(4)
+			if hits[0] > 0 or g.players[me].acts != acts0 or g.players[me].pending.size() != pend0:
+				bad.append("Entrée avec le focus sur « %s » : l'ordre est rejoué au lieu de finir le tour" % btn.text)
+			else:
+				print("tutotest : Entrée avec le focus sur « %s » : bouton non rejoué ; Entrée reçue par le jeu : %s" % [btn.text, turn_hint.visible or end_dlg.visible or g.cur_pid() != me])
+		else:
+			bad.append("essai Entrée : aucun bouton d'ordre prenant le focus dans la Sélection")
+	# fin du tour en plein tutoriel, puis Terminer
+	if tuto.running():
+		var turn0: int = g.turn
+		await _end_turn(true)
+		for k in 3000:
+			if _my_turn() and g.turn != turn0:
+				break
+			if is_instance_valid(dlg) and dlg.visible:
+				dlg.hide()
+			await get_tree().process_frame
+		if not tuto.running():
+			bad.append("fin du tour : le tutoriel s'est fermé")
+		tuto.go(tuto.steps.size())
+		if tuto.running():
+			bad.append("Terminer ne ferme pas le tutoriel")
+	print("tutotest : %d étapes, %s" % [n, "ok" if bad.is_empty() else "%d échec(s)" % bad.size()])
+	for b in bad:
+		print("  - " + b)
+	get_tree().quit(0 if bad.is_empty() else 1)
+
+
 # --- Test automatique (godot --headless -- --autotest) -----------------------
 
 func _autotest() -> void:
@@ -891,6 +1040,7 @@ func _build_overlay() -> void:
 	tuto.sfx = sfx
 	ov_root.add_child(tuto)
 	tuto.finished.connect(_on_tutorial_end)
+	tuto.step_changed.connect(_on_tuto_step)
 	snack = Snackbar.new()
 	ov_root.add_child(snack)
 	menu = PauseMenu.new()
@@ -1189,6 +1339,36 @@ func _dock_rect(k: String) -> Rect2:
 	return _rect(dock_btns.get(k))
 
 
+## Deux boutons de la barre du bas ensemble ; un seul s'il manque l'autre (Rect2 vide : pas de fusion avec l'origine).
+func _dock_pair(a: String, b: String) -> Rect2:
+	var ra := _dock_rect(a)
+	var rb := _dock_rect(b)
+	if not ra.has_area():
+		return rb
+	return ra.merge(rb) if rb.has_area() else ra
+
+
+## Étapes sur la carte de province : si un héros est affiché, revenir à la province (la capitale à défaut).
+func _tuto_prov_card() -> void:
+	if ctx_kind != "prov" or sel_prov < 0:
+		_select_prov(sel_prov if sel_prov >= 0 else _my_capital(), true)
+
+
+## Chaque étape du tutoriel : l'interface visible (H l'a peut-être masquée), la fenêtre
+## centrale fermée si l'étape montre quelque chose, et le panneau montré ouvert.
+func _on_tuto_step(i: int) -> void:
+	if g == null or i < 0 or i >= tuto.steps.size():
+		return
+	var s: Dictionary = tuto.steps[i]
+	if not layer.visible:
+		layer.visible = true
+	if s.has("target") and open_pop != "":
+		_close_pop()
+	if s.has("panel"):
+		_set_panel(s.panel, true)
+	_sync_dock()
+
+
 ## Les étapes du tutoriel : texte, élément montré, geste attendu (facultatif).
 func _tutorial_steps() -> Array:
 	var cap := _my_capital()
@@ -1202,17 +1382,17 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Choisir une province", "b": "Un clic sur une province la choisit : la carte s'en rapproche et se centre dessus. ⌂ dans la barre du bas (ou Origine) ramène à votre capitale.", "todo": "Cliquez sur votre capitale, %s." % g.provinces[cap].name if cap >= 0 else "Cliquez sur une province.",
 		"target": func(): return map.screen_rect(cap), "wait": func(): return sel_prov == cap and ctx_kind == "prov",
 		"enter": func(): map.focus(cap)})
-	st.append({"t": "Ce qu'il y a ici", "b": "La colonne « Sélection », à droite, indique ce qui s'y trouve : propriétaire, revenu, compagnies (à cocher pour leur donner un ordre), héros, quête, chances de bataille.", "target": func(): return _rect(ctx)})
-	st.append({"t": "Ce que vous pouvez ordonner", "b": "Sous la province, dans la même colonne : les ordres possibles. Sous un bouton grisé, la raison est indiquée (elle s'affiche aussi au clic).", "target": _ord_rect})
+	st.append({"t": "Ce qu'il y a ici", "b": "La colonne « Sélection », à droite, indique ce qui s'y trouve : propriétaire, revenu, compagnies (à cocher pour leur donner un ordre), héros, quête, chances de bataille.", "target": func(): return _rect(ctx), "panel": "ctx", "enter": _tuto_prov_card})
+	st.append({"t": "Ce que vous pouvez ordonner", "b": "Sous la province, dans la même colonne : les ordres possibles. Sous un bouton grisé, la raison est indiquée (elle s'affiche aussi au clic).", "target": _ord_rect, "panel": "ctx", "enter": _tuto_prov_card})
 	st.append({"t": "Recruter", "b": "Dans votre capitale, recrutez une compagnie : elle coûte des Richesses et une Action, et arrive au tour suivant.", "todo": "Recrutez une compagnie (Sélection → Recruter).",
-		"target": _ord_rect, "wait": func(): return g.players[me].pending.size() > pend0 or g.turn != turn0,
-		"enter": func(): if sel_prov != cap: _select_prov(cap, true)})
-	st.append({"t": "Déplacer", "b": "Cochez des compagnies dans la Sélection, puis cliquez sur « Déplacer » juste en dessous : les provinces atteignables passent en vert et le chemin suit la souris. Cliquez sur la destination. Échap ou clic droit : annuler.\n\nN : la prochaine province où une compagnie peut encore marcher (pastille verte sur la carte).", "target": func(): return _rect(ctx)})
-	st.append({"t": "Batailles", "b": "Quand vos compagnies partagent une province avec l'ennemi, « Attaquer » apparaît sous les compagnies, avec vos chances de victoire. Survoler la province sur la carte les affiche aussi. Les compagnies cochées sont engagées (toutes si aucune n'est cochée).", "target": func(): return _rect(ctx)})
+		"target": _ord_rect, "panel": "ctx", "wait": func(): return g.players[me].pending.size() > pend0 or g.turn != turn0,
+		"enter": func(): if cap >= 0 and (sel_prov != cap or ctx_kind != "prov"): _select_prov(cap, true)})
+	st.append({"t": "Déplacer", "b": "Cochez des compagnies dans la Sélection, puis cliquez sur « Déplacer » juste en dessous : les provinces atteignables passent en vert et le chemin suit la souris. Cliquez sur la destination. Échap ou clic droit : annuler.\n\nN : la prochaine province où une compagnie peut encore marcher (pastille verte sur la carte).", "target": func(): return _rect(ctx), "panel": "ctx"})
+	st.append({"t": "Batailles", "b": "Quand vos compagnies partagent une province avec l'ennemi, « Attaquer » apparaît sous les compagnies, avec vos chances de victoire. Survoler la province sur la carte les affiche aussi. Les compagnies cochées sont engagées (toutes si aucune n'est cochée).", "target": func(): return _rect(ctx), "panel": "ctx"})
 	st.append({"t": "Vos héros", "b": "Leurs portraits sont ici. Un clic sur un portrait ouvre la fiche du héros et ses actions dans la Sélection, à droite : se déplacer, quête, Influence, duel, Éther. Sa première action l'active.", "todo": "Cliquez sur un portrait de héros.",
-		"target": func(): return _rect(heroes_hud), "wait": func(): return ctx_kind == "hero"})
-	st.append({"t": "Influence et Partie", "b": "Ces boutons ouvrent l'Influence (paliers auprès des autres maisons : alliance, intégration) et la Partie (classement, quêtes, événements). Survolez un bouton de la barre du bas pour voir son nom et son raccourci.", "target": func(): return _dock_rect("inf").merge(_dock_rect("info"))})
-	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_hud)})
+		"target": func(): return _rect(heroes_hud), "panel": "heroes", "wait": func(): return ctx_kind == "hero"})
+	st.append({"t": "Influence et Partie", "b": "Ces boutons ouvrent l'Influence (paliers auprès des autres maisons : alliance, intégration) et la Partie (classement, quêtes, événements). Survolez un bouton de la barre du bas pour voir son nom et son raccourci.", "target": func(): return _dock_pair("inf", "info")})
+	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_hud), "panel": "journal"})
 	st.append({"t": "La barre du bas", "b": "Elle ouvre et ferme chaque panneau (chacun a son raccourci, affiché au survol et modifiable dans les Paramètres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. %s masque tout, %s coupe les sons, un clic milieu épingle une infobulle. Règles%s et Paramètres%s sont aussi dans le menu (Échap)." % [_kb_any("hide"), _kb_any("mute"), _kb_paren("p_rules"), _kb_paren("p_settings")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
 	st.append({"t": "Finir le tour", "b": "Le bouton indique ce qu'il vous reste (« 2 Actions · Fin du tour »)%s. Les actions encore possibles : clic sur « Actions », en haut%s. %s annule une action sans dé. Le bouton pulse quand tout est joué." % [_kb_paren("end_turn"), _kb_paren("todo"), _kb_any("undo")], "target": func(): return _rect(end_v)})
 	st.append({"t": "Le menu", "b": "Échap ouvre le menu : reprendre, règles, paramètres (taille de l'interface, rendu du texte, sons, animations, vitesse des infobulles…), ce tutoriel, sauvegarder, menu principal, quitter.\n\nÀ vous de jouer !"})
@@ -1740,6 +1920,8 @@ func _apply_palette() -> void:
 		ov_root.theme = th
 	menu.restyle()   # menu Échap et bulle du tutoriel : fonds posés à leur création
 	tuto.restyle()
+	var tuto_at: int = tuto.idx if tuto.running() else -1
+	tuto.stop(false, true)   # l'interface est reconstruite : le tutoriel reprend à la même étape
 	if g == null:
 		_build_setup()
 		if settings_panel:
@@ -1747,6 +1929,9 @@ func _apply_palette() -> void:
 	else:
 		_build_game_ui()
 		_set_panel("settings", true)
+		if tuto_at >= 0:
+			tuto.set_steps(_tutorial_steps())
+			tuto.start(tuto_at)
 	sfx.play("confirm")
 
 
