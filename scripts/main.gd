@@ -307,7 +307,6 @@ func _ready() -> void:
 	net.started.connect(_on_net_started)
 	net.state_received.connect(_on_net_state)
 	net.act_received.connect(_on_net_act)
-	net.dice_thrown.connect(func(pid, r): dice_table.remote_throw(pid, r))
 	net.peer_lost.connect(_on_peer_lost)
 	net.closed.connect(_on_net_closed)
 	net.save_received.connect(_on_save_received)
@@ -405,21 +404,35 @@ func _shot() -> void:
 	ai_fast = true
 	await _start_game()
 	# table des dés (lancers d'essai, avec une égalité) : en cours, égalité, résultat
-	var demo_rolls := [{"group": D.PLAYERS, "rolls": {"ceste": 6, "pertuisane": 3, "contus": 6, "bravecoeur": 1, "framee": 4}},
-		{"group": ["ceste", "contus"], "rolls": {"ceste": 2, "contus": 5}}]
-	dice_table.open(D.PLAYERS, demo_rolls, ["contus", "ceste", "framee", "pertuisane", "bravecoeur"], me, true, g.fname)
+	# les faces n'arrivent qu'au clic de votre dé, comme Game.order_roll les tirerait
+	var rival: String = D.PLAYERS.filter(func(p): return p != me)[0]
+	var first_rolls := {}
+	for p in D.PLAYERS:
+		if p != me:
+			first_rolls[p] = 6 if p == rival else [3, 1, 4][first_rolls.size() % 3]
+	var dsrc := {"rounds": [{"group": D.PLAYERS, "rolls": first_rolls}], "wait": true, "order": []}
+	dice_table.open(D.PLAYERS, func(): return dsrc, me, true, g.fname)
 	await _wait_s(1.3)
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_roll.png")
 	var wait_mine: bool = dice_table._waiting
+	var others_rolled: bool = dice_table._thrown.size() == D.PLAYERS.size() - 1
 	dice_table._throw_mine()
+	dsrc.rounds[0].rolls[me] = 6
+	dsrc.rounds.append({"group": [me, rival], "rolls": {rival: 5}})
 	await _wait_s(2.2)
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_tie.png")
+	var rival_waited: bool = dice_table._waiting   # le rival a relancé, votre dé attend encore votre clic
+	var rest: Array = D.PLAYERS.filter(func(p): return p != me and p != rival)
 	for k in 600:
 		if dice_table._done:
 			break
 		if dice_table._waiting:   # égalité : votre dé relance aussi
 			dice_table._throw_mine()
+			dsrc.rounds[1].rolls[me] = 2
+			dsrc.wait = false
+			dsrc.order = [rival, me] + rest
 		await get_tree().process_frame
+	print("dés : autres lancés sans vous %s, relance attend votre clic %s" % [others_rolled, rival_waited])
 	await _wait_s(1.0)
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_result.png")
 	print("dés : votre dé attendait %s, résultat %s, ordre « %s »" % [wait_mine, dice_table._done, dice_table._status.text.replace("
@@ -489,6 +502,28 @@ func _shot() -> void:
 	_show_hero(hid)
 	await _frames(3)
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_hero.png")
+	# objectifs sur la carte : une quête de province ouverte là où est le héros, l'Éther à côté
+	var qp: int = g.hero(hid).prov
+	if g.provinces[qp].capital:
+		qp = g._quest_pool()[0]
+	var ep: int = g.provinces[qp].adj[0]
+	var quests0: Array = g.quests.duplicate(true)
+	var ether0: int = g.ether_prov
+	g.quests.append({"ann": g.turn, "closed": false, "done": [], "kind": "prov", "prov": qp, "req": "dip"})
+	g.ether_prov = ep
+	map._zoom_at(map.size / 2.0, 1.8)
+	map.center = g.provinces[qp].pos
+	map._layout()
+	_on_map_hover(qp)
+	print("objectif : survol de %s :\n%s" % [g.provinces[qp].name, map.tooltip_text])
+	_on_map_hover(ep)
+	print("objectif : survol de %s :\n%s" % [g.provinces[ep].name, map.tooltip_text])
+	await get_tree().create_timer(0.6).timeout   # le cercle a tourné, le médaillon flotte
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_quest.png")
+	g.quests = quests0
+	g.ether_prov = ether0
+	map.tooltip_text = ""
+	map.queue_redraw()
 	# auto-activation : un déplacement du héros doit l'activer et lui laisser 1 action
 	var before: int = g.players[me].activ
 	var dest: int = g.hero_reach(g.hero(hid)).keys()[0]
@@ -1190,7 +1225,8 @@ func _build_overlay() -> void:
 	dice_table = DiceTable.new()
 	dice_table.fx = fx
 	dice_table.sfx = sfx
-	dice_table.thrown.connect(_on_dice_thrown)
+	dice_table.roll_requested.connect(_on_dice_roll)
+	dice_table.skip_requested.connect(_dice_finish)
 	ov_root.add_child(dice_table)
 	snack = Snackbar.new()
 	ov_root.add_child(snack)
@@ -1483,23 +1519,62 @@ func _learning_game() -> void:
 ## Faux si la partie a été quittée entre-temps : l'appelant s'arrête là.
 func _show_dice() -> bool:
 	if g == null or g.start_rolls.is_empty() or (not settings_io and not dice_test):
+		_dice_finish()
 		return true
 	var seats: Array = D.PLAYERS.filter(func(p): return g.order.has(p))
 	var mine := home if ctrl.get(home, "") == "player" else ""
 	var online: bool = net.is_online()
-	# en ligne : la même table partout, chaque joueur lance son dé, les autres le voient rouler
-	var remote: Array = seats.filter(func(p): return p != mine and ctrl.get(p, "") == "player") if online else []
-	dice_table.open(seats, g.start_rolls, g.order, mine, cfg.dice == "manual", g.fname, remote, net.role == "host", online)
+	# la même table partout : chaque joueur lance son dé sur son écran, les autres le voient rouler
+	dice_table.open(seats, _dice_src, mine, online or cfg.dice == "manual", g.fname, online)
+	if net.role != "client":
+		_dice_drive()   # l'ordinateur lance ses dés ; pas attendu : la table vit sa vie
 	var done: bool = await dice_table.closed
 	return done and g != null
 
 
-## Un dé lancé sur cet écran (en ligne) : l'hôte le renvoie à tous, un client le lui envoie.
-func _on_dice_thrown(pid: String, r: int) -> void:
-	if net.role == "host":
-		net.dice_throw(pid, r)
-	elif net.role == "client":
-		net.send_act("dice", [pid, r])
+## Ce que la table des dés lit à chaque image (l'état de g, remplacé en ligne à chaque envoi).
+func _dice_src() -> Dictionary:
+	if g == null:
+		return {"rounds": [], "wait": false, "order": []}
+	return {"rounds": g.start_rolls, "wait": g.dice_wait, "order": g.order}
+
+
+## Ordre encore à tirer sans table (pas d'affichage, partie reprise) : tous les dés d'ici.
+func _dice_finish() -> void:
+	if g != null and g.dice_wait and net.role != "client":
+		g.order_roll_all()
+		_net_push(true)
+
+
+## Un dé que lance son joueur, sur son écran (personne d'autre, sans limite de temps) :
+## une maison jouée par un joueur, en ligne, ou la sienne en mode « Je lance mon dé ».
+func _dice_clicker(pid: String) -> bool:
+	if ctrl.get(pid, "") != "player":
+		return false
+	return net.is_online() or (pid == home and cfg.dice == "manual")
+
+
+## Hôte (ou seul), table ouverte : les dés des maisons sans joueur roulent dès leur lancer.
+func _dice_drive() -> void:
+	while g != null and g.dice_wait and dice_table.is_open():
+		var rolled := false
+		for pid in g.order_dice_group():
+			if g.order_roll_reason(pid) == "" and not _dice_clicker(pid):
+				g.order_roll(pid)
+				rolled = true
+		if rolled:
+			_net_push()
+		await get_tree().process_frame
+
+
+## Le joueur de cet écran lance son dé : tiré ici (hôte, seul), sinon demandé à l'hôte.
+func _on_dice_roll(pid: String) -> void:
+	if net.role == "client":
+		net.send_act("dice", [pid])
+		return
+	if g != null and g.order_roll_reason(pid) == "":
+		g.order_roll(pid)
+		_net_push()
 
 
 ## Hôte, après la table des dés : la partie (l'ordinateur) ne commence que quand chaque
@@ -3329,7 +3404,7 @@ func _start_game() -> void:
 		for pid in sets:
 			Look.assign(pid, sets[pid])
 		g = Game.new()
-		g.setup(hh)
+		g.setup(hh, 0, true)   # l'ordre du tour : dé par dé, à la table des dés (_show_dice)
 		for h in g.heroes:
 			if claimed.has(h.fac):
 				Look.genders[h.id] = picks[claimed[h.fac]].genders.get(h.type, "m")
@@ -3378,6 +3453,8 @@ func _start_game() -> void:
 	set_meta("tuto_pending", false)
 	_dice_done = {}
 	var shown: bool = fresh and not g.start_rolls.is_empty() and (settings_io or dice_test)   # comme _show_dice
+	if not fresh:
+		_dice_finish()   # partie reprise en plein tirage : les dés restants tirés d'ici
 	if fresh and not await _show_dice():
 		return
 	if net.role == "host" and shown:
@@ -4570,6 +4647,22 @@ func _seat_who(pid: String) -> Array:
 	return ["Ordinateur" + (" (absent)" if away.has(pid) else ""), "bot", UI.MUTED]
 
 
+## Qui tient la maison f, pour la fiche d'une province (BBCode) : le joueur (nom, « vous »),
+## l'ordinateur, le MJ ; une maison neutre : neutre, ou l'allié qui la commande et qui le joue.
+func _owner_who(f: String) -> String:
+	var who: Array
+	var pre := "Jouée par"
+	if g.kind(f) == "neutral":
+		var a: String = g.allies.get(f, "")
+		if a == "":
+			return "%s [color=%s]Maison neutre : personne ne la joue[/color]" % [Icons.img("dot", 16, UI.MUTED), _hex(UI.MUTED)]
+		who = _seat_who(a)
+		pre = "Alliée de [color=%s]%s[/color], jouée par" % [_hex(_fc(a)), g.fname(a)]
+	else:
+		who = _seat_who(f)
+	return "%s %s [color=%s][b]%s[/b][/color]" % [Icons.img(who[1], 16, who[2]), pre, _hex(who[2]), who[0]]
+
+
 ## Une puce par maison : son nom, qui la joue, à qui le tour (liseré d'or, ▶), déjà joué
 ## ce tour (estompée), joueur déconnecté (en rouge). Clic : sa capitale sur la carte.
 func _fill_players() -> void:
@@ -4970,6 +5063,7 @@ func _fill_province() -> void:
 	_faction_title(head, p.owner, "%s%s" % [p.name, "  ·  capitale" if p.capital else ""])
 	var st: String = g.status(sel_prov, me)
 	head.add_child(_rich("Région %s  ·  [color=%s]%s[/color]  ·  %s  ·  %s" % [reg.name, _hex(_fc(p.owner)), g.fname(p.owner), _bbh(st, st), _bbh("rapporte", "r") + " " + Icons.res("R", "%d R" % p.inc)]))
+	head.add_child(_rich(_owner_who(p.owner)))
 	for q in g.quests:
 		if q.kind == "prov" and not q.closed and q.prov == sel_prov:
 			head.add_child(_label("Quête ici : il faut un %s et 2 actions de héros." % D.HERO_TYPES[q.req].n, "BodyLabel", UI.GOLD_HI))
@@ -5319,6 +5413,13 @@ func _on_map_hover(id: int) -> void:
 		return
 	var p: Dictionary = g.provinces[id]
 	var lines := [p.name]
+	for q in g.quests:   # le cercle doré de la carte : ce qu'il demande
+		if q.kind == "prov" and not q.closed and q.prov == id:
+			var by: Array = q.done.map(func(f): return g.fname(f))
+			lines.append("Quête (cercle doré) : un %s doit venir ici et y faire 2 actions de héros. 1er : +3 Prestige, 2e : +2.%s" % [
+				D.HERO_TYPES[q.req].n, ("\n  Déjà faite par " + ", ".join(by) + ".") if not by.is_empty() else ""])
+	if g.ether_prov == id:
+		lines.append("Émanation d'Éther (cercle violet) : un de vos héros présent ici peut y puiser, une fois par partie : +3 R ou +2 paliers auprès d'une maison neutre.")
 	var ids: Array = sel_units.keys() if id == sel_prov else []
 	for t in g.battle_targets(me, id):
 		var od: Dictionary = g.battle_odds(me, id, ids, t)
@@ -7416,10 +7517,10 @@ func _on_net_act(peer: int, method: String, args: Array) -> void:
 		_net_logs.erase(peer)
 		_net_push(true)
 		return
-	if method == "dice":   # table des dés : seul le joueur d'une maison lance son dé ; renvoyé à tous
-		if args.size() == 2 and args[0] is String and args[1] is int and net.lobby.get(peer, {}).get("house", "") == args[0]:
-			dice_table.remote_throw(args[0], args[1])
-			net.dice_throw(args[0], args[1])
+	if method == "dice":   # table des dés : seul le joueur d'une maison lance son dé, tiré ici, renvoyé à tous par l'état
+		if args.size() == 1 and args[0] is String and net.lobby.get(peer, {}).get("house", "") == args[0] and g.order_roll_reason(args[0]) == "":
+			g.order_roll(args[0])
+			_net_push()
 		return
 	if method == "dice_done":
 		_dice_done[peer] = true

@@ -10,6 +10,7 @@ const Look = preload("res://scripts/look.gd")
 const UI = preload("res://scripts/ui_theme.gd")
 const Game = preload("res://scripts/game.gd")
 const Keybinds = preload("res://scripts/keybinds.gd")
+const Icons = preload("res://scripts/icons.gd")
 
 signal province_clicked(id: int)
 signal hovered(id: int)            # province survolée (-1 : aucune)
@@ -28,6 +29,8 @@ var hover := -1
 var emblems := true    # repère de forme par maison près des pions (daltonisme)
 var ready_pid := ""    # maison dont on marque les compagnies qui peuvent encore marcher ("" : aucune)
 var anim := true       # animations (réglage « Animations »)
+var _mark_t := 0.0     # horloge des objectifs (quêtes, Éther)
+var _mark_wait := 0.0
 ## Décalage (pixels de la vue) du point où focus() pose la province : les panneaux
 ## de gauche et de droite mangent une partie de la carte, main.gd le recalcule.
 var view_offset := Vector2.ZERO
@@ -317,7 +320,8 @@ func burst(p: int, col: Color, strong := false) -> void:
 func travel(a: int, b: int, tex: Texture2D, col: Color, hero := false) -> void:
 	if not anim or g == null or a < 0 or b < 0 or a == b:
 		return
-	var off := Vector2(0, 30) if hero else Vector2(0, -8)
+	var rows := _rows(b)
+	var off := Vector2(0, rows[1] if hero else rows[0])
 	_fx.append({"k": "travel", "a": g.provinces[a].pos + off, "b": g.provinces[b].pos + off, "t": 0.0,
 		"dur": 0.55, "tex": tex, "col": col, "s": SPRITE * (0.8 if hero else 1.0)})
 
@@ -348,6 +352,13 @@ func _animate(delta: float) -> void:
 		_shake = 0.0
 		_shake_off = Vector2.ZERO
 		_layout()
+	# objectifs (quêtes, Éther) : ils tournent et flottent, redessinés à ~30 images/s
+	if anim and g != null and (g.ether_prov >= 0 or g.quests.any(func(q): return q.kind == "prov" and not q.closed)):
+		_mark_t += delta
+		_mark_wait -= delta
+		if _mark_wait <= 0.0:
+			_mark_wait = 1.0 / 30.0
+			marks.queue_redraw()
 	if not _fx.is_empty():
 		for e in _fx:
 			e.t += delta
@@ -566,14 +577,34 @@ func _draw_marks() -> void:
 	var font: Font = _mark_font if _mark_font else ThemeDB.fallback_font
 	for q in g.quests:
 		if q.kind == "prov" and not q.closed:
-			marks.draw_arc(g.provinces[q.prov].pos, 44, 0, TAU, 48, GOLD, 4.0)
+			_draw_objective(g.provinces[q.prov].pos, GOLD, "quest", 44.0, 0.0)
 	if g.ether_prov >= 0:
-		marks.draw_arc(g.provinces[g.ether_prov].pos, 50, 0, TAU, 48, ETHER, 4.0)
+		_draw_objective(g.provinces[g.ether_prov].pos, ETHER, "ether", 52.0, 1.7)
 	for p in g.provinces:
 		_draw_units(p, font)
 		_draw_heroes(p)
 	_draw_path()
 	_draw_fx()
+
+
+## Objectif sur la carte (quête de province, Émanation d'Éther) : cercle en tirets qui
+## tourne lentement, et au-dessus un médaillon avec son icône, qui flotte. Rien ne bouge
+## sans animations. phase : décale les objectifs voisins pour qu'ils ne battent pas ensemble.
+func _draw_objective(c: Vector2, col: Color, icon: String, r: float, phase: float) -> void:
+	var t := _mark_t + phase
+	var spin := t * 0.35 if anim else 0.0
+	var dashes := 14
+	for i in dashes:
+		var a0 := spin + TAU * i / dashes
+		marks.draw_arc(c, r, a0, a0 + TAU / dashes * 0.55, 6, Color(col, 0.95), 4.0, true)
+	var bob := sin(t * 2.2) * 2.0 if anim else 0.0
+	var b := c + Vector2(r * 0.71, -r * 0.71 + bob)   # posé sur le cercle, en haut à droite : reste dans la province
+	if anim:   # halo qui respire autour du médaillon
+		marks.draw_circle(b, 21.0 + 3.0 * sin(t * 2.2), Color(col, 0.18))
+	marks.draw_circle(b, 16.0, BG)
+	marks.draw_arc(b, 16.0, 0, TAU, 32, col, 3.0, true)
+	var tx: Texture2D = Icons.tex(icon, 20, col)
+	marks.draw_texture_rect(tx, Rect2(b - Vector2(10, 10), Vector2(20, 20)), false)
 
 
 ## Chemin fantôme de la province de départ à la province survolée.
@@ -596,6 +627,17 @@ func _draw_path() -> void:
 
 
 ## Une figurine par maison présente (la plus forte compagnie), avec le nombre.
+## Hauteur (par rapport au pion de la province) de la rangée des compagnies et de celle
+## des héros : le groupe reste centré sur le pion, qu'il y ait l'une, l'autre ou les deux
+## (une rangée seule n'est plus décalée vers le bord de la province).
+func _rows(p: int) -> Array:
+	var has_u := not g.units_in(p).is_empty()
+	var has_h := not g.heroes_in(p).is_empty()
+	if has_u and has_h:
+		return [-20.0, 24.0]
+	return [-4.0, -4.0]
+
+
 func _draw_units(p: Dictionary, font: Font) -> void:
 	var groups := {}
 	for u in g.units_in(p.id):
@@ -612,8 +654,9 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 	var n := groups.size()
 	var i := 0
 	var k := maxf(1.0, BOX_MIN_PX / (17.0 * _scale()))   # carte dézoomée : la case garde une taille lisible
+	var row_y: float = _rows(p.id)[0]
 	for f in groups:
-		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * (SPRITE - 6), -8)
+		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * (SPRITE - 6), row_y)
 		var tex := Look.unit_tex(f, groups[f].best)
 		if tex:
 			marks.draw_texture_rect(tex, Rect2(c - Vector2(SPRITE, SPRITE) / 2.0, Vector2(SPRITE, SPRITE)), false)
@@ -637,8 +680,9 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 func _draw_heroes(p: Dictionary) -> void:
 	var hs: Array = g.heroes_in(p.id)
 	var s := SPRITE * 0.8
+	var row_y: float = _rows(p.id)[1]
 	for i in hs.size():
-		var c: Vector2 = p.pos + Vector2((i - (hs.size() - 1) / 2.0) * (s - 8), 30)
+		var c: Vector2 = p.pos + Vector2((i - (hs.size() - 1) / 2.0) * (s - 8), row_y)
 		var tex := Look.hero_tex(hs[i])
 		marks.draw_circle(c + Vector2(0, s * 0.38), s * 0.3, Color(Look.col(hs[i].fac), 0.85))
 		if tex:

@@ -36,6 +36,8 @@ var hap := 0            # actions de héros restantes pour active_hero
 var fired := {}         # tour de D.EVENTS -> true quand l'événement a eu lieu
 var pr_hist := {}       # maison joueuse -> Prestige au début de chaque tour (indice = tour − 1), puis à la fin
 var hist := {}          # statistique (STATS) -> maison joueuse -> valeurs, mêmes indices que pr_hist
+var dice_wait := false      # ordre du tour en cours de tirage, dé par dé (order_roll) : la partie attend
+var dice_slots: Array = []   # pendant ce tirage : groupes de maisons dans l'ordre, à départager si > 1
 var start_rolls: Array = []  # tirage de l'ordre du tour : [{group: [maisons], rolls: {maison: 1..6}}], dans l'ordre des lancers
 var tally := {}         # maison joueuse -> {clé de TALLY: nombre} : batailles, duels, conquêtes…
 ## Statistiques relevées à chaque tour (voir stat_now) ; l'affichage les nomme.
@@ -48,7 +50,9 @@ const TALLY := ["bw", "bd", "bl", "dw", "dl", "conq", "rec", "lost", "kill"]
 # --- Mise en place -----------------------------------------------------------
 
 ## human_heroes : maison jouée par un humain -> ses 2 types de héros ({} : que l'ordinateur).
-func setup(human_heroes: Dictionary, seed_v: int = 0) -> void:
+## dice_live : l'ordre du tour n'est pas tiré ici ; chaque dé est tiré quand on le lance
+## (order_roll), et le dernier ouvre la partie (dice_wait faux). Sinon : tout de suite.
+func setup(human_heroes: Dictionary, seed_v: int = 0, dice_live := false) -> void:
 	if seed_v != 0:
 		rng.seed = seed_v
 	else:
@@ -81,7 +85,94 @@ func setup(human_heroes: Dictionary, seed_v: int = 0) -> void:
 		if s.hero.size() == 2:
 			_spawn_hero(s.hero[0], s.hero[1], f, cap)
 	log_msg("La partie commence. 20 tours pour prouver qui mérite le trône d'Almyr.")
+	if dice_live:
+		order_dice_open()
+		return
 	var lines := _roll_order()
+	log_msg("Ordre du tour : %s." % ", ".join(order.map(fname)), "", -1, "turn", "\n".join(lines))
+	begin_round()
+	begin_turn()
+
+
+# --- Ordre du tour, dé par dé ---------------------------------------------------
+## Même règle que _roll_order, mais chaque dé n'est tiré qu'au moment où il est lancé :
+## le joueur d'une maison lance le sien (en ligne, sur son écran), personne d'autre.
+## dice_slots : l'ordre en construction, de la première place à la dernière ; chaque
+## case est un groupe de maisons encore à départager (une seule : sa place est fixée).
+## Le lancer en cours est start_rolls[-1] ; il départage la première case à plusieurs.
+
+func order_dice_open() -> void:
+	dice_wait = true
+	dice_slots = [order.duplicate()]
+	start_rolls = [{"group": order.duplicate(), "rolls": {}}]
+
+
+## Maisons du lancer en cours ([] : ordre fixé).
+func order_dice_group() -> Array:
+	return start_rolls[-1].group if dice_wait and not start_rolls.is_empty() else []
+
+
+func order_roll_reason(pid: String) -> String:
+	if not dice_wait:
+		return "L'ordre du tour est déjà fixé."
+	if not order_dice_group().has(pid):
+		return "Cette maison ne lance pas dans ce lancer."
+	if start_rolls[-1].rolls.has(pid):
+		return "Ce dé est déjà lancé."
+	return ""
+
+
+## Lance le dé de pid. Le dernier dé d'un lancer le départage : les égalités relancent
+## entre elles, ou, tout étant départagé, l'ordre est fixé et le tour 1 s'ouvre.
+## Rend la face tirée (0 : refusé).
+func order_roll(pid: String) -> int:
+	if order_roll_reason(pid) != "":
+		return 0
+	var R: Dictionary = start_rolls[-1]
+	var v := rng.randi_range(1, 6)
+	R.rolls[pid] = v
+	if R.rolls.size() < R.group.size():
+		return v
+	# lancer complet : sa case se scinde, de la face la plus haute à la plus basse
+	var at := dice_slots.find(R.group)
+	var faces: Array = R.rolls.values()
+	faces.sort()
+	faces.reverse()
+	var parts := []
+	for f in faces:
+		var tied: Array = R.group.filter(func(p): return R.rolls[p] == f)
+		if not parts.has(tied):
+			parts.append(tied)
+	dice_slots.remove_at(at)
+	for i in parts.size():
+		dice_slots.insert(at + i, parts[i])
+	for slot in dice_slots:
+		if slot.size() > 1:   # prochaine égalité à relancer
+			start_rolls.append({"group": slot.duplicate(), "rolls": {}})
+			return v
+	_order_fixed()
+	return v
+
+
+## Tous les dés restants, tirés d'ici (table des dés non montrée, partie reprise en plein tirage).
+func order_roll_all() -> void:
+	var guard := 0
+	while dice_wait and guard < 200:
+		guard += 1
+		for pid in order_dice_group():
+			order_roll(pid)
+
+
+func _order_fixed() -> void:
+	order = []
+	for slot in dice_slots:
+		order.append_array(slot)
+	dice_wait = false
+	dice_slots = []
+	var lines := []
+	for i in start_rolls.size():
+		var R: Dictionary = start_rolls[i]
+		lines.append(("Lancer : " if i == 0 else "Relance : ") + ", ".join(R.group.map(func(p): return "%s %d" % [fname(p), R.rolls[p]])))
 	log_msg("Ordre du tour : %s." % ", ".join(order.map(fname)), "", -1, "turn", "\n".join(lines))
 	begin_round()
 	begin_turn()
@@ -318,7 +409,7 @@ static func popup_for(p: Dictionary, pid: String) -> bool:
 
 const STATE_KEYS := ["turn", "order", "cur", "humans", "provinces", "regions", "units", "heroes",
 	"players", "allies", "alive", "quests", "ether_prov", "logs", "popups", "next_id", "over",
-	"winner", "win_reason", "move_order", "active_hero", "hap", "fired", "pr_hist", "hist", "tally", "start_rolls"]
+	"winner", "win_reason", "move_order", "active_hero", "hap", "fired", "pr_hist", "hist", "tally", "start_rolls", "dice_wait", "dice_slots"]
 
 
 ## Copie de tout l'état de jeu (types simples seulement : envoyable sur le réseau).
