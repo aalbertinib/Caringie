@@ -11,6 +11,9 @@ const Version = preload("res://scripts/version.gd")
 signal changed
 
 const API := "https://api.github.com/repos/%s/releases/%s"
+const LIST := "https://api.github.com/repos/%s/releases?per_page=30"
+const RECHECK_S := 30 * 60   # nouvelle recherche tant que le jeu reste ouvert…
+const RETRY_S := 90          # … ou bien plus tôt après un échec (réseau, limite de GitHub, archives pas encore là)
 const UA := "Caringie-updater"
 const DIR := "user://update/"
 const CLEANUP := DIR + "cleanup.txt"   # anciens fichiers (.old) à effacer au lancement suivant
@@ -21,10 +24,16 @@ var offer := {}
 var state := ""      # "", "checking", "downloading", "installing", "error"
 var message := ""    # dernière erreur ou étape, pour l'écran de mise en place
 var _busy := false
+var _timer: Timer
+var _why_auto := ""   # raison de la dernière recherche lancée à la main (gardée pour les suivantes)
 
 
 func _ready() -> void:
 	_cleanup()
+	_timer = Timer.new()   # main.gd lance la première recherche ; les suivantes viennent d'ici
+	_timer.one_shot = true
+	_timer.timeout.connect(func(): check_latest(_why_auto))
+	add_child(_timer)
 
 
 func repo() -> String:
@@ -47,9 +56,88 @@ static func _os_suffix() -> String:
 	return ""
 
 
-## La dernière version publiée est-elle plus récente ? Remplit offer si oui.
+## La plus récente des versions publiées (pas une ébauche ni une pré-version) est-elle plus
+## récente que ce jeu ? Remplit offer si oui. On lit la liste des versions et on garde la plus
+## haute au sens des numéros, pas celle que GitHub marque « Latest » (marque qui peut rester
+## sur une plus ancienne) ; parmi elles, la plus haute qui a déjà l'archive vérifiée de ce
+## système (juste après une publication, les archives arrivent une minute plus tard).
+## Recommence seule toutes les RECHECK_S secondes, ou RETRY_S après un échec.
 func check_latest(why := "") -> void:
-	await _find("latest", why)
+	if not enabled():
+		return
+	if why != "":
+		_why_auto = why
+	if _busy:   # une recherche en cours : la suivante viendra du minuteur
+		_schedule(RETRY_S)
+		return
+	_busy = true
+	state = "checking"
+	changed.emit()
+	var r: Variant = await _get_json(LIST % repo())
+	_busy = false
+	state = ""
+	if not r is Array:
+		changed.emit()
+		_schedule(RETRY_S)
+		return
+	var best := pick(r, Version.current(), _os_suffix(), _base())
+	if not best.is_empty() and (offer.is_empty() or Version.compare(str(best.v), str(offer.v)) >= 0):
+		best["why"] = why if why != "" else str(offer.get("why", ""))
+		offer = best
+		message = ""
+	changed.emit()
+	# archive pas encore publiée pour la plus haute : on revient la chercher bientôt
+	_schedule(RETRY_S if (not best.is_empty() and best.zip == "") or best.get("newer_pending", false) else RECHECK_S)
+
+
+func _schedule(s: float) -> void:
+	if _timer and is_inside_tree():
+		_timer.start(s)
+
+
+## Choix dans la liste de GitHub : la version publiée la plus haute, plus récente que
+## current, qui a son archive pour ce système (suffix) avec une empreinte sha256 et une
+## adresse de ce dépôt (base) ; à défaut, la plus haute sans archive (page seulement).
+## {} : rien de plus récent. "newer_pending" : une plus haute attend encore son archive.
+static func pick(releases: Array, current: String, suffix: String, base: String) -> Dictionary:
+	var with_zip := {}
+	var any := {}
+	for r in releases:
+		if not r is Dictionary or r.get("draft", false) or r.get("prerelease", false):
+			continue
+		var tag := str(r.get("tag_name", ""))
+		if not Version.valid(tag):
+			continue
+		var v := tag.strip_edges().trim_prefix("v").trim_prefix("V")
+		if Version.compare(v, current) <= 0:
+			continue
+		var e := _entry(r, v, suffix, base)
+		if any.is_empty() or Version.compare(v, str(any.v)) > 0:
+			any = e
+		if e.zip != "" and (with_zip.is_empty() or Version.compare(v, str(with_zip.v)) > 0):
+			with_zip = e
+	if with_zip.is_empty():
+		return any
+	if not any.is_empty() and Version.compare(str(any.v), str(with_zip.v)) > 0:
+		with_zip["newer_pending"] = true
+	return with_zip
+
+
+## {"v", "zip", "digest", "page"} d'une version de la liste ou d'une étiquette.
+static func _entry(r: Dictionary, v: String, suffix: String, base: String) -> Dictionary:
+	var zip := ""
+	var digest := ""
+	var assets = r.get("assets", [])
+	for a in (assets if assets is Array else []):
+		if a is Dictionary and str(a.get("name", "")).ends_with("-%s.zip" % suffix):
+			var url := str(a.get("browser_download_url", ""))
+			var dg := str(a.get("digest", "")) if a.get("digest") != null else ""
+			# seulement une archive de ce dépôt, avec son empreinte : sinon installation à la main
+			if url.to_lower().begins_with((base + "releases/download/").to_lower()) and _digest_ok(dg):
+				zip = url
+				digest = dg
+	var page := str(r.get("html_url", ""))
+	return {"v": v, "zip": zip, "digest": digest, "page": page if page.to_lower().begins_with(base.to_lower()) else ""}
 
 
 ## Une version précise (celle de l'hôte) ; à défaut la dernière, si elle est au moins aussi
@@ -64,10 +152,10 @@ func want(v: String, why: String) -> void:
 	for tag in ["tags/v" + v.trim_prefix("v"), "tags/" + v.trim_prefix("v")]:
 		if await _find(tag, why):
 			return
-	await _find("latest", why, v)
+	await check_latest(why)   # la plus haute publiée est forcément au moins aussi récente, si elle existe
 
 
-## Cherche une version (latest ou tags/…) ; vrai si elle est retenue dans offer.
+## Cherche une version précise (tags/…) ; vrai si elle est retenue dans offer.
 func _find(which: String, why: String, at_least := "") -> bool:
 	if not enabled() or _busy:
 		return false
@@ -80,7 +168,7 @@ func _find(which: String, why: String, at_least := "") -> bool:
 	if not r is Dictionary or r.get("draft", false):
 		changed.emit()
 		return false
-	var v := str(r.get("tag_name", "")).trim_prefix("v")
+	var v := str(r.get("tag_name", "")).strip_edges().trim_prefix("v").trim_prefix("V")
 	if not Version.valid(v) or Version.compare(v, Version.current()) <= 0 \
 			or (at_least != "" and Version.compare(v, at_least) < 0):
 		changed.emit()
@@ -88,19 +176,8 @@ func _find(which: String, why: String, at_least := "") -> bool:
 	if not offer.is_empty() and Version.compare(str(offer.v), v) > 0:
 		changed.emit()
 		return true   # une version plus récente est déjà proposée
-	var zip := ""
-	var digest := ""
-	var assets = r.get("assets", [])
-	for a in (assets if assets is Array else []):
-		if a is Dictionary and str(a.get("name", "")).ends_with("-%s.zip" % _os_suffix()):
-			var url := str(a.get("browser_download_url", ""))
-			var dg := str(a.get("digest", "")) if a.get("digest") != null else ""
-			# seulement une archive de ce dépôt, avec son empreinte : sinon installation à la main
-			if url.to_lower().begins_with((_base() + "releases/download/").to_lower()) and _digest_ok(dg):
-				zip = url
-				digest = dg
-	var page := str(r.get("html_url", ""))
-	offer = {"v": v, "zip": zip, "digest": digest, "page": page if page.to_lower().begins_with(_base().to_lower()) else "", "why": why}
+	offer = _entry(r, v, _os_suffix(), _base())
+	offer["why"] = why
 	message = ""
 	changed.emit()
 	return true
