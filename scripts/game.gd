@@ -80,8 +80,41 @@ func setup(human_heroes: Dictionary, seed_v: int = 0) -> void:
 		if s.hero.size() == 2:
 			_spawn_hero(s.hero[0], s.hero[1], f, cap)
 	log_msg("La partie commence. 20 tours pour prouver qui mérite le trône d'Almyr.")
+	var lines := _roll_order()
+	log_msg("Ordre du tour : %s." % ", ".join(order.map(fname)), "", -1, "turn", "\n".join(lines))
+	popup("Qui commence ?", "Chaque maison lance un dé ; la plus haute joue en premier, les égalités relancent.\n\n%s\n\nOrdre du tour : %s." % ["\n".join(lines), ", ".join(order.map(fname))], "event")
 	begin_round()
 	begin_turn()
+
+
+## Ordre du tour tiré au dé : chaque maison lance 1d6, de la plus haute à la plus
+## basse ; les maisons à égalité relancent entre elles pour se départager.
+## Range le résultat dans order et renvoie le détail des lancers (une ligne par lancer).
+func _roll_order() -> Array:
+	var lines := []
+	order = _rank_by_dice(order, lines, 1)
+	return lines
+
+
+func _rank_by_dice(group: Array, lines: Array, depth: int) -> Array:
+	var rolls := {}
+	var parts := []
+	for pid in group:
+		rolls[pid] = rng.randi_range(1, 6)
+		parts.append("%s %d" % [fname(pid), rolls[pid]])
+	lines.append(("Lancer : " if depth == 1 else "Relance : ") + ", ".join(parts))
+	var faces: Array = rolls.values()
+	faces.sort()
+	faces.reverse()
+	var out := []
+	var seen := {}
+	for v in faces:
+		if seen.has(v):
+			continue
+		seen[v] = true
+		var tied: Array = group.filter(func(pid): return rolls[pid] == v)
+		out.append_array(tied if tied.size() == 1 else _rank_by_dice(tied, lines, depth + 1))
+	return out
 
 
 func _random_heroes() -> Array:
