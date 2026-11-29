@@ -55,7 +55,7 @@ const NEUTRAL_START := {
 
 # Table de résolution des batailles : D10 + (Attaque − Défense), bornée à 2..10.
 const OUTCOMES := {
-	2: ["Défaite sévère", "L'attaquant perd 1 compagnie et recule."],
+	2: ["Défaite sévère", "L'attaquant perd sa compagnie la plus chère et recule."],
 	3: ["Repli de l'attaquant", "L'attaquant recule."],
 	4: ["Repli de l'attaquant", "L'attaquant recule."],
 	5: ["Statu quo", "Personne ne bouge."],
@@ -63,11 +63,11 @@ const OUTCOMES := {
 	7: ["Victoire mineure", "Le défenseur recule."],
 	8: ["Victoire mineure", "Le défenseur recule."],
 	9: ["Victoire majeure", "Le défenseur recule là où l'attaquant veut."],
-	10: ["Victoire décisive", "Le défenseur perd 1 compagnie et recule."],
+	10: ["Victoire décisive", "Le défenseur perd sa compagnie la plus chère et recule."],
 }
 
 const EVENTS := {
-	5: ["Les Routiers", "Chaque maison pose 1 Routier (Att 2, Déf 1) dans une province libre de son voisin ; cette province ne rapporte rien tant qu'il y reste."],
+	5: ["Les Routiers", "Chaque maison pose 1 Routier (Att 2, Déf 1) dans une province libre de son voisin de gauche ; cette province ne rapporte rien tant qu'il y reste."],
 	10: ["Émanation d'Éther", "Une province est marquée. Un héros qui s'y trouve peut, pour 1 action de héros, gagner 3 R ou +2 paliers d'Influence (une fois par maison)."],
 	15: ["Varhliges", "Chaque maison peut recruter 1 compagnie de Varhliges (6 R, Att 4, Déf 3)."],
 }
