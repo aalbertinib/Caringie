@@ -26,6 +26,7 @@ const Snackbar = preload("res://scripts/snackbar.gd")
 const PauseMenu = preload("res://scripts/pause_menu.gd")
 const SavesMenu = preload("res://scripts/saves_menu.gd")
 const Tutorial = preload("res://scripts/tutorial.gd")
+const DiceTable = preload("res://scripts/dice_table.gd")
 const StatsView = preload("res://scripts/stats_view.gd")
 const Keybinds = preload("res://scripts/keybinds.gd")
 
@@ -40,6 +41,8 @@ var menu
 var saves_menu   # Control (scripts/saves_menu.gd)
 var _pending_load := {}   # {d, how} : partie à reprendre après avoir quitté celle en cours
 var tuto
+var dice_table                 # table des dés du début de partie (scripts/dice_table.gd)
+var dice_test := false         # --tutotest : la table des dés joue aussi pendant l'essai
 var quit_dlg: ConfirmationDialog
 var _quit_action := ""     # "main", "quit" ou "load" (voir _pending_load) : ce que quit_dlg confirme
 var _seen := {}            # dernier état vu par _feedback : positions, propriétaires, ressources
@@ -106,7 +109,7 @@ var settings_panel             # HudPanel « Paramètres » (mise en place et je
 var cfg := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
 	"scale_mode": "fit", "text": "net", "tip_delay": 0.5, "volume": 0.7, "mute": false, "anim": true, "palette": "parchemin",
-	"follow_sel": true, "tutorial_ask": true, "tutorial_done": false}
+	"follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true}
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
 var scale_note: Label          # Paramètres : taille de l'interface réellement appliquée
 var setup_cols: BoxContainer   # mise en place : ses deux cadres
@@ -239,6 +242,7 @@ const OPT := {
 	"opacity": [[0.75, "75 %"], [0.85, "85 %"], [0.96, "96 %"], [1.0, "Opaque"]],
 	"portrait": [[44, "Petits"], [64, "Moyens"], [84, "Grands"]],
 	"ai_pause": [[0.0, "Instantané"], [0.3, "Rapide"], [0.7, "Normal"], [1.4, "Lent"]],
+	"dice": [["manual", "Je lance mon dé"], ["auto", "Automatique"]],
 	"toast": [[5.0, "5 s"], [9.0, "9 s"], [15.0, "15 s"], [30.0, "30 s"]],
 }
 
@@ -386,6 +390,27 @@ func _shot() -> void:
 	pick_heroes = {"str": true, "cha": true}
 	ai_fast = true
 	await _start_game()
+	# table des dés (lancers d'essai, avec une égalité) : en cours, égalité, résultat
+	var demo_rolls := [{"group": D.PLAYERS, "rolls": {"ceste": 6, "pertuisane": 3, "contus": 6, "bravecoeur": 1, "framee": 4}},
+		{"group": ["ceste", "contus"], "rolls": {"ceste": 2, "contus": 5}}]
+	dice_table.open(D.PLAYERS, demo_rolls, ["contus", "ceste", "framee", "pertuisane", "bravecoeur"], me, true, g.fname)
+	await _wait_s(1.3)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_roll.png")
+	var wait_mine: bool = dice_table._waiting
+	dice_table._throw_mine()
+	await _wait_s(2.2)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_tie.png")
+	for k in 600:
+		if dice_table._done:
+			break
+		if dice_table._waiting:   # égalité : votre dé relance aussi
+			dice_table._throw_mine()
+		await get_tree().process_frame
+	await _wait_s(1.0)
+	get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_result.png")
+	print("dés : votre dé attendait %s, résultat %s, ordre « %s »" % [wait_mine, dice_table._done, dice_table._status.text.replace("
+", " | ")])
+	dice_table.close(true)
 	for i in 6:
 		AI.play_turn(g, me)
 		ai_fast = true
@@ -853,13 +878,26 @@ func _tutotest() -> void:
 	pick_house = D.PLAYERS[0]
 	pick_heroes = {"str": true, "cha": true}
 	ai_fast = true
+	dice_test = true
+	cfg.dice = "manual"
+	var dice_seen := {"open": false, "waited": false, "done": false}
 	_learning_game()
 	for i in 6000:
 		if tuto.running():
 			break
 		if is_instance_valid(dlg) and dlg.visible:
 			dlg.hide()
+		if dice_table.is_open():
+			dice_seen.open = true
+			if dice_table._waiting:
+				dice_seen.waited = true
+				dice_table._throw_mine()
+			elif dice_table._done:
+				dice_seen.done = true
+				dice_table.close(true)
 		await get_tree().process_frame
+	if not (dice_seen.open and dice_seen.waited and dice_seen.done):
+		bad.append("table des dés : ouverte %s, dé du joueur en attente %s, résultat %s" % [dice_seen.open, dice_seen.waited, dice_seen.done])
 	if not tuto.running():
 		print("tutotest : ÉCHEC, le tutoriel ne démarre pas")
 		get_tree().quit(1)
@@ -979,6 +1017,26 @@ func _tutotest() -> void:
 		tuto.go(tuto.steps.size())
 		if tuto.running():
 			bad.append("Terminer ne ferme pas le tutoriel")
+	# voix entre les tours : 100 tours de maison, règles tenues, les trois entendues
+	var seq := []
+	for t in 100:
+		seq.append(_voice_at(t))
+	var played := []
+	var last_at := -99
+	for t in seq.size():
+		if seq[t] >= 0:
+			if t - last_at < VOICE_GAP:
+				bad.append("voix : deux voix à moins de %d tours de maison (%d et %d)" % [VOICE_GAP, last_at, t])
+			if not played.is_empty() and played[-1] == seq[t]:
+				bad.append("voix : la même voix deux fois de suite (tour de maison %d)" % t)
+			played.append(seq[t])
+			last_at = t
+	for k in VOICE_FILES.size():
+		if not played.has(k):
+			bad.append("voix %d jamais tirée sur 100 tours de maison" % (k + 1))
+		if load(VOICE_FILES[k]) == null:
+			bad.append("voix %d : fichier illisible" % (k + 1))
+	print("tutotest : voix sur 100 tours de maison : %d jouées, %d silences" % [played.size(), seq.size() - played.size()])
 	print("tutotest : %d étapes, %s" % [n, "ok" if bad.is_empty() else "%d échec(s)" % bad.size()])
 	for b in bad:
 		print("  - " + b)
@@ -1041,6 +1099,10 @@ func _build_overlay() -> void:
 	ov_root.add_child(tuto)
 	tuto.finished.connect(_on_tutorial_end)
 	tuto.step_changed.connect(_on_tuto_step)
+	dice_table = DiceTable.new()
+	dice_table.fx = fx
+	dice_table.sfx = sfx
+	ov_root.add_child(dice_table)
 	snack = Snackbar.new()
 	ov_root.add_child(snack)
 	menu = PauseMenu.new()
@@ -1256,6 +1318,7 @@ func _do_quit() -> void:
 		get_tree().quit()
 		return
 	tuto.stop(false)
+	dice_table.close(false)
 	_stop_auto()
 	net.leave()
 	_build_setup()
@@ -1307,6 +1370,18 @@ func _learning_game() -> void:
 		pick_heroes = {"str": true, "cha": true}
 	set_meta("tuto_pending", true)
 	_start_game()
+
+
+## Nouvelle partie : la table des dés rejoue le tirage de l'ordre du tour (Game.start_rolls).
+## Faux si la partie a été quittée entre-temps : l'appelant s'arrête là.
+func _show_dice() -> bool:
+	if g == null or g.start_rolls.is_empty() or (not settings_io and not dice_test):
+		return true
+	var seats: Array = D.PLAYERS.filter(func(p): return g.order.has(p))
+	var mine := home if ctrl.get(home, "") == "player" else ""
+	dice_table.open(seats, g.start_rolls, g.order, mine, cfg.dice == "manual", g.fname)
+	var done: bool = await dice_table.closed
+	return done and g != null
 
 
 func _start_tutorial() -> void:
@@ -1459,6 +1534,79 @@ func _stat_delta(key: String, d: int, suffix: String) -> void:
 
 ## « À toi de jouer » : dans la barre du haut seulement (son + pulsation du nom de
 ## la maison et de la ligne d'état), sans bandeau qui couvre la carte.
+## Voix (assets/sounds) au début du tour d'une maison : une au hasard, ou aucune ; jamais
+## la même deux fois de suite, au plus une tous les VOICE_GAP tours de maison (toutes
+## maisons confondues). Tirage déduit de l'identifiant de la partie et du rang du tour :
+## en ligne, chaque écran entend la même voix au même moment, sans message réseau.
+const VOICE_FILES := ["res://assets/sounds/voix_1.wav", "res://assets/sounds/voix_2.wav", "res://assets/sounds/voix_3.wav"]
+const VOICE_GAP := 2
+var _voices: Array = []
+var _voice_n := -1             # dernier tour de maison déjà traité
+
+
+func _voice_at(n: int) -> int:
+	var last := -1
+	var last_n := -VOICE_GAP
+	var v := -1
+	for i in n + 1:
+		v = -1
+		if i - last_n >= VOICE_GAP:
+			var r := RandomNumberGenerator.new()
+			r.seed = hash("%s/%d" % [game_id, i])
+			var opts := [-1]
+			for k in VOICE_FILES.size():
+				if k != last:
+					opts.append(k)
+			v = opts[r.randi_range(0, opts.size() - 1)]
+			if v >= 0:
+				last = v
+				last_n = i
+	return v
+
+
+func _maybe_voice() -> void:
+	if g == null or g.over or not cfg.voices:
+		return
+	var n: int = (g.turn - 1) * g.order.size() + g.cur
+	if n <= _voice_n:
+		return
+	_voice_n = n
+	var v := _voice_at(n)
+	if v < 0:
+		return
+	if _voices.is_empty():
+		for f in VOICE_FILES:
+			_voices.append(load(f))
+	sfx.play_voice(_voices[v])
+
+
+## Joueurs (hors cet écran) qui n'ont pas encore fini leur tour dans ce tour de table :
+## la maison qui joue et celles d'après, quand un humain les tient. Hors ligne : aucun.
+func _still_to_play() -> Array:
+	var out := []
+	if g == null or g.over or not net.is_online():
+		return out
+	for i in range(g.cur, g.order.size()):
+		var pid: String = g.order[i]
+		if pid != me and pid != home and ctrl.get(pid, "ai") in ["player", "mj"]:
+			out.append(pid)
+	return out
+
+
+## « Bérénice (Contus) » : le joueur d'une maison, sinon la maison seule.
+func _player_label(pid: String) -> String:
+	var nm := ""
+	if ctrl.get(pid, "") == "mj":
+		nm = "MJ"
+	else:
+		for id in net.lobby:
+			if net.lobby[id].get("house", "") == pid:
+				nm = net.name_of(id)
+		if nm == "":
+			nm = seat_names.get(pid, "")
+	return "%s (%s)" % [nm, g.fname(pid)] if nm != "" else g.fname(pid)
+
+
 func _turn_cue() -> void:
 	sfx.play("turn")
 	fx.pulse(house_lbl, 1.25, _fc(me))
@@ -2149,7 +2297,8 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_cfg_check(v, "emblems", "Repères de forme des maisons sur la carte", "Une forme par maison (rond, carré, triangle…) près de ses pions : les maisons se distinguent sans la couleur")
 	_cfg_option(v, "portrait", "Portraits des héros", "Petits portraits : plus de héros tiennent dans le panneau Héros")
 	_section(v, "Sons et animations")
-	_cfg_option(v, "volume", "Volume des sons", "Bruitages de l'interface et de la carte (créés par le jeu, sans fichier). M ou le haut-parleur de la barre du bas les coupe d'un coup.")
+	_cfg_option(v, "volume", "Volume des sons", "Bruitages de l'interface et de la carte, et voix entre les tours. M ou le haut-parleur de la barre du bas les coupe d'un coup.")
+	_cfg_check(v, "voices", "Voix entre les tours", "Au début du tour d'une maison, parfois une courte voix : au hasard, jamais deux fois la même de suite, au plus un tour de maison sur deux. En ligne, tout le monde entend la même.")
 	_cfg_check(v, "anim", "Animations", "Apparitions des panneaux, figurines qui marchent, éclats des batailles, chiffres flottants, glissement de la carte. Décoché : tout est instantané.")
 	_cfg_check(v, "follow_sel", "Recentrer la carte sur la sélection", "Choisir une province ou un héros rapproche la carte et la centre dessus (si elle est trop loin ou sous un panneau)")
 	_section(v, "Aide")
@@ -2164,6 +2313,7 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	v.add_child(tb)
 	_section(v, "Partie")
 	_cfg_option(v, "ai_pause", "Vitesse de l'ordinateur", "Pause après chaque maison jouée par l'ordinateur (Échap pendant son tour : accélère)")
+	_cfg_option(v, "dice", "Dés de l'ordre du tour", "En début de partie, chaque maison lance un dé autour de la table pour savoir qui commence.\nJe lance mon dé : vous cliquez sur votre dé (ou Entrée) ; les autres maisons lancent le leur d'elles-mêmes.\nAutomatique : tous les dés roulent seuls.\nÉchap passe l'animation.")
 	_cfg_option(v, "toast", "Durée des notifications", "Temps avant qu'une notification se ferme seule (clic droit : la fermer)")
 	_cfg_check(v, "confirm_end", "Confirmer la fin du tour s'il reste des actions", "Demande avant de finir le tour quand il reste des Actions ou une activation")
 	_section(v, "Disposition")
@@ -2615,6 +2765,8 @@ func _build_setup() -> void:
 	_pop_on_show(settings_panel)
 	if tuto:
 		tuto.stop(false)
+	if dice_table:
+		dice_table.close(false)
 	_setup_check()
 	fx.pop_in(v.get_parent(), 0.98, 0.3)
 
@@ -2729,6 +2881,7 @@ func _start_game() -> void:
 		pick_ready = not pick_ready
 		_setup_check()
 		return
+	var fresh := resume_data.is_empty()
 	var picks: Dictionary = net.lobby if net.role == "host" else {1: _pick()}
 	var claimed := {}
 	var has_mj := false
@@ -2799,7 +2952,7 @@ func _start_game() -> void:
 		_net_logs = {}
 		away = {}
 		waiting = {}
-		net.start({"state": g.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": ctrl, "id": game_id, "lead": lead_peer})
+		net.start({"state": g.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": ctrl, "id": game_id, "lead": lead_peer, "fresh": fresh})
 	_build_game_ui()
 	sel_prov = _my_capital()
 	_refresh()
@@ -2807,6 +2960,8 @@ func _start_game() -> void:
 		map.focus.call_deferred(sel_prov, 1.4)
 	var guided: bool = get_meta("tuto_pending", false)
 	set_meta("tuto_pending", false)
+	if fresh and not await _show_dice():
+		return
 	await _run_ai()
 	_refresh()
 	while is_inside_tree() and is_instance_valid(dlg) and dlg.visible:  # tirage de l'ordre du tour lu d'abord
@@ -2931,6 +3086,7 @@ func _build_topbar(hud: Control) -> void:
 	house_lbl.add_theme_font_size_override("font_size", UI.FS_H2 + 2)
 	who.add_child(house_lbl)
 	whose_lbl = _nowrap(_label("", "MutedLabel"))
+	whose_lbl.mouse_filter = Control.MOUSE_FILTER_PASS   # infobulle : qui doit encore jouer
 	who.add_child(whose_lbl)
 	h.add_child(VSeparator.new())
 	for key in ["turn", "r", "pr", "cap"]:
@@ -3552,6 +3708,7 @@ func _refresh() -> void:
 			_build_recap()
 		if _my_turn() and not ai_running:
 			_turn_cue()
+		_maybe_voice()
 	_feedback()
 	if ctx_kind == "recap" and ctx.visible and not ai_running:
 		map.flash = _recap_flash()
@@ -3638,6 +3795,11 @@ func _fill_topbar() -> void:
 	else:
 		whose_lbl.text = "À vous de jouer" if _my_turn() else "Maison %s joue…" % g.fname(g.cur_pid())
 		whose_lbl.add_theme_color_override("font_color", UI.SUCCESS if _my_turn() else UI.MUTED)
+		whose_lbl.tooltip_text = ""
+		var wait := _still_to_play()
+		if not _my_turn() and not wait.is_empty():
+			whose_lbl.text += " · %d joueur%s avant le tour %d" % [wait.size(), "s" if wait.size() > 1 else "", g.turn + 1]
+			whose_lbl.tooltip_text = "Pas encore fini leur tour : %s.\nLe tour %d commence quand toute la table a joué." % [", ".join(wait.map(_player_label)), g.turn + 1]
 	stat_vals.turn[0].text = "%d" % g.turn
 	stat_vals.turn[1].text = "/ %d" % D.MAX_TURN
 	stat_vals.r[0].text = "%d R" % P.r
@@ -4984,6 +5146,7 @@ func _end_turn(fast := false) -> void:
 	recap = []
 	if ctx_kind == "recap":
 		ctx_kind = "prov"
+	_say_waiting()
 	if net.role == "client":
 		_act("end_turn")
 		_refresh()
@@ -4992,6 +5155,21 @@ func _end_turn(fast := false) -> void:
 	ai_fast = fast
 	await _run_ai()
 	_refresh()
+
+
+## En ligne, à la fin de son tour : les autres joueurs qui doivent encore jouer avant
+## que le tour de table se termine (et que le compteur des tours avance).
+func _say_waiting() -> void:
+	if g == null or g.over or not net.is_online():
+		return
+	var after := []
+	for i in range(g.cur + 1, g.order.size()):
+		var pid: String = g.order[i]
+		if pid != home and ctrl.get(pid, "ai") in ["player", "mj"]:
+			after.append(pid)
+	if after.is_empty():
+		return
+	_snack("Tour fini. Encore %d joueur%s avant le tour %d : %s." % [after.size(), "s" if after.size() > 1 else "", g.turn + 1, ", ".join(after.map(_player_label))], "info")
 
 
 ## Les maisons de l'ordinateur jouent l'une après l'autre, avec une courte pause :
@@ -5776,7 +5954,7 @@ func _fill_seats() -> void:
 	if not net.is_online():
 		return
 	var lead: bool = net.i_lead()
-	var lead_name: String = "toi" if lead else net.name_of(net.lead_peer())
+	var lead_name: String = "vous" if lead else net.name_of(net.lead_peer())
 	var rh := _resume_houses()
 	for f in D.PLAYERS:
 		var holder: int = net.peer_of(f)
@@ -6213,6 +6391,8 @@ func _on_net_started(cfg: Dictionary) -> void:
 	_build_game_ui()
 	sel_prov = _my_capital()
 	_refresh()
+	if cfg.get("fresh", false) and not await _show_dice():
+		return
 	if g.turn <= 1:
 		_offer_tutorial()
 
