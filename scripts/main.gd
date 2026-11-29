@@ -108,6 +108,7 @@ var rules_panel                # HudPanel
 var rules_btns: Array = []     # [Toutes les règles] + une par section
 var rules_search: LineEdit
 var rules_view: RichTextLabel
+var rules_nav: HBoxContainer   # ‹ section précédente · section suivante ›
 var rules_sel := -1            # -1 : toutes les sections
 var rules_focus := ""          # terme visé par le dernier clic sur une règle ("" : aucun)
 var rules_focus_hot := false   # son passage pulse encore
@@ -2125,11 +2126,18 @@ func _build_rules(parent: Control, y := 0.0):
 		b.theme_type_variation = "FlatButton"
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
+		b.toggle_mode = true   # la section affichée garde le fond « enfoncé »
+		b.add_theme_constant_override("h_separation", UI.SP_2)
+		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.text = "Toutes les règles" if i < 0 else secs[i].t
-		b.tooltip_text = "" if i < 0 else secs[i].sub
+		b.tooltip_text = "Toutes les sections à la suite" if i < 0 else secs[i].t + " — " + secs[i].sub
 		b.pressed.connect(func(): rules_sel = i; rules_focus = ""; _fill_rules())   # la recherche reste, surlignée dans la section
 		list.add_child(b)
 		rules_btns.append(b)
+	var right := VBoxContainer.new()
+	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	right.add_theme_constant_override("separation", UI.SP_2)
+	h.add_child(right)
 	rules_view = RichTextLabel.new()
 	rules_view.bbcode_enabled = true
 	rules_view.selection_enabled = true
@@ -2137,8 +2145,28 @@ func _build_rules(parent: Control, y := 0.0):
 	rules_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rules_view.add_theme_font_size_override("normal_font_size", UI.FS_BODY)
 	rules_view.add_theme_color_override("default_color", UI.TEXT)
-	rules_view.add_theme_constant_override("line_separation", 4)
-	h.add_child(rules_view)
+	rules_view.add_theme_constant_override("line_separation", 5)
+	rules_view.meta_clicked.connect(func(m):   # « sec:N » : liens de la vue d'ensemble
+		var s := str(m)
+		if s.begins_with("sec:"):
+			rules_sel = int(s.substr(4)); rules_focus = ""; _fill_rules())
+	right.add_child(rules_view)
+	# section précédente / suivante, quand une seule section est affichée
+	rules_nav = HBoxContainer.new()
+	rules_nav.add_theme_constant_override("separation", UI.SP_2)
+	right.add_child(rules_nav)
+	for d in [-1, 1]:
+		var nb := Button.new()
+		nb.theme_type_variation = "FlatButton"
+		nb.focus_mode = Control.FOCUS_NONE
+		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nb.alignment = HORIZONTAL_ALIGNMENT_LEFT if d < 0 else HORIZONTAL_ALIGNMENT_RIGHT
+		nb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if d < 0 else HORIZONTAL_ALIGNMENT_RIGHT
+		nb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nb.pressed.connect(func():
+			var n := _rule_sections().size()
+			rules_sel = clampi(rules_sel + d, 0, n - 1); rules_focus = ""; _fill_rules())
+		rules_nav.add_child(nb)
 	rules_panel = p
 	_fill_rules()
 	return p
@@ -2170,6 +2198,49 @@ func _mark_text(t: String, q: String) -> String:
 	return out + t.substr(i)
 
 
+## Icône de chaque section des règles (titre exact), et des sous-titres qui nomment une action.
+const RULE_ICONS := {
+	"Déroulé du tour": "hourglass", "Actions d'Autorité": "orders", "Bataille": "attack",
+	"Provinces et conquête": "map", "Troupes": "recruit", "Héros": "heroes", "Quêtes": "quest",
+	"Influence": "influence", "Maisons neutres": "crown", "Prestige": "prestige",
+	"Événements": "ether", "Diplomatie": "chat", "Mise en place": "play", "Lexique": "journal",
+	"Choix de cette version": "info", "Dans ce prototype": "game",
+	"Début de tour": "hourglass", "Revenus": "coin", "Fin de tour": "end_turn",
+	"Recruter": "recruit", "Déplacer": "move", "Ravitailler": "supply", "Duel": "duel",
+}
+
+
+## Nombre de fois où q paraît dans le texte d'une section (balises BBCode ôtées).
+func _rule_hits(s: Dictionary, q: String) -> int:
+	if q == "":
+		return 0
+	var tag := RegEx.create_from_string("\\[[^\\]]*\\]")
+	return tag.sub(s.t + " " + s.sub + " " + s.body, "", true).to_lower().count(q)
+
+
+## Met en forme une ligne du texte d'une règle (déjà passée par _mark) : sous-titres
+## « [b]Nom[/b] · détail », puces « • », sous-puces « – », lignes « [b]terme[/b] : … ».
+## Le « [b]terme » reste collé, _focus_rule le cherche ensuite.
+func _rule_line(line: String) -> String:
+	var gold := _hex(UI.GOLD)
+	var head := RegEx.create_from_string("^\\[b\\]([^\\[]+)\\[/b\\](?: · (.*))?$")
+	var m := head.search(line)
+	if m:   # sous-titre : icône, nom en serif doré, détail estompé
+		var nm := m.get_string(1)
+		var ic: String = Icons.img(RULE_ICONS[nm], 20, UI.GOLD) + " " if RULE_ICONS.has(nm) else ""
+		var det := "   [color=%s]%s[/color]" % [_hex(UI.MUTED), m.get_string(2)] if m.get_string(2) != "" else ""
+		return "%s[font_size=%d][color=%s][b]%s[/b][/color][/font_size]%s" % [ic, UI.FS_H3 + 1, _hex(UI.GOLD_HI), nm, det]
+	if line.begins_with("• "):
+		return "[color=%s]•[/color]  %s" % [gold, line.substr(2)]
+	if line.begins_with("    – "):
+		return "        [color=%s]–[/color]  %s" % [gold, line.substr(6)]
+	var term := RegEx.create_from_string("^\\[b\\]([^\\[]+)\\[/b\\] : ")
+	m = term.search(line)
+	if m:   # ligne de tableau : le terme en doré
+		return "[color=%s]▸[/color] [color=%s][b]%s[/b][/color] : %s" % [gold, _hex(UI.GOLD_HI), m.get_string(1), line.substr(m.get_end())]
+	return line
+
+
 func _fill_rules() -> void:
 	if rules_view == null:
 		return
@@ -2177,28 +2248,56 @@ func _fill_rules() -> void:
 	var secs := _rule_sections()
 	var parts := []
 	var focus_par := -1
+	rules_search.right_icon = Icons.tex("search", 18, UI.MUTED)
 	for i in secs.size():
 		var s: Dictionary = secs[i]
-		var hit: bool = q != "" and (s.t + " " + s.sub + " " + s.body).to_lower().contains(q)
+		var n := _rule_hits(s, q)
+		var hit: bool = n > 0
 		var col := UI.MUTED
 		if i == rules_sel:
 			col = UI.GOLD_HI
 		elif q != "":
 			col = UI.GOLD if hit else UI.FAINT
-		rules_btns[i + 1].add_theme_color_override("font_color", col)
+		var b: Button = rules_btns[i + 1]
+		b.add_theme_color_override("font_color", col)
+		b.add_theme_color_override("font_hover_color", UI.GOLD_HI if hit or q == "" else UI.MUTED)
+		for st in ["font_pressed_color", "font_hover_pressed_color"]:
+			b.add_theme_color_override(st, UI.GOLD_HI)
+		b.icon = Icons.tex(RULE_ICONS.get(s.t, "rules"), 18, col)
+		b.text = s.t + ("  (%d)" % n if hit else "")
+		b.set_pressed_no_signal(i == rules_sel)
 		# une section choisie : elle seule (recherche surlignée) ; sinon toutes, ou celles trouvées
 		if rules_sel >= 0 and i != rules_sel:
 			continue
 		if rules_sel < 0 and q != "" and not hit:
 			continue
-		var body := _mark(s.body, q)
+		var lines := Array(_mark(Icons.rich(s.body), q).split("\n")).map(_rule_line)
+		var body := "\n".join(lines)
 		if i == rules_sel and rules_focus != "":
 			var fl := _focus_rule(body)
 			body = fl[0]
-			focus_par = fl[1] + 1 if fl[1] >= 0 else -1   # + la ligne du titre
-		parts.append("[font_size=24][color=%s]%s[/color][/font_size]   [color=%s]%s[/color]\n%s" % [_hex(UI.GOLD_HI), s.t, _hex(UI.FAINT), s.sub, body])
+			focus_par = fl[1] + 2 if fl[1] >= 0 else -1   # + la ligne du titre et le filet
+		var title: String = s.t
+		if rules_sel < 0:   # vue d'ensemble : le titre mène à sa section
+			title = "[url=sec:%d]%s[/url]" % [i, s.t]
+		parts.append("%s [font_size=%d][color=%s][b]%s[/b][/color][/font_size]   [color=%s]%s[/color]\n[hr color=#%s height=1 width=100%%]\n%s" % [
+			Icons.img(RULE_ICONS.get(s.t, "rules"), 26, UI.GOLD_HI), UI.FS_H1 - 2, _hex(UI.GOLD_HI), title,
+			_hex(UI.MUTED), s.sub, Color(UI.GOLD, 0.45).to_html(true), body])
 	rules_btns[0].add_theme_color_override("font_color", UI.GOLD_HI if rules_sel < 0 else UI.MUTED)
-	rules_view.text = "\n\n".join(parts) if not parts.is_empty() else "[color=%s]Aucune règle ne contient « %s ».[/color]" % [_hex(UI.MUTED), q]
+	rules_btns[0].icon = Icons.tex("rules", 18, UI.GOLD_HI if rules_sel < 0 else UI.MUTED)
+	rules_btns[0].set_pressed_no_signal(rules_sel < 0)
+	rules_view.text = "\n\n\n".join(parts) if not parts.is_empty() else "%s  [color=%s]Aucune règle ne contient « %s ».[/color]" % [Icons.img("search", 18, UI.MUTED), _hex(UI.MUTED), q]
+	# section précédente / suivante
+	rules_nav.visible = rules_sel >= 0
+	if rules_sel >= 0:
+		for k in 2:
+			var nb: Button = rules_nav.get_child(k)
+			var j: int = rules_sel + (-1 if k == 0 else 1)
+			nb.disabled = j < 0 or j >= secs.size()
+			nb.text = "" if nb.disabled else secs[j].t
+			nb.icon = Icons.tex("prev" if k == 0 else "next", 18, UI.MUTED)
+			nb.modulate.a = 0.0 if nb.disabled else 1.0
+			nb.tooltip_text = "" if nb.disabled else ("Section précédente" if k == 0 else "Section suivante")
 	rules_view.scroll_to_line(0)
 	if focus_par > 0:   # le passage visé, un peu sous le haut de la vue
 		(func(): if is_instance_valid(rules_view): rules_view.scroll_to_paragraph(maxi(0, focus_par - 1))).call_deferred()
@@ -3344,8 +3443,9 @@ func _build_game_ui() -> void:
 	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toasts.custom_minimum_size = Vector2(JOURNAL_W, 0)
 	hud.add_child(toasts)
-	toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
-	toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	hud.move_child(toasts, 0)   # dessinées d'abord : règles, fenêtres et panneaux passent dessus
+	toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 12)
+	toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_place_toasts()
 	inf_box = _build_pop(layer, "inf", "Influence")
@@ -4586,13 +4686,14 @@ func _on_view_resized() -> void:
 		_fit_todo.call_deferred()
 
 
-## Les notifications s'empilent en bas, à gauche de la colonne de droite (Ordres, fin
-## du tour) et au-dessus de la barre du bas : elles ne couvrent pas les ordres.
+## Les notifications s'empilent au centre, juste au-dessus de la barre du bas ; une
+## fenêtre centrale ouverte (règles, Influence…) les cache le temps qu'elle reste ouverte.
 func _place_toasts() -> void:
 	if is_instance_valid(toasts):
-		toasts.offset_right = -(maxf(ORD_W, END_W) + 22.0)
-		toasts.offset_left = toasts.offset_right - JOURNAL_W
-		toasts.offset_bottom = -(DOCK_H + 14.0)
+		toasts.offset_left = -JOURNAL_W / 2.0
+		toasts.offset_right = JOURNAL_W / 2.0
+		toasts.offset_bottom = -(DOCK_H + 8.0)
+		toasts.visible = open_pop == ""
 
 
 # --- Menu « Actions possibles » (clic sur « Reste », sur Actions, ou sa touche) ----
@@ -5385,7 +5486,7 @@ func _hero_tag(hid: int, need: int) -> String:
 		"action":
 			return "  ·  %d action%s" % [need, "s" if need > 1 else ""]
 		"free":
-			return "  ·  l'active (gratuit)"
+			return ""   # activation gratuite : rien à ajouter au bouton (l'Influence a son prix en R)
 	return "  ·  l'active (1 Action)"
 
 
@@ -6016,23 +6117,32 @@ func _toast(p: Dictionary) -> void:
 	b.add_theme_stylebox_override("panel", looks.normal)
 	b.mouse_entered.connect(func(): b.add_theme_stylebox_override("panel", looks.hover))
 	b.mouse_exited.connect(func(): b.add_theme_stylebox_override("panel", looks.normal))
+	var row := HBoxContainer.new()
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
 	var rt := RichTextLabel.new()
 	rt.bbcode_enabled = true
 	rt.fit_content = true
 	rt.scroll_active = false
 	rt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rt.custom_minimum_size = Vector2(JOURNAL_W - 28, 0)   # largeur connue : hauteur juste dès la première mise en page
+	rt.custom_minimum_size = Vector2(JOURNAL_W - 62, 0)   # largeur connue : hauteur juste dès la première mise en page
+	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rt.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
 	rt.add_theme_font_size_override("bold_font_size", UI.FS_SMALL)
 	rt.text = "[b]%s[/b]\n%s" % [str(p.title).replace("[", "[lb]"), Icons.rich(str(p.text).replace("[", "[lb]"), 15)]
-	b.add_child(rt)
+	row.add_child(rt)
+	var x := _icon_btn("close", "Fermer", "Ferme cette notification (elle reste dans la liste de la cloche).")
+	x.custom_minimum_size = Vector2(28, 28)
+	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(x)
 	b.tooltip_text = ("Clic : voir la province · clic droit : fermer" if p.prov >= 0 else "Clic : fermer") + "\nToutes les notifications restent dans « Notifications » (barre du bas, la cloche)."
 	var wb: WeakRef = weakref(b)  # la notification peut être libérée avant la fin du minuteur
 	var close := func():
 		var n = wb.get_ref()
 		if n != null and not n.is_queued_for_deletion():
 			fx.fade_free(n, 0.2)
+	x.pressed.connect(close)
 	b.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 			close.call()
@@ -6041,6 +6151,7 @@ func _toast(p: Dictionary) -> void:
 				_select_prov(p.prov, true)
 			close.call())
 	toasts.add_child(b)
+	_place_toasts()
 	(func():   # par wb : en jeu rapide, la notification peut être libérée avant l'appel différé
 		var n = wb.get_ref()
 		if n != null and not n.is_queued_for_deletion():
@@ -6170,9 +6281,24 @@ func _fill_notifs() -> void:
 		nc.add_theme_stylebox_override("panel", sb)
 		notif_box.add_child(nc)
 		var rt := _rich("[b]%s[/b]  %s" % [n.title.replace("[", "[lb]"), Icons.rich(n.text.replace("[", "[lb]").replace("\n", " · "), 15)])
-		rt.custom_minimum_size = Vector2(NOTIF_W - 56, 0)   # largeur connue : hauteur juste
+		rt.custom_minimum_size = Vector2(NOTIF_W - 92, 0)   # largeur connue : hauteur juste
+		rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		nc.add_child(rt)
+		var nr := HBoxContainer.new()
+		nr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		nc.add_child(nr)
+		nr.add_child(rt)
+		var del := _icon_btn("trash", "Supprimer", "Retire cette notification de la liste (le journal la garde).")
+		del.custom_minimum_size = Vector2(28, 28)
+		del.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		var entry: Dictionary = n
+		del.pressed.connect(func():
+			var k := notif_log.find(entry)
+			if k >= 0:
+				notif_log.remove_at(k)
+				notif_seen = mini(notif_seen, notif_log.size())
+			_fill_notifs())
+		nr.add_child(del)
 		if n.prov >= 0:
 			nc.mouse_filter = Control.MOUSE_FILTER_STOP
 			nc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
