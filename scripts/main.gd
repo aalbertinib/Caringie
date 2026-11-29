@@ -2624,6 +2624,8 @@ func _start_game() -> void:
 	set_meta("tuto_pending", false)
 	await _run_ai()
 	_refresh()
+	while is_inside_tree() and is_instance_valid(dlg) and dlg.visible:  # tirage de l'ordre du tour lu d'abord
+		await get_tree().process_frame
 	if g != null and not g.over:
 		if guided:
 			_start_tutorial()
@@ -4814,8 +4816,8 @@ func _run_ai() -> void:
 	ai_running = true
 	while not g.over and not g.is_human_turn() and guard < 50:
 		guard += 1
-		while _halted() and is_inside_tree():
-			await get_tree().process_frame
+		while is_inside_tree() and (_halted() or (not ai_fast and is_instance_valid(dlg) and dlg.visible)):
+			await get_tree().process_frame  # en pause, ou une fenêtre (tirage de l'ordre, événement) attend une réponse
 		if g.over or g.is_human_turn():
 			break
 		var pid: String = g.cur_pid()
