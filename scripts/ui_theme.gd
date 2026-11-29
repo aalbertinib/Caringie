@@ -316,6 +316,14 @@ static func build() -> Theme:
 	th.set_color("font_color", "TooltipLabel", TEXT)
 	th.set_font_size("font_size", "TooltipLabel", FS_SMALL)
 
+	# écart par défaut des boîtes : SP_2 (les autres écarts se disent à l'endroit)
+	for t in ["BoxContainer", "VBoxContainer", "HBoxContainer"]:
+		th.set_constant("separation", t, SP_2)
+	# texte riche des cartes : petit, secondaire (termes soulignés cliquables)
+	th.set_type_variation("NoteRich", "RichTextLabel")
+	th.set_font_size("normal_font_size", "NoteRich", FS_SMALL)
+	th.set_color("default_color", "NoteRich", MUTED)
+
 	# variations de libellés
 	_label_var(th, "TitleLabel", GOLD, FS_H1, serif_bold)
 	_label_var(th, "HeadingLabel", GOLD_HI, FS_H3, serif_bold)

@@ -107,6 +107,7 @@ var scale_note: Label          # Paramètres : taille de l'interface réellement
 var setup_cols: BoxContainer   # mise en place : ses deux cadres
 # fin du tour, fenêtres
 var turn_btn: Button
+var turn_badge: Label          # pastille « reste N Actions » sur le bouton de fin du tour
 var turn_hint: Label
 var dlg: AcceptDialog
 var end_dlg: ConfirmationDialog
@@ -202,7 +203,7 @@ const MIN_CANVAS := Vector2(1280, 720)
 const MIN_WINDOW := Vector2i(1280, 720)
 const SETUP_W := 1340.0   # largeur de canevas sous laquelle les cadres de la mise en place s'empilent
 const SMALL_H := 800.0     # hauteur de canevas sous laquelle le journal démarre replié (sans disposition gardée)
-const CTX_W := 440.0
+const CTX_W := 480.0
 const CTX_H := 410.0
 const JOURNAL_W := 410.0
 const JOURNAL_H := 300.0
@@ -320,7 +321,9 @@ func _ready() -> void:
 		elif arg.begins_with("--nettest-join=") or arg.begins_with("--nettest-mj=") or arg.begins_with("--nettest-rejoin="):
 			test = true
 			_nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
-	if not test and not "--shot" in args:
+	# aucun mode de capture (--shot, --shot-sizes, --shot-panels…) : ni lien enregistré ni
+	# retour automatique dans une partie en ligne laissée par un autre essai
+	if not test and not Array(args).any(func(a): return a.begins_with("--shot")):
 		_register_link()
 		_auto_reconnect_at_start()
 
@@ -640,7 +643,6 @@ func _shot_catalog() -> void:
 		for vr in ["TitleLabel", "HeadingLabel", "StatValue", "BodyLabel", "MutedLabel", "SectionLabel"]:
 			ty.add_child(_nowrap(_label(vr, vr)))
 		var bt := HBoxContainer.new()
-		bt.add_theme_constant_override("separation", UI.SP_2)
 		v.add_child(bt)
 		for vr in ["", "PrimaryButton", "DangerButton", "FlatButton", "ChipButton"]:
 			bt.add_child(_btn(vr if vr != "" else "Button", func(): pass, "", "", vr))
@@ -789,9 +791,57 @@ func _copy(text: String, what: String) -> void:
 	_snack(what, "copy")
 
 
+## Infobulles épinglées : un clic milieu sur ce qui a une infobulle la garde ouverte
+## dans une petite carte (3 au plus), fermée par sa croix ou Échap.
+const PIN_MAX := 3
+var pinned: Array = []
+func _input(ev: InputEvent) -> void:
+	var mb := ev as InputEventMouseButton
+	if mb == null or not mb.pressed or mb.button_index != MOUSE_BUTTON_MIDDLE:
+		return
+	var c := get_viewport().gui_get_hovered_control()
+	while c != null and c.tooltip_text == "":
+		c = c.get_parent() as Control
+	if c != null:
+		_pin_tip(c.tooltip_text, mb.position)
+		get_viewport().set_input_as_handled()
+
+
+func _pin_tip(text: String, at: Vector2) -> void:
+	pinned = pinned.filter(func(p): return is_instance_valid(p))
+	if pinned.size() >= PIN_MAX:
+		pinned.pop_front().queue_free()
+	var pc := PanelContainer.new()
+	pc.theme_type_variation = "Overlay"
+	ov_root.add_child(pc)
+	var h := HBoxContainer.new()
+	pc.add_child(h)
+	var l := _label(text, "BodyLabel")
+	l.custom_minimum_size = Vector2(320, 0)
+	h.add_child(l)
+	var x := _icon_btn("close", "Fermer", "Désépingle cette infobulle.")
+	x.custom_minimum_size = Vector2(30, 30)
+	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	x.pressed.connect(func(): pinned.erase(pc); pc.queue_free())
+	h.add_child(x)
+	pinned.append(pc)
+	pc.reset_size()
+	await get_tree().process_frame
+	if not is_instance_valid(pc):
+		return
+	pc.reset_size()
+	var vp := get_viewport_rect().size
+	pc.position = Vector2(clampf(at.x + 12.0, 8.0, vp.x - pc.size.x - 8.0), clampf(at.y + 12.0, TOP_H, vp.y - pc.size.y - 8.0))
+	sfx.play("open")
+
+
 ## Échap : ferme ce qui est ouvert (menu, fenêtre, mode), accélère l'ordinateur,
 ## sinon ouvre le menu.
 func _escape() -> void:
+	pinned = pinned.filter(func(p): return is_instance_valid(p))
+	if not pinned.is_empty():   # infobulles épinglées d'abord, la plus récente
+		pinned.pop_back().queue_free()
+		return
 	if menu.visible:
 		menu.close()
 		return
@@ -1001,7 +1051,7 @@ func _tutorial_steps() -> Array:
 		"target": func(): return _rect(heroes_hud), "wait": func(): return ctx_kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "Ces boutons ouvrent l'Influence (paliers auprès des autres maisons : alliance, intégration) et la Partie (classement, quêtes, événements). Survole un bouton de la barre du bas pour son nom et son raccourci.", "target": func(): return _dock_rect("inf").merge(_dock_rect("info"))})
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_hud)})
-	st.append({"t": "La barre du bas", "b": "Ouvre et ferme chaque panneau (raccourcis 1 à 6, O pour les Ordres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. H masque tout, M coupe les sons. Règles (F1) et Paramètres (F10) sont aussi dans le menu (Échap).", "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
+	st.append({"t": "La barre du bas", "b": "Ouvre et ferme chaque panneau (raccourcis 1 à 6, O pour les Ordres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. H masque tout, M coupe les sons, un clic milieu épingle une infobulle. Règles (F1) et Paramètres (F10) sont aussi dans le menu (Échap).", "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
 	st.append({"t": "Finir le tour", "b": "Ici : ce qu'il te reste et les actions encore possibles (un clic y mène), puis « Fin du tour » (Entrée). Ctrl+Z annule une action sans dé. Le bouton pulse quand tout est joué.", "target": func(): return _rect(end_v)})
 	st.append({"t": "Le menu", "b": "Échap ouvre le menu : reprendre, règles, paramètres (taille de l'interface, rendu du texte, sons, animations, vitesse des infobulles…), ce tutoriel, sauvegarder, menu principal, quitter.\n\nÀ toi de jouer !"})
 	return st
@@ -1204,7 +1254,6 @@ func _card(parent: Node, accent = null) -> VBoxContainer:
 		pc.add_theme_stylebox_override("panel", sb)
 	parent.add_child(pc)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_2)
 	pc.add_child(v)
 	return v
 
@@ -1213,7 +1262,6 @@ func _card(parent: Node, accent = null) -> VBoxContainer:
 ## sans maison (province neutre), le titre seul.
 func _faction_title(parent: Node, fid: String, text: String) -> void:
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", UI.SP_2)
 	parent.add_child(h)
 	if fid != "" and g != null and g.players.has(fid):
 		var em := Control.new()
@@ -1243,8 +1291,7 @@ func _rich(t: String) -> RichTextLabel:
 	r.scroll_active = false
 	r.mouse_filter = Control.MOUSE_FILTER_PASS  # la molette fait défiler le panneau
 	r.text = t
-	r.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
-	r.add_theme_color_override("default_color", UI.MUTED)
+	r.theme_type_variation = "NoteRich"
 	r.meta_underlined = false
 	r.meta_clicked.connect(_on_rule_meta)
 	return r
@@ -1397,7 +1444,6 @@ func _build_rules(parent: Control, y := 0.0):
 	p.body.add_child(h)
 	var left := VBoxContainer.new()
 	left.custom_minimum_size = Vector2(230, 0)
-	left.add_theme_constant_override("separation", UI.SP_2)
 	h.add_child(left)
 	rules_search = LineEdit.new()
 	rules_search.placeholder_text = "Chercher : ravitailler, palier…"
@@ -1814,7 +1860,6 @@ func _scroll(parent: Node) -> VBoxContainer:
 	parent.add_child(sc)
 	var v := VBoxContainer.new()
 	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", UI.SP_2)
 	sc.add_child(v)
 	return v
 
@@ -1871,7 +1916,6 @@ func _build_setup() -> void:
 	var eb := _label("TIR-MIEDROLLION · ROYAUME DE CARINGIE", "SectionLabel")
 	eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	eyebrow.add_child(eb)
-	eyebrow.add_theme_constant_override("separation", UI.SP_2)
 	for spec in [["tutorial", "Partie d'apprentissage", "Une partie seul, guidée pas à pas par le tutoriel.", "", _learning_game],
 			["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): _open_rules()],
 			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "F10", func(): settings_panel.set_open(not settings_panel.visible)],
@@ -1889,7 +1933,6 @@ func _build_setup() -> void:
 
 	v.add_child(_label("1 · Ta maison", "HeadingLabel"))
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", UI.SP_2)
 	var grp := ButtonGroup.new()
 	grp.allow_unpress = true
 	for pid in D.PLAYERS:
@@ -1933,7 +1976,6 @@ func _build_setup() -> void:
 	v.add_child(_label("3 · Tes 2 héros (profils différents)", "HeadingLabel"))
 	for k in ["dip", "str", "cha"]:
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", UI.SP_2)
 		var cb := CheckBox.new()
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var ht: Dictionary = D.HERO_TYPES[k]
@@ -2215,7 +2257,6 @@ func _build_game_ui() -> void:
 	_build_orders(layer)
 	_build_end(hud)
 	toasts = VBoxContainer.new()
-	toasts.add_theme_constant_override("separation", UI.SP_2)
 	toasts.alignment = BoxContainer.ALIGNMENT_END
 	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toasts.custom_minimum_size = Vector2(JOURNAL_W, 0)
@@ -2230,7 +2271,6 @@ func _build_game_ui() -> void:
 	away_panel = _float_panel(hud)
 	away_panel.custom_minimum_size = Vector2(560, 0)
 	away_box = VBoxContainer.new()
-	away_box.add_theme_constant_override("separation", UI.SP_2)
 	away_panel.add_child(away_box)
 	away_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, TOP_H + 8)
 	away_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -2292,7 +2332,6 @@ func _build_topbar(hud: Control) -> void:
 		_hintify(sv, key)
 		sv.add_child(_nowrap(_label({"turn": "Tour", "r": "Richesses", "pr": "Prestige", "cap": "Capitales"}[key].to_upper(), "SectionLabel")))
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", UI.SP_2)
 		sv.add_child(row)
 		var val := _nowrap(_label("", "StatValue"))
 		row.add_child(val)
@@ -2343,7 +2382,6 @@ func _build_ctx(parent: Control) -> void:
 	ctx_box.get_parent().custom_minimum_size = Vector2(0, 60)
 	# pied : fermer le résumé, hors du défilement (les ordres sont dans leur panneau)
 	ctx_foot = VBoxContainer.new()
-	ctx_foot.add_theme_constant_override("separation", UI.SP_2)
 	ctx.body.add_child(ctx_foot)
 	ctx.fit = func() -> float:
 		return ctx_box.get_combined_minimum_size().y + ctx_foot.get_combined_minimum_size().y + float(UI.SP_2)
@@ -2362,7 +2400,6 @@ func _build_orders(parent: Control) -> void:
 	orders.build("orders", "Ordres", Vector2i(1, -1), Vector2(10, y), Vector2(ORD_W, ORD_H), Vector2(240, 140), UI.GOLD.darkened(0.2))
 	orders.changed.connect(_on_panel_changed)
 	ord_box = _scroll(orders.body)
-	ord_box.add_theme_constant_override("separation", UI.SP_2)
 
 
 ## Bouton d'ordre : pleine largeur, icône à gauche ; grisé avec sa raison (_btn).
@@ -2466,6 +2503,15 @@ func _build_end(hud: Control) -> void:
 	turn_btn.custom_minimum_size = Vector2(260, 58)
 	turn_btn.add_theme_font_size_override("font_size", UI.FS_H2)
 	v.add_child(turn_btn)
+	turn_badge = _nowrap(_label("", "Badge"))
+	turn_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	turn_badge.visible = false
+	turn_btn.add_child(turn_badge)
+	# coin haut droit du bouton, à cheval sur son bord
+	turn_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
+	turn_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	turn_badge.offset_right = -8.0
+	turn_badge.offset_top = -10.0
 	v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	v.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -2975,18 +3021,21 @@ func _fit_heroes() -> void:
 	var vp := get_viewport_rect().size
 	var want_cols := clampi(_hero_n, 1, 4)
 	var want_w := want_cols * (cell + 6.0) + 32.0
-	if heroes_hud.psize.x < want_w and want_w <= vp.x * 0.3:
-		heroes_hud.psize.x = want_w
-	var cols := maxi(1, int((heroes_hud.psize.x - 28.0 - 10.0 + 6.0) / (cell + 6.0)))
+	var ch: Vector2 = heroes_hud.chosen()
+	if ch.x < want_w and want_w <= vp.x * 0.3:
+		ch.x = want_w
+	var cols := maxi(1, int((ch.x - 28.0 - 10.0 + 6.0) / (cell + 6.0)))
 	var rows := ceili(maxf(1.0, _hero_n) / cols)
 	var need := rows * (cell + 18.0) + (rows - 1) * 6.0 + 30.0 + 6.0 + 22.0
 	var cap := vp.y * 0.5
 	var hp: Vector2 = heroes_hud.position
 	var cp: Vector2 = ctx.position
-	if ctx.visible and cp.y > hp.y and cp.x < hp.x + heroes_hud.psize.x and hp.x < cp.x + ctx.size.x:
+	if ctx.visible and cp.y > hp.y and cp.x < hp.x + ch.x and hp.x < cp.x + ctx.size.x:
 		cap = minf(cap, maxf(cell + 18.0 + 58.0, cp.y - hp.y - 8.0))   # une rangée au moins
-	if need > heroes_hud.psize.y and heroes_hud.psize.y < cap:
-		heroes_hud.psize.y = minf(need, cap)
+	if need > ch.y and ch.y < cap:
+		ch.y = minf(need, cap)
+	if ch != heroes_hud.chosen():
+		heroes_hud.set_chosen(ch)
 	heroes_hud.place()
 
 
@@ -3002,6 +3051,10 @@ func _fill_end() -> void:
 			left.append("%d activation" % P.activ)
 	turn_hint.text = ("Reste : " + " · ".join(left)) if not left.is_empty() else ""
 	turn_hint.visible = not left.is_empty()
+	# pastille sur le bouton : ce qui reste, lisible même quand l'encart est replié
+	turn_badge.visible = not left.is_empty()
+	if turn_badge.visible:
+		turn_badge.text = ("reste %d Action%s" % [P.acts, "s" if P.acts > 1 else ""]) if P.acts > 0 else "reste 1 activation"
 	_turn_glow(not g.over and _my_turn() and not ai_running and left.is_empty())
 	_clear(todo_list)
 	var poss: Array = _possible() if not left.is_empty() else []
@@ -3171,7 +3224,6 @@ func _fill_province() -> void:
 		fpc.theme_type_variation = "ParchmentCard"
 		box.add_child(fpc)
 		var fs := VBoxContainer.new()
-		fs.add_theme_constant_override("separation", UI.SP_2)
 		fpc.add_child(fs)
 		fs.add_child(_label("Premiers pas", "ParchmentHeading"))
 		fs.add_child(_label("1. Origine : ta capitale. Recrute dans le panneau « Ordres », à droite (arrive au prochain tour).
@@ -3605,7 +3657,6 @@ func _fill_hero(h: Dictionary) -> void:
 		_section(obox, "Actions du héros")
 		obox.add_child(_label(_hero_cost_line(hid), "MutedLabel", UI.GOLD_HI if act else null))
 		var row := VBoxContainer.new()
-		row.add_theme_constant_override("separation", UI.SP_2)
 		obox.add_child(row)
 		var tag := _hero_tag(hid, 1)
 		row.add_child(_obtn("Se déplacer" + tag, "move", func(): mode = "hero_move"; mode_hero = hid; map.focus(h.prov, map.SEL_ZOOM); _refresh(), g.hero_move_reason(me, hid, -1), "1er déplacement : 3 provinces, puis 2. Choisis la destination sur la carte."))
@@ -4073,7 +4124,7 @@ func _run_ai() -> void:
 			await get_tree().create_timer(cfg.ai_pause).timeout
 		else:
 			await get_tree().process_frame
-		while dlg.visible:  # un événement ou la fin de partie attend une réponse
+		while is_instance_valid(dlg) and dlg.visible:  # un événement ou la fin de partie attend une réponse (dlg refait si l'écran est reconstruit)
 			await get_tree().process_frame
 	ai_running = false
 	ai_fast = false
@@ -4343,11 +4394,9 @@ func _save_houses(d: Dictionary) -> Array:
 func _build_net_card(parent: Node) -> void:
 	var v := _card(parent)
 	v.custom_minimum_size = Vector2(420, 0)
-	v.add_theme_constant_override("separation", UI.SP_2)
 	v.add_child(_label("À PLUSIEURS", "SectionLabel"))
 	# mise à jour proposée (dernière version publiée, ou celle d'un hôte plus récent)
 	var up := HBoxContainer.new()
-	up.add_theme_constant_override("separation", UI.SP_2)
 	var up_lbl := _label("", "BodyLabel", UI.GOLD_HI)
 	up_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	up.add_child(up_lbl)
@@ -4356,7 +4405,6 @@ func _build_net_card(parent: Node) -> void:
 	v.add_child(up)
 	v.add_child(_label("Jouer en ligne", "HeadingLabel"))
 	var nr := HBoxContainer.new()
-	nr.add_theme_constant_override("separation", UI.SP_2)
 	nr.add_child(_nowrap(_label("Ton nom", "MutedLabel")))
 	var nm := LineEdit.new()
 	nm.text = player_name
@@ -4369,12 +4417,10 @@ func _build_net_card(parent: Node) -> void:
 
 	# hors ligne : héberger, rejoindre, reprendre une sauvegarde
 	var off := VBoxContainer.new()
-	off.add_theme_constant_override("separation", UI.SP_2)
 	v.add_child(off)
 	var rc := ConfigFile.new()
 	if rc.load(RECONNECT_FILE) == OK and rc.get_value("last", "key", "") != "":
 		var rr := HBoxContainer.new()
-		rr.add_theme_constant_override("separation", UI.SP_2)
 		var rl := _label("Partie en ligne en cours", "BodyLabel", UI.GOLD_HI)
 		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rr.add_child(rl)
@@ -4385,7 +4431,6 @@ func _build_net_card(parent: Node) -> void:
 	intro.custom_minimum_size = Vector2(400, 0)
 	off.add_child(intro)
 	var hr := HBoxContainer.new()
-	hr.add_theme_constant_override("separation", UI.SP_2)
 	var port := LineEdit.new()
 	port.text = str(Net.PORT)
 	port.custom_minimum_size = Vector2(110, 0)
@@ -4396,7 +4441,6 @@ func _build_net_card(parent: Node) -> void:
 	hr.add_child(hb)
 	off.add_child(hr)
 	var jr := HBoxContainer.new()
-	jr.add_theme_constant_override("separation", UI.SP_2)
 	var addr := LineEdit.new()
 	addr.placeholder_text = "Lien de l'hôte (caringie://join/…)"
 	addr.secret = false
@@ -4414,7 +4458,6 @@ func _build_net_card(parent: Node) -> void:
 	off.add_child(HSeparator.new())
 	off.add_child(_label("Parties sauvegardées · seul ou en ligne", "HeadingLabel"))
 	var saves_box := VBoxContainer.new()
-	saves_box.add_theme_constant_override("separation", UI.SP_2)
 	off.add_child(saves_box)
 
 	# statut (erreurs hors ligne, état de la connexion en ligne)
@@ -4424,14 +4467,11 @@ func _build_net_card(parent: Node) -> void:
 
 	# en ligne : invitation, joueurs, discussion
 	var on := VBoxContainer.new()
-	on.add_theme_constant_override("separation", UI.SP_2)
 	v.add_child(on)
 	# invitation : une seule chose à partager, le lien (adresse brouillée, voir net.encode_code)
 	var cr := VBoxContainer.new()
-	cr.add_theme_constant_override("separation", UI.SP_2)
 	cr.add_child(_label("Lien d'invitation", "SectionLabel"))
 	var lr := HBoxContainer.new()
-	lr.add_theme_constant_override("separation", UI.SP_2)
 	cr.add_child(lr)
 	var code := LineEdit.new()
 	code.editable = false
@@ -4442,7 +4482,6 @@ func _build_net_card(parent: Node) -> void:
 	cp.icon = Icons.tex("copy", 18, UI.GOLD_INK)
 	lr.add_child(cp)
 	var ar := HBoxContainer.new()
-	ar.add_theme_constant_override("separation", UI.SP_2)
 	cr.add_child(ar)
 	var pub := LineEdit.new()
 	pub.placeholder_text = "Adresse du lien (facultatif : publique, Tailscale…)"
@@ -4477,7 +4516,6 @@ func _build_net_card(parent: Node) -> void:
 	chat.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
 	on.add_child(chat)
 	var sr := HBoxContainer.new()
-	sr.add_theme_constant_override("separation", UI.SP_2)
 	var say := LineEdit.new()
 	say.placeholder_text = "Écrire au salon…"
 	say.max_length = 300
@@ -4505,7 +4543,6 @@ func _fill_saves() -> void:
 		box.add_child(_label("Aucune. La partie s'enregistre à chaque tour ; en ligne, chaque joueur en reçoit une copie.", "MutedLabel"))
 	for d in saves.slice(0, 5):
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", UI.SP_2)
 		var names: Array = _save_houses(d).map(func(f): return D.FACTIONS[f].n)
 		var l := _label("Tour %d · %s\n%s" % [d.turn, ", ".join(names), str(d.at).left(16).replace("T", " ")], "BodyLabel")
 		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -4680,7 +4717,6 @@ func _fill_seats() -> void:
 		v.add_theme_constant_override("separation", UI.SP_1)
 		card.add_child(v)
 		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", UI.SP_2)
 		v.add_child(r)
 		var nm := _nowrap(_label(D.FACTIONS[f].n, "BodyLabel", UI.fac_text(Look.col(f))))
 		nm.custom_minimum_size = Vector2(96, 0)
@@ -4719,7 +4755,6 @@ func _fill_seats() -> void:
 			continue
 		# au lancement, si personne ne l'a prise
 		var r2 := HBoxContainer.new()
-		r2.add_theme_constant_override("separation", UI.SP_2)
 		v.add_child(r2)
 		var al := _nowrap(_label("Sans joueur au lancement :", "MutedLabel"))
 		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -5325,7 +5360,6 @@ func _fill_mj() -> void:
 	var facs: Array = D.FACTIONS.keys()
 	mj_box.add_child(_label("%s · à %s" % [pr.name, g.fname(pr.owner)], "BodyLabel", _fc(pr.owner)))
 	var orow := HBoxContainer.new()
-	orow.add_theme_constant_override("separation", UI.SP_2)
 	orow.add_child(_nowrap(_label("Donner à", "MutedLabel")))
 	var ob := OptionButton.new()
 	for f in facs:
@@ -5348,7 +5382,6 @@ func _fill_mj() -> void:
 	mj_box.add_child(arow)
 	for u in g.units_in(sel_prov):
 		var ur := HBoxContainer.new()
-		ur.add_theme_constant_override("separation", UI.SP_2)
 		var ul := _label("%s · %s%s" % [D.UNITS[u.type].s, g.fname(u.fac), " · désorganisée" if u.dis else ""], "BodyLabel", _fc(u.fac))
 		ul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ur.add_child(ul)
@@ -5357,7 +5390,6 @@ func _fill_mj() -> void:
 		mj_box.add_child(ur)
 	for h in g.heroes_in(sel_prov):
 		var hr := HBoxContainer.new()
-		hr.add_theme_constant_override("separation", UI.SP_2)
 		var hl := _label("%s · %d/%d PV" % [h.name, h.pv, g.max_pv(h)], "BodyLabel", _fc(h.fac))
 		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hr.add_child(hl)

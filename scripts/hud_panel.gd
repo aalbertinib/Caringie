@@ -54,7 +54,6 @@ func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vec
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	restyle()
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_2)
 	add_child(v)
 	header = HBoxContainer.new()
 	header.add_theme_constant_override("separation", UI.SP_1)
@@ -78,7 +77,6 @@ func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vec
 	header.add_child(extra)
 	header.add_child(_tool("✕", "Fermer (la barre du bas le rouvre)", func(): set_open(false)))
 	body = VBoxContainer.new()
-	body.add_theme_constant_override("separation", UI.SP_2)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(body)
 	# calque sans souris par-dessus le contenu ; la poignée y est ancrée au coin,
@@ -203,6 +201,19 @@ func _eff() -> Vector2:
 			var chrome := get_theme_stylebox("panel").get_minimum_size().y + header.get_combined_minimum_size().y + float(UI.SP_2)
 			e.y = clampf(n + chrome, min_sz.y, e.y)
 	return e
+
+
+## Taille choisie (avant les plafonds de l'écran) : en part de l'écran si le joueur l'a réglée.
+func chosen() -> Vector2:
+	return pfrac * _area() if pfrac != Vector2.ZERO else psize
+
+
+## Change la taille choisie (le panneau des héros grandit avec eux) ; garde la forme
+## « part de l'écran » si c'est celle du joueur.
+func set_chosen(v: Vector2) -> void:
+	psize = v
+	if pfrac != Vector2.ZERO:
+		pfrac = v / _area()
 
 
 ## Plus grande taille permise ici, jamais sous la taille minimale.
