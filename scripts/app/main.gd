@@ -97,6 +97,8 @@ var save_store := SaveStore.new(self)
 var journal_panel := JournalPanel.new(self)
 ## GameMasterPanel (scripts/ui/windows/game_master_panel.gd).
 var mj_panel := GameMasterPanel.new(self)
+## PlayersTable (scripts/ui/components/players_table.gd).
+var players_table := PlayersTable.new(self)
 ## Modes d'essai et de capture (--autotest, --shot…), voir scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
@@ -1942,7 +1944,7 @@ func _build_game_ui() -> void:
 	hud.add_child(layer)
 	end_ask = cfg.confirm_end
 	_build_topbar(hud)
-	_build_players(layer)
+	players_table.build(layer)
 	_build_alerts(hud)
 	_build_hero_bar(layer)
 	_build_ctx(layer)
@@ -2655,7 +2657,7 @@ func _refresh() -> void:
 	_net_push()
 	_fill_topbar()
 	_fill_hero_bar()
-	_fill_players()
+	players_table.fill()
 	_fill_end()
 	if _todo_menu and is_instance_valid(_todo_menu):
 		_todo_open()   # menu « Actions possibles » ouvert : à jour (fermé si ce n'est plus ton tour)
@@ -2983,17 +2985,6 @@ Reste : " + " · ".join(left) if not left.is_empty() else "") + "".join(poss.map
 ## possible ce tour (recruter, marcher, bataille, quête, Influence) ; un clic y mène.
 # --- Table des joueurs : sous la barre du haut, une puce par maison, dans l'ordre du tour ---
 
-var players_bar: HBoxContainer
-func _build_players(parent: Control) -> void:
-	players_bar = HBoxContainer.new()
-	players_bar.add_theme_constant_override("separation", UITheme.SP_1)
-	players_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(players_bar)
-	players_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
-	players_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	players_bar.offset_top = TOP_H + 2.0
-
-
 ## Nom du joueur d'une maison ("" : aucun joueur humain nommé).
 func _seat_name(pid: String) -> String:
 	for id in net.lobby:
@@ -3038,74 +3029,6 @@ func _owner_who(f: String) -> String:
 	return "%s %s [color=%s][b]%s[/b][/color]" % [Icons.img(who[1], 16, who[2]), pre, _hex(who[2]), who[0]]
 
 
-## Une puce par maison : son nom, qui la joue, à qui le tour (liseré d'or, ▶), déjà joué
-## ce tour (estompée), joueur déconnecté (en rouge). Clic : sa capitale sur la carte.
-func _fill_players() -> void:
-	if not is_instance_valid(players_bar) or g == null:
-		return
-	_clear(players_bar)
-	var cur: String = "" if g.over else g.cur_pid()
-	for i in g.order.size():
-		var pid: String = g.order[i]
-		var now := pid == cur
-		var done := not g.over and i < g.cur
-		var who := _seat_who(pid)
-		var chip := PanelContainer.new()
-		var sb := UITheme.box(Color(UITheme.SURFACE, 0.94), UITheme.R_CTRL, Vector4(10, 4, 10, 4), UITheme.GOLD_HI if now else UITheme.BORDER, 2 if now else 1)
-		sb.border_width_left = 4
-		sb.border_color = Look.col(pid) if not now else UITheme.GOLD_HI
-		chip.add_theme_stylebox_override("panel", sb)
-		chip.mouse_filter = Control.MOUSE_FILTER_STOP
-		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		chip.modulate.a = 0.62 if done else 1.0
-		var Q: Dictionary = g.players[pid]
-		chip.tooltip_text = "Ordre du tour : %d sur %d\n%s · %s\nPrestige %d · %d R · %d capitale(s)\n%s\nClic : sa capitale sur la carte" % [
-			i + 1, g.order.size(), g.fname(pid), who[0], Q.pr, Q.r, g.owned_capitals(pid).size(),
-			"Joue en ce moment" if now else ("A joué ce tour" if done else "Joue plus tard ce tour")]
-		chip.gui_input.connect(func(ev):
-			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				var cap: int = g.capital_of(pid)
-				if cap >= 0:
-					_select_prov(cap, true))
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		chip.add_child(v)
-		var top := Widgets.nowrap(Widgets.label("%d %s%s" % [i + 1, "▶ " if now else "· ", g.fname(pid)], "BodyLabel", UITheme.GOLD_HI if now else _fc(pid)))   # rang dans l'ordre du tour
-		top.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
-		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(top)
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", UITheme.SP_1)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(row)
-		var ic := TextureRect.new()
-		ic.texture = Icons.tex(who[1], 14, who[2])
-		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(ic)
-		var nm: String = who[0]
-		var wl := Widgets.nowrap(Widgets.label(nm if nm.length() <= 18 else nm.left(17) + "…", "MutedLabel", who[2]))
-		wl.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
-		wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(wl)
-		players_bar.add_child(chip)
-	# comme les alertes : pas pendant un ordre (bandeau de la carte) ni sous une fenêtre centrale
-	players_bar.visible = mode == "" and open_pop == "" and not (is_instance_valid(away_panel) and away_panel.visible)
-	players_bar.reset_size()
-	players_bar.offset_left = -players_bar.size.x / 2.0
-	players_bar.offset_right = players_bar.size.x / 2.0
-	if map:
-		map.banner_y = _below_players() - 2.0
-
-
-## Haut de ce qui se place sous la table des joueurs (alertes, bandeau de la carte).
-func _below_players() -> float:
-	if is_instance_valid(players_bar) and players_bar.visible and layer.visible:
-		return TOP_H + 2.0 + players_bar.size.y + UITheme.SP_1
-	return TOP_H + 2.0
-
-
 var menu_btn: Button   # barre du bas : ouvre le menu d'Échap (le tutoriel le montre)
 var alerts: HBoxContainer
 func _build_alerts(hud: Control) -> void:
@@ -3134,7 +3057,7 @@ Clic : y aller" % it[0]
 		alerts.add_child(b)
 	# pas pendant un ordre en cours (bandeau de la carte au même endroit) ni sous une fenêtre centrale
 	alerts.visible = not poss.is_empty() and mode == "" and open_pop == ""
-	alerts.offset_top = _below_players()
+	alerts.offset_top = players_table.bottom()
 	alerts.reset_size()
 	alerts.offset_left = -alerts.size.x / 2.0
 	alerts.offset_right = alerts.size.x / 2.0
