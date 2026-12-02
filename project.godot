@@ -17,6 +17,7 @@ run/main_scene="res://main.tscn"
 config/project_settings_override="user://engine.cfg"
 config/features=PackedStringArray("4.7")
 run/low_processor_mode=true
+run/flush_stdout_on_print=true
 boot_splash/bg_color=Color(0.05882353, 0.07058824, 0.09803922, 1)
 boot_splash/show_image=false
 config/icon="res://icon.svg"
@@ -26,6 +27,10 @@ config/windows_native_icon="res://icon.ico"
 
 update/repo="aalbertinib/Caringie"
 net/relay=""
+
+[debug]
+
+file_logging/max_log_files=20
 
 [display]
 
