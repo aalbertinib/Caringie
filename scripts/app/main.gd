@@ -81,14 +81,6 @@ var notif_seen := 0             # combien en avaient été vues à la dernière 
 var dock_btns := {}            # clé -> bouton à bascule de la barre du bas
 var layout_io := true          # lire et écrire LAYOUT_FILE (pas pendant --shot)
 # règles (mise en place et jeu)
-var rules_panel                # HudPanel
-var rules_btns: Array = []     # [Toutes les règles] + une par section
-var rules_search: LineEdit
-var rules_view: RichTextLabel
-var rules_nav: HBoxContainer   # ‹ section précédente · section suivante ›
-var rules_sel := -1            # -1 : toutes les sections
-var rules_focus := ""          # terme visé par le dernier clic sur une règle ("" : aucun)
-var rules_focus_hot := false   # son passage pulse encore
 var _focus_gen := 0
 var settings_panel             # HudPanel « Paramètres » (mise en place et jeu)
 var keys_panel                 # HudPanel « Raccourcis » (mise en place et jeu)
@@ -99,6 +91,8 @@ var cfg := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.7, "mute_music": false,
 	"anim": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true}
 const MUSIC := "res://assets/musics/kiravale-medieval-music-593694-free-of-rights-pixabay.mp3"
+## Fenêtre des règles (scripts/ui/windows/rules_window.gd).
+var rules_win := RulesWindow.new(self)
 ## Modes d'essai et de capture (--autotest, --shot…), voir scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
@@ -497,8 +491,8 @@ func _escape() -> void:
 	if quit_dlg.visible:
 		return
 	if g == null:
-		if rules_panel and rules_panel.visible:
-			rules_panel.visible = false
+		if rules_win.panel and rules_win.panel.visible:
+			rules_win.panel.visible = false
 		elif settings_panel and settings_panel.visible:
 			settings_panel.visible = false
 		elif keys_panel and keys_panel.visible:
@@ -559,7 +553,7 @@ func _on_menu(id: String) -> void:
 			sfx.play("close")
 		"rules":
 			if g == null:
-				_open_rules()
+				rules_win.open()
 			else:
 				_set_panel("rules", true)
 		"settings":
@@ -1296,7 +1290,7 @@ func _hintify(c: Control, key: String) -> Control:
 	var sec := _tip_sec(key)
 	c.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and sec != "":
-			_open_rules(sec, _tip_name(key)))
+			rules_win.open(sec, _tip_name(key)))
 	return c
 
 
@@ -1317,118 +1311,10 @@ func _on_rule_meta(meta) -> void:
 	if m.begins_with("regle:"):
 		var sec := _tip_sec(m.substr(6))
 		if sec != "":
-			_open_rules(sec, _tip_name(m.substr(6)))
+			rules_win.open(sec, _tip_name(m.substr(6)))
 
 
 # --- Règles -------------------------------------------------------------------
-
-## Fenêtre des règles (aide de jeu) : sections à gauche avec recherche, texte à
-## droite ; une section ou toutes. Ouverte depuis la mise en place et en jeu.
-func _build_rules(parent: Control, y := 0.0):
-	var p = HudPanel.new()
-	p.opaque = true
-	parent.add_child(p)
-	p.build("rules", "Règles", Vector2i(0, 0), Vector2(0, y), Vector2(940, 660), Vector2(560, 300), UITheme.GOLD)
-	p.title_lbl.theme_type_variation = "TitleLabel"
-	p.visible = false
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", UITheme.SP_4)
-	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	p.body.add_child(h)
-	var left := VBoxContainer.new()
-	left.custom_minimum_size = Vector2(230, 0)
-	h.add_child(left)
-	rules_search = LineEdit.new()
-	rules_search.placeholder_text = "Chercher : ravitailler, palier…"
-	rules_search.clear_button_enabled = true
-	rules_search.text_changed.connect(func(_t): rules_sel = -1; rules_focus = ""; _fill_rules())   # nouvelle recherche : toutes les sections trouvées
-	left.add_child(rules_search)
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	left.add_child(sc)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 0)
-	sc.add_child(list)
-	rules_btns = []
-	var secs := _rule_sections()
-	for i in range(-1, secs.size()):
-		var b := Button.new()
-		b.theme_type_variation = "FlatButton"
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.focus_mode = Control.FOCUS_NONE
-		b.toggle_mode = true   # la section affichée garde le fond « enfoncé »
-		b.add_theme_constant_override("h_separation", UITheme.SP_2)
-		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		b.text = "Toutes les règles" if i < 0 else secs[i].t
-		b.tooltip_text = "Toutes les sections à la suite" if i < 0 else secs[i].t + " — " + secs[i].sub
-		b.pressed.connect(func(): rules_sel = i; rules_focus = ""; _fill_rules())   # la recherche reste, surlignée dans la section
-		list.add_child(b)
-		rules_btns.append(b)
-	var right := VBoxContainer.new()
-	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", UITheme.SP_2)
-	h.add_child(right)
-	rules_view = RichTextLabel.new()
-	rules_view.bbcode_enabled = true
-	rules_view.selection_enabled = true
-	rules_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rules_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rules_view.add_theme_font_size_override("normal_font_size", UITheme.FS_BODY)
-	rules_view.add_theme_color_override("default_color", UITheme.TEXT)
-	rules_view.add_theme_constant_override("line_separation", 5)
-	rules_view.meta_clicked.connect(func(m):   # « sec:N » : liens de la vue d'ensemble
-		var s := str(m)
-		if s.begins_with("sec:"):
-			rules_sel = int(s.substr(4)); rules_focus = ""; _fill_rules())
-	right.add_child(rules_view)
-	# section précédente / suivante, quand une seule section est affichée
-	rules_nav = HBoxContainer.new()
-	rules_nav.add_theme_constant_override("separation", UITheme.SP_2)
-	right.add_child(rules_nav)
-	for d in [-1, 1]:
-		var nb := Button.new()
-		nb.theme_type_variation = "FlatButton"
-		nb.focus_mode = Control.FOCUS_NONE
-		nb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		nb.alignment = HORIZONTAL_ALIGNMENT_LEFT if d < 0 else HORIZONTAL_ALIGNMENT_RIGHT
-		nb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if d < 0 else HORIZONTAL_ALIGNMENT_RIGHT
-		nb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		nb.pressed.connect(func():
-			var n := _rule_sections().size()
-			rules_sel = clampi(rules_sel + d, 0, n - 1); rules_focus = ""; _fill_rules())
-		rules_nav.add_child(nb)
-	rules_panel = p
-	_fill_rules()
-	return p
-
-
-## Surligne q dans le texte d'une règle, hors des balises BBCode.
-func _mark(body: String, q: String) -> String:
-	if q.length() < 2:
-		return body
-	var out := ""
-	var tag := RegEx.create_from_string("(\\[[^\\]]*\\])")
-	var last := 0
-	for m in tag.search_all(body):
-		out += _mark_text(body.substr(last, m.get_start() - last), q) + m.get_string()
-		last = m.get_end()
-	return out + _mark_text(body.substr(last), q)
-
-
-func _mark_text(t: String, q: String) -> String:
-	var low := t.to_lower()
-	var out := ""
-	var i := 0
-	while true:
-		var j := low.find(q, i)
-		if j < 0:
-			break
-		out += t.substr(i, j - i) + "[bgcolor=%s][color=%s]%s[/color][/bgcolor]" % [_hex(UITheme.GOLD), _hex(UITheme.GOLD_INK), t.substr(j, q.length())]
-		i = j + q.length()
-	return out + t.substr(i)
-
 
 ## Icône de chaque section des règles (titre exact), et des sous-titres qui nomment une action.
 const RULE_ICONS := {
@@ -1441,167 +1327,6 @@ const RULE_ICONS := {
 	"Recruter": "recruit", "Déplacer": "move", "Ravitailler": "supply", "Duel": "duel",
 }
 
-
-## Nombre de fois où q paraît dans le texte d'une section (balises BBCode ôtées).
-func _rule_hits(s: Dictionary, q: String) -> int:
-	if q == "":
-		return 0
-	var tag := RegEx.create_from_string("\\[[^\\]]*\\]")
-	return tag.sub(s.t + " " + s.sub + " " + s.body, "", true).to_lower().count(q)
-
-
-## Met en forme une ligne du texte d'une règle (déjà passée par _mark) : sous-titres
-## « [b]Nom[/b] · détail », puces « • », sous-puces « – », lignes « [b]terme[/b] : … ».
-## Le « [b]terme » reste collé, _focus_rule le cherche ensuite.
-func _rule_line(line: String) -> String:
-	var gold := _hex(UITheme.GOLD)
-	var head := RegEx.create_from_string("^\\[b\\]([^\\[]+)\\[/b\\](?: · (.*))?$")
-	var m := head.search(line)
-	if m:   # sous-titre : icône, nom en serif doré, détail estompé
-		var nm := m.get_string(1)
-		var ic: String = Icons.img(RULE_ICONS[nm], 20, UITheme.GOLD) + " " if RULE_ICONS.has(nm) else ""
-		var det := "   [color=%s]%s[/color]" % [_hex(UITheme.MUTED), m.get_string(2)] if m.get_string(2) != "" else ""
-		return "%s[font_size=%d][color=%s][b]%s[/b][/color][/font_size]%s" % [ic, UITheme.FS_H3 + 1, _hex(UITheme.GOLD_HI), nm, det]
-	if line.begins_with("• "):
-		return "[color=%s]•[/color]  %s" % [gold, line.substr(2)]
-	if line.begins_with("    – "):
-		return "        [color=%s]–[/color]  %s" % [gold, line.substr(6)]
-	var term := RegEx.create_from_string("^\\[b\\]([^\\[]+)\\[/b\\] : ")
-	m = term.search(line)
-	if m:   # ligne de tableau : le terme en doré
-		return "[color=%s]▸[/color] [color=%s][b]%s[/b][/color] : %s" % [gold, _hex(UITheme.GOLD_HI), m.get_string(1), line.substr(m.get_end())]
-	return line
-
-
-func _fill_rules() -> void:
-	if rules_view == null:
-		return
-	var q := rules_search.text.strip_edges().to_lower()
-	var secs := _rule_sections()
-	var parts := []
-	var focus_par := -1
-	rules_search.right_icon = Icons.tex("search", 18, UITheme.MUTED)
-	for i in secs.size():
-		var s: Dictionary = secs[i]
-		var n := _rule_hits(s, q)
-		var hit: bool = n > 0
-		var col := UITheme.MUTED
-		if i == rules_sel:
-			col = UITheme.GOLD_HI
-		elif q != "":
-			col = UITheme.GOLD if hit else UITheme.FAINT
-		var b: Button = rules_btns[i + 1]
-		b.add_theme_color_override("font_color", col)
-		b.add_theme_color_override("font_hover_color", UITheme.GOLD_HI if hit or q == "" else UITheme.MUTED)
-		for st in ["font_pressed_color", "font_hover_pressed_color"]:
-			b.add_theme_color_override(st, UITheme.GOLD_HI)
-		b.icon = Icons.tex(RULE_ICONS.get(s.t, "rules"), 18, col)
-		b.text = s.t + ("  (%d)" % n if hit else "")
-		b.set_pressed_no_signal(i == rules_sel)
-		# une section choisie : elle seule (recherche surlignée) ; sinon toutes, ou celles trouvées
-		if rules_sel >= 0 and i != rules_sel:
-			continue
-		if rules_sel < 0 and q != "" and not hit:
-			continue
-		var lines := Array(_mark(Icons.rich(s.body), q).split("\n")).map(_rule_line)
-		var body := "\n".join(lines)
-		if i == rules_sel and rules_focus != "":
-			var fl := _focus_rule(body)
-			body = fl[0]
-			focus_par = fl[1] + 2 if fl[1] >= 0 else -1   # + la ligne du titre et le filet
-		var title: String = s.t
-		if rules_sel < 0:   # vue d'ensemble : le titre mène à sa section
-			title = "[url=sec:%d]%s[/url]" % [i, s.t]
-		parts.append("%s [font_size=%d][color=%s][b]%s[/b][/color][/font_size]   [color=%s]%s[/color]\n[hr color=#%s height=1 width=100%%]\n%s" % [
-			Icons.img(RULE_ICONS.get(s.t, "rules"), 26, UITheme.GOLD_HI), UITheme.FS_H1 - 2, _hex(UITheme.GOLD_HI), title,
-			_hex(UITheme.MUTED), s.sub, Color(UITheme.GOLD, 0.45).to_html(true), body])
-	rules_btns[0].add_theme_color_override("font_color", UITheme.GOLD_HI if rules_sel < 0 else UITheme.MUTED)
-	rules_btns[0].icon = Icons.tex("rules", 18, UITheme.GOLD_HI if rules_sel < 0 else UITheme.MUTED)
-	rules_btns[0].set_pressed_no_signal(rules_sel < 0)
-	rules_view.text = "\n\n\n".join(parts) if not parts.is_empty() else "%s  [color=%s]Aucune règle ne contient « %s ».[/color]" % [Icons.img("search", 18, UITheme.MUTED), _hex(UITheme.MUTED), q]
-	# section précédente / suivante
-	rules_nav.visible = rules_sel >= 0
-	if rules_sel >= 0:
-		for k in 2:
-			var nb: Button = rules_nav.get_child(k)
-			var j: int = rules_sel + (-1 if k == 0 else 1)
-			nb.disabled = j < 0 or j >= secs.size()
-			nb.text = "" if nb.disabled else secs[j].t
-			nb.icon = Icons.tex("prev" if k == 0 else "next", 18, UITheme.MUTED)
-			nb.modulate.a = 0.0 if nb.disabled else 1.0
-			nb.tooltip_text = "" if nb.disabled else ("Section précédente" if k == 0 else "Section suivante")
-	rules_view.scroll_to_line(0)
-	if focus_par > 0:   # le passage visé, un peu sous le haut de la vue
-		(func(): if is_instance_valid(rules_view): rules_view.scroll_to_paragraph(maxi(0, focus_par - 1))).call_deferred()
-
-
-## Règles ouvertes depuis un terme : sa ligne (« • [b]terme[/b] : … », sinon la première
-## qui le cite) sur fond doré, marquée ▶ ; elle pulse d'abord (rules_focus_hot), puis reste
-## teintée. Rend [texte, indice de la ligne dans la section (-1 : pas trouvée)].
-func _focus_rule(body: String) -> Array:
-	var lines := body.split("\n")
-	var tag := RegEx.create_from_string("\\[[^\\]]*\\]")
-	var want := rules_focus.to_lower()
-	var at := -1
-	for i in lines.size():
-		if lines[i].to_lower().contains("[b]" + want):
-			at = i
-			break
-	# sinon : la première ligne qui cite le terme, puis son mot le plus long (« palier »)
-	var tries := [want]
-	var desc: String = _term_index().get(rules_focus, [""])[0]   # sa définition (infobulle), si la section la reprend
-	if desc.length() >= 12:
-		tries.append(desc.left(28).to_lower())
-	var words: Array = Array(want.replace("'", " ").replace("(", " ").replace(")", " ").split(" ", false)).filter(func(w): return w.length() >= 5)
-	tries.append_array(words)   # dans l'ordre du terme : « palier » avant « influence »
-	for w in tries:
-		if at >= 0:
-			break
-		for i in lines.size():
-			if tag.sub(lines[i], "", true).to_lower().contains(w):
-				at = i
-				break
-	if at < 0:
-		return [body, -1]
-	var bg := Color(UITheme.GOLD, 0.28 if rules_focus_hot else 0.14)
-	var line: String = lines[at]
-	if rules_focus_hot:
-		line = "[pulse freq=1.4 color=#%s ease=-2.0]%s[/pulse]" % [UITheme.GOLD_HI.to_html(true).left(6) + "66", line]
-	lines[at] = "[bgcolor=#%s][color=%s]▶[/color] %s[/bgcolor]" % [bg.to_html(true), _hex(UITheme.GOLD_HI), line]
-	return ["\n".join(lines), at]
-
-
-## Ouvre les règles, sur une section (son titre) ou sur toutes.
-func _open_rules(title := "", focus := "") -> void:
-	if rules_panel == null:
-		return
-	rules_focus = focus
-	rules_focus_hot = focus != ""
-	_focus_gen += 1
-	if focus != "":   # l'éclat du passage visé s'apaise, le repère reste
-		var gen := _focus_gen
-		get_tree().create_timer(3.0).timeout.connect(func():
-			if gen == _focus_gen and rules_focus != "":
-				rules_focus_hot = false
-				_fill_rules())
-	rules_sel = -1
-	var secs := _rule_sections()
-	if focus != "":   # le terme a sa ligne « [b]terme[/b] : … » : aller à cette section-là
-		var where: String = _term_index().get(focus, ["", ""])[1]
-		if where != "":
-			title = where
-	for i in secs.size():
-		if secs[i].t == title:
-			rules_sel = i
-	rules_search.text = ""
-	if g != null and pops.has("rules"):
-		_open_pop("rules")
-	else:
-		rules_panel.visible = true
-	_fill_rules()
-
-
-# --- Paramètres ---------------------------------------------------------------
 
 ## Palette à poser avant de construire le thème : celle des réglages, ou --palette=nom
 ## (captures), sinon le parchemin.
@@ -1708,8 +1433,8 @@ func _apply_settings() -> void:
 			keys_panel.restyle()
 		if lic_panel:
 			lic_panel.restyle()
-		if rules_panel:
-			rules_panel.restyle()
+		if rules_win.panel:
+			rules_win.panel.restyle()
 
 
 ## Applique « Taille de l'interface », réduite s'il le faut pour que le canevas reste
@@ -2264,7 +1989,7 @@ func _tutorial_from_settings() -> void:
 
 func _reset_layout() -> void:
 	if g == null or ctx == null:
-		for p in [rules_panel, settings_panel, keys_panel, lic_panel]:
+		for p in [rules_win.panel, settings_panel, keys_panel, lic_panel]:
 			if p:
 				p.reset()
 		return
@@ -2354,7 +2079,7 @@ func _build_setup() -> void:
 	ver.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	eyebrow.add_child(ver)
 	for spec in [["tutorial", "Partie d'apprentissage", "Une partie en solo, guidée pas à pas par le tutoriel.", "", _learning_game],
-			["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): _open_rules()],
+			["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): rules_win.open()],
 			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "@p_settings", func(): settings_panel.set_open(not settings_panel.visible)],
 			["keys", "Raccourcis", "Touches et boutons de la souris de chaque commande, à changer.", "@p_keys", func(): keys_panel.set_open(not keys_panel.visible)],
 			["menu", "Menu", "Règles, paramètres, tutoriel, quitter le jeu.", "Échap", _open_menu]]:
@@ -2455,12 +2180,12 @@ func _build_setup() -> void:
 	v.add_child(start)
 	set_meta("start_btn", start)
 	_build_net_card(cols)
-	_build_rules(self)
+	rules_win.build(self)
 	_build_settings(self)
 	_build_keys(self)
 	_build_licences(self)
 	_pop_on_show(lic_panel)
-	_pop_on_show(rules_panel)
+	_pop_on_show(rules_win.panel)
 	_pop_on_show(settings_panel)
 	_pop_on_show(keys_panel)
 	if tuto:
@@ -2752,7 +2477,7 @@ func _build_game_ui() -> void:
 	away_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	away_panel.visible = false
 	mj_box = _build_pop(layer, "mj", "Maître du jeu") if is_mj else null
-	pops["rules"] = _build_rules(layer, TOP_H / 2.0)
+	pops["rules"] = rules_win.build(layer, TOP_H / 2.0)
 	pops["rules"].changed.connect(_on_panel_changed)
 	pops["settings"] = _build_settings(layer, TOP_H / 2.0)
 	pops["settings"].visible = false
@@ -4692,8 +4417,8 @@ func _run_action(id: String) -> bool:
 	if g == null:   # mise en place : règles, paramètres, sons
 		match id:
 			"p_rules":
-				if rules_panel:
-					rules_panel.set_open(not rules_panel.visible)
+				if rules_win.panel:
+					rules_win.panel.set_open(not rules_win.panel.visible)
 			"p_settings":
 				if settings_panel:
 					settings_panel.set_open(not settings_panel.visible)

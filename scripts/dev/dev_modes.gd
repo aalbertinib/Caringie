@@ -27,10 +27,10 @@ func shot() -> void:
 	main.house_btns["ceste"].button_pressed = true
 	await main.get_tree().process_frame
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_setup.png")
-	main._open_rules("Bataille")
+	main.rules_win.open("Bataille")
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_setup.png")
-	main.rules_panel.visible = false
+	main.rules_win.panel.visible = false
 	# fenêtre des sauvegardes, avec des lignes d'essai (aucun fichier touché) : deux cochées
 	var demo := []
 	for i in 7:
@@ -239,18 +239,18 @@ func shot() -> void:
 		main._open_pop(k)
 		await _wait_s(0.5)   # après l'apparition en fondu
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_%s.png" % k)
-	main._open_rules()
-	main.rules_search.text = "ravitaill"
-	main._fill_rules()
+	main.rules_win.open()
+	main.rules_win.search.text = "ravitaill"
+	main.rules_win.fill()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_search.png")
-	main.rules_btns[2].pressed.emit()   # une section choisie pendant la recherche : le texte et le surlignage restent
-	print("règles : section %d choisie, recherche « %s », surlignage %s" % [main.rules_sel, main.rules_search.text, main.rules_view.text.contains("[bgcolor=")])
+	main.rules_win.section_btns[2].pressed.emit()   # une section choisie pendant la recherche : le texte et le surlignage restent
+	print("règles : section %d choisie, recherche « %s », surlignage %s" % [main.rules_win.selected, main.rules_win.search.text, main.rules_win.view.text.contains("[bgcolor=")])
 	main._close_pop()
 	# clic sur un terme (comme _hintify) : la section, son passage marqué ▶ et pulsant
-	main._open_rules(main._tip_sec("palier"), main._tip_name("palier"))
+	main.rules_win.open(main._tip_sec("palier"), main._tip_name("palier"))
 	await _frames(4)
-	print("règles : terme « %s » marqué %s" % [main.rules_focus, main.rules_view.text.contains("[pulse")])
+	print("règles : terme « %s » marqué %s" % [main.rules_win.focus_term, main.rules_win.view.text.contains("[pulse")])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_focus.png")
 	main._close_pop()
 	# bataille : choix des compagnies engagées (une province à moi, 2 compagnies au moins, un ennemi)
