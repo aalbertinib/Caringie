@@ -8,13 +8,13 @@ extends RefCounted
 ## L'écran principal (thème, panneaux, sons).
 var main: Main
 var panel: HudPanel
-var section_btns: Array = []     # [Toutes les règles] + une par section
+var section_btns: Array = []   # [Toutes les règles] + une par section
 var search: LineEdit
 var view: RichTextLabel
-var nav: HBoxContainer   # ‹ section précédente · section suivante ›
-var selected := -1            # -1 : toutes les sections
+var nav: HBoxContainer         # ‹ section précédente · section suivante ›
+var selected := -1             # -1 : toutes les sections
 var focus_term := ""          # terme visé par le dernier clic sur une règle ("" : aucun)
-var focus_hot := false   # son passage pulse encore
+var focus_hot := false         # son passage pulse encore
 
 
 func _init(m: Main) -> void:

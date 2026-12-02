@@ -16,8 +16,8 @@ var set_btns := {}
 var gender_btns := {}
 var house_btns := {}
 var hint_lbl: Label
-var pick_mj := false      # en ligne : maître du jeu, sans maison
-var pick_ready := false   # client : prêt (l'hôte lance quand tous le sont)
+var pick_mj := false        # en ligne : maître du jeu, sans maison
+var pick_ready := false     # client : prêt (l'hôte lance quand tous le sont)
 
 
 func _init(m: Main) -> void:

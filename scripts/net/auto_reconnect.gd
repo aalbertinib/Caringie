@@ -15,8 +15,8 @@ var main: Main
 ## Client : de quoi revenir dans la partie en cours (un fichier par rôle sous --nettest-* :
 ## plusieurs clients d'essai sur une machine partagent user:// et se prendraient leurs clés)
 var file := "user://reconnect.cfg"
-var tries_left := 0       # essais de reconnexion automatique restants (0 : aucun en cours)
-var _gen := 0        # numéro de la série d'essais (un minuteur d'une série annulée ne fait rien)
+var tries_left := 0   # essais de reconnexion automatique restants (0 : aucun en cours)
+var _gen := 0         # numéro de la série d'essais (un minuteur d'une série annulée ne fait rien)
 
 
 func _init(m: Main) -> void:

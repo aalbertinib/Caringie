@@ -5,8 +5,8 @@ extends RefCounted
 
 ## L'écran principal.
 var main: Main
-var box: VBoxContainer      # écran de fin de partie (fenêtre centrale « end »)
-var reason := ""              # raison de la victoire, gardée pour l'écran de fin
+var box: VBoxContainer   # écran de fin de partie (fenêtre centrale « end »)
+var reason := ""         # raison de la victoire, gardée pour l'écran de fin
 
 
 func _init(m: Main) -> void:

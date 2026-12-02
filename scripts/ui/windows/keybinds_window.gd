@@ -8,12 +8,12 @@ extends RefCounted
 ## L'écran principal (panneaux, réglages, infobulles).
 var main: Main
 var panel: HudPanel        # HudPanel « Raccourcis » (mise en place et jeu)
-var box: VBoxContainer        # liste des raccourcis dans les Paramètres
-var tip_btns: Array = []         # boutons à icône dont l'infobulle cite un raccourci
+var box: VBoxContainer     # liste des raccourcis dans les Paramètres
+var tip_btns: Array = []   # boutons à icône dont l'infobulle cite un raccourci
 var capturing := ""            # action qui attend sa touche ("" : aucune)
-var _slot := -1               # liaison remplacée (-1 : ajoutée)
-var _mod := 0                 # modificateur tenu seul pendant la capture
-var _card: Control            # bulle « appuie sur une touche »
+var _slot := -1            # liaison remplacée (-1 : ajoutée)
+var _mod := 0              # modificateur tenu seul pendant la capture
+var _card: Control         # bulle « appuie sur une touche »
 
 
 func _init(m: Main) -> void:
