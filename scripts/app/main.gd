@@ -98,6 +98,8 @@ var rules_win := RulesWindow.new(self)
 var lobby_card := LobbyCard.new(self)
 ## AutoReconnect (scripts/net/auto_reconnect.gd).
 var reconnect := AutoReconnect.new(self)
+## SaveStore (scripts/app/save_store.gd).
+var save_store := SaveStore.new(self)
 ## Modes d'essai et de capture (--autotest, --shot…), voir scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
@@ -165,7 +167,6 @@ var waiting := {}         # maison -> nom de son joueur déconnecté : partie su
 var away_panel: PanelContainer   # bandeau « partie suspendue » (choix du meneur)
 var away_box: VBoxContainer
 var game_id := ""         # nom du fichier de sauvegarde
-var _saved_turn := -1
 var resume_data := {}     # sauvegarde à reprendre ({} : nouvelle partie)
 var away := {}            # hôte : maisons reprises par l'ordinateur au départ de leur joueur
 var mj_box: VBoxContainer
@@ -277,7 +278,7 @@ func _ready() -> void:
 	net.act_received.connect(_on_net_act)
 	net.peer_lost.connect(_on_peer_lost)
 	net.closed.connect(_on_net_closed)
-	net.save_received.connect(_on_save_received)
+	net.save_received.connect(save_store.on_save_received)
 	net.peer_back.connect(_on_peer_back)
 	net.key_received.connect(reconnect.on_key_received)
 	net.chat_changed.connect(lobby_card.fill_chat)
@@ -381,9 +382,9 @@ func _build_overlay() -> void:
 	saves_menu = SavesMenu.new()
 	saves_menu.fx = fx
 	ov_root.add_child(saves_menu)
-	saves_menu.load_solo.connect(func(d): _load_from_menu(d, "solo"))
-	saves_menu.load_host.connect(func(d): _load_from_menu(d, "host"))
-	saves_menu.delete_files.connect(_delete_saves)
+	saves_menu.load_solo.connect(func(d): save_store.load_from_menu(d, "solo"))
+	saves_menu.load_host.connect(func(d): save_store.load_from_menu(d, "host"))
+	saves_menu.delete_files.connect(save_store.delete_files)
 	quit_dlg = ConfirmationDialog.new()
 	quit_dlg.min_size = Vector2i(460, 0)
 	quit_dlg.confirmed.connect(_do_quit)
@@ -567,9 +568,9 @@ func _on_menu(id: String) -> void:
 			else:
 				_start_tutorial()
 		"saves":
-			_open_saves()
+			save_store.open_window()
 		"save":
-			var err := _save_game()
+			var err := save_store.save_game()
 			_snack(err if err != "" else "Partie enregistrée (tour %d)." % g.turn, "error" if err != "" else "ok")
 		"main", "quit":
 			_ask_quit(id)
@@ -600,7 +601,7 @@ func _ask_quit(what: String) -> void:
 
 func _do_quit() -> void:
 	if g != null and net.role != "client" and not g.over and game_id != "" and settings_io:
-		_save_game()
+		save_store.save_game()
 	if _quit_action == "quit":
 		get_tree().quit()
 		return
@@ -612,7 +613,7 @@ func _do_quit() -> void:
 	if _quit_action == "load" and not _pending_load.is_empty():
 		var pl := _pending_load
 		_pending_load = {}
-		_resume_save(pl.d, pl.how)
+		save_store.resume(pl.d, pl.how)
 
 
 # --- Tutoriel -----------------------------------------------------------------
@@ -1847,7 +1848,7 @@ func _start_game() -> void:
 			if claimed.has(h.fac):
 				Look.genders[h.id] = picks[claimed[h.fac]].genders.get(h.type, "m")
 		game_id = "%s_%06x" % [Time.get_datetime_string_from_system(false, false).replace(":", "").replace("T", "-"), randi() & 0xffffff]
-		_saved_turn = -1
+		save_store.saved_turn = -1
 	else:
 		var d: Dictionary = resume_data
 		g = Game.new()
@@ -1859,7 +1860,7 @@ func _start_game() -> void:
 		Look.sets = Dictionary(d.sets).duplicate()
 		Look.genders = Dictionary(d.genders).duplicate()
 		game_id = d.id
-		_saved_turn = g.turn
+		save_store.saved_turn = g.turn
 		g.log_msg("Partie reprise au tour %d." % g.turn, "", -1, "turn")
 	ctrl = {}
 	for pid in g.order:
@@ -2714,7 +2715,7 @@ func _refresh() -> void:
 	elif _recap_flash_on:
 		map.flash = {}
 		_recap_flash_on = false
-	_autosave()
+	save_store.autosave()
 	_net_push()
 	_fill_topbar()
 	_fill_hero_bar()
@@ -4340,7 +4341,7 @@ func _fill_info() -> void:
 		info_box.add_child(Widgets.label("L'hôte enregistre la partie à chaque tour ; vous en recevez une copie pour pouvoir la reprendre vous-même.", "MutedLabel"))
 	else:
 		var sv := Widgets.btn("Sauvegarder maintenant", func():
-			var err := _save_game()
+			var err := save_store.save_game()
 			_toast({"title": "Sauvegarde", "text": err if err != "" else "Partie enregistrée%s." % (" ; chaque joueur en a reçu une copie" if net.in_game else ""), "kind": "info", "prov": -1}),
 			"", "La partie s'enregistre aussi d'elle-même à chaque tour.")
 		info_box.add_child(sv)
@@ -5037,81 +5038,6 @@ func _save_houses(d: Dictionary) -> Array:
 
 # --- Salon : cadre de droite de la mise en place --------------------------------
 
-func _open_saves() -> void:
-	menu.close()
-	saves_menu.open(_save_rows())
-	sfx.play("open")
-
-
-## Lignes de la fenêtre : toutes les sauvegardes, avec ce qui empêche de les reprendre.
-func _save_rows() -> Array:
-	var out := []
-	for d in _list_saves(true):
-		if d.get("bad", false):
-			out.append({"file": d.file, "title": "Fichier illisible · " + d.file,
-				"sub": "modifié %s · abîmé ou d'un format inconnu : on ne peut que le supprimer" % lobby_card.save_when(d.at),
-				"over": false, "bad": true, "current": false, "solo_reason": "", "host_reason": "", "d": d})
-			continue
-		var over: bool = d.state.get("over", false)
-		var current: bool = g != null and d.id == game_id
-		var solo := ""
-		var host := ""
-		if current:
-			solo = "C'est la partie en cours."
-			host = solo
-		elif g == null and net.is_online():
-			host = "Quittez d'abord le salon en ligne."
-			if net.role == "client":
-				solo = host
-		var sub := lobby_card.save_when(d.at) + (" · terminée" if over else " · en cours")
-		if current:
-			sub += " · la partie que vous jouez"
-		out.append({"file": d.file, "title": lobby_card.save_title(d), "sub": sub, "over": over, "bad": false, "current": current,
-			"solo_reason": solo, "host_reason": host, "d": d, "details": lobby_card.save_details(d)})
-	return out
-
-
-## Reprendre depuis la fenêtre : en pleine partie, on la quitte d'abord (enregistrée).
-func _load_from_menu(d: Dictionary, how: String) -> void:
-	saves_menu.close()
-	if g == null:
-		_resume_save(d, how)
-		return
-	_pending_load = {"d": d, "how": how}
-	_ask_quit("load")
-
-
-func _resume_save(d: Dictionary, how: String) -> void:
-	if how == "host":
-		_resume_host(d)
-	else:
-		_resume_solo(d)
-
-
-## Efface des sauvegardes (noms de fichier de SAVE_DIR), puis met les listes à jour.
-func _delete_saves(files: Array) -> void:
-	var n := 0
-	var fail := 0
-	for file in files:
-		if not (file is String and file.is_valid_filename() and file.ends_with(".save")):
-			continue
-		if DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_DIR + file)) == OK:
-			n += 1
-			if resume_data.get("file", "") == file:
-				resume_data = {}
-		else:
-			fail += 1
-	if fail > 0:
-		_snack("%d sauvegarde%s n'a pas pu être effacée." % [fail, "s" if fail > 1 else ""] if fail == 1 else "%d sauvegardes n'ont pas pu être effacées." % fail, "error")
-	elif n > 0:
-		_snack("%d sauvegarde%s supprimée%s." % [n, "s" if n > 1 else "", "s" if n > 1 else ""], "ok")
-	if saves_menu.is_open():
-		saves_menu.refresh(_save_rows())
-	if g == null:
-		lobby_card.fill_saves()
-		_setup_check()
-
-
 ## Versions incompatibles (net.gd). Celui qui a le jeu le plus ancien se met à jour :
 ## vers la version de l'autre au moins, jamais vers une plus ancienne.
 func _on_version_refused(upgrade: String, v: String) -> void:
@@ -5202,103 +5128,7 @@ func _register_link() -> void:
 
 # --- Sauvegardes ----------------------------------------------------------------
 
-const SAVE_DIR := "user://saves/"
 
-
-## Seul ou hôte : à chaque nouveau tour.
-func _autosave() -> void:
-	if net.role == "client" or g == null or g.over or g.turn == _saved_turn or game_id == "":
-		return
-	var targs := OS.get_cmdline_user_args()
-	if "--shot" in targs or "--shot-sizes" in targs:   # captures d'écran : pas de sauvegarde dans la liste du joueur
-		return
-	_saved_turn = g.turn
-	_save_game()
-
-
-## Enregistre la partie ; en ligne, chaque joueur en reçoit une copie.
-func _save_game() -> String:
-	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
-	var st: Dictionary = g.to_state()
-	st.popups = []
-	var d := {"v": 1, "id": game_id, "at": Time.get_datetime_string_from_system(false, true), "turn": g.turn,
-		"state": st, "seed": g.rng.seed, "rng": g.rng.state, "sets": Look.sets.duplicate(),
-		"genders": Look.genders.duplicate(), "ctrl": ctrl.duplicate(),
-		"names": seat_names.duplicate(), "mj": mj_name, "online": net.role == "host" and net.in_game,
-		"version": Version.current(), "sum": _save_summary()}
-	var file := game_id + ".save"
-	var f := FileAccess.open_compressed(SAVE_DIR + file, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
-	if f == null:
-		return "Sauvegarde impossible (%s)." % error_string(FileAccess.get_open_error())
-	f.store_var(d)
-	f.close()
-	if net.role == "host" and net.in_game:
-		net.send_save(file, FileAccess.get_file_as_bytes(SAVE_DIR + file))
-	return ""
-
-
-## Résumé gardé dans la sauvegarde (la fenêtre des sauvegardes le montre sans recharger
-## la partie) : par maison, Prestige, Richesses, capitales et compagnies.
-func _save_summary() -> Dictionary:
-	var out := {}
-	for pid in g.order:
-		var P: Dictionary = g.players[pid]
-		out[pid] = {"pr": P.pr, "r": P.r, "caps": g.owned_capitals(pid).size(), "units": g.own_units(pid).size()}
-	return out
-
-
-## Client : seule la sauvegarde de la partie en cours est acceptée ; un hôte ne peut
-## pas écraser les autres parties de ce joueur.
-func _on_save_received(file: String, data: PackedByteArray) -> void:
-	if net.role != "client" or game_id == "" or file != game_id + ".save":
-		return
-	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
-	var f := FileAccess.open(SAVE_DIR + file, FileAccess.WRITE)
-	if f != null:
-		f.store_buffer(data)
-
-
-## Décalage de l'heure locale (s) : les dates de fichier sont en UTC.
-func _utc_offset() -> int:
-	return int(Time.get_time_zone_from_system().get("bias", 0)) * 60
-
-
-func _read_save(file: String) -> Dictionary:
-	var f := FileAccess.open_compressed(SAVE_DIR + file, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
-	if f == null:
-		return {}
-	var d = f.get_var()
-	# tout ce que la liste et la fenêtre des sauvegardes lisent sans vérifier ; sinon « illisible »
-	if not (d is Dictionary and d.get("state") is Dictionary and d.has("id") and d.get("turn") is int
-			and d.get("ctrl") is Dictionary and d.get("at") is String and d.state.get("order") is Array):
-		return {}
-	var known := func(f): return f is String and GameData.FACTIONS.has(f)
-	if not (Array(d.state.order).all(known) and d.ctrl.keys().all(known)):
-		return {}
-	return d
-
-
-## Parties pas finies, la plus récente d'abord. every : aussi les terminées, et les
-## fichiers illisibles ({file, bad, at}) pour qu'on puisse les supprimer.
-func _list_saves(every := false) -> Array:
-	var out := []
-	if not DirAccess.dir_exists_absolute(SAVE_DIR):
-		return out
-	for file in DirAccess.get_files_at(SAVE_DIR):
-		if file.ends_with(".save"):
-			var d := _read_save(file)
-			if d.is_empty():
-				if every:
-					var mt := FileAccess.get_modified_time(SAVE_DIR + file)
-					out.append({"file": file, "bad": true, "at": Time.get_datetime_string_from_unix_time(mt + _utc_offset())})
-			elif every or not d.state.get("over", false):
-				d["file"] = file
-				out.append(d)
-	out.sort_custom(func(a, b): return str(a.at) > str(b.at))
-	return out
-
-
-# --- Hôte : état envoyé aux clients ----------------------------------------------
 
 ## Envoie l'état à chaque client s'il a changé, avec les messages qui le concernent.
 func _net_push(force := false) -> void:
