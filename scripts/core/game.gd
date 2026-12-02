@@ -20,7 +20,7 @@ var ether_prov := -1
 var logs: Array = []
 const LOG_MAX := 400    # entrées gardées au journal (les plus récentes d'abord)
 ## Entrées ajoutées au journal par cette instance (pas dans l'état ni la sauvegarde) :
-## l'hôte en ligne n'envoie à chaque client que les entrées nouvelles (main._net_push).
+## l'hôte en ligne n'envoie à chaque client que les entrées nouvelles (main.net_sync.push).
 var log_seq := 0
 var popups: Array = []  # {title, text, kind, prov} à montrer au joueur humain
 var next_id := 1

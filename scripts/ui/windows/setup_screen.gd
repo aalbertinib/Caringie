@@ -35,8 +35,8 @@ func build() -> void:
 	gender_btns = {}
 	house_btns = {}
 	main.lobby_card.ui = {}
-	main._net_sent = {}
-	main.net_wait = false
+	main.net_sync._pick_sent = {}
+	main.net_sync.waiting_host = false
 	main.resume_data = {}
 	pick_mj = false
 	pick_ready = false
@@ -234,7 +234,7 @@ func check() -> void:
 			missing.append(hint)
 		if not missing.is_empty():
 			pick_ready = false
-		main._net_send_pick()
+		main.net_sync.send_pick()
 		if main.net.role == "client":
 			b.text = "Je ne suis plus prêt" if pick_ready else "Je suis prêt"
 			if missing.is_empty():

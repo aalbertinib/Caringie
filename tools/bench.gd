@@ -38,7 +38,7 @@ func _state_stats(t, turns: int) -> void:
 	var z := raw.compress(FileAccess.COMPRESSION_ZSTD)
 	var d_z := _us(t0)
 	var logs_b := var_to_bytes(t.logs).size()
-	# envoi réseau à un client déjà servi (main._net_push) : propriétaires seuls, 3 entrées nouvelles
+	# envoi réseau à un client déjà servi (main.net_sync.push) : propriétaires seuls, 3 entrées nouvelles
 	var c := st.duplicate()
 	c.erase("logs")
 	c["logs_add"] = t.logs.slice(0, 3)

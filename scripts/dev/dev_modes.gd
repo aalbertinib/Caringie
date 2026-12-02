@@ -919,7 +919,7 @@ func nettest(kind: String, addr: String) -> void:
 			print("nettest host : toujours au tour %d après 4 s d'attente (%s)" % [main.g.turn, "figée" if main.g.turn == t1 else "PAS figée"])
 			main._lead_decide(main.waiting.keys()[0], "ai")
 			continue
-		if main.is_mj and not mj_done and not main.net_wait:
+		if main.is_mj and not mj_done and not main.net_sync.waiting_host:
 			mj_done = true
 			main.mj_panel.send("mj_edit", ["res", ["ceste", "r", 5]])
 			main.mj_panel.send("mj_edit", ["add_unit", ["levee", "contus", main.g.capital_of("contus")]])
@@ -941,7 +941,7 @@ func nettest(kind: String, addr: String) -> void:
 				return
 			print("nettest rejoin : revenu au tour %d, maison %s jouée par %s" % [main.g.turn, main.home, main.ctrl.get(main.home, "?")])
 			continue
-		if main._my_turn() and not main.ai_running and not main.net_wait:
+		if main._my_turn() and not main.ai_running and not main.net_sync.waiting_host:
 			mine += 1
 			main._act("recruit", [main._my_capital(), "dhuir"])
 			main._refresh()
