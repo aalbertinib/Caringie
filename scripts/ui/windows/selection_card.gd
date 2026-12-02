@@ -21,6 +21,7 @@ var hero_id := -1
 var orders_box: VBoxContainer
 ## Entrée du journal la plus récente à la fin de mon tour : le résumé part de là.
 var recap_since = null
+var steps_fold := -1         # « Premiers pas » : -1 selon le tour (déplié au 1er seulement), 0 déplié, 1 replié
 var recap: Array = []   # entrées du journal des autres maisons depuis mon dernier tour
 
 
@@ -77,8 +78,8 @@ func _fill_sel() -> void:
 			return
 		kind = "prov"
 	if kind == "hero":
-		var h: Dictionary = main.g.hero(hero_id)
-		if not h.is_empty() and h.fac == main.me:
+		var h: Dictionary = main.game.hero(hero_id)
+		if not h.is_empty() and h.fac == main.acting_house:
 			panel.title_lbl.text = "Héros · %s" % h.name
 			_fill_hero(h)
 			return
@@ -90,11 +91,11 @@ func _fill_sel() -> void:
 func unit_line(u: Dictionary) -> String:
 	var ut: Dictionary = GameData.UNITS[u.type]
 	var s := "%s  ·  Att %d  Déf %d" % [ut.s, ut.a, ut.d]
-	if u.fac != main.me and main.g.ctrl(u.fac) == main.me:
-		s += "  ·  allié %s" % main.g.fname(u.fac)
+	if u.fac != main.acting_house and main.game.ctrl(u.fac) == main.acting_house:
+		s += "  ·  allié %s" % main.game.fname(u.fac)
 	if u.dis:
 		s += "  ·  désorganisée"
-	if main.g.ctrl(u.fac) == main.me:
+	if main.game.ctrl(u.fac) == main.acting_house:
 		s += "  ·  %d/2 dépl." % u.moves
 	return s
 
@@ -104,11 +105,11 @@ func _fill_province() -> void:
 	if main.sel_prov < 0:
 		box.add_child(Widgets.label("Cliquez sur une province de la carte.", "MutedLabel"))
 		return
-	var folded: bool = main._steps_fold == 1 or (main._steps_fold == -1 and main.g.turn > 1)
-	if main.cfg.first_steps and main.g.turn <= 3 and main._my_turn() and folded:
+	var folded: bool = steps_fold == 1 or (steps_fold == -1 and main.game.turn > 1)
+	if main.settings.first_steps and main.game.turn <= 3 and main._my_turn() and folded:
 		# replié (par le joueur, ou d'office après le premier tour) : une ligne, la province d'abord
-		box.add_child(Widgets.btn("Premiers pas ›", func(): main._steps_fold = 0; main._refresh(), "", "Déplier les gestes de base", "FlatButton"))
-	elif main.cfg.first_steps and main.g.turn <= 3 and main._my_turn():
+		box.add_child(Widgets.btn("Premiers pas ›", func(): steps_fold = 0; main._refresh(), "", "Déplier les gestes de base", "FlatButton"))
+	elif main.settings.first_steps and main.game.turn <= 3 and main._my_turn():
 		var fpc := PanelContainer.new()
 		fpc.theme_type_variation = "ParchmentCard"
 		box.add_child(fpc)
@@ -119,37 +120,37 @@ func _fill_province() -> void:
 		var ft := Widgets.label("Premiers pas", "ParchmentHeading")
 		ft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fh.add_child(ft)
-		var fold := Widgets.btn("▴", func(): main._steps_fold = 1; main._refresh(), "", "Replier « Premiers pas » (une ligne les rouvre)", "ParchmentButton")   # flèche seule : la colonne est étroite
+		var fold := Widgets.btn("▴", func(): steps_fold = 1; main._refresh(), "", "Replier « Premiers pas » (une ligne les rouvre)", "ParchmentButton")   # flèche seule : la colonne est étroite
 		fold.focus_mode = Control.FOCUS_NONE
 		fh.add_child(fold)
 		fs.add_child(Widgets.label("1. %s : votre capitale. Recrutez plus bas dans cette colonne (la compagnie arrive au tour suivant).
 2. Cochez des compagnies ici, cliquez sur « Déplacer » juste en dessous, puis sur une province en vert. %s : la prochaine compagnie qui peut marcher.
 3. Un portrait de héros ouvre ses actions ; sa première action l'active.
-4. %s : fin du tour. %s annule une action sans dé. Échap : main.menu (tutoriel complet)." % [Keybinds.first_label("main.home"), Keybinds.first_label("next_ready"), Keybinds.first_label("end_turn"), Keybinds.first_label("undo")], "ParchmentLabel"))
+4. %s : fin du tour. %s annule une action sans dé. Échap : menu (tutoriel complet)." % [Keybinds.first_label("home"), Keybinds.first_label("next_ready"), Keybinds.first_label("end_turn"), Keybinds.first_label("undo")], "ParchmentLabel"))
 		var fr := HBoxContainer.new()
 		fs.add_child(fr)
 		fr.add_child(main._wrap_btn(Widgets.btn("Compris, ne plus montrer", func(): main._set_cfg("first_steps", false); main._refresh(), "", "", "ParchmentButton")))
-	var p: Dictionary = main.g.provinces[main.sel_prov]
-	var reg: Dictionary = main.g.regions[p.region]
+	var p: Dictionary = main.game.provinces[main.sel_prov]
+	var reg: Dictionary = main.game.regions[p.region]
 	var head := Widgets.card(box, Look.col(p.owner))
 	main._faction_title(head, p.owner, "%s%s" % [p.name, "  ·  capitale" if p.capital else ""])
-	var st: String = main.g.status(main.sel_prov, main.me)
-	head.add_child(main._rich("Région %s  ·  [color=%s]%s[/color]  ·  %s  ·  %s" % [reg.name, main._hex(main._fc(p.owner)), main.g.fname(p.owner), main._bbh(st, st), main._bbh("rapporte", "r") + " " + Icons.res("R", "%d R" % p.inc)]))
+	var st: String = main.game.status(main.sel_prov, main.acting_house)
+	head.add_child(main._rich("Région %s  ·  [color=%s]%s[/color]  ·  %s  ·  %s" % [reg.name, main._hex(main._fc(p.owner)), main.game.fname(p.owner), main._bbh(st, st), main._bbh("rapporte", "r") + " " + Icons.res("R", "%d R" % p.inc)]))
 	head.add_child(main._rich(main._owner_who(p.owner)))
-	for q in main.g.quests:
+	for q in main.game.quests:
 		if q.kind == "prov" and not q.closed and q.prov == main.sel_prov:
 			head.add_child(Widgets.label("Quête ici : il faut un %s et 2 actions de héros." % GameData.HERO_TYPES[q.req].n, "BodyLabel", UITheme.GOLD_HI))
-	if main.g.ether_prov == main.sel_prov:
+	if main.game.ether_prov == main.sel_prov:
 		head.add_child(main._rich("[color=%s]Émanation d'Éther : un héros sur place peut, pour 1 action, gagner[/color] %s [color=%s]ou[/color] %s." % [main._hex(UITheme.ETHER), Icons.res("R", "3 R"), main._hex(UITheme.ETHER), Icons.res("palier", "+2 paliers")]))
 
 	# compagnies et héros présents
-	var here: Array = main.g.units_in(main.sel_prov)
+	var here: Array = main.game.units_in(main.sel_prov)
 	Widgets.section(box, "Compagnies")
 	if here.is_empty():
 		box.add_child(Widgets.label("Aucune.", "MutedLabel"))
 	var mine := false
 	for u in here:
-		if main.g.ctrl(u.fac) == main.me:
+		if main.game.ctrl(u.fac) == main.acting_house:
 			mine = true
 			var cb := CheckBox.new()
 			cb.text = unit_line(u)
@@ -163,8 +164,8 @@ func _fill_province() -> void:
 				main._refresh())  # en déplacement, la portée suit la sélection
 			box.add_child(cb)
 		else:
-			box.add_child(main._hintify(Widgets.label("%s  ·  %s" % [main.g.fname(u.fac), unit_line(u)], "BodyLabel", main._fc(u.fac)), u.type))
-	var own_here: Array = here.filter(func(u): return main.g.ctrl(u.fac) == main.me)
+			box.add_child(main._hintify(Widgets.label("%s  ·  %s" % [main.game.fname(u.fac), unit_line(u)], "BodyLabel", main._fc(u.fac)), u.type))
+	var own_here: Array = here.filter(func(u): return main.game.ctrl(u.fac) == main.acting_house)
 	if own_here.size() > 1 and main._my_turn():
 		var all_on := own_here.all(func(u): return main.sel_units.has(u.id))
 		box.add_child(Widgets.btn("Tout décocher" if all_on else "Tout cocher", func():
@@ -172,12 +173,12 @@ func _fill_province() -> void:
 				if all_on: main.sel_units.erase(u.id)
 				else: main.sel_units[u.id] = true
 			main._refresh(), "", "", "FlatButton"))
-	var hs: Array = main.g.heroes_in(main.sel_prov)
+	var hs: Array = main.game.heroes_in(main.sel_prov)
 	if not hs.is_empty():
 		Widgets.section(box, "Héros")
 		for h in hs:
-			var line := "◆ %s  ·  %s  ·  Comb %d  ·  PV %d/%d" % [h.name, main.g.fname(h.fac), main.g.comb(h), h.pv, main.g.max_pv(h)]
-			if h.fac == main.me:
+			var line := "◆ %s  ·  %s  ·  Comb %d  ·  PV %d/%d" % [h.name, main.game.fname(h.fac), main.game.comb(h), h.pv, main.game.max_pv(h)]
+			if h.fac == main.acting_house:
 				var b := Widgets.btn(line, main._show_hero.bind(h.id), "", "Ouvrir sa fiche", "FlatButton")
 				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 				main._wrap_btn(b)
@@ -199,39 +200,39 @@ func _fill_province() -> void:
 		if main.mode == "move":
 			row.append(main._obtn("Annuler le déplacement", "close", func(): main._cancel_mode(); main._refresh(), "", "Échap ou clic droit"))
 		else:
-			var r: String = main.g.move_reason(main.me, ids, -1)
-			var left: int = main.g.move_budget_left()
-			var txt := "Déplacer (%d)" % ids.size() + (" · 1 action" if main.g.move_needs_new_order(ids) else " · ordre en cours, reste %d" % left)
+			var r: String = main.game.move_reason(main.acting_house, ids, -1)
+			var left: int = main.game.move_budget_left()
+			var txt := "Déplacer (%d)" % ids.size() + (" · 1 action" if main.game.move_needs_new_order(ids) else " · ordre en cours, reste %d" % left)
 			row.append(main._obtn(txt, "move", main._begin_move, r, main._tip("move"), "PrimaryButton" if r == "" else ""))
-		var rt: Array = main.g.resupply_targets(main.me, main.sel_prov)
+		var rt: Array = main.game.resupply_targets(main.acting_house, main.sel_prov)
 		if not rt.is_empty():
-			row.append(main._obtn("Ravitailler %d (%d R)" % [rt.size(), 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov]); main._refresh(), main.g.resupply_reason(main.me, main.sel_prov), main._tip("supply")))
+			row.append(main._obtn("Ravitailler %d (%d R)" % [rt.size(), 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov]); main._refresh(), main.game.resupply_reason(main.acting_house, main.sel_prov), main._tip("supply")))
 		for b in row:
 			foot.add_child(b)
 		Widgets.why(foot, row)
-		if not main.g.battle_targets(main.me, main.sel_prov).is_empty():
+		if not main.game.battle_targets(main.acting_house, main.sel_prov).is_empty():
 			Widgets.section(foot, "Bataille")
 			foot.add_child(Widgets.label("Engagées : %s." % ("les %d cochées" % main.sel_units.size() if not main.sel_units.is_empty() else "toutes vos compagnies ici (aucune n'est cochée)"), "MutedLabel"))
-		for t in main.g.battle_targets(main.me, main.sel_prov):
-			var od: Dictionary = main.g.battle_odds(main.me, main.sel_prov, main.sel_units.keys(), t)
-			var att := main._obtn("Attaquer %s  ·  %d %% de victoire" % [main.g.fname(t), od.win * 10], "attack", main._attack.bind(t), main.g.battle_reason(main.me, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "DangerButton")
+		for t in main.game.battle_targets(main.acting_house, main.sel_prov):
+			var od: Dictionary = main.game.battle_odds(main.acting_house, main.sel_prov, main.sel_units.keys(), t)
+			var att := main._obtn("Attaquer %s  ·  %d %% de victoire" % [main.game.fname(t), od.win * 10], "attack", main._attack.bind(t), main.game.battle_reason(main.acting_house, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "DangerButton")
 			foot.add_child(att)
 			Widgets.why(foot, [att])
-			var ol := Widgets.label("Contre %s : %s · survol : le calcul" % [main.g.fname(t), _odds_text(od)], "MutedLabel")
+			var ol := Widgets.label("Contre %s : %s · survol : le calcul" % [main.game.fname(t), _odds_text(od)], "MutedLabel")
 			ol.tooltip_text = odds_detail(od)
 			ol.mouse_filter = Control.MOUSE_FILTER_STOP
 			ol.mouse_default_cursor_shape = Control.CURSOR_HELP
 			box.add_child(ol)
-	if p.capital and p.owner == main.me:
+	if p.capital and p.owner == main.acting_house:
 		Widgets.section(foot, "Recruter · arrive au prochain tour")
 		var rr := []
 		for t in GameData.RECRUITABLE:
 			var ut: Dictionary = GameData.UNITS[t]
-			rr.append(main._obtn("%s · %d R  (%d/%d en jeu)" % [ut.s, ut.c, main.g.count_type(main.me, t), main.g.type_limit(main.me, t)], "recruit", func(): main._act("recruit", [main.sel_prov, t]); main._refresh(), main.g.recruit_reason(main.me, main.sel_prov, t), "En jeu : %d/%d\n\n%s" % [main.g.count_type(main.me, t), main.g.type_limit(main.me, t), main._tip(t)]))
+			rr.append(main._obtn("%s · %d R  (%d/%d en jeu)" % [ut.s, ut.c, main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t)], "recruit", func(): main._act("recruit", [main.sel_prov, t]); main._refresh(), main.game.recruit_reason(main.acting_house, main.sel_prov, t), "En jeu : %d/%d\n\n%s" % [main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t), main._tip(t)]))
 		for b in rr:
 			foot.add_child(b)
 		Widgets.why(foot, rr)
-		var pend: Array = main.g.players[main.me].pending
+		var pend: Array = main.game.players[main.acting_house].pending
 		if not pend.is_empty():
 			box.add_child(Widgets.label("En route : " + ", ".join(pend.map(func(x): return GameData.UNITS[x.type].s)), "MutedLabel"))
 
@@ -239,10 +240,10 @@ func _fill_province() -> void:
 ## Début de mon tour : les entrées du journal des autres depuis la fin du précédent.
 func build_recap() -> void:
 	recap = []
-	for l in main.g.logs:
+	for l in main.game.logs:
 		if l == recap_since:
 			break
-		if l.k in RECAP_SKIP or l.f == main.me:
+		if l.k in RECAP_SKIP or l.f == main.acting_house:
 			continue
 		recap.push_front(l)
 	recap_since = null
@@ -251,7 +252,7 @@ func build_recap() -> void:
 	if recap.is_empty():
 		return
 	kind = "recap"
-	if main.open_pop == "":
+	if main.open_center_window == "":
 		panel.set_open(true)
 	else:
 		main._ctx_by_pop = true
@@ -278,8 +279,8 @@ func recap_go(p: int) -> void:
 ## les faits marquants (clic : la province) ; en or, ce qui te touche.
 func _fill_recap() -> void:
 	var box := content_box
-	var mine_name: String = main.g.fname(main.me)
-	var houses: Array = main.g.order.filter(func(f): return f != main.me) + [""]
+	var mine_name: String = main.game.fname(main.acting_house)
+	var houses: Array = main.game.order.filter(func(f): return f != main.acting_house) + [""]
 	for f in houses:
 		var ls: Array = recap.filter(func(l): return l.f == f)
 		if ls.is_empty():
@@ -291,7 +292,7 @@ func _fill_recap() -> void:
 		for k in n:
 			parts.append("%d %s" % [n[k], RECAP_NOUN.get(k, k)])
 		var card := Widgets.card(box, Look.col(f) if f != "" else UITheme.GOLD)
-		card.add_child(Widgets.label(main.g.fname(f) if f != "" else "Événements", "HeadingLabel", main._fc(f) if f != "" else UITheme.GOLD_HI))
+		card.add_child(Widgets.label(main.game.fname(f) if f != "" else "Événements", "HeadingLabel", main._fc(f) if f != "" else UITheme.GOLD_HI))
 		card.add_child(Widgets.label(" · ".join(parts), "MutedLabel"))
 		for l in ls:
 			if not l.k in RECAP_SHOW and not mine_name in l.m:
@@ -353,27 +354,27 @@ func odds_detail(od: Dictionary) -> String:
 
 ## Comment le pourcentage d'un duel est obtenu : les 36 paires de D6.
 func _duel_detail(hid: int, tid: int) -> String:
-	var od: Dictionary = main.g.duel_odds(hid, tid)
+	var od: Dictionary = main.game.duel_odds(hid, tid)
 	var cb := func(x: Dictionary) -> String:
-		return "%s : Combativité %d (%s %d%s)" % [x.name, main.g.comb(x), GameData.HERO_TYPES[x.type].n, GameData.HERO_TYPES[x.type].c, (" + %d de quête" % x.cb) if x.cb > 0 else ""]
+		return "%s : Combativité %d (%s %d%s)" % [x.name, main.game.comb(x), GameData.HERO_TYPES[x.type].n, GameData.HERO_TYPES[x.type].c, (" + %d de quête" % x.cb) if x.cb > 0 else ""]
 	var pc := func(x: int) -> String: return "%d sur 36 = %d %%" % [x, roundi(x * 100.0 / 36.0)]
 	return "\n".join([
 		"Calcul : chaque héros lance 1D6 + sa Combativité ; on compte les 36 paires de dés possibles.",
-		cb.call(main.g.hero(hid)), cb.call(main.g.hero(tid)),
+		cb.call(main.game.hero(hid)), cb.call(main.game.hero(tid)),
 		"• Gagner (vous menez de 4 ou plus) : %s, dont de 7 ou plus (−2 PV et recul adverse) %s" % [pc.call(od.win1 + od.win2), pc.call(od.win2)],
 		"• Écart de 0 à 3 (−1 PV chacun) : %s" % pc.call(od.both),
 		"• Perdre (il mène de 4 ou plus) : %s, dont de 7 ou plus %s" % [pc.call(od.lose1 + od.lose2), pc.call(od.lose2)]])
 
 
 func _duel_text(hid: int, tid: int) -> String:
-	var o: Dictionary = main.g.duel_odds(hid, tid)
+	var o: Dictionary = main.game.duel_odds(hid, tid)
 	var pc := func(x: int) -> int: return roundi(x * 100.0 / 36.0)
 	return "Gagner %d %% (dont adversaire −2 PV et recul %d %%) · les deux −1 PV %d %% · perdre %d %% (dont −2 PV %d %%)" % [pc.call(o.win1 + o.win2), pc.call(o.win2), pc.call(o.both), pc.call(o.lose1 + o.lose2), pc.call(o.lose2)]
 
 
 ## Prix d'une action du héros, ajouté au texte du bouton.
 func hero_tag(hid: int, need: int) -> String:
-	match main.g.hero_cost(main.me, hid):
+	match main.game.hero_cost(main.acting_house, hid):
 		"action":
 			return "  ·  %d action%s" % [need, "s" if need > 1 else ""]
 		"free":
@@ -383,16 +384,16 @@ func hero_tag(hid: int, need: int) -> String:
 
 ## Ce que coûtera la prochaine action du héros, en une phrase.
 func _hero_cost_line(hid: int) -> String:
-	var P: Dictionary = main.g.players[main.me]
+	var P: Dictionary = main.game.players[main.acting_house]
 	var other := ""
-	if main.g.active_hero >= 0 and main.g.active_hero != hid and main.g.hap > 0:
-		other = " Cela termine l'activation de %s." % main.g.hero(main.g.active_hero).name
-	match main.g.hero_cost(main.me, hid):
+	if main.game.active_hero >= 0 and main.game.active_hero != hid and main.game.hap > 0:
+		other = " Cela termine l'activation de %s." % main.game.hero(main.game.active_hero).name
+	match main.game.hero_cost(main.acting_house, hid):
 		"action":
-			return "Activé : %d action%s de héros restante%s." % [main.g.hap, "s" if main.g.hap > 1 else "", "s" if main.g.hap > 1 else ""]
+			return "Activé : %d action%s de héros restante%s." % [main.game.hap, "s" if main.game.hap > 1 else "", "s" if main.game.hap > 1 else ""]
 		"free":
 			return "Sa première action l'active : activation gratuite (%d restante), puis 2 actions de suite.%s" % [P.activ, other]
-	var r: String = main.g.activate_reason(main.me, hid)
+	var r: String = main.game.activate_reason(main.acting_house, hid)
 	if r != "":
 		return r
 	return "Sa première action l'active contre 1 Action d'Autorité, puis 2 actions de suite.%s" % other
@@ -403,66 +404,66 @@ func _hero_cost_line(hid: int) -> String:
 func _fill_hero(h: Dictionary) -> void:
 	var box := content_box
 	var hid: int = h.id
-	var act: bool = main.g.active_hero == hid and main.g.hap > 0
-	var card := Widgets.card(box, UITheme.GOLD if act else Look.col(main.me))
+	var act: bool = main.game.active_hero == hid and main.game.hap > 0
+	var card := Widgets.card(box, UITheme.GOLD if act else Look.col(main.acting_house))
 	var top := HBoxContainer.new()
 	card.add_child(top)
 	var nm := Widgets.label(h.name, "TitleLabel", UITheme.GOLD_HI if act else UITheme.TEXT)   # passe à la ligne : colonne étroite
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nm)
 	if act:
-		card.add_child(Widgets.label("ACTIVÉ · %d action(s)" % main.g.hap, "SectionLabel", UITheme.GOLD_HI))
-	card.add_child(main._rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main._bbh("Comb %d" % main.g.comb(h), "comb"), main._bbh("PV %d/%d" % [h.pv, main.g.max_pv(h)], "pv"), main._bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.g.provinces[h.prov].name]))
+		card.add_child(Widgets.label("ACTIVÉ · %d action(s)" % main.game.hap, "SectionLabel", UITheme.GOLD_HI))
+	card.add_child(main._rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main._bbh("Comb %d" % main.game.comb(h), "comb"), main._bbh("PV %d/%d" % [h.pv, main.game.max_pv(h)], "pv"), main._bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.game.provinces[h.prov].name]))
 	if main._my_turn():
 		var obox := orders_box
 		Widgets.section(obox, "Actions du héros")
-		obox.add_child(Widgets.label(_hero_cost_line(hid), "MutedLabel", UITheme.GOLD_HI if act else null))
+		obox.add_child(Widgets.label(_hero_cost_line(hid), "MutedLabel", Widgets.color_if(act, UITheme.GOLD_HI)))
 		var row := VBoxContainer.new()
 		obox.add_child(row)
 		var tag := hero_tag(hid, 1)
-		row.add_child(main._obtn("Se déplacer" + tag, "move", func(): main.mode = "hero_move"; main.mode_hero = hid; main.map.focus(h.prov, main.map.SEL_ZOOM); main._refresh(), main.g.hero_move_reason(main.me, hid, -1), "1er déplacement : 3 provinces, puis 2. Choisissez la destination sur la carte."))
-		if not main.g.quest_here(h).is_empty():
-			var qr: String = main.g.quest_reason(main.me, hid)
+		row.add_child(main._obtn("Se déplacer" + tag, "move", func(): main.mode = "hero_move"; main.mode_hero = hid; main.map.focus(h.prov, main.map.SEL_ZOOM); main._refresh(), main.game.hero_move_reason(main.acting_house, hid, -1), "1er déplacement : 3 provinces, puis 2. Choisissez la destination sur la carte."))
+		if not main.game.quest_here(h).is_empty():
+			var qr: String = main.game.quest_reason(main.acting_house, hid)
 			var qtag := hero_tag(hid, 2)
 			row.add_child(main._obtn("Quête +1 Comb" + qtag, "quest", func(): main._act("do_quest", [hid, "cb"]); main._refresh(), qr, "La quête prend les 2 actions d'une activation."))
 			row.add_child(main._obtn("Quête +1 PV" + qtag, "quest", func(): main._act("do_quest", [hid, "pv"]); main._refresh(), qr, "La quête prend les 2 actions d'une activation."))
 		else:
-			row.add_child(main._obtn("Quête", "quest", func(): pass, main.g.quest_reason(main.me, hid)))
+			row.add_child(main._obtn("Quête", "quest", func(): pass, main.game.quest_reason(main.acting_house, hid)))
 		var at_cap := false
-		for f in main.g.alive:
-			if main.g.alive[f] and main.g.capital_of(f) == h.prov:
+		for f in main.game.alive:
+			if main.game.alive[f] and main.game.capital_of(f) == h.prov:
 				at_cap = true
-				row.add_child(main._obtn("Influence %s (%d R)%s" % [main.g.fname(f), main.g.infl_cost(main.me, f), tag], "influence", func(): main._act("influence", [f, hid]); main._refresh(), main.g.influence_reason(main.me, f, hid)))
+				row.add_child(main._obtn("Influence %s (%d R)%s" % [main.game.fname(f), main.game.infl_cost(main.acting_house, f), tag], "influence", func(): main._act("influence", [f, hid]); main._refresh(), main.game.influence_reason(main.acting_house, f, hid)))
 		if not at_cap:
 			# la capitale neutre la plus proche : la raison du moteur dit où aller
-			var dm: Dictionary = main.g.dist_map(h.prov)
+			var dm: Dictionary = main.game.dist_map(h.prov)
 			var near := ""
-			for f in main.g.alive:
-				if main.g.alive[f] and (near == "" or dm.get(main.g.capital_of(f), 99) < dm.get(main.g.capital_of(near), 99)):
+			for f in main.game.alive:
+				if main.game.alive[f] and (near == "" or dm.get(main.game.capital_of(f), 99) < dm.get(main.game.capital_of(near), 99)):
 					near = f
 			if near != "":
-				row.add_child(main._obtn("Influence", "influence", func(): pass, main.g.influence_reason(main.me, near, hid)))
-		if main.g.ether_prov >= 0 and main.g.ether_prov != h.prov:
-			row.add_child(main._obtn("Éther", "ether", func(): pass, main.g.ether_reason(main.me, hid)))
-		if main.g.duel_targets(h).is_empty():
-			row.add_child(main._obtn("Duel", "duel", func(): pass, main.g.duel_reason(main.me, hid, -1, false)))
-		if main.g.ether_prov == h.prov:
-			row.add_child(main._obtn("Éther : 3 R" + tag, "ether", func(): main._act("ether", [hid, "r"]); main._refresh(), main.g.ether_reason(main.me, hid)))
-			for f in main.g.alive:   # les maisons que le moteur accepte (ether_reason) ; Influence au maximum : sans objet
-				if main.g.ether_reason(main.me, hid, f) == "" and main.g.players[main.me].inf[f] < 10:
-					row.add_child(main._obtn("Éther : +2 %s%s" % [main.g.fname(f), tag], "ether", func(): main._act("ether", [hid, f]); main._refresh(), ""))
-		for o in main.g.duel_targets(h):
-			row.add_child(main._obtn("Duel : %s (Comb %d)%s" % [o.name, main.g.comb(o), tag], "duel", func(): main._act("duel", [hid, o.id, false]); main._refresh(), main.g.duel_reason(main.me, hid, o.id, false), "Chacun lance 1D6 + Combativité. Écart de 0 à 3 : −1 PV chacun ; de 4 à 6 : −1 PV au perdant ; 7 ou plus : −2 PV au perdant, qui recule.\n\n" + _duel_detail(hid, o.id), "DangerButton"))
+				row.add_child(main._obtn("Influence", "influence", func(): pass, main.game.influence_reason(main.acting_house, near, hid)))
+		if main.game.ether_prov >= 0 and main.game.ether_prov != h.prov:
+			row.add_child(main._obtn("Éther", "ether", func(): pass, main.game.ether_reason(main.acting_house, hid)))
+		if main.game.duel_targets(h).is_empty():
+			row.add_child(main._obtn("Duel", "duel", func(): pass, main.game.duel_reason(main.acting_house, hid, -1, false)))
+		if main.game.ether_prov == h.prov:
+			row.add_child(main._obtn("Éther : 3 R" + tag, "ether", func(): main._act("ether", [hid, "r"]); main._refresh(), main.game.ether_reason(main.acting_house, hid)))
+			for f in main.game.alive:   # les maisons que le moteur accepte (ether_reason) ; Influence au maximum : sans objet
+				if main.game.ether_reason(main.acting_house, hid, f) == "" and main.game.players[main.acting_house].inf[f] < 10:
+					row.add_child(main._obtn("Éther : +2 %s%s" % [main.game.fname(f), tag], "ether", func(): main._act("ether", [hid, f]); main._refresh(), ""))
+		for o in main.game.duel_targets(h):
+			row.add_child(main._obtn("Duel : %s (Comb %d)%s" % [o.name, main.game.comb(o), tag], "duel", func(): main._act("duel", [hid, o.id, false]); main._refresh(), main.game.duel_reason(main.acting_house, hid, o.id, false), "Chacun lance 1D6 + Combativité. Écart de 0 à 3 : −1 PV chacun ; de 4 à 6 : −1 PV au perdant ; 7 ou plus : −2 PV au perdant, qui recule.\n\n" + _duel_detail(hid, o.id), "DangerButton"))
 			if h.type == "cha":
-				row.add_child(main._obtn("Défi gratuit : %s" % o.name, "duel", func(): main._act("duel", [hid, o.id, true]); main._refresh(), main.g.duel_reason(main.me, hid, o.id, true), "1 duel gratuit par tour, sans activation.", "DangerButton"))
+				row.add_child(main._obtn("Défi gratuit : %s" % o.name, "duel", func(): main._act("duel", [hid, o.id, true]); main._refresh(), main.game.duel_reason(main.acting_house, hid, o.id, true), "1 duel gratuit par tour, sans activation.", "DangerButton"))
 		if act:
 			row.add_child(main._obtn("Terminer l'activation", "check", func(): main._act("close_orders"); main.mode = ""; main._refresh(), "", "Rend la main sans utiliser l'action qui reste", "FlatButton"))
 		Widgets.why(obox, row.get_children())
-		for o in main.g.duel_targets(h):
+		for o in main.game.duel_targets(h):
 			var dl := Widgets.label("Contre %s : %s · survol : le calcul" % [o.name, _duel_text(hid, o.id)], "MutedLabel")
 			dl.tooltip_text = _duel_detail(hid, o.id)
 			dl.mouse_filter = Control.MOUSE_FILTER_STOP
 			dl.mouse_default_cursor_shape = Control.CURSOR_HELP
 			box.add_child(dl)
 	box.add_child(Widgets.label("1 activation gratuite par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine.", "MutedLabel"))
-	box.add_child(main._wrap_btn(Widgets.btn("Voir la province (%s)" % main.g.provinces[h.prov].name, main._select_prov.bind(h.prov, true), "", "", "FlatButton")))
+	box.add_child(main._wrap_btn(Widgets.btn("Voir la province (%s)" % main.game.provinces[h.prov].name, main._select_prov.bind(h.prov, true), "", "", "FlatButton")))

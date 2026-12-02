@@ -35,12 +35,12 @@ func build(parent: Control) -> void:
 
 func fill() -> void:
 	main._clear(grid)
-	var mine: Array = main.g.heroes.filter(func(x): return x.fac == main.me)
+	var mine: Array = main.game.heroes.filter(func(x): return x.fac == main.acting_house)
 	if mine.size() != _shown_count:
 		_shown_count = mine.size()
 		fit()
 	for h in mine:
-		var act: bool = main.g.active_hero == h.id and main.g.hap > 0
+		var act: bool = main.game.active_hero == h.id and main.game.hap > 0
 		var shown: bool = main.sel_card.panel.visible and main.sel_card.kind == "hero" and main.sel_card.hero_id == h.id
 		var pc := PanelContainer.new()
 		pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.94), 8, Vector4(4, 4, 4, 4), UITheme.GOLD if act or shown else UITheme.BORDER, 2 if act or shown else 1))
@@ -52,15 +52,15 @@ func fill() -> void:
 		b.theme_type_variation = "FlatButton"
 		b.icon = Look.hero_tex(h)
 		b.expand_icon = true
-		b.custom_minimum_size = Vector2(main.cfg.portrait, main.cfg.portrait)
+		b.custom_minimum_size = Vector2(main.settings.portrait, main.settings.portrait)
 		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = "%s · Comb %d · PV %d/%d · à %s%s\nClic : sa fiche et ses actions." % [h.name, main.g.comb(h), h.pv, main.g.max_pv(h), main.g.provinces[h.prov].name, "\nACTIVÉ : %d action(s)" % main.g.hap if act else ""]
+		b.tooltip_text = "%s · Comb %d · PV %d/%d · à %s%s\nClic : sa fiche et ses actions." % [h.name, main.game.comb(h), h.pv, main.game.max_pv(h), main.game.provinces[h.prov].name, "\nACTIVÉ : %d action(s)" % main.game.hap if act else ""]
 		b.pressed.connect(main._show_hero.bind(h.id))
 		v.add_child(b)
-		var pv := Widgets.nowrap(Widgets.label(("● %d act." % main.g.hap) if act else "PV %d/%d" % [h.pv, main.g.max_pv(h)], "MutedLabel", UITheme.GOLD_HI if act else (UITheme.DANGER if h.pv < main.g.max_pv(h) else null)))
+		var pv := Widgets.nowrap(Widgets.label(("● %d act." % main.game.hap) if act else "PV %d/%d" % [h.pv, main.game.max_pv(h)], "MutedLabel", UITheme.GOLD_HI if act else Widgets.color_if(h.pv < main.game.max_pv(h), UITheme.DANGER)))
 		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pv.add_theme_font_size_override("font_size", 12)
-		pv.custom_minimum_size = Vector2(main.cfg.portrait, 0)
+		pv.custom_minimum_size = Vector2(main.settings.portrait, 0)
 		v.add_child(pv)
 
 
@@ -68,7 +68,7 @@ func fill() -> void:
 ## largeur (4 colonnes au plus), puis en hauteur, sans descendre sur la carte de
 ## la sélection quand elle est dessous ; au-delà, il défile. Il ne rapetisse pas tout seul.
 func fit() -> void:
-	var cell: float = main.cfg.portrait + 8.0
+	var cell: float = main.settings.portrait + 8.0
 	var vp := main.get_viewport_rect().size
 	var want_cols := clampi(_shown_count, 1, 4)
 	var want_w := want_cols * (cell + 6.0) + 32.0

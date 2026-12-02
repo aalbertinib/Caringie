@@ -9,7 +9,7 @@ extends Node
 ## tools/trailer/make_videos.sh. Affichage seulement : pilote main.gd comme --shot ;
 ## rien n'est lu ni écrit dans user://.
 ##
-## Les maisons jouent par l'IA, qui tire ses hasards de g.rng : un tour peut être joué
+## Les maisons jouent par l'IA, qui tire ses hasards de game.rng : un tour peut être joué
 ## hors champ, repris (état et rng remis), puis rejoué devant la caméra déjà en place.
 const SEED := 4242
 const HOUSE := "ceste"
@@ -37,13 +37,13 @@ func _init(main: Main) -> void:
 func run(kind: String) -> void:
 	seed(SEED)
 	m.layout_io = false
-	m.cfg.anim = true
-	m.cfg.voices = true
-	m.cfg.first_steps = false
-	m.cfg.tutorial_ask = false
-	m.cfg.confirm_end = false
-	m.cfg.follow_sel = true
-	m.cfg.toast = 4.0
+	m.settings.anim = true
+	m.settings.voices = true
+	m.settings.first_steps = false
+	m.settings.tutorial_ask = false
+	m.settings.confirm_end = false
+	m.settings.follow_sel = true
+	m.settings.toast = 4.0
 	m._set_cfg("scale_mode", "fit")   # canevas 1600×900 agrandi à la taille de la vidéo
 	_build_overlay()
 	await _frames(2)
@@ -62,11 +62,11 @@ func _bande() -> void:
 	m.setup.pick_house = HOUSE
 	m.setup.pick_heroes = {"str": true, "cha": true}
 	m.setup.house_btns[HOUSE].button_pressed = true
-	m.cfg.ai_pause = 0.0
+	m.settings.ai_pause = 0.0
 	m.ai_fast = true
 	m._start_game()
-	await _until(func(): return m.g != null and m.g.is_human_turn() and not m.ai_running)
-	m.g.humans[m.me] = false   # toutes les maisons jouées par l'ordinateur
+	await _until(func(): return m.game != null and m.game.is_human_turn() and not m.ai_running)
+	m.game.humans[m.acting_house] = false   # toutes les maisons jouées par l'ordinateur
 	_fast_turns(4)
 	_ui(false)
 	await _frames(2)
@@ -124,8 +124,8 @@ func _bande() -> void:
 	await _film(["conquest"], 3.2, 2.0, "", false)
 	_cut()
 	_ui(true)
-	m.dlg.hide()
-	m.g._win(m.me, "%s monte sur le trône d'Almyr." % m.g.fname(m.me))
+	m.popup_dlg.hide()
+	m.game._win(m.acting_house, "%s monte sur le trône d'Almyr." % m.game.fname(m.acting_house))
 	m._refresh()
 	await _wait(3.2)
 	# 10 · titre, court, sur la carte
@@ -143,7 +143,7 @@ func _bande() -> void:
 # --- Présentation -------------------------------------------------------------
 
 func _demo() -> void:
-	m.cfg.ai_pause = 0.6
+	m.settings.ai_pause = 0.6
 	print("TRIM 0.000")
 	_chapter("Caringie · présentation du jeu")
 	await _wait(1.2)
@@ -161,7 +161,7 @@ func _demo() -> void:
 	# dés de l'ordre du tour
 	_cut()
 	m.dice_test = true
-	m.cfg.dice = "auto"
+	m.settings.dice = "auto"
 	m._start_game()
 	_chapter("L'ordre du tour")
 	_lower("Chaque maison lance un dé : la plus haute commence.", 4.0)
@@ -170,9 +170,9 @@ func _demo() -> void:
 	await _wait(2.0)
 	m.dice_table.close(true)
 	_lower("Les maisons sans joueur sont jouées par l'ordinateur.", 3.0)
-	await _until(func(): return m.g != null and m.g.is_human_turn() and not m.ai_running)
-	m.dlg.hide()
-	m.g.popups.clear()
+	await _until(func(): return m.game != null and m.game.is_human_turn() and not m.ai_running)
+	m.popup_dlg.hide()
+	m.game.popups.clear()
 	m._refresh()
 	# la carte, sans interface
 	_cut()
@@ -197,7 +197,7 @@ func _demo() -> void:
 	await _wait(4.0)
 	var rec := ""
 	for t in ["dhuir", "arch", "levee"]:
-		if m.g.recruit_reason(m.me, cap, t) == "":
+		if m.game.recruit_reason(m.acting_house, cap, t) == "":
 			rec = t
 			break
 	_lower("Recrutez avec vos Richesses : chaque ordre coûte une Action.", 3.6)
@@ -243,8 +243,8 @@ func _demo() -> void:
 	_cut()
 	_ui(false)
 	_chapter("Les autres maisons jouent")
-	m.g.humans[m.me] = false
-	m.g.end_turn()
+	m.game.humans[m.acting_house] = false
+	m.game.end_turn()
 	_sync()
 	for i in 4:
 		await _film(["battle", "conquest", "move"], [2.2, 2.6, 2.0, 2.8][i], 2.4, "", false, 6)
@@ -268,8 +268,8 @@ func _demo() -> void:
 	await _wait(3.4)
 	_cut()
 	_ui(true)
-	m.dlg.hide()
-	m.g._win(m.me, "%s monte sur le trône d'Almyr." % m.g.fname(m.me))
+	m.popup_dlg.hide()
+	m.game._win(m.acting_house, "%s monte sur le trône d'Almyr." % m.game.fname(m.acting_house))
 	m._refresh()
 	_lower("Seul contre l'ordinateur, ou en ligne avec un lien d'invitation.", 3.6)
 	await _wait(4.0)
@@ -308,13 +308,13 @@ func _film_at(p: int, z: float, hold: float) -> void:
 
 ## Joue la maison courante à l'écran (marches, éclats, secousses de main.gd).
 func _play_house() -> void:
-	var g = m.g
-	var pid: String = g.cur_pid()
+	var game = m.game
+	var pid: String = game.cur_pid()
 	var before: Dictionary = m._snapshot()
-	AI.play_turn(g, pid)
+	AI.play_turn(game, pid)
 	var touched: Dictionary = m._touched(before)
-	g.end_turn()
-	g.popups = g.popups.filter(func(p): return not m.MODAL_KINDS.has(p.kind))
+	game.end_turn()
+	game.popups = game.popups.filter(func(p): return not m.MODAL_KINDS.has(p.kind))
 	m.map.flash = {}
 	for p in touched:
 		m.map.flash[p] = Look.col(pid)
@@ -324,57 +324,57 @@ func _play_house() -> void:
 ## Joue hors champ jusqu'au tour de maison où l'un de `kinds` arrive ; remet l'état au
 ## début de ce tour (rng compris) et rend la province, ou -1.
 func _next(kinds: Array, limit := 80) -> int:
-	var g = m.g
+	var game = m.game
 	for i in limit:
-		if g.over:
+		if game.over:
 			break
-		var s: Dictionary = g.to_state()
-		var r: int = g.rng.state
-		var top = g.logs[0] if not g.logs.is_empty() else null
-		AI.play_turn(g, g.cur_pid())
+		var s: Dictionary = game.to_state()
+		var r: int = game.rng.state
+		var top = game.logs[0] if not game.logs.is_empty() else null
+		AI.play_turn(game, game.cur_pid())
 		var hit := -1
-		for l in g.logs:
+		for l in game.logs:
 			if top != null and l == top:
 				break
 			if l.k in kinds and l.p >= 0:
 				hit = l.p
 		if hit >= 0:
-			g.load_state(s)
-			g.rng.state = r
+			game.load_state(s)
+			game.rng.state = r
 			_sync()
 			return hit
-		g.end_turn()
+		game.end_turn()
 	_sync()
 	return -1
 
 
 ## Hors champ, jusqu'au tour de votre maison (ses ordres deviennent possibles).
 func _to_me() -> void:
-	var g = m.g
+	var game = m.game
 	var guard := 0
-	while not g.over and g.cur_pid() != m.me and guard < 20:
+	while not game.over and game.cur_pid() != m.acting_house and guard < 20:
 		guard += 1
-		AI.play_turn(g, g.cur_pid())
-		g.end_turn()
+		AI.play_turn(game, game.cur_pid())
+		game.end_turn()
 	_sync()
 
 
 ## Tours de table joués hors champ.
 func _fast_turns(n: int) -> void:
-	var g = m.g
-	var stop: int = g.turn + n
+	var game = m.game
+	var stop: int = game.turn + n
 	var guard := 0
-	while not g.over and g.turn < stop and guard < 400:
+	while not game.over and game.turn < stop and guard < 400:
 		guard += 1
-		AI.play_turn(g, g.cur_pid())
-		g.end_turn()
+		AI.play_turn(game, game.cur_pid())
+		game.end_turn()
 	_sync()
 
 
 ## L'affichage remis à l'état présent sans rien rejouer (ni marche ni éclat).
 func _sync() -> void:
-	m.g.popups.clear()
-	m.dlg.hide()
+	m.game.popups.clear()
+	m.popup_dlg.hide()
 	m.map.flash = {}
 	m.ai_fast = true
 	m._refresh()
@@ -385,18 +385,18 @@ func _sync() -> void:
 ## Aperçu d'un déplacement depuis une province à moi : portée et chemin ; rend une
 ## province libre atteignable (ou -1), le mode déplacement laissé ouvert.
 func _move_preview(hold: float, label: String) -> int:
-	var g = m.g
+	var game = m.game
 	var from := -1
-	for u in g.units:
-		if g.ctrl(u.fac) == m.me and g.move_reason(m.me, [u.id], -1) == "":
+	for u in game.units:
+		if game.ctrl(u.fac) == m.acting_house and game.move_reason(m.acting_house, [u.id], -1) == "":
 			from = u.prov
 			break
 	if from < 0:
 		return -1
 	m._select_prov(from, true)
 	m.sel_units.clear()
-	for u in g.units_in(from):
-		if g.ctrl(u.fac) == m.me and m.sel_units.size() < 2 and g.move_reason(m.me, [u.id], -1) == "":
+	for u in game.units_in(from):
+		if game.ctrl(u.fac) == m.acting_house and m.sel_units.size() < 2 and game.move_reason(m.acting_house, [u.id], -1) == "":
 			m.sel_units[u.id] = true
 	m._begin_move()
 	m.map._compute_paths()
@@ -409,7 +409,7 @@ func _move_preview(hold: float, label: String) -> int:
 	_lower(label, hold - 0.4)
 	await _wait(hold)
 	for p in m.map.reach.keys():
-		if p != from and g.provinces[p].owner != m.me and g.units_in(p).is_empty():
+		if p != from and game.provinces[p].owner != m.acting_house and game.units_in(p).is_empty():
 			m.map.hover = p
 			m.map.queue_redraw()
 			return p
@@ -419,35 +419,35 @@ func _move_preview(hold: float, label: String) -> int:
 ## Fenêtre de bataille (choix des compagnies) sur une province à moi, contre une
 ## compagnie d'essai retirée ensuite.
 func _battle_pick(hold: float, label: String) -> void:
-	var g = m.g
+	var game = m.game
 	var bp := -1
-	for p in g.provinces:
-		if g.units_in(p.id).filter(func(u): return g.ctrl(u.fac) == m.me).size() >= 2:
+	for p in game.provinces:
+		if game.units_in(p.id).filter(func(u): return game.ctrl(u.fac) == m.acting_house).size() >= 2:
 			bp = p.id
 			break
 	if bp < 0:
 		return
 	var foe := ""
-	for f in g.order:
-		if f != m.me:
+	for f in game.order:
+		if f != m.acting_house:
 			foe = f
 			break
-	var tmp: Dictionary = g._spawn("garde", foe, bp)
+	var tmp: Dictionary = game._spawn("garde", foe, bp)
 	m._select_prov(bp, true)
 	m._attack(foe)
 	_lower(label, hold - 0.4)
 	await _wait(hold)
-	for c in m.ov_root.get_children() + m.get_children():
+	for c in m.overlay_root.get_children() + m.get_children():
 		if c is ConfirmationDialog and c.title.begins_with("Bataille"):
 			c.queue_free()
-	g.units.erase(tmp)
+	game.units.erase(tmp)
 	m._cancel_mode()
 	_sync()
 
 
 func _my_hero() -> int:
-	for h in m.g.heroes:
-		if h.fac == m.me:
+	for h in m.game.heroes:
+		if h.fac == m.acting_house:
 			return h.id
 	return -1
 
@@ -469,7 +469,7 @@ func _ui(on: bool) -> void:
 
 
 func _at(p: int, z: float, off := Vector2.ZERO) -> void:
-	_at_point(m.g.provinces[p].pos + off, z)
+	_at_point(m.game.provinces[p].pos + off, z)
 
 
 func _at_point(c: Vector2, z: float) -> void:

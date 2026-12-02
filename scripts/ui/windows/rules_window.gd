@@ -15,6 +15,7 @@ var nav: HBoxContainer         # ‹ section précédente · section suivante �
 var selected := -1             # -1 : toutes les sections
 var focus_term := ""          # terme visé par le dernier clic sur une règle ("" : aucun)
 var focus_hot := false         # son passage pulse encore
+var _focus_gen := 0   # numéro du dernier passage mis en évidence (un minuteur périmé ne fait rien)
 
 
 func _init(m: Main) -> void:
@@ -264,11 +265,11 @@ func open(title := "", focus := "") -> void:
 		return
 	focus_term = focus
 	focus_hot = focus != ""
-	main._focus_gen += 1
+	_focus_gen += 1
 	if focus != "":   # l'éclat du passage visé s'apaise, le repère reste
-		var gen := main._focus_gen
+		var gen := _focus_gen
 		main.get_tree().create_timer(3.0).timeout.connect(func():
-			if gen == main._focus_gen and focus_term != "":
+			if gen == _focus_gen and focus_term != "":
 				focus_hot = false
 				fill())
 	selected = -1
@@ -281,7 +282,7 @@ func open(title := "", focus := "") -> void:
 		if secs[i].t == title:
 			selected = i
 	search.text = ""
-	if main.g != null and main.pops.has("rules"):
+	if main.game != null and main.center_windows.has("rules"):
 		main._open_pop("rules")
 	else:
 		panel.visible = true

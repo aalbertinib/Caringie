@@ -26,7 +26,7 @@ func _init(m: Main) -> void:
 
 func build() -> void:
 	main._clear(main)
-	main.g = null
+	main.game = null
 	main.map = null
 	pick_house = ""
 	pick_heroes = {}
@@ -180,8 +180,8 @@ func build() -> void:
 	main._pop_on_show(main.rules_win.panel)
 	main._pop_on_show(main.settings_win.panel)
 	main._pop_on_show(main.keys_win.panel)
-	if main.tuto:
-		main.tuto.stop(false)
+	if main.tutorial:
+		main.tutorial.stop(false)
 	if main.dice_table:
 		main.dice_table.close(false)
 	check()
@@ -256,7 +256,6 @@ func check() -> void:
 	# allure d'un héros non choisi : estompée, pour ne pas sembler sélectionnée
 	for key in gender_btns:
 		gender_btns[key].modulate.a = 1.0 if pick_heroes.has(key.get_slice("_", 0)) else 0.45
-	var th: Array = main.net.taken("house") if online else []
 	var ts: Array = main.net.taken("set") if online else []
 	for pid in house_btns:
 		var holder: int = main.net.peer_of(pid) if online else 0

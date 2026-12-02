@@ -9,7 +9,7 @@ signal hovered(id: int)            # province survolée (-1 : aucune)
 signal cancel_requested           # clic droit sans glisser
 signal home_requested             # Origine ou bouton « Capitale »
 
-var g: Game
+var game: Game
 var selected := -1
 var reach := {}        # provinces atteignables
 var reach_col := Color("#6cc58f")
@@ -81,11 +81,11 @@ func _ready() -> void:
 	board.size = MapData.SIZE
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(board)
-	var tr := TextureRect.new()
-	tr.texture = load("res://assets/map/carte.png")
-	tr.size = MapData.SIZE
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var board_rect := TextureRect.new()
+	board_rect.texture = load("res://assets/map/carte.png")
+	board_rect.size = MapData.SIZE
+	board_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	board_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var idx_tex: Texture2D = load("res://assets/map/provinces.png")
 	idx_img = idx_tex.get_image()
 	pal_img = Image.create(64, 4, false, Image.FORMAT_RGBA8)
@@ -94,8 +94,8 @@ func _ready() -> void:
 	mat.shader = load("res://assets/map/carte.gdshader")
 	mat.set_shader_parameter("idx_tex", idx_tex)
 	mat.set_shader_parameter("pal_tex", pal_tex)
-	tr.material = mat
-	board.add_child(tr)
+	board_rect.material = mat
+	board.add_child(board_rect)
 	marks = Control.new()
 	marks.size = MapData.SIZE
 	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -117,7 +117,7 @@ func _add_labels() -> void:
 	labels.name = "Noms"
 	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board.add_child(labels)
-	for p in g.provinces:
+	for p in game.provinces:
 		var info: Dictionary = MapData.PROV[p.name]
 		by_idx[info.idx] = p.id
 		var l := Label.new()
@@ -153,7 +153,7 @@ func _add_labels() -> void:
 ## Noms des provinces : encre sombre ou ivoire selon la couleur du propriétaire,
 ## avec un contour de l'autre teinte (lisible sur toutes les maisons).
 func _update_label_colors() -> void:
-	for p in g.provinces:
+	for p in game.provinces:
 		if _label_owner.get(p.id, "") == p.owner:
 			continue
 		_label_owner[p.id] = p.owner
@@ -237,13 +237,13 @@ func reset_view() -> void:
 ## Centre la vue sur une province (au point décalé de view_offset) ; zoom_to > zoom :
 ## rapproche aussi la vue. Glissement court (instantané sans animations).
 func focus(p: int, zoom_to := 0.0) -> void:
-	if g == null or p < 0 or size.x <= 0:
+	if game == null or p < 0 or size.x <= 0:
 		return
 	_stop_tween()
 	var z0 := zoom
 	var z1 := clampf(maxf(zoom, zoom_to), ZOOM_MIN, ZOOM_MAX)
 	var c0 := center
-	var target: Vector2 = g.provinces[p].pos - view_offset / (_fit() * z1)
+	var target: Vector2 = game.provinces[p].pos - view_offset / (_fit() * z1)
 	var step := func(t: float):
 		zoom = lerpf(z0, z1, t)
 		center = c0.lerp(target, t)
@@ -258,11 +258,11 @@ func focus(p: int, zoom_to := 0.0) -> void:
 ## Après un clic sur la carte : rapproche la vue si elle est trop éloignée, la
 ## recentre si la province est sous un panneau ou au bord (safe : zone libre de la vue).
 func ensure_visible(p: int, safe: Rect2) -> void:
-	if g == null or p < 0:
+	if game == null or p < 0:
 		return
 	if zoom < SEL_ZOOM - 0.01:
 		focus(p, SEL_ZOOM)
-	elif not safe.grow(-40.0).has_point(to_screen(g.provinces[p].pos)):
+	elif not safe.grow(-40.0).has_point(to_screen(game.provinces[p].pos)):
 		focus(p)
 
 
@@ -273,10 +273,10 @@ func to_screen(m: Vector2) -> Vector2:
 
 ## Rectangle de la vue autour d'une province (tutoriel, effets).
 func screen_rect(p: int) -> Rect2:
-	if g == null or p < 0:
+	if game == null or p < 0:
 		return Rect2()
 	var half := Vector2(85, 70) * board.scale.x
-	return Rect2(to_screen(g.provinces[p].pos) - half, half * 2.0)
+	return Rect2(to_screen(game.provinces[p].pos) - half, half * 2.0)
 
 
 # --- Effets : pulsation, ondes, marches, secousses ----------------------------
@@ -289,9 +289,9 @@ func ripple(m: Vector2, col: Color) -> void:
 
 ## Éclat sur une province : ondes successives et rayons (bataille, conquête).
 func burst(p: int, col: Color, strong := false) -> void:
-	if not anim or g == null or p < 0:
+	if not anim or game == null or p < 0:
 		return
-	var m: Vector2 = g.provinces[p].pos
+	var m: Vector2 = game.provinces[p].pos
 	# un éclat à la fois : celui-ci attend la fin des précédents (l'œil suit chaque
 	# événement) ; au-delà de BURST_QUEUE secondes d'attente, seuls les rayons restent
 	var wait := 0.0
@@ -310,11 +310,11 @@ func burst(p: int, col: Color, strong := false) -> void:
 
 ## Une figurine glisse de la province a à la province b (déplacement vu sur la carte).
 func travel(a: int, b: int, tex: Texture2D, col: Color, hero := false) -> void:
-	if not anim or g == null or a < 0 or b < 0 or a == b:
+	if not anim or game == null or a < 0 or b < 0 or a == b:
 		return
 	var rows := _rows(b)
 	var off := Vector2(0, rows[1] if hero else rows[0])
-	_fx.append({"k": "travel", "a": g.provinces[a].pos + off, "b": g.provinces[b].pos + off, "t": 0.0,
+	_fx.append({"k": "travel", "a": game.provinces[a].pos + off, "b": game.provinces[b].pos + off, "t": 0.0,
 		"dur": 0.55, "tex": tex, "col": col, "s": SPRITE * (0.8 if hero else 1.0)})
 
 
@@ -345,7 +345,7 @@ func _animate(delta: float) -> void:
 		_shake_off = Vector2.ZERO
 		_layout()
 	# objectifs (quêtes, Éther) : ils tournent et flottent, redessinés à ~30 images/s
-	if anim and g != null and (g.ether_prov >= 0 or g.quests.any(func(q): return q.kind == "prov" and not q.closed)):
+	if anim and game != null and (game.ether_prov >= 0 or game.quests.any(func(q): return q.kind == "prov" and not q.closed)):
 		_mark_t += delta
 		_mark_wait -= delta
 		if _mark_wait <= 0.0:
@@ -397,7 +397,7 @@ func _to_map(pos: Vector2) -> Vector2:
 
 
 func _pick(pos: Vector2) -> int:
-	if g == null:
+	if game == null:
 		return -1
 	var m := _to_map(pos)
 	if m.x < 0 or m.y < 0 or m.x >= MapData.SIZE.x or m.y >= MapData.SIZE.y:
@@ -406,7 +406,7 @@ func _pick(pos: Vector2) -> int:
 
 
 func _process(delta: float) -> void:
-	if g == null or not is_visible_in_tree():
+	if game == null or not is_visible_in_tree():
 		return
 	_animate(delta)
 	if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META):
@@ -428,7 +428,7 @@ func _process(delta: float) -> void:
 
 ## Raccourci de carte (main.gd les distribue) ; faux si id n'en est pas un.
 func key_action(id: String) -> bool:
-	if g == null or not is_visible_in_tree():
+	if game == null or not is_visible_in_tree():
 		return false
 	match id:
 		"home":
@@ -514,9 +514,9 @@ func _compute_paths() -> void:
 	var q := [reach_origin]
 	while not q.is_empty():
 		var p: int = q.pop_front()
-		if p != reach_origin and reach_fac != "" and g.blocks(p, reach_fac):
+		if p != reach_origin and reach_fac != "" and game.blocks(p, reach_fac):
 			continue
-		for n in g.provinces[p].adj:
+		for n in game.provinces[p].adj:
 			if reach.has(n) and not _dist.has(n):
 				_dist[n] = _dist[p] + 1
 				_parent[n] = p
@@ -534,12 +534,12 @@ func _path_to(p: int) -> Array:
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
-	if g == null or pal_img == null:
+	if game == null or pal_img == null:
 		return
 	_compute_paths()
 	_update_label_colors()
 	# couleurs des provinces : propriétaire et surbrillance
-	for p in g.provinces:
+	for p in game.provinces:
 		var info: Dictionary = MapData.PROV[p.name]
 		var hi := Color(0, 0, 0, 0)
 		if flash.has(p.id):
@@ -557,22 +557,22 @@ func _draw() -> void:
 		pal_img.set_pixel(info.idx, 2, hi)
 		_hi[info.idx] = [hi, p.id == selected or reach.has(p.id)]
 		# hachures : le propriétaire a des ennemis sur place (province disputée)
-		var contested: bool = p.owner != "" and not g.hostile_in(p.id, g.ctrl(p.owner)).is_empty()
+		var contested: bool = p.owner != "" and not game.hostile_in(p.id, game.ctrl(p.owner)).is_empty()
 		pal_img.set_pixel(info.idx, 3, Color(INK, 0.45) if contested else Color(0, 0, 0, 0))
 	pal_tex.update(pal_img)
 	marks.queue_redraw()
 
 
 func _draw_marks() -> void:
-	if g == null:
+	if game == null:
 		return
 	var font: Font = _mark_font if _mark_font else ThemeDB.fallback_font
-	for q in g.quests:
+	for q in game.quests:
 		if q.kind == "prov" and not q.closed:
-			_draw_objective(g.provinces[q.prov].pos, GOLD, "quest", 44.0, 0.0)
-	if g.ether_prov >= 0:
-		_draw_objective(g.provinces[g.ether_prov].pos, ETHER, "ether", 52.0, 1.7)
-	for p in g.provinces:
+			_draw_objective(game.provinces[q.prov].pos, GOLD, "quest", 44.0, 0.0)
+	if game.ether_prov >= 0:
+		_draw_objective(game.provinces[game.ether_prov].pos, ETHER, "ether", 52.0, 1.7)
+	for p in game.provinces:
 		_draw_units(p, font)
 		_draw_heroes(p)
 	_draw_path()
@@ -605,7 +605,7 @@ func _draw_path() -> void:
 		return
 	var pts := PackedVector2Array()
 	for p in _path_to(hover):
-		pts.append(g.provinces[p].pos)
+		pts.append(game.provinces[p].pos)
 	if pts.size() < 2:
 		return
 	var col := Color(reach_col, 0.95)
@@ -623,8 +623,8 @@ func _draw_path() -> void:
 ## des héros : le groupe reste centré sur le pion, qu'il y ait l'une, l'autre ou les deux
 ## (une rangée seule n'est plus décalée vers le bord de la province).
 func _rows(p: int) -> Array:
-	var has_u := not g.units_in(p).is_empty()
-	var has_h := not g.heroes_in(p).is_empty()
+	var has_u := not game.units_in(p).is_empty()
+	var has_h := not game.heroes_in(p).is_empty()
 	if has_u and has_h:
 		return [-20.0, 24.0]
 	return [-4.0, -4.0]
@@ -632,17 +632,17 @@ func _rows(p: int) -> Array:
 
 func _draw_units(p: Dictionary, font: Font) -> void:
 	var groups := {}
-	for u in g.units_in(p.id):
-		var k: String = u.fac
-		if not groups.has(k):
-			groups[k] = {"n": 0, "dis": 0, "best": u.type, "go": false}
-		groups[k].n += 1
-		if ready_pid != "" and g.ctrl(k) == ready_pid and g.move_reason(ready_pid, [u.id], -1) == "":
-			groups[k].go = true
+	for u in game.units_in(p.id):
+		var fac: String = u.fac
+		if not groups.has(fac):
+			groups[fac] = {"n": 0, "dis": 0, "best": u.type, "go": false}
+		groups[fac].n += 1
+		if ready_pid != "" and game.ctrl(fac) == ready_pid and game.move_reason(ready_pid, [u.id], -1) == "":
+			groups[fac].go = true
 		if u.dis:
-			groups[k].dis += 1
-		if GameData.UNITS[u.type].a > GameData.UNITS[groups[k].best].a:
-			groups[k].best = u.type
+			groups[fac].dis += 1
+		if GameData.UNITS[u.type].a > GameData.UNITS[groups[fac].best].a:
+			groups[fac].best = u.type
 	var n := groups.size()
 	var i := 0
 	var k := maxf(1.0, BOX_MIN_PX / (17.0 * _scale()))   # carte dézoomée : la case garde une taille lisible
@@ -670,7 +670,7 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 
 
 func _draw_heroes(p: Dictionary) -> void:
-	var hs: Array = g.heroes_in(p.id)
+	var hs: Array = game.heroes_in(p.id)
 	var s := SPRITE * 0.8
 	var row_y: float = _rows(p.id)[1]
 	for i in hs.size():

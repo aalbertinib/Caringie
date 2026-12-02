@@ -20,43 +20,43 @@ func _init(m: Main) -> void:
 ## [groupe, libellé, icône, Callable, direct (l'action se joue tout de suite), infobulle].
 func items() -> Array:
 	var out := []
-	var P: Dictionary = main.g.players[main.me]
-	for p in main.g.owned_capitals(main.me):
+	var P: Dictionary = main.game.players[main.acting_house]
+	for p in main.game.owned_capitals(main.acting_house):
 		for t in GameData.RECRUITABLE:
-			if main.g.recruit_reason(main.me, p, t) == "":
+			if main.game.recruit_reason(main.acting_house, p, t) == "":
 				var ut: Dictionary = GameData.UNITS[t]
-				out.append(["Recruter", "%s à %s · %d R" % [ut.s, main.g.provinces[p].name, ut.c], "recruit",
-					func(): main._act("recruit", [p, t]), true, "1 Action ; arrive au prochain tour. En jeu : %d/%d" % [main.g.count_type(main.me, t), main.g.type_limit(main.me, t)]])
+				out.append(["Recruter", "%s à %s · %d R" % [ut.s, main.game.provinces[p].name, ut.c], "recruit",
+					func(): main._act("recruit", [p, t]), true, "1 Action ; arrive au prochain tour. En jeu : %d/%d" % [main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t)]])
 	var ready := {}   # province -> compagnies qui peuvent marcher
-	for u in main.g.units:
-		if main.g.ctrl(u.fac) == main.me and main.g.move_reason(main.me, [u.id], -1) == "":
+	for u in main.game.units:
+		if main.game.ctrl(u.fac) == main.acting_house and main.game.move_reason(main.acting_house, [u.id], -1) == "":
 			ready[u.prov] = ready.get(u.prov, []) + [u.id]
 	for p in ready:
 		var ids: Array = ready[p]
-		out.append(["Marcher", "Depuis %s · %d compagnie%s" % [main.g.provinces[p].name, ids.size(), "s" if ids.size() > 1 else ""], "move",
+		out.append(["Marcher", "Depuis %s · %d compagnie%s" % [main.game.provinces[p].name, ids.size(), "s" if ids.size() > 1 else ""], "move",
 			_move.bind(p, ids), false, "Sélectionne ces compagnies ; cliquez ensuite sur une province en vert"])
-	for pr in main.g.provinces:
-		for t in main.g.battle_targets(main.me, pr.id):
-			if main.g.battle_reason(main.me, pr.id, t) == "":
-				var od: Dictionary = main.g.battle_odds(main.me, pr.id, [], t)
-				out.append(["Batailles", "%s à %s · victoire %d %%" % [main.g.fname(t), pr.name, od.win * 10], "attack",
+	for pr in main.game.provinces:
+		for t in main.game.battle_targets(main.acting_house, pr.id):
+			if main.game.battle_reason(main.acting_house, pr.id, t) == "":
+				var od: Dictionary = main.game.battle_odds(main.acting_house, pr.id, [], t)
+				out.append(["Batailles", "%s à %s · victoire %d %%" % [main.game.fname(t), pr.name, od.win * 10], "attack",
 					_go.bind(pr.id), false, "Ouvre les ordres de %s : choisissez les compagnies, puis Attaquer\n\n%s" % [pr.name, main.sel_card.odds_detail(od)]])
-	for pr in main.g.provinces:
-		if main.g.resupply_reason(main.me, pr.id) == "":
-			var n: int = main.g.resupply_targets(main.me, pr.id).size()
+	for pr in main.game.provinces:
+		if main.game.resupply_reason(main.acting_house, pr.id) == "":
+			var n: int = main.game.resupply_targets(main.acting_house, pr.id).size()
 			out.append(["Ravitailler", "%s · %d compagnie%s · %d R" % [pr.name, n, "s" if n > 1 else "", 2 * n], "supply",
 				func(): main._act("resupply", [pr.id]), true, main._tip("supply")])
-	for h in main.g.heroes:
-		if h.fac != main.me:
+	for h in main.game.heroes:
+		if h.fac != main.acting_house:
 			continue
-		var quest: bool = main.g.quest_reason(main.me, h.id) == ""
-		if quest or main.g.hero_ready_reason(main.me, h.id) == "":
-			var cost: String = {"action": "déjà activé", "free": "activation gratuite", "act": "1 Action"}.get(main.g.hero_cost(main.me, h.id), "")
+		var quest: bool = main.game.quest_reason(main.acting_house, h.id) == ""
+		if quest or main.game.hero_ready_reason(main.acting_house, h.id) == "":
+			var cost: String = {"action": "déjà activé", "free": "activation gratuite", "act": "1 Action"}.get(main.game.hero_cost(main.acting_house, h.id), "")
 			out.append(["Héros", "%s%s · %s" % [h.name, " · quête ici" if quest else "", cost], "quest" if quest else "heroes",
 				_hero.bind(h.id), false, "Ouvre sa fiche et ses ordres"])
-	for f in main.g.alive:
-		if main.g.influence_reason(main.me, f) == "":
-			out.append(["Influence", "+1 palier %s · %d R" % [main.g.fname(f), main.g.infl_cost(main.me, f)], "influence",
+	for f in main.game.alive:
+		if main.game.influence_reason(main.acting_house, f) == "":
+			out.append(["Influence", "+1 palier %s · %d R" % [main.game.fname(f), main.game.infl_cost(main.acting_house, f)], "influence",
 				func(): main._act("influence", [f]), true, "1 Action. Palier actuel : %d" % int(P.inf.get(f, 0))])
 	return out
 
@@ -101,7 +101,7 @@ func close() -> void:
 func open() -> void:
 	var keep := menu != null and is_instance_valid(menu)
 	close()
-	if main.g == null or main.g.over or not main._my_turn() or main.ai_running:
+	if main.game == null or main.game.over or not main._my_turn() or main.ai_running:
 		return
 	var veil := Control.new()
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -110,7 +110,7 @@ func open() -> void:
 		# un clic à côté ferme ; la molette ne ferme pas (et ne va pas à la carte dessous)
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			close())
-	main.ov_root.add_child(veil)
+	main.overlay_root.add_child(veil)
 	menu = veil
 	var card := PanelContainer.new()
 	# opaque (même boîte que _card, sans l'opacité des panneaux) : rien ne transparaît dessous
@@ -121,7 +121,7 @@ func open() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", UITheme.SP_1)
 	card.add_child(v)
-	var P: Dictionary = main.g.players[main.me]
+	var P: Dictionary = main.game.players[main.acting_house]
 	var head := HBoxContainer.new()
 	v.add_child(head)
 	var t := Widgets.nowrap(Widgets.label("Actions possibles", "HeadingLabel"))
@@ -186,22 +186,22 @@ func _pick(cb: Callable, direct: bool) -> void:
 func possible() -> Array:
 	var out := []
 	var cap := main._my_capital()
-	if cap >= 0 and main.g.provinces[cap].owner == main.me and GameData.RECRUITABLE.any(func(t): return main.g.recruit_reason(main.me, cap, t) == ""):
-		out.append(["Recruter à %s" % main.g.provinces[cap].name, main._select_prov.bind(cap, true), "recruit", "Recruter"])
-	var ready: Array = main.g.units.filter(func(u): return main.g.ctrl(u.fac) == main.me and main.g.move_reason(main.me, [u.id], -1) == "")
+	if cap >= 0 and main.game.provinces[cap].owner == main.acting_house and GameData.RECRUITABLE.any(func(t): return main.game.recruit_reason(main.acting_house, cap, t) == ""):
+		out.append(["Recruter à %s" % main.game.provinces[cap].name, main._select_prov.bind(cap, true), "recruit", "Recruter"])
+	var ready: Array = main.game.units.filter(func(u): return main.game.ctrl(u.fac) == main.acting_house and main.game.move_reason(main.acting_house, [u.id], -1) == "")
 	if not ready.is_empty():
 		out.append(["%d compagnie(s) peuvent marcher (N)" % ready.size(), main._next_ready, "move", "%d prête%s" % [ready.size(), "s" if ready.size() > 1 else ""]])
 	var fights := []
-	for pr in main.g.provinces:
-		for t in main.g.battle_targets(main.me, pr.id):
-			if main.g.battle_reason(main.me, pr.id, t) == "" and not fights.has(pr.id):
+	for pr in main.game.provinces:
+		for t in main.game.battle_targets(main.acting_house, pr.id):
+			if main.game.battle_reason(main.acting_house, pr.id, t) == "" and not fights.has(pr.id):
 				fights.append(pr.id)
 	if not fights.is_empty():
-		out.append(["Bataille possible à %s%s" % [main.g.provinces[fights[0]].name, " (+%d)" % (fights.size() - 1) if fights.size() > 1 else ""], main._select_prov.bind(fights[0], true), "attack", "Bataille" + (" ×%d" % fights.size() if fights.size() > 1 else "")])
-	for h in main.g.heroes:
-		if h.fac == main.me and main.g.quest_reason(main.me, h.id) == "":
+		out.append(["Bataille possible à %s%s" % [main.game.provinces[fights[0]].name, " (+%d)" % (fights.size() - 1) if fights.size() > 1 else ""], main._select_prov.bind(fights[0], true), "attack", "Bataille" + (" ×%d" % fights.size() if fights.size() > 1 else "")])
+	for h in main.game.heroes:
+		if h.fac == main.acting_house and main.game.quest_reason(main.acting_house, h.id) == "":
 			out.append(["Quête : %s" % h.name, main._show_hero.bind(h.id), "quest", "Quête"])
 			break
-	if main.g.alive.keys().any(func(f): return main.g.influence_reason(main.me, f) == ""):
+	if main.game.alive.keys().any(func(f): return main.game.influence_reason(main.acting_house, f) == ""):
 		out.append(["Influence possible" + Keybinds.hint("p_inf"), main._open_pop.bind("inf"), "influence", "Influence"])
 	return out.slice(0, 5)

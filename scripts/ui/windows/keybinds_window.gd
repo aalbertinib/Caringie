@@ -41,7 +41,7 @@ func build(parent: Control, y := 0.0):
 
 
 func open() -> void:
-	if main.g == null:
+	if main.game == null:
 		if main.settings_win.panel:
 			main.settings_win.panel.set_open(false)
 		panel.set_open(true)
@@ -77,7 +77,7 @@ func fill() -> void:
 			if a[2] != grp:
 				continue
 			var id: String = a[0]
-			var l := Widgets.nowrap(Widgets.label(a[1], "BodyLabel", UITheme.GOLD_HI if capturing == id else null))
+			var l := Widgets.nowrap(Widgets.label(a[1], "BodyLabel", Widgets.color_if(capturing == id, UITheme.GOLD_HI)))
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			l.clip_text = true
 			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -117,13 +117,13 @@ func _start_capture(id: String, slot: int) -> void:
 	var pc := PanelContainer.new()
 	pc.theme_type_variation = "Overlay"
 	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	main.ov_root.add_child(pc)
+	main.overlay_root.add_child(pc)
 	var l := Widgets.label("« %s » : appuyez sur une touche ou sur un bouton de la souris.\nÉchap : annuler." % Keybinds.title(id), "BodyLabel")
 	l.custom_minimum_size = Vector2(380, 0)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pc.add_child(l)
 	_card = pc
-	UITheme.keep_fitted(pc, func(): pc.position = (main.ov_root.size - pc.size) / 2.0)
+	UITheme.keep_fitted(pc, func(): pc.position = (main.overlay_root.size - pc.size) / 2.0)
 	fill()
 
 
@@ -187,7 +187,7 @@ func _ask(id: String, slot: int, s: Dictionary, other: String) -> void:
 	_end_capture()
 	var pc := PanelContainer.new()
 	pc.theme_type_variation = "Overlay"
-	main.ov_root.add_child(pc)
+	main.overlay_root.add_child(pc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", UITheme.SP_2)
 	pc.add_child(v)
@@ -203,7 +203,7 @@ La donner à « %s » ? « %s » la perdra." % [Keybinds.label(s), Keybinds.titl
 	h.add_child(Widgets.btn("Remplacer", func(): _end_capture(); _apply(id, slot, s, other), "", "", "PrimaryButton"))
 	h.add_child(Widgets.btn("Annuler", func(): _end_capture(); fill(), "", "", "FlatButton"))
 	_card = pc
-	UITheme.keep_fitted(pc, func(): pc.position = (main.ov_root.size - pc.size) / 2.0)
+	UITheme.keep_fitted(pc, func(): pc.position = (main.overlay_root.size - pc.size) / 2.0)
 	fill()
 
 

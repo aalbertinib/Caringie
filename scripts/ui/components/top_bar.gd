@@ -27,7 +27,7 @@ func build(hud: Control) -> void:
 	sb.content_margin_top = 8
 	sb.content_margin_bottom = 8
 	sb.border_width_left = 5
-	sb.border_color = Look.col(main.me)
+	sb.border_color = Look.col(main.acting_house)
 	bar.add_theme_stylebox_override("panel", sb)
 	frame = sb
 	var h := HBoxContainer.new()
@@ -67,7 +67,7 @@ func build(hud: Control) -> void:
 			ic.texture = Icons.tex(Icons.RES[rk][0], 22, Icons.res_col(rk))
 			ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 			row.add_child(ic)
-		var val := Widgets.nowrap(Widgets.label("", "StatValue", Icons.res_col("R") if key == "r" else (Icons.res_col("Prestige") if key == "pr" else null)))
+		var val := Widgets.nowrap(Widgets.label("", "StatValue", Icons.res_col("R") if key == "r" else Widgets.color_if(key == "pr", Icons.res_col("Prestige"))))
 		row.add_child(val)
 		var sub := Widgets.nowrap(Widgets.label("", "MutedLabel"))
 		sub.size_flags_vertical = Control.SIZE_SHRINK_END
@@ -97,57 +97,57 @@ func build(hud: Control) -> void:
 
 
 func fill() -> void:
-	var P: Dictionary = main.g.players[main.me]
-	house_lbl.text = ("MJ · vue %s" if main.is_mj else "Maison %s") % main.g.fname(main.me)
-	house_lbl.add_theme_color_override("font_color", main._fc(main.me))
-	if main.g.over:
-		whose_lbl.text = "Partie terminée : %s l'emporte." % main.g.fname(main.g.winner)
+	var P: Dictionary = main.game.players[main.acting_house]
+	house_lbl.text = ("MJ · vue %s" if main.is_mj else "Maison %s") % main.game.fname(main.acting_house)
+	house_lbl.add_theme_color_override("font_color", main._fc(main.acting_house))
+	if main.game.over:
+		whose_lbl.text = "Partie terminée : %s l'emporte." % main.game.fname(main.game.winner)
 		whose_lbl.add_theme_color_override("font_color", UITheme.GOLD_HI)
 	else:
-		whose_lbl.text = "À vous de jouer" if main._my_turn() else "Maison %s joue…" % main.g.fname(main.g.cur_pid())
+		whose_lbl.text = "À vous de jouer" if main._my_turn() else "Maison %s joue…" % main.game.fname(main.game.cur_pid())
 		whose_lbl.add_theme_color_override("font_color", UITheme.SUCCESS if main._my_turn() else UITheme.MUTED)
 		whose_lbl.tooltip_text = ""
 		var wait := main._still_to_play()
 		if not main._my_turn() and not wait.is_empty():
-			whose_lbl.text += " · %d joueur%s avant le tour %d" % [wait.size(), "s" if wait.size() > 1 else "", main.g.turn + 1]
-			whose_lbl.tooltip_text = "Pas encore fini leur tour : %s.\nLe tour %d commence quand toute la table a joué." % [", ".join(wait.map(main._player_label)), main.g.turn + 1]
-	stat_vals.turn[0].text = "%d" % main.g.turn
+			whose_lbl.text += " · %d joueur%s avant le tour %d" % [wait.size(), "s" if wait.size() > 1 else "", main.game.turn + 1]
+			whose_lbl.tooltip_text = "Pas encore fini leur tour : %s.\nLe tour %d commence quand toute la table a joué." % [", ".join(wait.map(main._player_label)), main.game.turn + 1]
+	stat_vals.turn[0].text = "%d" % main.game.turn
 	stat_vals.turn[1].text = "/ %d" % GameData.MAX_TURN
 	stat_vals.r[0].text = "%d R" % P.r
-	stat_vals.r[1].text = "+%d/tour" % main.g.income(main.me)
+	stat_vals.r[1].text = "+%d/tour" % main.game.income(main.acting_house)
 	# Prestige : rang, ex æquo, écart avec le premier (ou avance sur le deuxième)
 	var rank := 1
 	var tied := 0
 	var lead := ""
 	var second := -1
-	for pid in main.g.order:
-		var q: int = main.g.players[pid].pr
+	for pid in main.game.order:
+		var q: int = main.game.players[pid].pr
 		if q > P.pr:
 			rank += 1
-		elif q == P.pr and pid != main.me:
+		elif q == P.pr and pid != main.acting_house:
 			tied += 1
-		if pid != main.me and (lead == "" or q > main.g.players[lead].pr):
+		if pid != main.acting_house and (lead == "" or q > main.game.players[lead].pr):
 			lead = pid
-		if pid != main.me:
+		if pid != main.acting_house:
 			second = maxi(second, q)
 	stat_vals.pr[0].text = "%d" % P.pr
 	var prs := ("%de" % rank if rank > 1 else "1er") + (" ex æquo" if tied > 0 else "")
 	if rank > 1 and lead != "":
-		prs += " · %s %d (−%d)" % [main.g.fname(lead), main.g.players[lead].pr, main.g.players[lead].pr - P.pr]
+		prs += " · %s %d (−%d)" % [main.game.fname(lead), main.game.players[lead].pr, main.game.players[lead].pr - P.pr]
 	elif tied == 0 and second >= 0:
 		prs += " · +%d" % (P.pr - second)
 	stat_vals.pr[1].text = prs
 	# Capitales : la menace la plus proche de la victoire militaire
-	stat_vals.cap[0].text = "%d" % main.g.capitals_for_victory(main.me)
+	stat_vals.cap[0].text = "%d" % main.game.capitals_for_victory(main.acting_house)
 	var best := ""
-	for pid in main.g.order:
-		if pid != main.me and main.g.alive.get(pid, true) != false and (best == "" or main.g.capitals_for_victory(pid) > main.g.capitals_for_victory(best)):
+	for pid in main.game.order:
+		if pid != main.acting_house and main.game.alive.get(pid, true) != false and (best == "" or main.game.capitals_for_victory(pid) > main.game.capitals_for_victory(best)):
 			best = pid
 	var capsub := "/ %d pour gagner" % GameData.CAPITAL_MAJORITY
 	var danger := false
 	if best != "":
-		var bc: int = main.g.capitals_for_victory(best)
-		capsub += " · max %s %d" % [main.g.fname(best), bc]
+		var bc: int = main.game.capitals_for_victory(best)
+		capsub += " · max %s %d" % [main.game.fname(best), bc]
 		danger = bc >= GameData.CAPITAL_MAJORITY - 2
 	stat_vals.cap[1].text = capsub
 	if danger:
@@ -161,14 +161,14 @@ func fill() -> void:
 	stat_vals.turn[1].tooltip_text = nxt[1]
 	stat_vals.turn[1].mouse_filter = Control.MOUSE_FILTER_PASS
 	if is_instance_valid(turn_bar):
-		turn_bar.turn = main.g.turn
+		turn_bar.turn = main.game.turn
 		turn_bar.marks = GameData.EVENTS.keys()
 		turn_bar.queue_redraw()
 	# cadre : liseré d'or à votre tour
 	if frame:
 		frame.set_border_width_all(2 if main._my_turn() else 1)
 		frame.border_width_left = 5
-		frame.border_color = Look.col(main.me) if not main._my_turn() else UITheme.GOLD_HI
+		frame.border_color = Look.col(main.acting_house) if not main._my_turn() else UITheme.GOLD_HI
 	acts_lbl.text = acts_text(P)
 	acts_lbl.tooltip_text = "Pastilles : Actions d'Autorité restantes (or) et activation de héros (violet).%s
 Clic : « Actions possibles », tout ce qui reste à jouer ce tour." % ("" if P.traded or P.acts < 1 else "
@@ -184,16 +184,16 @@ func acts_text(P: Dictionary) -> String:
 	var pips := ""
 	for i in 3:
 		pips += pip.call(i < P.acts, UITheme.GOLD_HI)
-	var hero_on: bool = P.activ > 0 and main.g.heroes.any(func(h): return h.fac == main.me)
+	var hero_on: bool = P.activ > 0 and main.game.heroes.any(func(h): return h.fac == main.acting_house)
 	var line1 := "[font_size=%d]%s %s [b]%d/3[/b]   %s %s[/font_size]" % [UITheme.FS_H3, main._bbh("Actions", "acts"), pips, P.acts,
 		main._bbh("Héros", "activ"), pip.call(hero_on, UITheme.ETHER)]
 	var line2 := ""
-	if main.g.over:
+	if main.game.over:
 		line2 = "[color=%s]Partie terminée[/color]" % main._hex(UITheme.MUTED)
 	elif main._halted():
 		line2 = "[color=%s]Partie suspendue[/color]" % main._hex(UITheme.DANGER)
 	elif not mine:
-		var cur: String = main.g.cur_pid()
+		var cur: String = main.game.cur_pid()
 		line2 = "[color=%s]En attente · %s joue[/color]" % [main._hex(UITheme.MUTED), "[color=%s]%s[/color]" % [main._hex(main._fc(cur)), main._player_label(cur)]]
 	else:
 		var n: int = main.todo_menu.items().size() if P.acts > 0 or hero_on else 0
@@ -210,16 +210,16 @@ func next_events() -> Array:
 	var short := ""
 	var ev_t := -1
 	for t in GameData.EVENTS.keys():
-		if t >= main.g.turn and (ev_t < 0 or t < ev_t):
+		if t >= main.game.turn and (ev_t < 0 or t < ev_t):
 			ev_t = t
 	if ev_t >= 0:
 		var name: String = GameData.EVENTS[ev_t][0]
-		short = ("%s ce tour" % name) if ev_t == main.g.turn else "%s dans %d" % [name, ev_t - main.g.turn]
+		short = ("%s ce tour" % name) if ev_t == main.game.turn else "%s dans %d" % [name, ev_t - main.game.turn]
 		lines.append("Événement au tour %d : %s." % [ev_t, name])
-	var q_t := main.g.turn + 1
+	var q_t := main.game.turn + 1
 	while q_t % 3 != 0:
 		q_t += 1
 	if q_t <= GameData.MAX_TURN:
-		lines.append("Prochaine quête annoncée au tour %d (dans %d)." % [q_t, q_t - main.g.turn])
-	lines.append("Fin de la partie au tour %d : %d tour%s après celui-ci." % [GameData.MAX_TURN, GameData.MAX_TURN - main.g.turn, "s" if GameData.MAX_TURN - main.g.turn > 1 else ""])
+		lines.append("Prochaine quête annoncée au tour %d (dans %d)." % [q_t, q_t - main.game.turn])
+	lines.append("Fin de la partie au tour %d : %d tour%s après celui-ci." % [GameData.MAX_TURN, GameData.MAX_TURN - main.game.turn, "s" if GameData.MAX_TURN - main.game.turn > 1 else ""])
 	return [short, "\n".join(lines)]

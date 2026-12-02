@@ -68,18 +68,18 @@ static func defaults(id: String) -> Array:
 ## Crée les actions avec les liaisons gardées (id -> [liaisons]) ou celles par défaut.
 static func install(saved: Dictionary) -> void:
 	for a in ACTIONS:
-		var specs = saved.get(a[0], null)
-		if specs is Array:   # settings.cfg écrit à la main : on ne garde que des liaisons lisibles
-			specs = specs.filter(func(s): return s is Dictionary)
-		set_specs(a[0], (specs if specs is Array else a[3]).slice(0, MAX_BINDS))
+		var saved_specs = saved.get(a[0], null)
+		if saved_specs is Array:   # settings.cfg écrit à la main : on ne garde que des liaisons lisibles
+			saved_specs = saved_specs.filter(func(s): return s is Dictionary)
+		set_specs(a[0], (saved_specs if saved_specs is Array else a[3]).slice(0, MAX_BINDS))
 
 
-static func set_specs(id: String, specs: Array) -> void:
+static func set_specs(id: String, new_specs: Array) -> void:
 	var name := action(id)
 	if InputMap.has_action(name):
 		InputMap.erase_action(name)
 	InputMap.add_action(name, 0.2)
-	for s in specs.slice(0, MAX_BINDS):
+	for s in new_specs.slice(0, MAX_BINDS):
 		var ev := to_event(s)
 		if ev:
 			InputMap.action_add_event(name, ev)

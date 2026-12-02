@@ -25,14 +25,14 @@ func build(parent: Control) -> void:
 ## Une puce par maison : son nom, qui la joue, à qui le tour (liseré d'or, ▶), déjà joué
 ## ce tour (estompée), joueur déconnecté (en rouge). Clic : sa capitale sur la carte.
 func fill() -> void:
-	if not is_instance_valid(bar) or main.g == null:
+	if not is_instance_valid(bar) or main.game == null:
 		return
 	main._clear(bar)
-	var cur: String = "" if main.g.over else main.g.cur_pid()
-	for i in main.g.order.size():
-		var pid: String = main.g.order[i]
+	var cur: String = "" if main.game.over else main.game.cur_pid()
+	for i in main.game.order.size():
+		var pid: String = main.game.order[i]
 		var now := pid == cur
-		var done := not main.g.over and i < main.g.cur
+		var done := not main.game.over and i < main.game.cur
 		var who := main._seat_who(pid)
 		var chip := PanelContainer.new()
 		var sb := UITheme.box(Color(UITheme.SURFACE, 0.94), UITheme.R_CTRL, Vector4(10, 4, 10, 4), UITheme.GOLD_HI if now else UITheme.BORDER, 2 if now else 1)
@@ -42,20 +42,20 @@ func fill() -> void:
 		chip.mouse_filter = Control.MOUSE_FILTER_STOP
 		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		chip.modulate.a = 0.62 if done else 1.0
-		var Q: Dictionary = main.g.players[pid]
+		var Q: Dictionary = main.game.players[pid]
 		chip.tooltip_text = "Ordre du tour : %d sur %d\n%s · %s\nPrestige %d · %d R · %d capitale(s)\n%s\nClic : sa capitale sur la carte" % [
-			i + 1, main.g.order.size(), main.g.fname(pid), who[0], Q.pr, Q.r, main.g.owned_capitals(pid).size(),
+			i + 1, main.game.order.size(), main.game.fname(pid), who[0], Q.pr, Q.r, main.game.owned_capitals(pid).size(),
 			"Joue en ce moment" if now else ("A joué ce tour" if done else "Joue plus tard ce tour")]
 		chip.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				var cap: int = main.g.capital_of(pid)
+				var cap: int = main.game.capital_of(pid)
 				if cap >= 0:
 					main._select_prov(cap, true))
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chip.add_child(v)
-		var top := Widgets.nowrap(Widgets.label("%d %s%s" % [i + 1, "▶ " if now else "· ", main.g.fname(pid)], "BodyLabel", UITheme.GOLD_HI if now else main._fc(pid)))   # rang dans l'ordre du tour
+		var top := Widgets.nowrap(Widgets.label("%d %s%s" % [i + 1, "▶ " if now else "· ", main.game.fname(pid)], "BodyLabel", UITheme.GOLD_HI if now else main._fc(pid)))   # rang dans l'ordre du tour
 		top.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(top)
@@ -75,7 +75,7 @@ func fill() -> void:
 		row.add_child(wl)
 		bar.add_child(chip)
 	# comme les alertes : pas pendant un ordre (bandeau de la carte) ni sous une fenêtre centrale
-	bar.visible = main.mode == "" and main.open_pop == "" and not (is_instance_valid(main.away_panel) and main.away_panel.visible)
+	bar.visible = main.mode == "" and main.open_center_window == "" and not (is_instance_valid(main.away_panel) and main.away_panel.visible)
 	bar.reset_size()
 	bar.offset_left = -bar.size.x / 2.0
 	bar.offset_right = bar.size.x / 2.0
@@ -85,6 +85,6 @@ func fill() -> void:
 
 ## Haut de ce qui se place sous la table des joueurs (alertes, bandeau de la carte).
 func bottom() -> float:
-	if is_instance_valid(bar) and bar.visible and main.layer.visible:
+	if is_instance_valid(bar) and bar.visible and main.hud_layer.visible:
 		return main.TOP_H + 2.0 + bar.size.y + UITheme.SP_1
 	return main.TOP_H + 2.0

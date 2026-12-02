@@ -30,9 +30,9 @@ static var hidden := {}     # maison -> true : courbe masquée
 
 
 ## Remplit box. m : main.gd (ses aides _label, _section, _card…), g : la partie, me : ta maison.
-static func fill(m: Main, box: VBoxContainer, g: Game, me: String) -> void:
+static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 	m._clear(box)
-	if _stat_rows(g).is_empty():
+	if _stat_rows(game).is_empty():
 		box.add_child(Widgets.label("Pas encore de données : elles sont relevées au début de chaque tour.", "MutedLabel"))
 		return
 
@@ -49,23 +49,23 @@ static func fill(m: Main, box: VBoxContainer, g: Game, me: String) -> void:
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.set_pressed_no_signal(s[0] == stat)
-		b.pressed.connect(func(): stat = s[0]; fill(m, box, g, me))
+		b.pressed.connect(func(): stat = s[0]; fill(m, box, game, me))
 		chips.add_child(b)
 	var ch := LineChart.new()
 	ch.custom_minimum_size = Vector2(0, 260)
-	ch.over = g.over
+	ch.over = game.over
 	ch.first_turn = 1
-	for pid in g.order:
+	for pid in game.order:
 		if not hidden.has(pid):
-			ch.series.append({"v": _values(g, stat, pid), "col": Look.col(pid), "me": pid == me, "name": g.fname(pid)})
+			ch.series.append({"v": _values(game, stat, pid), "col": Look.col(pid), "me": pid == me, "name": game.fname(pid)})
 	ch.name_of = _stat_name(stat)
 	box.add_child(ch)
 	var legend := HFlowContainer.new()
 	legend.add_theme_constant_override("h_separation", UITheme.SP_2)
 	box.add_child(legend)
-	for pid in g.order:
+	for pid in game.order:
 		var b := Button.new()
-		b.text = ("● " if not hidden.has(pid) else "○ ") + g.fname(pid) + (" (vous)" if pid == me else "")
+		b.text = ("● " if not hidden.has(pid) else "○ ") + game.fname(pid) + (" (vous)" if pid == me else "")
 		b.theme_type_variation = "FlatButton"
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = "Clic : montrer ou masquer sa courbe"
@@ -73,9 +73,9 @@ static func fill(m: Main, box: VBoxContainer, g: Game, me: String) -> void:
 		b.pressed.connect(func():
 			if hidden.has(pid): hidden.erase(pid)
 			else: hidden[pid] = true
-			fill(m, box, g, me))
+			fill(m, box, game, me))
 		legend.add_child(b)
-	box.add_child(Widgets.label("Survolez la courbe pour voir les valeurs d'un tour. Dernier point : %s." % ("la fin de la partie" if g.over else "maintenant"), "MutedLabel"))
+	box.add_child(Widgets.label("Survolez la courbe pour voir les valeurs d'un tour. Dernier point : %s." % ("la fin de la partie" if game.over else "maintenant"), "MutedLabel"))
 
 	Widgets.section(box, "Comparaison, maintenant")
 	var grid := GridContainer.new()
@@ -94,8 +94,8 @@ static func fill(m: Main, box: VBoxContainer, g: Game, me: String) -> void:
 		card.add_child(v)
 		v.add_child(Widgets.nowrap(Widgets.label(s[1], "HeadingLabel")))
 		var bars := BarChart.new()
-		for pid in g.order:
-			bars.rows.append({"v": g.stat_now(pid, s[0]), "col": Look.col(pid), "me": pid == me})
+		for pid in game.order:
+			bars.rows.append({"v": game.stat_now(pid, s[0]), "col": Look.col(pid), "me": pid == me})
 		bars.custom_minimum_size = Vector2(150, bars.rows.size() * 22)
 		bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(bars)
@@ -112,28 +112,28 @@ static func fill(m: Main, box: VBoxContainer, g: Game, me: String) -> void:
 		hl.tooltip_text = c[2]
 		hl.mouse_filter = Control.MOUSE_FILTER_PASS
 		tb.add_child(hl)
-	for pid in g.order:
-		var t: Dictionary = g.tally.get(pid, {})
+	for pid in game.order:
+		var t: Dictionary = game.tally.get(pid, {})
 		var you: bool = pid == me
-		var nm: Label = Widgets.nowrap(Widgets.label(g.fname(pid) + (" (vous)" if you else ""), "HeadingLabel" if you else "BodyLabel", m._fc(pid)))
+		var nm: Label = Widgets.nowrap(Widgets.label(game.fname(pid) + (" (vous)" if you else ""), "HeadingLabel" if you else "BodyLabel", m._fc(pid)))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.add_child(nm)
 		for c in TALLY_COLS:
 			var txt := " / ".join(c[0].map(func(k): return str(int(t.get(k, 0)))))
-			var l: Label = Widgets.nowrap(Widgets.label(txt, "BodyLabel", UITheme.GOLD_HI if you else null))
+			var l: Label = Widgets.nowrap(Widgets.label(txt, "BodyLabel", Widgets.color_if(you, UITheme.GOLD_HI)))
 			l.tooltip_text = c[2]
 			l.mouse_filter = Control.MOUSE_FILTER_PASS
 			tb.add_child(l)
-	if g.tally.is_empty():
+	if game.tally.is_empty():
 		box.add_child(Widgets.label("Aucun combat ni recrutement compté pour l'instant (pour une partie antérieure à cette fenêtre, le décompte commence à sa reprise).", "MutedLabel"))
 
 	Widgets.section(box, "Territoire")
 	var share := ShareBar.new()
 	var other := 0
-	for pid in g.order:
-		share.parts.append({"n": g.owned_provinces(pid).size(), "col": Look.col(pid), "name": g.fname(pid)})
-	for p in g.provinces:
-		if not g.order.has(p.owner):
+	for pid in game.order:
+		share.parts.append({"n": game.owned_provinces(pid).size(), "col": Look.col(pid), "name": game.fname(pid)})
+	for p in game.provinces:
+		if not game.order.has(p.owner):
 			other += 1
 	share.parts.append({"n": other, "col": UITheme.RAISED, "name": "Neutres et Curie"})
 	share.custom_minimum_size = Vector2(0, 28)
@@ -150,17 +150,17 @@ static func _stat_name(k: String) -> String:
 
 
 ## Maisons qui ont au moins un relevé.
-static func _stat_rows(g) -> Array:
-	var by: Dictionary = g.hist.get("pr", {})
-	return g.order.filter(func(pid): return not by.get(pid, []).is_empty())
+static func _stat_rows(game) -> Array:
+	var by: Dictionary = game.hist.get("pr", {})
+	return game.order.filter(func(pid): return not by.get(pid, []).is_empty())
 
 
 ## Relevés d'une statistique, plus la valeur du moment tant que la partie dure
 ## (le relevé de fin est déjà le dernier point quand elle est finie).
-static func _values(g, k: String, pid: String) -> Array:
-	var v: Array = Dictionary(g.hist.get(k, {})).get(pid, []).duplicate()
-	if not g.over:
-		v.append(g.stat_now(pid, k))
+static func _values(game, k: String, pid: String) -> Array:
+	var v: Array = Dictionary(game.hist.get(k, {})).get(pid, []).duplicate()
+	if not game.over:
+		v.append(game.stat_now(pid, k))
 	return v
 
 

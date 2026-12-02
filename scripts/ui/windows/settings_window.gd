@@ -1,7 +1,7 @@
 class_name SettingsWindow
 extends RefCounted
 ## Fenêtres « Paramètres » (cartes Affichage, Son, Partie… : un contrôle par réglage de
-## main.cfg, décrit dans Main.OPT) et « Licences ». Changer un réglage passe par
+## main.settings, décrit dans Main.OPT) et « Licences ». Changer un réglage passe par
 ## main._set_cfg, qui l'applique et l'enregistre (settings.cfg).
 
 ## L'écran principal (réglages, panneaux).
@@ -31,13 +31,13 @@ func _option(parent: Node, k: String, title: String, tip: String) -> void:
 	var best := 0
 	for i in main.OPT[k].size():
 		ob.add_item(main.OPT[k][i][1], i)
-		if main.cfg[k] is String:
-			if main.OPT[k][i][0] == main.cfg[k]:
+		if main.settings[k] is String:
+			if main.OPT[k][i][0] == main.settings[k]:
 				best = i
-		elif absf(float(main.OPT[k][i][0]) - float(main.cfg[k])) < absf(float(main.OPT[k][best][0]) - float(main.cfg[k])):
+		elif absf(float(main.OPT[k][i][0]) - float(main.settings[k])) < absf(float(main.OPT[k][best][0]) - float(main.settings[k])):
 			best = i
 	ob.select(best)
-	ob.item_selected.connect(func(i): main._set_cfg(k, type_convert(main.OPT[k][i][0], typeof(main.cfg[k]))))
+	ob.item_selected.connect(func(i): main._set_cfg(k, type_convert(main.OPT[k][i][0], typeof(main.settings[k]))))
 	row.add_child(ob)
 
 
@@ -45,7 +45,7 @@ func _check(parent: Node, k: String, title: String, tip: String) -> void:
 	var c := CheckBox.new()
 	c.text = title
 	c.tooltip_text = tip
-	c.button_pressed = main.cfg[k]
+	c.button_pressed = main.settings[k]
 	c.toggled.connect(func(on): main._set_cfg(k, on))
 	parent.add_child(c)
 
@@ -83,11 +83,11 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	v = card(root, "Aide", "help")
 	_option(v, "tip_delay", "Délai des infobulles", "Temps de survol avant qu'une infobulle s'ouvre")
 	v.add_child(Widgets.label("Godot ne lit ce délai qu'au lancement : il s'applique au prochain démarrage du jeu.", "MutedLabel"))
-	if main.g == null and DisplayServer.get_name() != "headless":
+	if main.game == null and DisplayServer.get_name() != "headless":
 		v.add_child(Widgets.btn("Redémarrer le jeu maintenant", main._restart, "", "Relance Caringie pour appliquer le délai des infobulles", "FlatButton"))
 	_check(v, "first_steps", "Montrer « Premiers pas » en début de partie", "Un rappel des gestes de base sur la carte de la province, pendant les 3 premiers tours")
 	_check(v, "tutorial_ask", "Proposer le tutoriel au début d'une partie", "Une fenêtre propose la visite guidée ; « Ne plus demander » la décoche")
-	var tb := Widgets.btn("Lancer le tutoriel" if main.g != null else "Partie d'apprentissage (tutoriel)", main._tutorial_from_settings, "", "Visite guidée pas à pas de l'interface et des gestes du jeu")
+	var tb := Widgets.btn("Lancer le tutoriel" if main.game != null else "Partie d'apprentissage (tutoriel)", main._tutorial_from_settings, "", "Visite guidée pas à pas de l'interface et des gestes du jeu")
 	tb.icon = Icons.tex("tutorial", 18)
 	v.add_child(tb)
 	v = card(root, "Partie", "game")
