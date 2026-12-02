@@ -101,7 +101,7 @@ func shot() -> void:
 	main._clear(main.toasts)
 	main._refresh()
 	await _frames(3)
-	print("résumé : %d entrée(s), carte « %s » ouverte %s, provinces teintées %d" % [main.recap.size(), main.ctx_kind, main.ctx.visible, main.map.flash.size()])
+	print("résumé : %d entrée(s), carte « %s » ouverte %s, provinces teintées %d" % [main.sel_card.recap.size(), main.sel_card.kind, main.sel_card.panel.visible, main.map.flash.size()])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_recap.png")
 	main._go_capital()
 	main.map._zoom_at(main.map.size / 2.0, 1.8)
@@ -184,8 +184,8 @@ func shot() -> void:
 	print("héros : avant activ=%d actif=%d ; déplacement %s ; après activ=%d actif=%d hap=%d" % [before, main.g.active_hero, main.g.hero_move(main.me, hid, dest), main.g.players[main.me].activ, main.g.active_hero, main.g.hap])
 	# panneaux : journal replié, sélection agrandie, barre des héros fermée
 	main.journal_panel.panel.set_collapsed(true)
-	main.ctx.psize = Vector2(560, 520)
-	main.ctx.place()
+	main.sel_card.panel.psize = Vector2(560, 520)
+	main.sel_card.panel.place()
 	main._set_panel("heroes", false)
 	main.journal_panel.selected = null
 	main._refresh()
@@ -353,13 +353,13 @@ func shot_sizes() -> void:
 			for p in main._panels():
 				if p.visible and not main.get_viewport_rect().encloses(p.get_global_rect().grow(-1)):
 					bad.append(p.key)
-			for p in [main.ctx, main.journal_panel.panel, main.heroes_hud]:
+			for p in [main.sel_card.panel, main.journal_panel.panel, main.heroes_hud]:
 				if p.visible and p.get_global_rect().intersects(dock):
 					bad.append("%s sous la barre du bas" % p.key)
 			if dock.end.x > main.turn_btn.get_global_rect().position.x and dock.end.y > main.turn_btn.get_global_rect().position.y:
 				bad.append("barre du bas sur Fin du tour")
-			if main.ctx.visible and main.ctx.get_global_rect().intersects(main.turn_btn.get_global_rect()):
-				bad.append("Fin du tour sur la Sélection (%s · %s)" % [main.ctx.get_global_rect(), main.turn_btn.get_global_rect()])
+			if main.sel_card.panel.visible and main.sel_card.panel.get_global_rect().intersects(main.turn_btn.get_global_rect()):
+				bad.append("Fin du tour sur la Sélection (%s · %s)" % [main.sel_card.panel.get_global_rect(), main.turn_btn.get_global_rect()])
 			print("partie ×%.2f (effectif ×%.2f), fenêtre %s : canevas %s · barre du bas %s · %s" % [f, w.content_scale_factor, w.size, main.get_viewport_rect().size.round(), dock.size.round(), ", ".join(bad) if not bad.is_empty() else "rien ne déborde"])
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_size_game_%d_%dx%d.png" % [int(f * 100), sz.x, sz.y])
 	main.setup.build()   # mise en place au plus petit canevas : elle défile
@@ -412,7 +412,7 @@ func shot_panels() -> void:
 		await _frames(5)
 		var views := [["province", func(): main._go_capital()],
 			["héros", func(): main._show_hero(main.g.heroes.filter(func(h): return h.fac == main.me)[0].id)],
-			["résumé", func(): main.ctx_kind = "recap"; main._refresh()]]
+			["résumé", func(): main.sel_card.kind = "recap"; main._refresh()]]
 		for k in main.pops:
 			views.append([k, func(): main._set_panel(k, true)])
 		for vw in views:
@@ -469,7 +469,7 @@ func shot_panels() -> void:
 			res.append(await _wheel_check(at, func(): return main.open_pop == k))
 		print("molette sur %s : %s" % [k, ", ".join(res)])
 		main._close_pop()
-	for p in [main.ctx, main.heroes_hud, main.journal_panel.panel]:
+	for p in [main.sel_card.panel, main.heroes_hud, main.journal_panel.panel]:
 		p.visible = true
 		await _frames(2)
 		print("molette sur %s : %s" % [p.key, await _wheel_check(p.get_global_rect().get_center(), func(): return p.visible)])
@@ -755,7 +755,7 @@ func tutotest() -> void:
 		main._select_prov(cap, true)
 		await _frames(3)
 		var btn: Button = null
-		for b in main.ctx_box.find_children("*", "Button", true, false):
+		for b in main.sel_card.content_box.find_children("*", "Button", true, false):
 			if btn == null and b.is_visible_in_tree() and not b.disabled and b.focus_mode == Control.FOCUS_ALL:
 				btn = b
 		if btn != null:
