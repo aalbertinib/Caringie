@@ -921,12 +921,12 @@ func nettest(kind: String, addr: String) -> void:
 			continue
 		if main.is_mj and not mj_done and not main.net_wait:
 			mj_done = true
-			main._mj("mj_edit", ["res", ["ceste", "r", 5]])
-			main._mj("mj_edit", ["add_unit", ["levee", "contus", main.g.capital_of("contus")]])
-			main._mj("mj_pause", [true])
+			main.mj_panel.send("mj_edit", ["res", ["ceste", "r", 5]])
+			main.mj_panel.send("mj_edit", ["add_unit", ["levee", "contus", main.g.capital_of("contus")]])
+			main.mj_panel.send("mj_pause", [true])
 			await main.get_tree().create_timer(0.5).timeout
 			print("nettest mj : en pause chez l'hôte : %s" % main.paused)
-			main._mj("mj_pause", [false])
+			main.mj_panel.send("mj_pause", [false])
 			continue
 		if kind == "rejoin" and mine == 5 and not left_once:
 			left_once = true
