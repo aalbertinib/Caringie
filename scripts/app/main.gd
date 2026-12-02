@@ -101,6 +101,8 @@ var mj_panel := GameMasterPanel.new(self)
 var players_table := PlayersTable.new(self)
 ## SetupScreen (scripts/ui/windows/setup_screen.gd).
 var setup := SetupScreen.new(self)
+## TodoMenu (scripts/ui/windows/todo_menu.gd).
+var todo_menu := TodoMenu.new(self)
 ## Modes d'essai et de capture (--autotest, --shot…), voir scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
@@ -456,8 +458,8 @@ func _escape() -> void:
 	if _notif_open():
 		_notif_close()
 		return
-	if _todo_menu and is_instance_valid(_todo_menu):
-		_todo_close()
+	if todo_menu.menu and is_instance_valid(todo_menu.menu):
+		todo_menu.close()
 		return
 	pinned = pinned.filter(func(p): return is_instance_valid(p))
 	if not pinned.is_empty():   # infobulles épinglées d'abord, la plus récente
@@ -1805,7 +1807,7 @@ func _build_topbar(hud: Control) -> void:
 	acts_lbl.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_acts_meta = false
-			(func(): if not _acts_meta: _todo_toggle()).call_deferred())
+			(func(): if not _acts_meta: todo_menu.toggle()).call_deferred())
 	acts_lbl.fit_content = true
 	acts_lbl.scroll_active = false
 	acts_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
@@ -1932,7 +1934,7 @@ func _build_end(hud: Control) -> void:
 	todo_pc.tooltip_text = "Clic : les actions encore possibles, pour les jouer ou y aller"
 	todo_pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_todo_toggle())
+			todo_menu.toggle())
 	v.add_child(todo_pc)
 	todo_box = VBoxContainer.new()
 	todo_box.add_theme_constant_override("separation", 0)
@@ -1964,7 +1966,7 @@ func _build_end(hud: Control) -> void:
 	todo_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT   # l'icône puis le nombre
 	todo_btn.add_theme_font_size_override("font_size", UITheme.FS_H3)
 	todo_btn.add_theme_constant_override("h_separation", UITheme.SP_1)
-	todo_btn.pressed.connect(_todo_toggle)
+	todo_btn.pressed.connect(todo_menu.toggle)
 	todo_btn.visible = false
 	row.add_child(todo_btn)
 	row.add_child(turn_btn)
@@ -2383,8 +2385,8 @@ func _refresh() -> void:
 	_fill_hero_bar()
 	players_table.fill()
 	_fill_end()
-	if _todo_menu and is_instance_valid(_todo_menu):
-		_todo_open()   # menu « Actions possibles » ouvert : à jour (fermé si ce n'est plus ton tour)
+	if todo_menu.menu and is_instance_valid(todo_menu.menu):
+		todo_menu.open()   # menu « Actions possibles » ouvert : à jour (fermé si ce n'est plus ton tour)
 	map.selected = sel_prov
 	map.ready_pid = me if _my_turn() and not ai_running else ""
 	map.emblems = cfg.emblems
@@ -2547,7 +2549,7 @@ func _acts_text(P: Dictionary) -> String:
 		var cur: String = g.cur_pid()
 		line2 = "[color=%s]En attente · %s joue[/color]" % [_hex(UITheme.MUTED), "[color=%s]%s[/color]" % [_hex(_fc(cur)), _player_label(cur)]]
 	else:
-		var n: int = _todo_items().size() if P.acts > 0 or hero_on else 0
+		var n: int = todo_menu.items().size() if P.acts > 0 or hero_on else 0
 		if n > 0:
 			line2 = "[color=%s]À vous · %d possible%s ›[/color]" % [_hex(UITheme.SUCCESS), n, "s" if n > 1 else ""]
 		else:
@@ -2676,8 +2678,8 @@ func _fill_end() -> void:
 	turn_badge.visible = false
 	_turn_glow(not g.over and _my_turn() and not ai_running and left.is_empty())
 	_clear(todo_list)
-	var poss: Array = _possible() if not left.is_empty() else []
-	var n_todo: int = _todo_items().size() if not left.is_empty() else 0
+	var poss: Array = todo_menu.possible() if not left.is_empty() else []
+	var n_todo: int = todo_menu.items().size() if not left.is_empty() else 0
 	# toujours là, pour chaque joueur : grisé hors de son tour ou quand plus rien n'est possible
 	todo_btn.visible = not g.over
 	todo_btn.text = str(n_todo)
@@ -2814,199 +2816,6 @@ func _place_toasts() -> void:
 # --- Menu « Actions possibles » (clic sur « Reste », sur Actions, ou sa touche) ----
 
 var _acts_meta := false   # le clic sur « Actions » (barre du haut) visait un lien de règle
-var _todo_menu: Control   # voile (clic à côté : fermer) et sa carte ; null si fermé
-const TODO_W := 440.0
-
-
-## Tout ce qui reste possible ce tour, d'après les *_reason() du moteur, par groupe :
-## [groupe, libellé, icône, Callable, direct (l'action se joue tout de suite), infobulle].
-func _todo_items() -> Array:
-	var out := []
-	var P: Dictionary = g.players[me]
-	for p in g.owned_capitals(me):
-		for t in GameData.RECRUITABLE:
-			if g.recruit_reason(me, p, t) == "":
-				var ut: Dictionary = GameData.UNITS[t]
-				out.append(["Recruter", "%s à %s · %d R" % [ut.s, g.provinces[p].name, ut.c], "recruit",
-					func(): _act("recruit", [p, t]), true, "1 Action ; arrive au prochain tour. En jeu : %d/%d" % [g.count_type(me, t), g.type_limit(me, t)]])
-	var ready := {}   # province -> compagnies qui peuvent marcher
-	for u in g.units:
-		if g.ctrl(u.fac) == me and g.move_reason(me, [u.id], -1) == "":
-			ready[u.prov] = ready.get(u.prov, []) + [u.id]
-	for p in ready:
-		var ids: Array = ready[p]
-		out.append(["Marcher", "Depuis %s · %d compagnie%s" % [g.provinces[p].name, ids.size(), "s" if ids.size() > 1 else ""], "move",
-			_todo_move.bind(p, ids), false, "Sélectionne ces compagnies ; cliquez ensuite sur une province en vert"])
-	for pr in g.provinces:
-		for t in g.battle_targets(me, pr.id):
-			if g.battle_reason(me, pr.id, t) == "":
-				var od: Dictionary = g.battle_odds(me, pr.id, [], t)
-				out.append(["Batailles", "%s à %s · victoire %d %%" % [g.fname(t), pr.name, od.win * 10], "attack",
-					_todo_go.bind(pr.id), false, "Ouvre les ordres de %s : choisissez les compagnies, puis Attaquer\n\n%s" % [pr.name, _odds_detail(od)]])
-	for pr in g.provinces:
-		if g.resupply_reason(me, pr.id) == "":
-			var n: int = g.resupply_targets(me, pr.id).size()
-			out.append(["Ravitailler", "%s · %d compagnie%s · %d R" % [pr.name, n, "s" if n > 1 else "", 2 * n], "supply",
-				func(): _act("resupply", [pr.id]), true, _tip("supply")])
-	for h in g.heroes:
-		if h.fac != me:
-			continue
-		var quest: bool = g.quest_reason(me, h.id) == ""
-		if quest or g.hero_ready_reason(me, h.id) == "":
-			var cost: String = {"action": "déjà activé", "free": "activation gratuite", "act": "1 Action"}.get(g.hero_cost(me, h.id), "")
-			out.append(["Héros", "%s%s · %s" % [h.name, " · quête ici" if quest else "", cost], "quest" if quest else "heroes",
-				_todo_hero.bind(h.id), false, "Ouvre sa fiche et ses ordres"])
-	for f in g.alive:
-		if g.influence_reason(me, f) == "":
-			out.append(["Influence", "+1 palier %s · %d R" % [g.fname(f), g.infl_cost(me, f)], "influence",
-				func(): _act("influence", [f]), true, "1 Action. Palier actuel : %d" % int(P.inf.get(f, 0))])
-	return out
-
-
-func _todo_move(p: int, ids: Array) -> void:
-	_todo_close()
-	_select_prov(p, true)
-	sel_units.clear()
-	for id in ids:
-		sel_units[id] = true
-	_begin_move()
-
-
-func _todo_go(p: int) -> void:
-	_todo_close()
-	_select_prov(p, true)
-	ctx.set_open(true)
-	_refresh()
-
-
-func _todo_hero(hid: int) -> void:
-	_todo_close()
-	_show_hero(hid)
-	ctx.set_open(true)
-	_refresh()
-
-
-func _todo_toggle() -> void:
-	if _todo_menu and is_instance_valid(_todo_menu):
-		_todo_close()
-	else:
-		_todo_open()
-
-
-func _todo_close() -> void:
-	if _todo_menu and is_instance_valid(_todo_menu):
-		_todo_menu.queue_free()
-	_todo_menu = null
-
-
-## Ouvre (ou reconstruit) le menu, au-dessus du bouton de fin du tour.
-func _todo_open() -> void:
-	var keep := _todo_menu != null and is_instance_valid(_todo_menu)
-	_todo_close()
-	if g == null or g.over or not _my_turn() or ai_running:
-		return
-	var veil := Control.new()
-	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
-	veil.mouse_filter = Control.MOUSE_FILTER_STOP
-	veil.gui_input.connect(func(ev):
-		# un clic à côté ferme ; la molette ne ferme pas (et ne va pas à la carte dessous)
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
-			_todo_close())
-	ov_root.add_child(veil)
-	_todo_menu = veil
-	var card := PanelContainer.new()
-	# opaque (même boîte que _card, sans l'opacité des panneaux) : rien ne transparaît dessous
-	card.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.CARD, 1.0), UITheme.R_CARD, Vector4(14, 12, 14, 12), UITheme.GOLD, 1))
-	card.custom_minimum_size = Vector2(TODO_W, 0)
-	card.mouse_filter = Control.MOUSE_FILTER_STOP   # un conteneur laisse passer : la molette remonterait au voile
-	veil.add_child(card)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UITheme.SP_1)
-	card.add_child(v)
-	var P: Dictionary = g.players[me]
-	var head := HBoxContainer.new()
-	v.add_child(head)
-	var t := Widgets.nowrap(Widgets.label("Actions possibles", "HeadingLabel"))
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(t)
-	var x := _icon_btn("close", "Fermer", "Échap ou clic à côté.")
-	x.custom_minimum_size = Vector2(30, 30)
-	x.pressed.connect(_todo_close)
-	head.add_child(x)
-	var left := "Reste %d Action%s · %d activation · %d R" % [P.acts, "s" if P.acts > 1 else "", P.activ, P.r]
-	v.add_child(Widgets.nowrap(Widgets.label(left, "MutedLabel")))
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(sc)
-	var list := VBoxContainer.new()
-	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	list.add_theme_constant_override("separation", 2)
-	sc.add_child(list)
-	var items := _todo_items()
-	var grp := ""
-	for it in items:
-		if it[0] != grp:
-			grp = it[0]
-			list.add_child(Widgets.label(grp.to_upper(), "SectionLabel"))
-		var b := _obtn(it[1], it[2], _todo_pick.bind(it[3], it[4]), "", it[5] + ("\nClic : le faire tout de suite" if it[4] else "\nClic : y aller"), "FlatButton")
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.clip_text = true
-		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		b.add_theme_color_override("font_color", UITheme.TEXT)
-		if not it[4]:
-			b.text += "  ›"
-		list.add_child(b)
-	if items.is_empty():
-		list.add_child(Widgets.label("Plus rien à jouer ce tour.", "BodyLabel"))
-		list.add_child(Widgets.btn("Fin du tour" + Keybinds.hint("end_turn"), func(): _todo_close(); _enter_end_turn(), "", "", "PrimaryButton"))
-	var foot := Widgets.label("Les actions marquées › vous amènent sur place ; les autres se jouent d'un clic.", "MutedLabel")
-	foot.custom_minimum_size = Vector2(TODO_W - 28, 0)
-	v.add_child(foot)
-	var vp := get_viewport_rect().size
-	var place := func():
-		var max_h: float = vp.y * 0.6
-		sc.custom_minimum_size = Vector2(0, minf(list.get_combined_minimum_size().y, max_h))
-		card.reset_size()
-		var r := _rect(turn_btn)
-		card.position = Vector2(clampf(r.end.x - card.size.x, 8, vp.x - card.size.x - 8), clampf(r.position.y - card.size.y - 8, TOP_H, vp.y - card.size.y - 8))
-	UITheme.keep_fitted(card, place)
-	place.call_deferred()
-	if fx and not keep:
-		fx.pop_in(card, 0.97, 0.12)
-
-
-## Une ligne choisie : jouée tout de suite (le menu se met à jour et reste ouvert),
-## ou le joueur est amené sur place (le menu se ferme, voir _todo_move…).
-func _todo_pick(cb: Callable, direct: bool) -> void:
-	cb.call()
-	if direct:
-		_refresh()   # le menu ouvert s'y reconstruit
-
-
-## « Actions possibles » : ce que les *_reason() du moteur permettent encore ce tour,
-## [libellé, Callable]. Au plus 5 lignes.
-func _possible() -> Array:
-	var out := []
-	var cap := _my_capital()
-	if cap >= 0 and g.provinces[cap].owner == me and GameData.RECRUITABLE.any(func(t): return g.recruit_reason(me, cap, t) == ""):
-		out.append(["Recruter à %s" % g.provinces[cap].name, _select_prov.bind(cap, true), "recruit", "Recruter"])
-	var ready: Array = g.units.filter(func(u): return g.ctrl(u.fac) == me and g.move_reason(me, [u.id], -1) == "")
-	if not ready.is_empty():
-		out.append(["%d compagnie(s) peuvent marcher (N)" % ready.size(), _next_ready, "move", "%d prête%s" % [ready.size(), "s" if ready.size() > 1 else ""]])
-	var fights := []
-	for pr in g.provinces:
-		for t in g.battle_targets(me, pr.id):
-			if g.battle_reason(me, pr.id, t) == "" and not fights.has(pr.id):
-				fights.append(pr.id)
-	if not fights.is_empty():
-		out.append(["Bataille possible à %s%s" % [g.provinces[fights[0]].name, " (+%d)" % (fights.size() - 1) if fights.size() > 1 else ""], _select_prov.bind(fights[0], true), "attack", "Bataille" + (" ×%d" % fights.size() if fights.size() > 1 else "")])
-	for h in g.heroes:
-		if h.fac == me and g.quest_reason(me, h.id) == "":
-			out.append(["Quête : %s" % h.name, _show_hero.bind(h.id), "quest", "Quête"])
-			break
-	if g.alive.keys().any(func(f): return g.influence_reason(me, f) == ""):
-		out.append(["Influence possible" + Keybinds.hint("p_inf"), _open_pop.bind("inf"), "influence", "Influence"])
-	return out.slice(0, 5)
 
 
 func _fill_ctx() -> void:
@@ -3555,7 +3364,7 @@ func _run_action(id: String) -> bool:
 		"next_ready":
 			_next_ready()
 		"todo":
-			_todo_toggle()
+			todo_menu.toggle()
 		"next_prov", "prev_prov", "next_prov_all", "prev_prov_all":
 			_step_prov(1 if id.begins_with("next") else -1, id.ends_with("_all"))
 		"undo":
