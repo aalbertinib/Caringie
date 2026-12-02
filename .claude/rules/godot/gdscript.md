@@ -18,7 +18,7 @@ _Last verified: 2026-11-28._
 - Every script has a `class_name` matching its file in PascalCase (`data.gd` → `GameData`, `ui_theme.gd` → `UITheme`); refer to scripts by class name, never `const X = preload("res://…gd")`. Layout: `scripts/data` (const data, generated), `core` (rules engine, AI), `net`, `app` (composition root, settings, updater), `ui/{theme,fx,components,map,windows}`, `dev` (test and screenshot modes).
 - `data.gd` is taken from the game aid (`docs/Caringie, aide de jeu.html`); the map is a placeholder because the aid has no board. A rule value that differs from the aid is a finding, not a fix.
 - `*.gd.uid` are Godot's: keep each beside its script, never hand-edit.
-- No unit tests. `godot --headless --path . -- --autotest` (`main.gd` `_autotest`; CI runs it: `.github/workflows/ci.yml`) plays 5 seeded AI-only games and prints stats; say whether a change was run that way or only reasoned about.
+- No unit tests. `godot --headless --path . -- --autotest` (`scripts/dev/dev_modes.gd` `autotest`; CI runs it: `.github/workflows/ci.yml`) plays 5 seeded AI-only games and prints stats; say whether a change was run that way or only reasoned about.
 - Saved files (constants at the top of `main.gd`): `user://settings.cfg` (shortcuts under `[keys]`), `user://interface.cfg` (panel layout), `user://engine.cfg` (tooltip delay, read only at launch via `application/config/project_settings_override`). The `--shot*`, `--autotest`, `--tutotest`, `--updatetest`, `--nettest*` and `--trailer` modes neither read nor write them (`main.gd` `settings_io`).
 
 ## Design system (`scripts/ui/theme/ui_theme.gd`)
