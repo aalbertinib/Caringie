@@ -45,7 +45,7 @@ for fn in funcs:
         if re.match(r"^(?:static )?func %s\(" % re.escape(fn), src[s]):
             e = starts[k + 1]
             # pull back the doc comments of the NEXT block: they belong to it
-            while e - 1 > s and (src[e - 1].startswith("##") or src[e - 1].startswith("# ---")):
+            while e - 1 > s and (src[e - 1].startswith("##") or src[e - 1].startswith("# ---") or src[e - 1] == ""):
                 e -= 1
             b = s
             while b - 1 >= 0 and src[b - 1].startswith("##"):

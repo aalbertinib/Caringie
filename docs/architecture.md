@@ -40,6 +40,7 @@ flowchart LR
     REC[AutoReconnect]
   end
   subgraph Win["scripts/ui/windows · one component per window"]
+    W0[SelectionCard · InfluenceWindow · EndScreen · GameInfoWindow]
     W1[SetupScreen · LobbyCard]
     W2[RulesWindow · SettingsWindow · KeybindsWindow]
     W3[JournalPanel · GameMasterPanel · TodoMenu]
@@ -48,7 +49,7 @@ flowchart LR
   subgraph Look["scripts/ui · theme, fx, components, map"]
     UI[UITheme · Look · Icons]
     FX[Fx · Sfx]
-    CMP[Widgets · HudPanel · Snackbar · PlayersTable]
+    CMP[Widgets · HudPanel · Snackbar · PlayersTable · TopBar · HeroBar]
     MV[MapView]
   end
   D --> G & A & MV & NET
@@ -145,9 +146,8 @@ sequenceDiagram
 ## 4. The application (`main.gd`) and its components
 
 `main.gd` is the composition root. It owns the game (`g`), the network node (`net`), turn
-sequencing, the online order path (`_act` → host) and the game UI that is not split yet (top bar,
-hero bar, province / hero / Influence cards, end screen). Each window is a component that main
-creates in a member variable and calls by its public functions:
+sequencing, the online order path (`_act` → host), the overlay, the dock and the map input. Each
+window is a component that main creates in a member variable and calls by its public functions:
 
 | Member of `main` | Component | What it does |
 |---|---|---|
@@ -160,13 +160,20 @@ creates in a member variable and calls by its public functions:
 | `mj_panel` | `GameMasterPanel` | game-master panel and its `mj_*` edits |
 | `todo_menu` | `TodoMenu` | « Actions possibles » menu |
 | `players_table` | `PlayersTable` | house chips under the top bar |
+| `top_bar` | `TopBar` | house, whose turn, Prestige, Resources, Actions left, turn progress (`TurnBar`), next events |
+| `hero_bar` | `HeroBar` | the player's hero portraits |
+| `sel_card` | `SelectionCard` | « Sélection » panel: province or hero, the orders under it, the recap of the other houses' moves |
+| `influence_win` | `InfluenceWindow` | Influence window (`InfluenceBar` per house) |
+| `end_screen` | `EndScreen` | end-of-game window (`PrestigeChart`) |
+| `info_win` | `GameInfoWindow` | « Partie » window |
 | `save_store` | `SaveStore` | `user://saves/`: autosave, list, read, resume, delete |
 | `reconnect` | `AutoReconnect` | rejoin key and automatic retry series |
 | `dev` | `DevModes` | command-line test and capture modes |
 
 The rest of `main.gd` keeps its section markers: overlay and Escape (`_ready`, `_build_overlay`),
 Tutoriel et table des dés, Retours visuels (`_feedback`), Réglages, Lancement d'une partie
-(`_start_game`), Interface de jeu, Province / héros / Influence, Tours (`_end_turn`, `_run_ai`),
+(`_start_game`), Interface de jeu (build, dock, central windows, `_refresh`), ordres à la souris et au
+clavier (`_attack`, `_on_province`, `_run_action`), Tours (`_end_turn`, `_run_ai`),
 Partie en ligne (`_act`, undo), Salon, Hôte (`_net_push`, `_on_net_act`).
 
 To split another piece out: `tools/refactor/README.md` (one call moves the functions and their

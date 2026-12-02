@@ -11,8 +11,9 @@ extends Control
 ##
 ## Racine de composition : garde la partie (g), le réseau (net) et l'enchaînement des
 ## tours, et délègue chaque fenêtre à un composant qui la bâtit, la remplit et garde son
-## état (setup, lobby_card, rules_win, settings_win, keys_win, journal_panel, mj_panel,
-## todo_menu, players_table), les sauvegardes à save_store, le retour en ligne à
+## état (setup, lobby_card, top_bar, hero_bar, sel_card, influence_win, end_screen,
+## info_win, rules_win, settings_win, keys_win, journal_panel, mj_panel, todo_menu,
+## players_table), les sauvegardes à save_store, le retour en ligne à
 ## reconnect, les modes d'essai à dev. Chaque composant reçoit main et lit par lui ce
 ## qu'il affiche ; main appelle ses fonctions publiques (build, fill, open…).
 var g: Game
@@ -2476,7 +2477,7 @@ func _place_toasts() -> void:
 		toasts.visible = open_pop == ""
 
 
-# --- Province, héros, Influence, fin de partie ; ordres à la souris et au clavier ----------
+# --- Ordres à la souris et au clavier : attaque, marche, choix de province -------------------
 
 
 
@@ -2765,6 +2766,8 @@ func _next_ready() -> void:
 	_close_pop()
 	_select_prov(nxt, true)
 
+
+# --- Tours : fin du tour, ordinateur, notifications ----------------------------------------
 
 func _on_turn_btn() -> void:
 	if g.over:
