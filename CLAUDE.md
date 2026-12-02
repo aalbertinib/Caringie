@@ -35,11 +35,11 @@ Most work needs no stage: do not invent one.
 |---|---|
 | `scripts/data/` | `data.gd` (`GameData`: houses, units, regions from the game aid); GENERATED `map_data.gd`, `rules_data.gd` (`tools/extract_*.py`) |
 | `scripts/core/` | `game.gd` (`Game`, rules engine, `RefCounted`, `to_state`/`load_state`), `ai.gd` (`AI`) |
-| `scripts/app/main.gd` | composition root: game state `g`, turn sequencing, online orders and host sync, game UI not yet split (top bar, province/hero/Influence cards, end screen); holds the components below |
+| `scripts/app/main.gd` | composition root: game state `g`, turn sequencing, online orders and host sync, overlay and dock, map input; holds the components below |
 | `scripts/app/` | `save_store.gd` (saves), `keybinds.gd` (InputMap), `updater.gd`, `licenses.gd`, `trailer.gd` |
 | `scripts/net/` | `net.gd` (ENet lobby, RPC), `relay.gd`, `relay_server.gd`, `version.gd`, `auto_reconnect.gd` |
-| `scripts/ui/windows/` | one component per window, each `RefCounted` with `main` and its own state: `setup_screen`, `lobby_card`, `rules_window`, `settings_window`, `keybinds_window`, `journal_panel`, `game_master_panel`, `todo_menu`; plus `pause_menu`, `saves_menu`, `tutorial`, `stats_view`, `dice_table` |
-| `scripts/ui/components/`, `ui/map/`, `ui/theme/`, `ui/fx/` | `widgets.gd` (static label/btn/card…), `hud_panel.gd`, `snackbar.gd`, `players_table.gd`; `map_view.gd`; `ui_theme.gd` (`UITheme`), `look.gd`, `icons.gd`; `fx.gd`, `sfx.gd` |
+| `scripts/ui/windows/` | one component per window, each `RefCounted` with `main` and its own state: `setup_screen`, `lobby_card`, `selection_card` (province, hero, orders, recap), `influence_window`, `end_screen`, `game_info_window`, `rules_window`, `settings_window`, `keybinds_window`, `journal_panel`, `game_master_panel`, `todo_menu`; plus `pause_menu`, `saves_menu`, `tutorial`, `stats_view`, `dice_table` |
+| `scripts/ui/components/`, `ui/map/`, `ui/theme/`, `ui/fx/` | `widgets.gd` (static label/btn/card…), `hud_panel.gd`, `snackbar.gd`, `players_table.gd`, `top_bar.gd`, `hero_bar.gd`, drawings `turn_bar.gd`, `prestige_chart.gd`, `influence_bar.gd`; `map_view.gd`; `ui_theme.gd` (`UITheme`), `look.gd`, `icons.gd`; `fx.gd`, `sfx.gd` |
 | `scripts/dev/dev_modes.gd` | every test and `--shot` mode, driving `main` from outside |
 | `tools/` | Python generators, `bench.gd`, relay notes, trailer scripts, `refactor/` (split main.gd into components, check no string changed) (ignored by Godot, not exported) |
 | `docs/`, `.github/workflows/` | game aid, architecture, audits; CI (load + autotest), release, pages |

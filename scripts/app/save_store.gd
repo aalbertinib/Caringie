@@ -182,6 +182,3 @@ func list_all(every := false) -> Array:
 				out.append(d)
 	out.sort_custom(func(a, b): return str(a.at) > str(b.at))
 	return out
-
-
-# --- Hôte : état envoyé aux clients ----------------------------------------------
