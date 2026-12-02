@@ -45,7 +45,7 @@ var house_lbl: Label
 var whose_lbl: Label
 var stat_vals := {}     # clé -> [valeur, précision]
 var acts_lbl: RichTextLabel
-var turn_bar                     # TurnBar · barre du haut : avancée de la partie (tour / 20), crans aux événements
+var turn_bar: TurnBar           # barre du haut : avancée de la partie (tour / 20), crans aux événements
 var top_sb: StyleBoxFlat       # cadre de la barre du haut : liseré d'or quand c'est votre tour
 # panneaux flottants (scripts/ui/components/hud_panel.gd)
 var layer: Control             # tout ce que H masque d'un coup
@@ -2585,22 +2585,6 @@ func _next_events() -> Array:
 	return [short, "\n".join(lines)]
 
 
-## Avancée de la partie sous le numéro du tour : remplie jusqu'au tour en cours, un cran
-## à chaque événement (or : déjà passé).
-class TurnBar extends Control:
-	var turn := 1
-	var marks: Array = []
-
-	func _draw() -> void:
-		var w := size.x
-		var h := size.y
-		draw_rect(Rect2(0, 0, w, h), UITheme.SUNKEN)
-		draw_rect(Rect2(0, 0, w * clampf(turn / float(GameData.MAX_TURN), 0.0, 1.0), h), UITheme.GOLD)
-		for t in marks:
-			var x: float = w * t / float(GameData.MAX_TURN)
-			draw_rect(Rect2(x - 1.0, -1.0, 2.0, h + 2.0), UITheme.GOLD_HI if t <= turn else UITheme.ETHER)
-
-
 func _fill_hero_bar() -> void:
 	_clear(hero_bar)
 	var mine: Array = g.heroes.filter(func(x): return x.fac == me)
@@ -3550,7 +3534,7 @@ func _fill_influence() -> void:
 		for pid in g.order:
 			if pid != me and g.players[pid].inf.get(f, 0) > 0:
 				rivals.append([g.players[pid].inf[f], Look.col(pid), g.fname(pid)])
-		var bar := InfBar.new()
+		var bar := InfluenceBar.new()
 		bar.n = n
 		bar.fill = Look.col(f)
 		bar.rivals = rivals
@@ -3590,73 +3574,6 @@ func _fill_influence() -> void:
 	inf_box.add_child(Widgets.label("Crans : 3 · 5 · 10. Triangles : paliers des autres maisons ; en rouge, une rivale vous devance.", "MutedLabel"))
 
 
-## Barre d'Influence : remplissage jusqu'à mon palier, crans aux paliers clés,
-## un triangle par maison rivale à son palier.
-## Graphique de fin de partie : une ligne de Prestige par maison, tour par tour
-## (game.pr_hist) ; la tienne plus épaisse, avec un point à chaque tour.
-class PrChart extends Control:
-	var series: Array = []   # [valeurs, couleur, est-ce moi, nom]
-
-	func _draw() -> void:
-		var top := 0
-		var n := 0
-		for s in series:
-			for v in s[0]:
-				top = maxi(top, int(v))
-			n = maxi(n, s[0].size())
-		if n < 2:
-			return
-		top = maxi(top, 1)
-		var pad := Vector2(34, 10)
-		var w: float = size.x - pad.x - 8
-		var h: float = size.y - pad.y - 22
-		var font := get_theme_default_font()
-		draw_rect(Rect2(pad.x, pad.y, w, h), UITheme.SUNKEN)
-		for k in 5:   # graduations du Prestige
-			var val := roundi(top * k / 4.0)
-			var y := pad.y + h - h * val / float(top)
-			draw_line(Vector2(pad.x, y), Vector2(pad.x + w, y), Color(UITheme.BORDER, 0.6), 1.0)
-			draw_string(font, Vector2(0, y + 5), str(val), HORIZONTAL_ALIGNMENT_RIGHT, pad.x - 6, 12, UITheme.FAINT)
-		for t in range(0, n, maxi(1, n / 10)):   # tours sur l'axe du bas
-			var x := pad.x + w * t / float(n - 1)
-			# point t : Prestige au début du tour t + 1 ; le dernier : à la fin de la partie
-			draw_string(font, Vector2(x - 14, pad.y + h + 16), "Fin" if t == n - 1 else "T%d" % (t + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, 12, UITheme.FAINT)
-		for s in series:
-			var pts := PackedVector2Array()
-			for i in s[0].size():
-				pts.append(Vector2(pad.x + w * i / float(n - 1), pad.y + h - h * float(s[0][i]) / top))
-			if pts.size() >= 2:
-				draw_polyline(pts, s[1], 3.5 if s[2] else 2.0, true)
-			if s[2]:
-				for q in pts:
-					draw_circle(q, 3.0, s[1])
-
-
-class InfBar extends Control:
-	var n := 0
-	var fill := Color.WHITE
-	var rivals: Array = []   # [palier, couleur, nom]
-
-	func _draw() -> void:
-		var y0 := 4.0
-		var h := 10.0
-		var w := size.x
-		draw_rect(Rect2(0, y0, w, h), UITheme.SUNKEN)
-		draw_rect(Rect2(0, y0, w * n / 10.0, h), fill)
-		draw_rect(Rect2(0, y0, w, h), UITheme.BORDER, false, 1.0)
-		for k in [3, 5, 10]:
-			var x: float = w * k / 10.0 - (1.0 if k == 10 else 0.0)
-			draw_line(Vector2(x, y0 - 3), Vector2(x, y0 + h + 3), UITheme.TEXT, 2.0)
-		var seen := {}
-		for r in rivals:
-			var x: float = w * r[0] / 10.0
-			var dy: float = seen.get(r[0], 0) * 6.0
-			seen[r[0]] = seen.get(r[0], 0) + 1
-			var tip := Vector2(clampf(x, 5, w - 5), y0 + h + 1 + dy)
-			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-5, 7), tip + Vector2(5, 7)]), r[1])
-			draw_polyline(PackedVector2Array([tip, tip + Vector2(-5, 7), tip + Vector2(5, 7), tip]), UITheme.BG, 1.0)
-
-
 ## Fin de partie : vainqueur et raison, classement, moments clés, nouvelle partie.
 func _fill_end_screen() -> void:
 	_clear(end_box)
@@ -3669,7 +3586,7 @@ func _fill_end_screen() -> void:
 	_house_table(end_box)
 	if not g.pr_hist.is_empty():
 		Widgets.section(end_box, "Prestige tour par tour")
-		var ch := PrChart.new()
+		var ch := PrestigeChart.new()
 		ch.series = []
 		for pid in g.order:
 			ch.series.append([g.pr_hist.get(pid, []), Look.col(pid), pid == me, g.fname(pid)])
@@ -4459,7 +4376,6 @@ func _register_link() -> void:
 
 
 # --- Hôte : état envoyé aux clients, ordres reçus, joueurs partis --------------------------
-
 
 
 ## Envoie l'état à chaque client s'il a changé, avec les messages qui le concernent.
