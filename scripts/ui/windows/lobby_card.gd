@@ -42,13 +42,13 @@ func build(parent: Node) -> void:
 	var off := VBoxContainer.new()
 	v.add_child(off)
 	var rc := ConfigFile.new()
-	if rc.load(main.reconnect_file) == OK and rc.get_value("last", "key", "") != "":
+	if rc.load(main.reconnect.file) == OK and rc.get_value("last", "key", "") != "":
 		var rr := HBoxContainer.new()
 		var rl := Widgets.label("Partie en ligne en cours", "BodyLabel", UITheme.GOLD_HI)
 		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rr.add_child(rl)
-		rr.add_child(Widgets.btn("Reconnecter", main._reconnect, "", "Reprendre votre place dans la partie, si l'hôte est toujours en ligne", "PrimaryButton"))
-		rr.add_child(Widgets.btn("Oublier", func(): main._stop_auto(); DirAccess.remove_absolute(ProjectSettings.globalize_path(main.reconnect_file)); main.net_msg = ""; rr.queue_free(); main._setup_check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
+		rr.add_child(Widgets.btn("Reconnecter", main.reconnect.reconnect, "", "Reprendre votre place dans la partie, si l'hôte est toujours en ligne", "PrimaryButton"))
+		rr.add_child(Widgets.btn("Oublier", func(): main.reconnect.stop(); DirAccess.remove_absolute(ProjectSettings.globalize_path(main.reconnect.file)); main.net_msg = ""; rr.queue_free(); main._setup_check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
 		off.add_child(rr)
 	var intro := Widgets.label("Un joueur héberge la partie sur son ordinateur ; les autres la rejoignent avec son lien d'invitation. Dans le salon, chacun prend une maison libre, l'hôte comme les autres ; celles qui restent libres sont jouées par l'ordinateur.", "MutedLabel")
 	intro.custom_minimum_size = Vector2(400, 0)
@@ -174,7 +174,7 @@ func build(parent: Node) -> void:
 	sr.add_child(say)
 	sr.add_child(Widgets.btn("Envoyer", send))
 	on.add_child(sr)
-	on.add_child(Widgets.btn("Quitter le salon", func(): main._stop_auto(); main.net.leave(); main.net_msg = ""; main._net_sent = {}; main.resume_data = {}; main.pick_mj = false; main.pick_ready = false; main._setup_check(), "", "", "FlatButton"))
+	on.add_child(Widgets.btn("Quitter le salon", func(): main.reconnect.stop(); main.net.leave(); main.net_msg = ""; main._net_sent = {}; main.resume_data = {}; main.pick_mj = false; main.pick_ready = false; main._setup_check(), "", "", "FlatButton"))
 	ui = {"off": off, "on": on, "port": port, "addr": addr, "status": st, "code_row": cr, "code": code,
 		"lobby": lob, "seats": seats, "mj": mjc, "chat": chat, "resume_row": resume_row, "resume_lbl": resume_lbl,
 		"saves": saves_box, "saves_all": all_btn, "up": up, "up_lbl": up_lbl, "up_btn": up_btn}

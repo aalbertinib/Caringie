@@ -853,7 +853,7 @@ func autotest() -> void:
 ## Chaque humain recrute un Dhuir à sa capitale puis termine son tour, jusqu'à la fin.
 func nettest(kind: String, addr: String) -> void:
 	main.layout_io = false
-	main.reconnect_file = "user://reconnect_%s.cfg" % kind
+	main.reconnect.file = "user://reconnect_%s.cfg" % kind
 	var t0 := Time.get_ticks_msec()
 	var waited := func(s: float) -> bool: return Time.get_ticks_msec() - t0 > s * 1000.0
 	if kind == "resume":
@@ -932,7 +932,7 @@ func nettest(kind: String, addr: String) -> void:
 			left_once = true
 			print("nettest rejoin : je pars au tour %d" % main.g.turn)
 			main.net._fail("Coupure simulée (nettest).")   # comme une vraie coupure : reconnexion automatique
-			print("nettest rejoin : après la coupure, essais automatiques restants %d" % main.auto_tries)
+			print("nettest rejoin : après la coupure, essais automatiques restants %d" % main.reconnect.tries_left)
 			while main.g == null and not waited.call(200.0):
 				await main.get_tree().create_timer(0.2).timeout
 			if main.g == null:

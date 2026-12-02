@@ -96,6 +96,8 @@ var keys_win := KeybindsWindow.new(self)
 var rules_win := RulesWindow.new(self)
 ## LobbyCard (scripts/ui/windows/lobby_card.gd).
 var lobby_card := LobbyCard.new(self)
+## AutoReconnect (scripts/net/auto_reconnect.gd).
+var reconnect := AutoReconnect.new(self)
 ## Modes d'essai et de capture (--autotest, --shot…), voir scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
@@ -166,16 +168,6 @@ var game_id := ""         # nom du fichier de sauvegarde
 var _saved_turn := -1
 var resume_data := {}     # sauvegarde à reprendre ({} : nouvelle partie)
 var away := {}            # hôte : maisons reprises par l'ordinateur au départ de leur joueur
-## client : de quoi revenir dans la partie en cours (un fichier par rôle sous --nettest-* :
-## plusieurs clients d'essai sur une machine partagent user:// et se prendraient leurs clés)
-var reconnect_file := "user://reconnect.cfg"
-## Retour automatique : après une coupure en pleine partie, AUTO_TRIES essais espacés
-## de AUTO_DELAY s ; au lancement du jeu, un essai si la partie date de moins de AUTO_MAX_AGE s.
-const AUTO_TRIES := 12
-const AUTO_DELAY := 5.0
-const AUTO_MAX_AGE := 6 * 3600
-var auto_tries := 0       # essais de reconnexion automatique restants (0 : aucun en cours)
-var _auto_gen := 0        # numéro de la série d'essais (un minuteur d'une série annulée ne fait rien)
 var mj_box: VBoxContainer
 var mj_place := {}        # MJ : {"kind": "unit"/"hero", "id"} en attente d'une province
 var mj_fac := ""          # MJ : faction des compagnies ajoutées ("" : celle de la province)
@@ -287,7 +279,7 @@ func _ready() -> void:
 	net.closed.connect(_on_net_closed)
 	net.save_received.connect(_on_save_received)
 	net.peer_back.connect(_on_peer_back)
-	net.key_received.connect(_on_key_received)
+	net.key_received.connect(reconnect.on_key_received)
 	net.chat_changed.connect(lobby_card.fill_chat)
 	net.version_refused.connect(_on_version_refused)
 	updater = Updater.new()
@@ -340,7 +332,7 @@ func _ready() -> void:
 	# retour automatique dans une partie en ligne laissée par un autre essai
 	if not test and not "--tutotest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
 		_register_link()
-		_auto_reconnect_at_start()
+		reconnect.try_at_launch()
 
 
 func _build_overlay() -> void:
@@ -614,7 +606,7 @@ func _do_quit() -> void:
 		return
 	tuto.stop(false)
 	dice_table.close(false)
-	_stop_auto()
+	reconnect.stop()
 	net.leave()
 	_build_setup()
 	if _quit_action == "load" and not _pending_load.is_empty():
@@ -5120,101 +5112,6 @@ func _delete_saves(files: Array) -> void:
 		_setup_check()
 
 
-## Revenir dans la partie en cours (clé reçue au lancement, voir _on_key_received).
-func _reconnect() -> void:
-	var rc := ConfigFile.new()
-	if rc.load(reconnect_file) != OK:
-		return
-	net_msg = net.rejoin(rc.get_value("last", "addr", ""), rc.get_value("last", "key", ""))
-	_net_sent = {}
-	_setup_check()
-
-
-func _on_key_received(key: String, gid: String) -> void:
-	var rc := ConfigFile.new()
-	rc.set_value("last", "addr", net.last_addr)
-	rc.set_value("last", "key", key)
-	rc.set_value("last", "game", gid)
-	rc.set_value("last", "at", int(Time.get_unix_time_from_system()))
-	rc.save(reconnect_file)
-
-
-## Coupure en pleine partie : on retente seul de revenir à sa place (même maison, même
-## état : l'hôte renvoie toute la partie). Arrêté par un refus de l'hôte, « Oublier »,
-## « Quitter le salon », ou après AUTO_TRIES essais.
-func _start_auto(tries: int) -> void:
-	_auto_gen += 1
-	auto_tries = tries
-	_auto_step(_auto_gen, AUTO_DELAY)
-
-
-func _stop_auto() -> void:
-	_auto_gen += 1
-	auto_tries = 0
-
-
-func _auto_step(gen: int, delay: float) -> void:
-	if gen != _auto_gen or auto_tries <= 0 or not FileAccess.file_exists(reconnect_file):
-		auto_tries = 0
-		return
-	var n := AUTO_TRIES - auto_tries + 1
-	net_msg = "Connexion perdue. Reconnexion automatique dans %d s (essai %d)… « Oublier » l'arrête." % [int(delay), n]
-	if g == null:
-		_setup_check()
-	await get_tree().create_timer(delay).timeout
-	if gen != _auto_gen or auto_tries <= 0 or net.is_online():
-		return
-	auto_tries -= 1
-	_reconnect()
-
-
-## Au lancement du jeu : si une partie en ligne n'a pas été finie, un essai pour y
-## retourner (s'il échoue, « Reconnecter » reste proposé).
-func _auto_reconnect_at_start() -> void:
-	var rc := ConfigFile.new()
-	if rc.load(reconnect_file) != OK or rc.get_value("last", "key", "") == "":
-		return
-	var age: int = int(Time.get_unix_time_from_system()) - int(rc.get_value("last", "at", 0))
-	if age > AUTO_MAX_AGE or rc.get_value("last", "asked", false):
-		return   # trop ancienne, ou déjà proposée une fois (le bouton « Reconnecter » reste)
-	# jamais de reconnexion d'office : on demande, une seule fois par partie (la dernière
-	# rejointe, reconnect_file), et seulement si son hôte répond encore
-	if not await net.probe(str(rc.get_value("last", "addr", ""))):
-		return   # hôte parti : rien à proposer ; on redemandera s'il revient d'ici là
-	if not is_inside_tree() or g != null or net.is_online() or not FileAccess.file_exists(reconnect_file):
-		return   # entre-temps : une partie lancée, un salon rejoint, ou le lien oublié
-	rc.set_value("last", "asked", true)   # proposée : pas une deuxième fois au prochain lancement
-	rc.save(reconnect_file)
-	var d := ConfirmationDialog.new()
-	d.title = "Partie en ligne en cours"
-	d.ok_button_text = "Me reconnecter"
-	d.cancel_button_text = "Pas maintenant"
-	var l := Widgets.label("Vous avez quitté une partie en ligne il y a %s ; son hôte est toujours en ligne. Reprendre votre place (même maison, même état de la partie) ?\n\nCette question ne revient pas ; le bouton « Reconnecter » reste dans le cadre « Jouer en ligne »." % _ago(age))
-	l.custom_minimum_size = Vector2(440, 0)
-	d.add_child(l)
-	ov_root.add_child(d)
-	d.confirmed.connect(func():
-		d.queue_free()
-		_stop_auto()
-		_reconnect())
-	d.canceled.connect(d.queue_free)
-	d.popup_centered(Vector2i(500, 0))
-
-
-## « 5 min », « 2 h 10 » : durée écoulée, courte.
-func _ago(s: int) -> String:
-	if s < 60:
-		return "moins d'une minute"
-	if s < 3600:
-		return "%d min" % (s / 60)
-	return "%d h %02d" % [s / 3600, (s % 3600) / 60]
-
-
-func _forget_reconnect() -> void:
-	if FileAccess.file_exists(reconnect_file):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(reconnect_file))
-
-
 ## Versions incompatibles (net.gd). Celui qui a le jeu le plus ancien se met à jour :
 ## vers la version de l'autre au moins, jamais vers une plus ancienne.
 func _on_version_refused(upgrade: String, v: String) -> void:
@@ -5238,10 +5135,10 @@ func _net_host() -> void:
 
 
 func _net_join() -> void:
-	_stop_auto()
+	reconnect.stop()
 	var rc := ConfigFile.new()
-	if rc.load(reconnect_file) == OK and rc.get_value("last", "key", "") != "" and Net.parse_link(lobby_card.ui.addr.text) == rc.get_value("last", "addr", ""):
-		_reconnect()   # même partie : on reprend sa place au lieu d'entrer comme nouveau venu
+	if rc.load(reconnect.file) == OK and rc.get_value("last", "key", "") != "" and Net.parse_link(lobby_card.ui.addr.text) == rc.get_value("last", "addr", ""):
+		reconnect.reconnect()   # même partie : on reprend sa place au lieu d'entrer comme nouveau venu
 		return
 	net_msg = net.join(lobby_card.ui.addr.text)
 	_net_sent = {}
@@ -5521,7 +5418,7 @@ func _net_args_ok(method: String, args: Array) -> bool:
 ## Client : la partie commence, avec l'état initial de l'hôte.
 func _on_net_started(cfg: Dictionary) -> void:
 	var e: Dictionary = cfg.get("you", net.lobby.get(net.my_id(), {}))
-	_stop_auto()
+	reconnect.stop()
 	net_msg = ""
 	net.rejoin_key = ""
 	is_mj = e.get("mj", false)
@@ -5591,7 +5488,7 @@ func _on_net_state(s: Dictionary) -> void:
 	if map:
 		map.flash = s.get("flash", {})
 	if g.over:
-		_forget_reconnect()
+		reconnect.forget()
 	if not _my_turn() and mode != "mj_place":
 		mode = ""
 	_refresh()
@@ -5707,14 +5604,14 @@ func _fill_away() -> void:
 func _on_net_closed(reason: String) -> void:
 	net_msg = reason
 	var playing: bool = g != null and not g.over and net.role != "host"
-	var can_back: bool = FileAccess.file_exists(reconnect_file) and not net.refused
+	var can_back: bool = FileAccess.file_exists(reconnect.file) and not net.refused
 	_build_setup()
 	if can_back and playing:
-		_start_auto(AUTO_TRIES)
-	elif can_back and auto_tries > 0:
-		_auto_step(_auto_gen, AUTO_DELAY)   # essai raté : le suivant
+		reconnect.start(AutoReconnect.AUTO_TRIES)
+	elif can_back and reconnect.tries_left > 0:
+		reconnect.retry()   # essai raté : le suivant
 	else:
-		auto_tries = 0
+		reconnect.tries_left = 0
 
 
 # --- Maître du jeu ----------------------------------------------------------------
