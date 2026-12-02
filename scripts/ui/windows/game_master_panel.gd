@@ -22,7 +22,7 @@ func dock() -> Array:
 ## Commande du MJ : appliquée ici s'il est l'hôte, sinon envoyée à l'hôte.
 func send(method: String, args: Array = []) -> void:
 	if main.net.role == "client":
-		main._net_send(method, args)
+		main.net_sync.send(method, args)
 		return
 	await apply(method, args)
 	main._refresh()
