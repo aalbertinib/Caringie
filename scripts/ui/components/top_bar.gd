@@ -8,10 +8,10 @@ extends RefCounted
 var main: Main
 var house_lbl: Label
 var whose_lbl: Label
-var stat_vals := {}     # clé -> [valeur, précision]
+var stat_vals := {}       # clé -> [valeur, précision]
 var acts_lbl: RichTextLabel
-var turn_bar: TurnBar           # barre du haut : avancée de la partie (tour / 20), crans aux événements
-var frame: StyleBoxFlat       # cadre de la barre du haut : liseré d'or quand c'est votre tour
+var turn_bar: TurnBar     # barre du haut : avancée de la partie (tour / 20), crans aux événements
+var frame: StyleBoxFlat   # cadre de la barre du haut : liseré d'or quand c'est votre tour
 var _acts_meta := false   # le clic sur « Actions » (barre du haut) visait un lien de règle
 
 

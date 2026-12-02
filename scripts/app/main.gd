@@ -45,14 +45,7 @@ var layer: Control             # tout ce que H masque d'un coup
 var _ctx_by_pop := false       # carte de la sélection masquée le temps d'une fenêtre centrale
 var _steps_fold := -1         # « Premiers pas » : -1 selon le tour (déplié au 1er seulement), 0 déplié, 1 replié
 var _hid_by_pop: Array = []    # panneaux de côté que la fenêtre centrale couvrait : masqués, puis rendus
-var _recap_top = null          # entrée du journal la plus récente à la fin de mon tour
 var _recap_flash_on := false   # la carte teinte les provinces du résumé
-## Résumé : sortes d'entrées montrées une à une (les autres sont seulement comptées).
-const RECAP_SHOW := ["battle", "conquest", "duel", "influence", "quest", "event", "end", "mj"]
-const RECAP_SKIP := ["turn", "income", ""]
-const RECAP_NOUN := {"battle": "bataille", "conquest": "conquête", "duel": "duel", "move": "déplacement",
-	"recruit": "recrue", "influence": "Influence", "hero": "héros en route", "quest": "quête",
-	"supply": "ravitaillement", "ether": "Éther", "event": "événement", "mj": "MJ", "end": "fin"}
 var pops := {}                 # "inf" / "info" -> HudPanel au centre
 var open_pop := ""
 var stats_box: VBoxContainer    # fenêtre centrale « stats » (scripts/ui/windows/stats_view.gd)
@@ -1645,7 +1638,7 @@ func _build_game_ui() -> void:
 	_ctx_by_pop = false
 	_hid_by_pop.clear()
 	sel_card.recap = []
-	_recap_top = null
+	sel_card.recap_since = null
 	pops = {}
 	dock_btns = {}
 	hero_bar._shown_count = -1
@@ -2238,7 +2231,7 @@ func _refresh() -> void:
 			me = _last_cur
 		elif home != "":
 			me = home
-		if _last_cur == me and _recap_top != null and not ai_running:
+		if _last_cur == me and sel_card.recap_since != null and not ai_running:
 			sel_card.build_recap()
 		if _my_turn() and not ai_running:
 			_turn_cue()
@@ -2835,7 +2828,7 @@ func _end_turn(fast := false) -> void:
 	_cancel_mode()
 	sel_units.clear()
 	# repère du journal : le résumé du prochain tour partira d'ici
-	_recap_top = g.logs[0].duplicate() if not g.logs.is_empty() else null
+	sel_card.recap_since = g.logs[0].duplicate() if not g.logs.is_empty() else null
 	sel_card.recap = []
 	if sel_card.kind == "recap":
 		sel_card.kind = "prov"

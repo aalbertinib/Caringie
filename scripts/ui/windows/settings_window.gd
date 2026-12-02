@@ -6,8 +6,8 @@ extends RefCounted
 
 ## L'écran principal (réglages, panneaux).
 var main: Main
-var panel             # HudPanel « Paramètres » (mise en place et jeu)
-var licences_panel                  # HudPanel « Licences » (mise en place et jeu)
+var panel: HudPanel            # « Paramètres » (mise en place et jeu)
+var licences_panel: HudPanel   # « Licences » (mise en place et jeu)
 var scale_note: Label          # Paramètres : taille de l'interface réellement appliquée
 
 

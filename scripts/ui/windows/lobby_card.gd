@@ -7,7 +7,7 @@ extends RefCounted
 
 ## L'écran principal.
 var main: Main
-var ui := {}          # éléments du cadre « Jouer en ligne »
+var ui := {}   # éléments du cadre « Jouer en ligne »
 
 
 func _init(m: Main) -> void:

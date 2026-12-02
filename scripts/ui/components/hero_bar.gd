@@ -5,9 +5,9 @@ extends RefCounted
 
 ## L'écran principal.
 var main: Main
-var panel                 # HudPanel : portraits des héros du joueur
+var panel: HudPanel        # portraits des héros du joueur
 var grid: HFlowContainer   # … leur grille (passe à la ligne, défile au-delà)
-var _shown_count := -1              # héros montrés au dernier remplissage
+var _shown_count := -1     # héros montrés au dernier remplissage
 
 
 func _init(m: Main) -> void:

@@ -10,8 +10,8 @@ var text: RichTextLabel
 var detail: PanelContainer
 var detail_lbl: Label
 var filter := "all"    # "all", "me", "war"
-var shown: Array = []       # entrées affichées, dans l'ordre des liens [url=i]
-var selected = null             # entrée choisie (Dictionary) ou null
+var shown: Array = []   # entrées affichées, dans l'ordre des liens [url=i]
+var selected = null     # entrée choisie (Dictionary) ou null
 
 
 func _init(m: Main) -> void:

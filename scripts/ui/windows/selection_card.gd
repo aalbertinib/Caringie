@@ -4,15 +4,24 @@ extends RefCounted
 ## compagnies, chances au combat) ou le héros choisi, et sous elle les ordres possibles ;
 ## au début de votre tour, le récapitulatif de ce que les autres maisons ont fait.
 
+## Résumé : sortes d'entrées montrées une à une (les autres sont seulement comptées).
+const RECAP_SHOW := ["battle", "conquest", "duel", "influence", "quest", "event", "end", "mj"]
+const RECAP_SKIP := ["turn", "income", ""]
+const RECAP_NOUN := {"battle": "bataille", "conquest": "conquête", "duel": "duel", "move": "déplacement",
+	"recruit": "recrue", "influence": "Influence", "hero": "héros en route", "quest": "quête",
+	"supply": "ravitaillement", "ether": "Éther", "event": "événement", "mj": "MJ", "end": "fin"}
+
 ## L'écran principal.
 var main: Main
-var panel                        # HudPanel : province ou héros choisi
+var panel: HudPanel           # province ou héros choisi
 var content_box: VBoxContainer
-var foot_box: VBoxContainer    # pied de la carte de la sélection, hors défilement
+var foot_box: VBoxContainer   # pied de la carte de la sélection, hors défilement
 var kind := "prov"         # "prov" ou "hero"
 var hero_id := -1
 var orders_box: VBoxContainer
-var recap: Array = []          # entrées du journal des autres maisons depuis mon dernier tour
+## Entrée du journal la plus récente à la fin de mon tour : le résumé part de là.
+var recap_since = null
+var recap: Array = []   # entrées du journal des autres maisons depuis mon dernier tour
 
 
 func _init(m: Main) -> void:
@@ -231,12 +240,12 @@ func _fill_province() -> void:
 func build_recap() -> void:
 	recap = []
 	for l in main.g.logs:
-		if l == main._recap_top:
+		if l == recap_since:
 			break
-		if l.k in main.RECAP_SKIP or l.f == main.me:
+		if l.k in RECAP_SKIP or l.f == main.me:
 			continue
 		recap.push_front(l)
-	main._recap_top = null
+	recap_since = null
 	if recap.size() > 80:
 		recap = recap.slice(recap.size() - 80)
 	if recap.is_empty():
@@ -251,7 +260,7 @@ func build_recap() -> void:
 func recap_flash() -> Dictionary:
 	var out := {}
 	for l in recap:
-		if l.p >= 0 and l.k in main.RECAP_SHOW:
+		if l.p >= 0 and l.k in RECAP_SHOW:
 			out[l.p] = Look.col(l.f) if l.f != "" else UITheme.GOLD
 	return out
 
@@ -280,12 +289,12 @@ func _fill_recap() -> void:
 			n[l.k] = n.get(l.k, 0) + 1
 		var parts := []
 		for k in n:
-			parts.append("%d %s" % [n[k], main.RECAP_NOUN.get(k, k)])
+			parts.append("%d %s" % [n[k], RECAP_NOUN.get(k, k)])
 		var card := Widgets.card(box, Look.col(f) if f != "" else UITheme.GOLD)
 		card.add_child(Widgets.label(main.g.fname(f) if f != "" else "Événements", "HeadingLabel", main._fc(f) if f != "" else UITheme.GOLD_HI))
 		card.add_child(Widgets.label(" · ".join(parts), "MutedLabel"))
 		for l in ls:
-			if not l.k in main.RECAP_SHOW and not mine_name in l.m:
+			if not l.k in RECAP_SHOW and not mine_name in l.m:
 				continue
 			var b := Widgets.btn(l.m, recap_go.bind(int(l.p)), "", "Clic : centre la carte sur la province" if l.p >= 0 else "", "FlatButton")
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
