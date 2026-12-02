@@ -144,9 +144,9 @@ func shot() -> void:
 	print("annuler : déplacé %s (%s) ; après Ctrl+Z Actions %d (avant %d), positions %s (avant %s), pile %d" % [moved, mid, main.g.players[main.me].acts, acts0, ids0.map(func(id): return main.g.unit(id).prov), pos0, main.undo_stack.size()])
 	main._cancel_mode()
 	# journal : la première bataille, choisie comme d'un clic ; fiche d'un héros non activé
-	for i in main.log_view.size():
-		if main.log_view[i].k == "battle":
-			main._on_journal_meta(str(i))
+	for i in main.journal_panel.shown.size():
+		if main.journal_panel.shown[i].k == "battle":
+			main.journal_panel._on_meta(str(i))
 			break
 	var hid := -1
 	for h in main.g.heroes:
@@ -183,18 +183,18 @@ func shot() -> void:
 	var dest: int = main.g.hero_reach(main.g.hero(hid)).keys()[0]
 	print("héros : avant activ=%d actif=%d ; déplacement %s ; après activ=%d actif=%d hap=%d" % [before, main.g.active_hero, main.g.hero_move(main.me, hid, dest), main.g.players[main.me].activ, main.g.active_hero, main.g.hap])
 	# panneaux : journal replié, sélection agrandie, barre des héros fermée
-	main.journal_hud.set_collapsed(true)
+	main.journal_panel.panel.set_collapsed(true)
 	main.ctx.psize = Vector2(560, 520)
 	main.ctx.place()
 	main._set_panel("heroes", false)
-	main.sel_log = null
+	main.journal_panel.selected = null
 	main._refresh()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panels.png")
-	main.journal_hud.set_collapsed(false)
+	main.journal_panel.panel.set_collapsed(false)
 	main._set_panel("heroes", true)
 	# déplacement : le journal glissé par sa barre de titre vers le bas, au centre
-	var from: Vector2 = main.journal_hud.title_lbl.get_global_rect().get_center()
+	var from: Vector2 = main.journal_panel.panel.title_lbl.get_global_rect().get_center()
 	var to := Vector2(800, 600)
 	for e in [[true, from], [null, from.lerp(to, 0.5)], [null, to], [false, to]]:
 		var ev: InputEvent
@@ -210,7 +210,7 @@ func shot() -> void:
 		Input.warp_mouse(e[1])   # le vrai pointeur, s'il est sur la fenêtre, ne doit pas tirer ailleurs
 		main.get_viewport().push_input(ev, true)
 		await main.get_tree().process_frame
-	print("journal déplacé : %s (attendu près de %s) ; état %s" % [main.journal_hud.get_global_rect().get_center().round(), to, main.journal_hud.save_state()])
+	print("journal déplacé : %s (attendu près de %s) ; état %s" % [main.journal_panel.panel.get_global_rect().get_center().round(), to, main.journal_panel.panel.save_state()])
 	# beaucoup de héros : la grille passe à la ligne et défile
 	for i in 7:
 		main.g._spawn_hero("Héros d'essai %d" % (i + 1), ["dip", "str", "cha"][i % 3], main.me, main._my_capital())
@@ -234,7 +234,7 @@ func shot() -> void:
 	main._set_cfg("text", "net")
 	main._set_cfg("scale_mode", "fit")
 	await _frames(4)
-	main.journal_hud.reset()
+	main.journal_panel.panel.reset()
 	for k in ["inf", "info"]:
 		main._open_pop(k)
 		await _wait_s(0.5)   # après l'apparition en fondu
@@ -353,7 +353,7 @@ func shot_sizes() -> void:
 			for p in main._panels():
 				if p.visible and not main.get_viewport_rect().encloses(p.get_global_rect().grow(-1)):
 					bad.append(p.key)
-			for p in [main.ctx, main.journal_hud, main.heroes_hud]:
+			for p in [main.ctx, main.journal_panel.panel, main.heroes_hud]:
 				if p.visible and p.get_global_rect().intersects(dock):
 					bad.append("%s sous la barre du bas" % p.key)
 			if dock.end.x > main.turn_btn.get_global_rect().position.x and dock.end.y > main.turn_btn.get_global_rect().position.y:
@@ -469,7 +469,7 @@ func shot_panels() -> void:
 			res.append(await _wheel_check(at, func(): return main.open_pop == k))
 		print("molette sur %s : %s" % [k, ", ".join(res)])
 		main._close_pop()
-	for p in [main.ctx, main.heroes_hud, main.journal_hud]:
+	for p in [main.ctx, main.heroes_hud, main.journal_panel.panel]:
 		p.visible = true
 		await _frames(2)
 		print("molette sur %s : %s" % [p.key, await _wheel_check(p.get_global_rect().get_center(), func(): return p.visible)])

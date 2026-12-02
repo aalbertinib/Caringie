@@ -62,13 +62,6 @@ const RECAP_NOUN := {"battle": "bataille", "conquest": "conquête", "duel": "due
 	"supply": "ravitaillement", "ether": "Éther", "event": "événement", "mj": "MJ", "end": "fin"}
 var ctx_kind := "prov"         # "prov" ou "hero"
 var ctx_hero := -1
-var journal_hud                # HudPanel
-var journal: RichTextLabel
-var journal_detail: PanelContainer
-var journal_detail_lbl: Label
-var journal_filter := "all"    # "all", "me", "war"
-var log_view: Array = []       # entrées affichées, dans l'ordre des liens [url=i]
-var sel_log = null             # entrée choisie (Dictionary) ou null
 var pops := {}                 # "inf" / "info" -> HudPanel au centre
 var open_pop := ""
 var inf_box: VBoxContainer
@@ -100,6 +93,8 @@ var lobby_card := LobbyCard.new(self)
 var reconnect := AutoReconnect.new(self)
 ## SaveStore (scripts/app/save_store.gd).
 var save_store := SaveStore.new(self)
+## JournalPanel (scripts/ui/windows/journal_panel.gd).
+var journal_panel := JournalPanel.new(self)
 ## Modes d'essai et de capture (--autotest, --shot…), voir scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
@@ -745,7 +740,7 @@ func _start_tutorial() -> void:
 	menu.close()
 	_close_pop()
 	layer.visible = true
-	for p in [ctx, heroes_hud, journal_hud]:
+	for p in [ctx, heroes_hud, journal_panel.panel]:
 		p.set_open(true)
 	_sync_dock()
 	tuto.set_steps(_tutorial_steps())
@@ -822,7 +817,7 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Vos héros", "b": "Leurs portraits sont ici. Un clic sur un portrait ouvre la fiche du héros et ses actions dans la Sélection, à droite : se déplacer, quête, Influence, duel, Éther. Sa première action l'active.", "todo": "Cliquez sur un portrait de héros.",
 		"target": func(): return _rect(heroes_hud), "panel": "heroes", "wait": func(): return ctx_kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "Ces boutons ouvrent l'Influence (paliers auprès des autres maisons : alliance, intégration) et la Partie (classement, quêtes, événements). Survolez un bouton de la barre du bas pour voir son nom et son raccourci.", "target": func(): return _dock_pair("inf", "info")})
-	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_hud), "panel": "journal"})
+	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_panel.panel), "panel": "journal"})
 	st.append({"t": "La barre du bas", "b": "Elle ouvre et ferme chaque panneau (chacun a son raccourci, affiché au survol et modifiable dans les Paramètres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. %s masque tout, %s coupe les sons et %s la musique, un clic milieu épingle une infobulle. Les Règles%s ont leur bouton ici (un terme souligné les ouvre aussi, sur son passage) ; Paramètres%s est dans le menu (Échap)." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.first_label("mute_music"), Keybinds.hint("p_rules"), Keybinds.hint("p_settings")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
 	st.append({"t": "Finir le tour", "b": "Le bouton indique ce qu'il vous reste (« 2 Actions · Fin du tour »)%s. Les actions encore possibles : clic sur « Actions », en haut%s. %s annule une action sans dé. Le bouton pulse quand tout est joué." % [Keybinds.hint("end_turn"), Keybinds.hint("todo"), Keybinds.first_label("undo")], "target": func(): return _rect(end_v)})
 	st.append({"t": "Le menu", "b": "Échap, ou ce bouton à droite de la barre du bas, ouvre le menu : reprendre, règles, paramètres (taille de l'interface, rendu du texte, sons, animations, vitesse des infobulles…), ce tutoriel, sauvegarder, menu principal, quitter. La version du jeu (%s) y est écrite, comme sur l'écran d'accueil.\n\nÀ vous de jouer !" % Version.current(), "target": func(): return _rect(menu_btn)})
@@ -1061,10 +1056,10 @@ func _map_safe() -> Rect2:
 	var l := 0.0
 	var r := vp.x
 	if layer.visible:
-		for p in [ctx, heroes_hud, journal_hud]:
+		for p in [ctx, heroes_hud, journal_panel.panel]:
 			if p.visible and p.position.x < vp.x * 0.3:
 				l = maxf(l, p.position.x + p.size.x)
-		for p in [ctx, heroes_hud, journal_hud]:
+		for p in [ctx, heroes_hud, journal_panel.panel]:
 			if p.visible and p.position.x + p.size.x > vp.x * 0.7:
 				r = minf(r, p.position.x)
 	if r - l < vp.x * 0.35:   # panneaux trop larges : toute la vue
@@ -1502,7 +1497,7 @@ func _reset_layout() -> void:
 		p.reset()
 	for p in [ctx, heroes_hud]:
 		p.visible = true
-	journal_hud.visible = false
+	journal_panel.panel.visible = false
 	layer.visible = true
 	_sync_dock()
 	_save_layout()
@@ -1918,7 +1913,7 @@ func _build_game_ui() -> void:
 	_clear(self)
 	if tuto:
 		tuto.stop(false)
-	sel_log = null
+	journal_panel.selected = null
 	ctx_kind = "prov"
 	open_pop = ""
 	_ctx_by_pop = false
@@ -1952,7 +1947,7 @@ func _build_game_ui() -> void:
 	_build_alerts(hud)
 	_build_hero_bar(layer)
 	_build_ctx(layer)
-	_build_journal(layer)
+	journal_panel.build(layer)
 	_build_scrim(layer)
 	_build_end(hud)
 	toasts = VBoxContainer.new()
@@ -1994,7 +1989,7 @@ func _build_game_ui() -> void:
 	for p in _panels():
 		p.top_min = TOP_H
 		_pop_on_show(p)
-	for p in [ctx, heroes_hud, journal_hud]:
+	for p in [ctx, heroes_hud, journal_panel.panel]:
 		p.max_frac.x = 0.4   # panneaux de côté : la carte reste visible
 		p.changed.connect(_sync_view_offset.call_deferred)
 	ctx.max_frac.x = RAIL_FRAC
@@ -2191,64 +2186,6 @@ func _obtn(t: String, icon: String, cb: Callable, reason := "", tip := "", varia
 	return b
 
 
-## Journal en haut à droite : filtres dans la barre de titre, liste cliquable,
-## détail de l'entrée choisie en bas ; redimensionnable par son coin bas gauche.
-func _build_journal(parent: Control) -> void:
-	journal_hud = HudPanel.new()
-	parent.add_child(journal_hud)
-	# en bas à gauche (la droite est à la sélection), fermé d'office : la barre du bas l'ouvre
-	journal_hud.build("journal", "Journal", Vector2i(-1, 1), Vector2(10, DOCK_H), Vector2(JOURNAL_W, JOURNAL_H), Vector2(300, 160))
-	journal_hud.visible = false
-	journal_hud.changed.connect(_on_panel_changed)
-	var grp := ButtonGroup.new()
-	for f in [["all", "Tout"], ["me", "Moi"], ["war", "Combats"]]:
-		var b := Button.new()
-		b.text = f[1]
-		b.toggle_mode = true
-		b.button_group = grp
-		b.theme_type_variation = "FlatButton"
-		b.focus_mode = Control.FOCUS_NONE
-		b.button_pressed = journal_filter == f[0]
-		b.add_theme_color_override("font_pressed_color", UITheme.GOLD_HI)
-		b.toggled.connect(func(on): if on: journal_filter = f[0]; _fill_journal())
-		journal_hud.extra.add_child(b)
-	journal = RichTextLabel.new()
-	journal.bbcode_enabled = true
-	journal.custom_minimum_size = Vector2(0, 60)
-	journal.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	journal.meta_underlined = false
-	journal.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
-	journal.meta_clicked.connect(_on_journal_meta)
-	journal.meta_hover_started.connect(func(m): _peek_log(m, true))
-	journal.meta_hover_ended.connect(func(m): _peek_log(m, false))
-	journal.tooltip_text = "Clic : détail et province sur la carte · survol : province en surbrillance"
-	journal_hud.body.add_child(journal)
-	journal_detail = PanelContainer.new()
-	journal_detail.theme_type_variation = "Card"
-	journal_detail.visible = false
-	journal_hud.body.add_child(journal_detail)
-	journal_hud.fit = func() -> float:
-		if not journal.is_inside_tree() or journal.size.x < 10.0:
-			return -1.0
-		return journal.get_content_height() + 8.0 + ((journal_detail.get_combined_minimum_size().y + 6.0) if journal_detail.visible else 0.0)
-	var dv := VBoxContainer.new()
-	dv.add_theme_constant_override("separation", UITheme.SP_1)
-	journal_detail.add_child(dv)
-	var dt := HBoxContainer.new()
-	dv.add_child(dt)
-	var dh := Widgets.nowrap(Widgets.label("Détail", "SectionLabel"))
-	dh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dt.add_child(dh)
-	dt.add_child(Widgets.btn("Fermer", func(): sel_log = null; _fill_journal(), "", "", "FlatButton"))
-	var dsc := ScrollContainer.new()
-	dsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	dsc.custom_minimum_size = Vector2(0, 100)
-	dv.add_child(dsc)
-	journal_detail_lbl = Widgets.label("", "MutedLabel", UITheme.TEXT)
-	journal_detail_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dsc.add_child(journal_detail_lbl)
-
-
 ## Bouton de fin du tour, en bas à droite, avec ce qui reste à jouer.
 func _build_end(hud: Control) -> void:
 	var v := VBoxContainer.new()
@@ -2349,7 +2286,7 @@ func _fit_scroll(p) -> VBoxContainer:
 
 ## Panneaux flottants de l'interface de jeu.
 func _panels() -> Array:
-	return [ctx, heroes_hud, journal_hud] + pops.values()
+	return [ctx, heroes_hud, journal_panel.panel] + pops.values()
 
 
 ## Barre du bas, au centre : vues de la carte, panneaux à ouvrir ou fermer.
@@ -2440,7 +2377,7 @@ func _set_panel(k: String, on: bool) -> void:
 		"heroes":
 			heroes_hud.set_open(on)
 		"journal":
-			journal_hud.set_open(on)
+			journal_panel.panel.set_open(on)
 		"notifs":
 			if on:
 				_fill_notifs()
@@ -2461,7 +2398,7 @@ func _panel_open(k: String) -> bool:
 		"heroes":
 			return heroes_hud.visible
 		"journal":
-			return journal_hud.visible
+			return journal_panel.panel.visible
 		"hide":
 			return not layer.visible
 		"notifs":
@@ -2510,7 +2447,7 @@ func _load_layout() -> void:
 		# gauche et le journal en haut à droite ; ils reprennent leur place d'origine
 		var old: bool = int(cf.get_value("meta", "version", 1)) < LAYOUT_VERSION
 		for p in _panels():
-			if old and p in [ctx, journal_hud]:
+			if old and p in [ctx, journal_panel.panel]:
 				continue
 			var d = cf.get_value("panels", p.key, {})
 			if d is Dictionary and not d.is_empty():
@@ -2518,7 +2455,7 @@ func _load_layout() -> void:
 			elif d is bool:   # ancien format : la barre des héros ne gardait que « ouverte »
 				p.visible = d
 	elif get_viewport_rect().size.y < SMALL_H:
-		journal_hud.set_collapsed(true)   # petit écran, première partie : la carte d'abord
+		journal_panel.panel.set_collapsed(true)   # petit écran, première partie : la carte d'abord
 	for p in pops.values():
 		p.visible = false
 	_sync_dock()
@@ -2581,7 +2518,7 @@ func _hide_covered(key: String) -> void:
 	if open_pop != key or not pops.has(key):
 		return
 	var r: Rect2 = pops[key].get_global_rect().grow(-4)
-	for p in [journal_hud, heroes_hud]:
+	for p in [journal_panel.panel, heroes_hud]:
 		if is_instance_valid(p) and p.visible and p.get_global_rect().intersects(r):
 			p.visible = false
 			_hid_by_pop.append(p)
@@ -2762,7 +2699,7 @@ func _refresh() -> void:
 		_fill_end_screen()
 	elif open_pop == "mj":
 		_fill_mj()
-	_fill_journal()
+	journal_panel.fill()
 	_fill_away()
 	_show_popups()
 	_queue_fit()
@@ -2780,7 +2717,7 @@ func _queue_fit() -> void:
 func _fit_panels() -> void:
 	await get_tree().process_frame   # tailles du nouveau contenu (texte replié) calculées
 	_fit_queued = false
-	for p in [ctx, journal_hud] + pops.values():
+	for p in [ctx, journal_panel.panel] + pops.values():
 		if is_instance_valid(p) and p.visible:
 			p.place()
 
@@ -3946,7 +3883,7 @@ func _run_action(id: String) -> bool:
 		"p_heroes":
 			_set_panel("heroes", not heroes_hud.visible)
 		"p_journal":
-			_set_panel("journal", not journal_hud.visible)
+			_set_panel("journal", not journal_panel.panel.visible)
 		"p_inf":
 			_toggle_pop("inf")
 		"p_info":
@@ -4383,73 +4320,6 @@ func _fill_info() -> void:
 
 
 # --- Journal ------------------------------------------------------------------
-
-func _log_visible(l: Dictionary) -> bool:
-	match journal_filter:
-		"me":
-			return l.f == me or l.k == "turn" or l.m.contains(g.fname(me))
-		"war":
-			return WAR_KINDS.has(l.k) or l.k == "turn"
-	return true
-
-
-func _fill_journal() -> void:
-	if journal == null:
-		return
-	log_view = []
-	var lines := []
-	for l in g.logs:
-		if log_view.size() >= 120:
-			break
-		if not _log_visible(l):
-			continue
-		if l.k == "turn":
-			# séparateur de tour, sans lien ; inutile en tête d'un filtre vide
-			if not lines.is_empty() and not lines[-1].begins_with("[font_size=12]"):
-				lines.append("[font_size=12][color=%s]%s[/color][/font_size]" % [_hex(UITheme.FAINT), l.m])
-			continue
-		var i := log_view.size()
-		log_view.append(l)
-		var c: Color = UITheme.TEXT if l.f == me else (_fc(l.f) if l.f != "" else UITheme.MUTED)
-		var mark := "[color=%s]●[/color] " % _hex(KIND_COL[l.k]) if KIND_COL.has(l.k) else ""
-		var more := " [color=%s]›[/color]" % _hex(UITheme.FAINT) if l.d != "" else ""
-		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [_hex(UITheme.FAINT), l.t, mark, _hex(c), Icons.rich(str(l.m).replace("[", "[lb]"), 15), more]
-		if sel_log != null and l == sel_log:
-			body = "[bgcolor=%s]%s[/bgcolor]" % [_hex(UITheme.RAISED_HI), body]
-		lines.append("[url=%d]%s[/url]" % [i, body])
-	if not lines.is_empty() and lines[-1].begins_with("[font_size=12]"):
-		lines.pop_back()
-	journal.text = "\n".join(lines)
-	_queue_fit()
-	journal_detail.visible = sel_log != null
-	if sel_log != null:
-		var d: String = sel_log.d if sel_log.d != "" else sel_log.m
-		var where := (" · %s" % g.provinces[sel_log.p].name) if sel_log.p >= 0 else ""
-		journal_detail_lbl.text = "Tour %d%s\n%s" % [sel_log.t, where, d]
-
-
-func _on_journal_meta(meta) -> void:
-	var i := int(str(meta))
-	if i < 0 or i >= log_view.size():
-		return
-	var l: Dictionary = log_view[i]
-	sel_log = null if sel_log != null and sel_log == l else l
-	if sel_log != null and l.p >= 0:
-		_select_prov(l.p, true)
-	else:
-		_refresh()
-
-
-## Survol d'une ligne du journal : sa province s'allume sur la carte.
-func _peek_log(meta, on: bool) -> void:
-	var i := int(str(meta))
-	if i < 0 or i >= log_view.size():
-		return
-	map.peek = log_view[i].p if on else -1
-	map.queue_redraw()
-
-
-# --- Tours ------------------------------------------------------------------
 
 func _on_turn_btn() -> void:
 	if g.over:

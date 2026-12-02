@@ -33,14 +33,53 @@ subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("extract_comp
 header.unlink()
 
 
+def code_segments(text):
+    """Split GDScript source into (is_code, chunk): strings and comments are not code."""
+    out, i, n, start = [], 0, len(text), 0
+    while i < n:
+        ch = text[i]
+        if ch == "#":
+            out.append((True, text[start:i]))
+            j = text.find("\n", i)
+            j = n if j < 0 else j
+            out.append((False, text[i:j]))
+            i = start = j
+            continue
+        if ch in "\"'":
+            q = ch * 3 if text.startswith(ch * 3, i) else ch
+            out.append((True, text[start:i]))
+            j = i + len(q)
+            while j < n and not text.startswith(q, j):
+                j += 2 if text[j] == "\\" else 1
+            j = min(n, j + len(q))
+            out.append((False, text[i:j]))
+            i = start = j
+            continue
+        i += 1
+    out.append((True, text[start:]))
+    return out
+
+
 def rename(text, pre_old, pre_new):
+    pats = []
     for a in sorted(moved, key=len, reverse=True):
         b = ren.get(a, a)
         if pre_old == "":
-            text = re.sub(r"(?<![\w.])%s\b" % re.escape(a), b, text)
+            pats.append((re.compile(r"(?<![\w.])%s\b" % re.escape(a)), b))
         else:
-            text = re.sub(r"(?<![\w])%s%s\b" % (re.escape(pre_old), re.escape(a)), pre_new + b, text)
-    return text
+            pats.append((re.compile(r"(?<![\w])%s%s\b" % (re.escape(pre_old), re.escape(a))), pre_new + b))
+    parts = []
+    for is_code, chunk in code_segments(text):
+        if is_code:
+            for p, r in pats:
+                chunk = p.sub(r, chunk)
+        elif chunk.startswith("#"):
+            # comments: only identifier-looking names (with an underscore), never plain words
+            for (p, r), a in zip(pats, sorted(moved, key=len, reverse=True)):
+                if "_" in a:
+                    chunk = p.sub(r, chunk)
+        parts.append(chunk)
+    return "".join(parts)
 
 
 t = rename(out.read_text(encoding="utf-8"), "", "")
