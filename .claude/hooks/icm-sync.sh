@@ -44,7 +44,13 @@ icm_stage_context 2>/dev/null
 # The last session ended with friction no fix captured (icm-improve-nudge.sh end): say so once.
 _ip="${ICM_STATE:-$P/.ai_workspace/.generated/state}/improve-pending"
 if [ -f "$_ip" ] && [ "${ICM_NO_HINT:-}" != "1" ]; then
-  echo "ICM: the last session ended with $(head -n 1 "$_ip" | tr -d '\r') and no fix captured - /icm-improve --last proposes some. (Shown once.)"
+  _iw="$(sed -n 1p "$_ip" | tr -d '\r')"; _id="$(sed -n 2p "$_ip" | tr -d '\r')"
+  case "$_id" in ''|*[!0-9]*) _id=1 ;; esac
+  if [ "$_id" -gt 1 ]; then
+    echo "ICM: $_id sessions with corrections are drafted since the last /icm-improve (the last: $_iw) - /icm-improve --drafts reviews them in one pass. (Shown once.)"
+  else
+    echo "ICM: the last session ended with $_iw and no fix captured - /icm-improve --last proposes some. (Shown once.)"
+  fi
   rm -f "$_ip" 2>/dev/null
 fi
 if [ -z "$ICM" ]; then

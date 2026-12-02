@@ -14,6 +14,8 @@
     "writes": [
       "scripts/**",
       "main.tscn",
+      "project.godot",
+      "tools/**/*.py",
       "tests/**",
       ".ai_workspace/code-health/stages/03_apply/output/**"
     ]
@@ -28,6 +30,8 @@
     "writes": [
       "scripts/**",
       "main.tscn",
+      "project.godot",
+      "tools/**/*.py",
       ".ai_workspace/bugfix/stages/02_fix/output/**"
     ]
   },
@@ -61,6 +65,8 @@
     "writes": [
       "scripts/**",
       "main.tscn",
+      "project.godot",
+      "tools/**",
       "tests/**",
       "{feature}/tasks.md"
     ]

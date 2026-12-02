@@ -10,6 +10,9 @@ payload="$(cat)"
 printf '%s' "$payload" | grep -Eq '"source"[[:space:]]*:[[:space:]]*"poll_event"' && exit 0
 case "${1:-prompt}" in
   prompt)
+    # A new user prompt: the check gate's retry budget for this session starts again (STOP_GATE=checks).
+    _sid="$(printf '%s' "$payload" | tr -d '\n\r' | sed -n 's/.*"session_id"[[:space:]]*:[[:space:]]*"\([A-Za-z0-9_.-]*\)".*/\1/p')"
+    [ -n "$_sid" ] && rm -f "$ICM_STATE/checks-session-$_sid.json" 2>/dev/null
     if [ -f "$ICM_P/.claude/skills/icm-spec/SKILL.md" ] && [ -f "$ICM_P/.ai_workspace/bin/icm.sh" ] \
        && printf '%s' "$payload" | grep -Eqi '"prompt"[[:space:]]*:[[:space:]]*"[[:space:]]*(spec|speckit)[[:space:]]*[:>]'; then
       printf '%s' "$payload" | ICM_NO_AUTOSYNC=1 bash "$ICM_P/.ai_workspace/bin/icm.sh" spec --hook 2>/dev/null

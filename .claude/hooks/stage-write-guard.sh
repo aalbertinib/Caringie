@@ -30,7 +30,9 @@ if [ -z "${ICM_ACTIVE_STAGE:-}" ] && [ -f "$CLAUDE_PROJECT_DIR/.ai_workspace/.ac
 fi
 
 payload="$(cat)"
-out="$(printf '%s' "$payload" | awk '
+# The program is read through a file descriptor, not passed as an argument: a ~32 KB argv costs
+# ~0.8 s per call under MSYS (Git Bash) on Windows; -f costs ~0.1 s.
+GUARD_AWK='
 function skipws(i,   c) {
   while (i <= slen) {
     c = substr(s, i, 1)
@@ -760,15 +762,42 @@ END {
     ask("git writes " ASK_OUT " (--output). git diff/log/show are pre-approved as read-only; this one writes a file, so it needs your yes.")
   exit 0
 }
-')"
+'
+out="$(printf '%s' "$payload" | awk -f <(printf '%s' "$GUARD_AWK"))"
 rc=$?
+
+# A refusal, recorded for /icm-improve --last and /icm-retro: state/guard.jsonl, one line per deny.
+# Best effort, after the verdict is printed: a log that cannot be written never changes a decision.
+# Skipped for a project that has not adopted ICM, for `icm check-write` / doctor probes
+# (ICM_GUARD_PROBE=1: questions, not attempts) and with ICM_NO_TELEMETRY=1 or ICM_QUIET=telemetry|all.
+log_deny() {
+  [ -f "$CLAUDE_PROJECT_DIR/.ai_workspace/profile.json" ] || return 0
+  [ "${ICM_GUARD_PROBE:-}" = "1" ] && return 0
+  [ "${ICM_NO_TELEMETRY:-}" = "1" ] && return 0
+  case ",${ICM_QUIET:-}," in *,all,*|*,telemetry,*) return 0 ;; esac
+  _st="$CLAUDE_PROJECT_DIR/.ai_workspace/.generated/state"
+  mkdir -p "$_st" 2>/dev/null || return 0
+  # The first "tool_name" / "session_id" of the payload (hook fields come before tool_input).
+  _tool="$(printf '%s' "$payload" | tr -d '\n\r' | awk '{ if (match($0, /"tool_name" *: *"[A-Za-z_]*"/)) { s = substr($0, RSTART, RLENGTH); sub(/^"tool_name" *: *"/, "", s); sub(/"$/, "", s); print s } }')"
+  _sid="$(printf '%s' "$payload" | tr -d '\n\r' | awk '{ if (match($0, /"session_id" *: *"[A-Za-z0-9_.-]*"/)) { s = substr($0, RSTART, RLENGTH); sub(/^"session_id" *: *"/, "", s); sub(/"$/, "", s); print s } }')"
+  _stage="$(printf '%s' "${ICM_ACTIVE_STAGE:-}" | tr -cd 'A-Za-z0-9_.-')"
+  # The reason is copied as the guard escaped it for JSON: still valid inside a JSON string.
+  _why="$(printf '%s' "$1" | sed -n 's/.*"permissionDecisionReason":"\(.*\)"}}$/\1/p' | head -n 1)"
+  printf '{"ts":"%s","session_id":"%s","tool":"%s","stage":"%s","reason":"%s"}\n' \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$_sid" "$_tool" "$_stage" "$_why" >> "$_st/guard.jsonl" 2>/dev/null
+  return 0
+}
+
 if [ $rc -ne 0 ]; then
   if [ -n "${ICM_ACTIVE_STAGE:-}" ]; then
-    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The ICM write guard failed (exit %s) while stage %s is armed, so this write is blocked. Run `icm doctor`."}}\n' "$rc" "$ICM_ACTIVE_STAGE"
+    out="$(printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"The ICM write guard failed (exit %s) while stage %s is armed, so this write is blocked. Run `icm doctor`."}}' "$rc" "$ICM_ACTIVE_STAGE")"
+    printf '%s\n' "$out"
+    log_deny "$out" || true
     exit 0
   fi
   echo "icm: write guard error (exit $rc) - run icm doctor" >&2
   exit 1
 fi
 [ -n "$out" ] && printf '%s\n' "$out"
+case "$out" in *'"permissionDecision":"deny"'*) log_deny "$out" || true ;; esac
 exit 0

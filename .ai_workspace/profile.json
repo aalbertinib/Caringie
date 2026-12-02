@@ -1,10 +1,16 @@
 {
   "framework": "icm-ai-framework",
-  "framework_version": "1.4.0",
+  "framework_version": "1.4.1",
   "model": "claude",
   "layers": [
     "core",
-    "software-engineering",
+    {
+      "use": "software-engineering",
+      "skip": [
+        ".claude/rules/engineering/dependencies.md",
+        ".claude/rules/engineering/public-api.md"
+      ]
+    },
     "speckit",
     {
       "use": "user",
@@ -20,10 +26,10 @@
     "SRC_ROOT": "scripts",
     "TEST_ROOT": "tests",
     "ROLE": "A senior Godot 4 and GDScript developer on Caringie, a turn-based strategy game prototype",
-    "ROLE_ASSUMPTIONS": "Godot 4.7, Compatibility renderer, GDScript only. Player-facing text and code comments are French: keep them French. The rules engine (scripts/game.gd) holds no display code; the UI and the AI call it. No automated tests yet: say when a change was only reasoned about, not run."
+    "ROLE_ASSUMPTIONS": "Godot 4.7, Compatibility renderer, GDScript only. Player-facing text and code comments are French: keep them French. The rules engine (scripts/game.gd) holds no display code; the UI and the AI call it. No unit tests; CI runs the load check and --autotest (.github/workflows/ci.yml): say when a change was only reasoned about, not run."
   },
   "exclude": [],
   "version_scheme": 3,
-  "framework_surface": "20c181442ac769268c975c237a2b5341068c2f7593669a48283ea72607821477",
-  "composed": "2026-11-29"
+  "framework_surface": "8bcfdc6204d5e393b98cd8d69326af82ac80c94b8f85857876b6890a655b5a2a",
+  "composed": "2026-12-02"
 }
