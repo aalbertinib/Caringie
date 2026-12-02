@@ -40,17 +40,8 @@ var mode := ""          # "", "move", "hero_move"
 var mode_hero := -1
 
 # barre du haut
-var house_lbl: Label
-var whose_lbl: Label
-var stat_vals := {}     # clé -> [valeur, précision]
-var acts_lbl: RichTextLabel
-var turn_bar: TurnBar           # barre du haut : avancée de la partie (tour / 20), crans aux événements
-var top_sb: StyleBoxFlat       # cadre de la barre du haut : liseré d'or quand c'est votre tour
 # panneaux flottants (scripts/ui/components/hud_panel.gd)
 var layer: Control             # tout ce que H masque d'un coup
-var heroes_hud                 # HudPanel : portraits des héros du joueur
-var hero_bar: HFlowContainer   # … leur grille (passe à la ligne, défile au-delà)
-var _hero_n := -1              # héros montrés au dernier remplissage
 var _ctx_by_pop := false       # carte de la sélection masquée le temps d'une fenêtre centrale
 var _steps_fold := -1         # « Premiers pas » : -1 selon le tour (déplié au 1er seulement), 0 déplié, 1 replié
 var _hid_by_pop: Array = []    # panneaux de côté que la fenêtre centrale couvrait : masqués, puis rendus
@@ -107,6 +98,10 @@ var end_screen := EndScreen.new(self)
 var info_win := GameInfoWindow.new(self)
 ## SelectionCard (scripts/ui/windows/selection_card.gd).
 var sel_card := SelectionCard.new(self)
+## TopBar (scripts/ui/components/top_bar.gd).
+var top_bar := TopBar.new(self)
+## HeroBar (scripts/ui/components/hero_bar.gd).
+var hero_bar := HeroBar.new(self)
 ## Modes d'essai et de capture (--autotest, --shot…), voir scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
@@ -738,7 +733,7 @@ func _start_tutorial() -> void:
 	menu.close()
 	_close_pop()
 	layer.visible = true
-	for p in [sel_card.panel, heroes_hud, journal_panel.panel]:
+	for p in [sel_card.panel, hero_bar.panel, journal_panel.panel]:
 		p.set_open(true)
 	_sync_dock()
 	tuto.set_steps(_tutorial_steps())
@@ -800,8 +795,8 @@ func _tutorial_steps() -> Array:
 	var st := []
 	st.append({"t": "Bienvenue en Caringie", "b": "Vous dirigez la maison %s. Objectif : le plus de Prestige au tour %d, ou %d capitales sur 12 pour une victoire immédiate. Ce tutoriel présente l'interface pas à pas ; vous jouez réellement pendant les explications.\n\nSuivant pour continuer, Précédent pour revenir en arrière. La croix ferme le tutoriel." % [g.fname(me), GameData.MAX_TURN, GameData.CAPITAL_MAJORITY]})
 	st.append({"t": "La carte", "b": "Glisser (clic gauche ou droit maintenu) : déplacer la carte. Molette ou + / − : zoomer. Flèches ou ZQSD : faire défiler. F ou double clic dans le vide : toute la carte.\n\nLes couleurs sont celles des maisons ; une province hachurée est disputée (des ennemis y campent).", "target": func(): return Rect2(get_viewport_rect().size * Vector2(0.3, 0.3), get_viewport_rect().size * Vector2(0.4, 0.4))})
-	st.append({"t": "Votre maison et vos ressources", "b": "En haut : le tour, vos Richesses (R) et votre revenu par tour, votre Prestige et votre rang, les capitales tenues. Survolez un terme souligné pour l'expliquer ; un clic ouvre la règle correspondante.", "target": func(): return _rect(house_lbl.get_parent().get_parent().get_parent())})
-	st.append({"t": "Actions d'Autorité", "b": "Vous disposez de 3 Actions d'Autorité par tour : recruter, déplacer, ravitailler, influencer… coûtent chacun une Action. Les héros ont en plus une activation gratuite par tour.", "target": func(): return _rect(acts_lbl)})
+	st.append({"t": "Votre maison et vos ressources", "b": "En haut : le tour, vos Richesses (R) et votre revenu par tour, votre Prestige et votre rang, les capitales tenues. Survolez un terme souligné pour l'expliquer ; un clic ouvre la règle correspondante.", "target": func(): return _rect(top_bar.house_lbl.get_parent().get_parent().get_parent())})
+	st.append({"t": "Actions d'Autorité", "b": "Vous disposez de 3 Actions d'Autorité par tour : recruter, déplacer, ravitailler, influencer… coûtent chacun une Action. Les héros ont en plus une activation gratuite par tour.", "target": func(): return _rect(top_bar.acts_lbl)})
 	st.append({"t": "Choisir une province", "b": "Un clic sur une province la choisit : la carte s'en rapproche et se centre dessus. ⌂ dans la barre du bas (ou Origine) ramène à votre capitale.", "todo": "Cliquez sur votre capitale, %s." % g.provinces[cap].name if cap >= 0 else "Cliquez sur une province.",
 		"target": func(): return map.screen_rect(cap), "wait": func(): return sel_prov == cap and sel_card.kind == "prov",
 		"enter": func(): map.focus(cap)})
@@ -813,7 +808,7 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Déplacer", "b": "Cochez des compagnies dans la Sélection, puis cliquez sur « Déplacer » juste en dessous : les provinces atteignables passent en vert et le chemin suit la souris. Cliquez sur la destination. Échap ou clic droit : annuler.\n\nN : la prochaine province où une compagnie peut encore marcher (pastille verte sur la carte).", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
 	st.append({"t": "Batailles", "b": "Quand vos compagnies partagent une province avec l'ennemi, « Attaquer » apparaît sous les compagnies, avec vos chances de victoire. Survoler la province sur la carte les affiche aussi. Les compagnies cochées sont engagées (toutes si aucune n'est cochée).", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
 	st.append({"t": "Vos héros", "b": "Leurs portraits sont ici. Un clic sur un portrait ouvre la fiche du héros et ses actions dans la Sélection, à droite : se déplacer, quête, Influence, duel, Éther. Sa première action l'active.", "todo": "Cliquez sur un portrait de héros.",
-		"target": func(): return _rect(heroes_hud), "panel": "heroes", "wait": func(): return sel_card.kind == "hero"})
+		"target": func(): return _rect(hero_bar.panel), "panel": "heroes", "wait": func(): return sel_card.kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "Ces boutons ouvrent l'Influence (paliers auprès des autres maisons : alliance, intégration) et la Partie (classement, quêtes, événements). Survolez un bouton de la barre du bas pour voir son nom et son raccourci.", "target": func(): return _dock_pair("inf", "info")})
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_panel.panel), "panel": "journal"})
 	st.append({"t": "La barre du bas", "b": "Elle ouvre et ferme chaque panneau (chacun a son raccourci, affiché au survol et modifiable dans les Paramètres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. %s masque tout, %s coupe les sons et %s la musique, un clic milieu épingle une infobulle. Les Règles%s ont leur bouton ici (un terme souligné les ouvre aussi, sur son passage) ; Paramètres%s est dans le menu (Échap)." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.first_label("mute_music"), Keybinds.hint("p_rules"), Keybinds.hint("p_settings")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
@@ -892,9 +887,9 @@ func _log_cues() -> void:
 
 
 func _stat_delta(key: String, d: int, suffix: String) -> void:
-	if d == 0 or not stat_vals.has(key):
+	if d == 0 or not top_bar.stat_vals.has(key):
 		return
-	var l: Label = stat_vals[key][0]
+	var l: Label = top_bar.stat_vals[key][0]
 	if l.size.x < 2.0:
 		return   # barre du haut pas encore mise en page (premières images)
 	var col := UITheme.SUCCESS if d > 0 else UITheme.DANGER
@@ -983,8 +978,8 @@ func _player_label(pid: String) -> String:
 
 func _turn_cue() -> void:
 	sfx.play("turn")
-	fx.pulse(house_lbl, 1.25, _fc(me))
-	fx.pulse(whose_lbl, 1.4, UITheme.SUCCESS)
+	fx.pulse(top_bar.house_lbl, 1.25, _fc(me))
+	fx.pulse(top_bar.whose_lbl, 1.4, UITheme.SUCCESS)
 
 
 ## Grand bandeau au centre, en haut : victoire, défaite…
@@ -1054,10 +1049,10 @@ func _map_safe() -> Rect2:
 	var l := 0.0
 	var r := vp.x
 	if layer.visible:
-		for p in [sel_card.panel, heroes_hud, journal_panel.panel]:
+		for p in [sel_card.panel, hero_bar.panel, journal_panel.panel]:
 			if p.visible and p.position.x < vp.x * 0.3:
 				l = maxf(l, p.position.x + p.size.x)
-		for p in [sel_card.panel, heroes_hud, journal_panel.panel]:
+		for p in [sel_card.panel, hero_bar.panel, journal_panel.panel]:
 			if p.visible and p.position.x + p.size.x > vp.x * 0.7:
 				r = minf(r, p.position.x)
 	if r - l < vp.x * 0.35:   # panneaux trop larges : toute la vue
@@ -1322,8 +1317,8 @@ func _apply_settings() -> void:
 	if g != null and sel_card.panel != null:
 		for p in _panels():
 			p.restyle()
-		_hero_n = -1   # la taille des portraits a pu changer
-		_fill_hero_bar()
+		hero_bar._shown_count = -1   # la taille des portraits a pu changer
+		hero_bar.fill()
 	elif settings_win.panel:
 		settings_win.panel.restyle()
 		if keys_win.panel:
@@ -1493,7 +1488,7 @@ func _reset_layout() -> void:
 		return
 	for p in _panels():
 		p.reset()
-	for p in [sel_card.panel, heroes_hud]:
+	for p in [sel_card.panel, hero_bar.panel]:
 		p.visible = true
 	journal_panel.panel.visible = false
 	layer.visible = true
@@ -1653,7 +1648,7 @@ func _build_game_ui() -> void:
 	_recap_top = null
 	pops = {}
 	dock_btns = {}
-	_hero_n = -1
+	hero_bar._shown_count = -1
 	map = MapView.new()
 	map.g = g
 	map.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -1673,10 +1668,10 @@ func _build_game_ui() -> void:
 	layer.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(layer)
 	end_ask = cfg.confirm_end
-	_build_topbar(hud)
+	top_bar.build(hud)
 	players_table.build(layer)
 	_build_alerts(hud)
-	_build_hero_bar(layer)
+	hero_bar.build(layer)
 	sel_card.build(layer)
 	journal_panel.build(layer)
 	_build_scrim(layer)
@@ -1720,7 +1715,7 @@ func _build_game_ui() -> void:
 	for p in _panels():
 		p.top_min = TOP_H
 		_pop_on_show(p)
-	for p in [sel_card.panel, heroes_hud, journal_panel.panel]:
+	for p in [sel_card.panel, hero_bar.panel, journal_panel.panel]:
 		p.max_frac.x = 0.4   # panneaux de côté : la carte reste visible
 		p.changed.connect(_sync_view_offset.call_deferred)
 	sel_card.panel.max_frac.x = RAIL_FRAC
@@ -1741,102 +1736,6 @@ func _pop_on_show(p: Control) -> void:
 	p.visibility_changed.connect(func():
 		if p.visible and fx:
 			fx.pop_in(p, 0.97, 0.14))
-
-
-## Barre du haut : maison, tour, ressources, Actions (les boutons sont dans la barre du bas).
-func _build_topbar(hud: Control) -> void:
-	var bar := Widgets.float_panel(hud)
-	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 10)
-	var sb: StyleBoxFlat = bar.get_theme_stylebox("panel").duplicate()
-	sb.content_margin_top = 8
-	sb.content_margin_bottom = 8
-	sb.border_width_left = 5
-	sb.border_color = Look.col(me)
-	bar.add_theme_stylebox_override("panel", sb)
-	top_sb = sb
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", UITheme.SP_5)
-	bar.add_child(h)
-	var who := VBoxContainer.new()
-	who.add_theme_constant_override("separation", 0)
-	h.add_child(who)
-	house_lbl = Widgets.nowrap(Widgets.label("", "TitleLabel"))
-	house_lbl.add_theme_font_size_override("font_size", UITheme.FS_H2 + 2)
-	who.add_child(house_lbl)
-	whose_lbl = Widgets.nowrap(Widgets.label("", "MutedLabel"))
-	whose_lbl.mouse_filter = Control.MOUSE_FILTER_PASS   # infobulle : qui doit encore jouer
-	who.add_child(whose_lbl)
-	h.add_child(VSeparator.new())
-	for key in ["turn", "r", "pr", "cap"]:
-		var sv := VBoxContainer.new()
-		sv.add_theme_constant_override("separation", 0)
-		h.add_child(sv)
-		_hintify(sv, key)
-		var hd := HBoxContainer.new()
-		hd.add_theme_constant_override("separation", UITheme.SP_1)
-		hd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sv.add_child(hd)
-		if key in ["turn", "cap"]:   # Richesses et Prestige : l'icône en couleur est devant le chiffre
-			var hi := TextureRect.new()
-			hi.texture = Icons.tex({"turn": "hourglass", "cap": "crown"}[key], 14, UITheme.FAINT)
-			hi.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-			hi.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			hd.add_child(hi)
-		hd.add_child(Widgets.nowrap(Widgets.label({"turn": "Tour", "r": "Richesses", "pr": "Prestige", "cap": "Capitales"}[key].to_upper(), "SectionLabel")))
-		var row := HBoxContainer.new()
-		sv.add_child(row)
-		if key in ["r", "pr"]:
-			var rk := "R" if key == "r" else "Prestige"
-			var ic := TextureRect.new()
-			ic.texture = Icons.tex(Icons.RES[rk][0], 22, Icons.res_col(rk))
-			ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-			row.add_child(ic)
-		var val := Widgets.nowrap(Widgets.label("", "StatValue", Icons.res_col("R") if key == "r" else (Icons.res_col("Prestige") if key == "pr" else null)))
-		row.add_child(val)
-		var sub := Widgets.nowrap(Widgets.label("", "MutedLabel"))
-		sub.size_flags_vertical = Control.SIZE_SHRINK_END
-		row.add_child(sub)
-		stat_vals[key] = [val, sub]
-		if key == "turn":   # avancée de la partie, et le prochain événement
-			turn_bar = TurnBar.new()
-			turn_bar.custom_minimum_size = Vector2(0, 4)
-			turn_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			sv.add_child(turn_bar)
-	h.add_child(VSeparator.new())
-	acts_lbl = RichTextLabel.new()
-	acts_lbl.bbcode_enabled = true
-	acts_lbl.meta_underlined = false
-	acts_lbl.meta_clicked.connect(func(m): _acts_meta = true; _on_rule_meta(m))
-	acts_lbl.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	acts_lbl.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_acts_meta = false
-			(func(): if not _acts_meta: todo_menu.toggle()).call_deferred())
-	acts_lbl.fit_content = true
-	acts_lbl.scroll_active = false
-	acts_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	acts_lbl.custom_minimum_size = Vector2(250, 0)
-	acts_lbl.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
-	h.add_child(acts_lbl)
-
-
-## Portraits des héros du joueur, en haut à gauche sous la barre du haut : une
-## grille qui passe à la ligne selon la largeur du panneau et défile au-delà de
-## sa hauteur (beaucoup de héros : agrandir le panneau ou choisir de petits portraits).
-func _build_hero_bar(parent: Control) -> void:
-	heroes_hud = HudPanel.new()
-	parent.add_child(heroes_hud)
-	heroes_hud.build("heroes", "Vos héros", Vector2i(-1, -1), Vector2(10, TOP_H + 6), Vector2(216, 160), Vector2(150, 110))
-	heroes_hud.changed.connect(_on_panel_changed)
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	heroes_hud.body.add_child(sc)
-	hero_bar = HFlowContainer.new()
-	hero_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	hero_bar.add_theme_constant_override("h_separation", 6)
-	hero_bar.add_theme_constant_override("v_separation", 6)
-	sc.add_child(hero_bar)
 
 
 ## Cadre du tutoriel sur les ordres : la colonne défile jusqu'à eux, puis leur partie
@@ -1986,7 +1885,7 @@ func _fit_scroll(p) -> VBoxContainer:
 
 ## Panneaux flottants de l'interface de jeu.
 func _panels() -> Array:
-	return [sel_card.panel, heroes_hud, journal_panel.panel] + pops.values()
+	return [sel_card.panel, hero_bar.panel, journal_panel.panel] + pops.values()
 
 
 ## Barre du bas, au centre : vues de la carte, panneaux à ouvrir ou fermer.
@@ -2075,7 +1974,7 @@ func _set_panel(k: String, on: bool) -> void:
 			if on:
 				_refresh()
 		"heroes":
-			heroes_hud.set_open(on)
+			hero_bar.panel.set_open(on)
 		"journal":
 			journal_panel.panel.set_open(on)
 		"notifs":
@@ -2096,7 +1995,7 @@ func _panel_open(k: String) -> bool:
 		"ctx":
 			return sel_card.panel.visible
 		"heroes":
-			return heroes_hud.visible
+			return hero_bar.panel.visible
 		"journal":
 			return journal_panel.panel.visible
 		"hide":
@@ -2218,7 +2117,7 @@ func _hide_covered(key: String) -> void:
 	if open_pop != key or not pops.has(key):
 		return
 	var r: Rect2 = pops[key].get_global_rect().grow(-4)
-	for p in [journal_panel.panel, heroes_hud]:
+	for p in [journal_panel.panel, hero_bar.panel]:
 		if is_instance_valid(p) and p.visible and p.get_global_rect().intersects(r):
 			p.visible = false
 			_hid_by_pop.append(p)
@@ -2354,8 +2253,8 @@ func _refresh() -> void:
 		_recap_flash_on = false
 	save_store.autosave()
 	_net_push()
-	_fill_topbar()
-	_fill_hero_bar()
+	top_bar.fill()
+	hero_bar.fill()
 	players_table.fill()
 	_fill_end()
 	if todo_menu.menu and is_instance_valid(todo_menu.menu):
@@ -2420,192 +2319,6 @@ func _fit_panels() -> void:
 	for p in [sel_card.panel, journal_panel.panel] + pops.values():
 		if is_instance_valid(p) and p.visible:
 			p.place()
-
-
-func _fill_topbar() -> void:
-	var P: Dictionary = g.players[me]
-	house_lbl.text = ("MJ · vue %s" if is_mj else "Maison %s") % g.fname(me)
-	house_lbl.add_theme_color_override("font_color", _fc(me))
-	if g.over:
-		whose_lbl.text = "Partie terminée : %s l'emporte." % g.fname(g.winner)
-		whose_lbl.add_theme_color_override("font_color", UITheme.GOLD_HI)
-	else:
-		whose_lbl.text = "À vous de jouer" if _my_turn() else "Maison %s joue…" % g.fname(g.cur_pid())
-		whose_lbl.add_theme_color_override("font_color", UITheme.SUCCESS if _my_turn() else UITheme.MUTED)
-		whose_lbl.tooltip_text = ""
-		var wait := _still_to_play()
-		if not _my_turn() and not wait.is_empty():
-			whose_lbl.text += " · %d joueur%s avant le tour %d" % [wait.size(), "s" if wait.size() > 1 else "", g.turn + 1]
-			whose_lbl.tooltip_text = "Pas encore fini leur tour : %s.\nLe tour %d commence quand toute la table a joué." % [", ".join(wait.map(_player_label)), g.turn + 1]
-	stat_vals.turn[0].text = "%d" % g.turn
-	stat_vals.turn[1].text = "/ %d" % GameData.MAX_TURN
-	stat_vals.r[0].text = "%d R" % P.r
-	stat_vals.r[1].text = "+%d/tour" % g.income(me)
-	# Prestige : rang, ex æquo, écart avec le premier (ou avance sur le deuxième)
-	var rank := 1
-	var tied := 0
-	var lead := ""
-	var second := -1
-	for pid in g.order:
-		var q: int = g.players[pid].pr
-		if q > P.pr:
-			rank += 1
-		elif q == P.pr and pid != me:
-			tied += 1
-		if pid != me and (lead == "" or q > g.players[lead].pr):
-			lead = pid
-		if pid != me:
-			second = maxi(second, q)
-	stat_vals.pr[0].text = "%d" % P.pr
-	var prs := ("%de" % rank if rank > 1 else "1er") + (" ex æquo" if tied > 0 else "")
-	if rank > 1 and lead != "":
-		prs += " · %s %d (−%d)" % [g.fname(lead), g.players[lead].pr, g.players[lead].pr - P.pr]
-	elif tied == 0 and second >= 0:
-		prs += " · +%d" % (P.pr - second)
-	stat_vals.pr[1].text = prs
-	# Capitales : la menace la plus proche de la victoire militaire
-	stat_vals.cap[0].text = "%d" % g.capitals_for_victory(me)
-	var best := ""
-	for pid in g.order:
-		if pid != me and g.alive.get(pid, true) != false and (best == "" or g.capitals_for_victory(pid) > g.capitals_for_victory(best)):
-			best = pid
-	var capsub := "/ %d pour gagner" % GameData.CAPITAL_MAJORITY
-	var danger := false
-	if best != "":
-		var bc: int = g.capitals_for_victory(best)
-		capsub += " · max %s %d" % [g.fname(best), bc]
-		danger = bc >= GameData.CAPITAL_MAJORITY - 2
-	stat_vals.cap[1].text = capsub
-	if danger:
-		stat_vals.cap[1].add_theme_color_override("font_color", UITheme.DANGER)
-	else:
-		stat_vals.cap[1].remove_theme_color_override("font_color")
-	stat_vals.cap[1].tooltip_text = "En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if danger else ""
-	# tour : prochain événement (5, 10, 15) et prochaine quête (tous les 3 tours)
-	var nxt := _next_events()
-	stat_vals.turn[1].text = "/ %d" % GameData.MAX_TURN + ((" · %s" % nxt[0]) if nxt[0] != "" else "")
-	stat_vals.turn[1].tooltip_text = nxt[1]
-	stat_vals.turn[1].mouse_filter = Control.MOUSE_FILTER_PASS
-	if is_instance_valid(turn_bar):
-		turn_bar.turn = g.turn
-		turn_bar.marks = GameData.EVENTS.keys()
-		turn_bar.queue_redraw()
-	# cadre : liseré d'or à votre tour
-	if top_sb:
-		top_sb.set_border_width_all(2 if _my_turn() else 1)
-		top_sb.border_width_left = 5
-		top_sb.border_color = Look.col(me) if not _my_turn() else UITheme.GOLD_HI
-	acts_lbl.text = _acts_text(P)
-	acts_lbl.tooltip_text = "Pastilles : Actions d'Autorité restantes (or) et activation de héros (violet).%s
-Clic : « Actions possibles », tout ce qui reste à jouer ce tour." % ("" if P.traded or P.acts < 1 else "
-Une Action peut devenir une activation de héros de plus.")
-
-
-## Bloc « Actions » de la barre du haut : ce qui reste (pastilles pleines), puis ce que
-## vous avez à faire maintenant, en clair ; un clic ouvre « Actions possibles ».
-func _acts_text(P: Dictionary) -> String:
-	var mine := _my_turn() and not ai_running
-	var pip := func(on: bool, col: Color) -> String:
-		return "[color=%s]%s[/color]" % [_hex(col if on else UITheme.FAINT), "◆" if on else "◇"]
-	var pips := ""
-	for i in 3:
-		pips += pip.call(i < P.acts, UITheme.GOLD_HI)
-	var hero_on: bool = P.activ > 0 and g.heroes.any(func(h): return h.fac == me)
-	var line1 := "[font_size=%d]%s %s [b]%d/3[/b]   %s %s[/font_size]" % [UITheme.FS_H3, _bbh("Actions", "acts"), pips, P.acts,
-		_bbh("Héros", "activ"), pip.call(hero_on, UITheme.ETHER)]
-	var line2 := ""
-	if g.over:
-		line2 = "[color=%s]Partie terminée[/color]" % _hex(UITheme.MUTED)
-	elif _halted():
-		line2 = "[color=%s]Partie suspendue[/color]" % _hex(UITheme.DANGER)
-	elif not mine:
-		var cur: String = g.cur_pid()
-		line2 = "[color=%s]En attente · %s joue[/color]" % [_hex(UITheme.MUTED), "[color=%s]%s[/color]" % [_hex(_fc(cur)), _player_label(cur)]]
-	else:
-		var n: int = todo_menu.items().size() if P.acts > 0 or hero_on else 0
-		if n > 0:
-			line2 = "[color=%s]À vous · %d possible%s ›[/color]" % [_hex(UITheme.SUCCESS), n, "s" if n > 1 else ""]
-		else:
-			line2 = "[color=%s]Tout est joué · %s : fin du tour[/color]" % [_hex(UITheme.GOLD_HI), Keybinds.first_label("end_turn")]
-	return line1 + "\n[font_size=%d]%s[/font_size]" % [UITheme.FS_SMALL, line2]
-
-
-## [court, détail] : prochain événement et prochaine quête, pour la barre du haut.
-func _next_events() -> Array:
-	var lines := []
-	var short := ""
-	var ev_t := -1
-	for t in GameData.EVENTS.keys():
-		if t >= g.turn and (ev_t < 0 or t < ev_t):
-			ev_t = t
-	if ev_t >= 0:
-		var name: String = GameData.EVENTS[ev_t][0]
-		short = ("%s ce tour" % name) if ev_t == g.turn else "%s dans %d" % [name, ev_t - g.turn]
-		lines.append("Événement au tour %d : %s." % [ev_t, name])
-	var q_t := g.turn + 1
-	while q_t % 3 != 0:
-		q_t += 1
-	if q_t <= GameData.MAX_TURN:
-		lines.append("Prochaine quête annoncée au tour %d (dans %d)." % [q_t, q_t - g.turn])
-	lines.append("Fin de la partie au tour %d : %d tour%s après celui-ci." % [GameData.MAX_TURN, GameData.MAX_TURN - g.turn, "s" if GameData.MAX_TURN - g.turn > 1 else ""])
-	return [short, "\n".join(lines)]
-
-
-func _fill_hero_bar() -> void:
-	_clear(hero_bar)
-	var mine: Array = g.heroes.filter(func(x): return x.fac == me)
-	if mine.size() != _hero_n:
-		_hero_n = mine.size()
-		_fit_heroes()
-	for h in mine:
-		var act: bool = g.active_hero == h.id and g.hap > 0
-		var shown: bool = sel_card.panel.visible and sel_card.kind == "hero" and sel_card.hero_id == h.id
-		var pc := PanelContainer.new()
-		pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.94), 8, Vector4(4, 4, 4, 4), UITheme.GOLD if act or shown else UITheme.BORDER, 2 if act or shown else 1))
-		hero_bar.add_child(pc)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		pc.add_child(v)
-		var b := Button.new()
-		b.theme_type_variation = "FlatButton"
-		b.icon = Look.hero_tex(h)
-		b.expand_icon = true
-		b.custom_minimum_size = Vector2(cfg.portrait, cfg.portrait)
-		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = "%s · Comb %d · PV %d/%d · à %s%s\nClic : sa fiche et ses actions." % [h.name, g.comb(h), h.pv, g.max_pv(h), g.provinces[h.prov].name, "\nACTIVÉ : %d action(s)" % g.hap if act else ""]
-		b.pressed.connect(_show_hero.bind(h.id))
-		v.add_child(b)
-		var pv := Widgets.nowrap(Widgets.label(("● %d act." % g.hap) if act else "PV %d/%d" % [h.pv, g.max_pv(h)], "MutedLabel", UITheme.GOLD_HI if act else (UITheme.DANGER if h.pv < g.max_pv(h) else null)))
-		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		pv.add_theme_font_size_override("font_size", 12)
-		pv.custom_minimum_size = Vector2(cfg.portrait, 0)
-		v.add_child(pv)
-
-
-## Le panneau des héros grandit pour montrer tous les portraits : d'abord en
-## largeur (4 colonnes au plus), puis en hauteur, sans descendre sur la carte de
-## la sélection quand elle est dessous ; au-delà, il défile. Il ne rapetisse pas tout seul.
-func _fit_heroes() -> void:
-	var cell: float = cfg.portrait + 8.0
-	var vp := get_viewport_rect().size
-	var want_cols := clampi(_hero_n, 1, 4)
-	var want_w := want_cols * (cell + 6.0) + 32.0
-	var ch: Vector2 = heroes_hud.chosen()
-	if ch.x < want_w and want_w <= vp.x * 0.3:
-		ch.x = want_w
-	var cols := maxi(1, int((ch.x - 28.0 - 10.0 + 6.0) / (cell + 6.0)))
-	var rows := ceili(maxf(1.0, _hero_n) / cols)
-	var need := rows * (cell + 18.0) + (rows - 1) * 6.0 + 30.0 + 6.0 + 22.0
-	var cap := vp.y * 0.5
-	var hp: Vector2 = heroes_hud.position
-	var cp: Vector2 = sel_card.panel.position
-	if sel_card.panel.visible and cp.y > hp.y and cp.x < hp.x + ch.x and hp.x < cp.x + sel_card.panel.size.x:
-		cap = minf(cap, maxf(cell + 18.0 + 58.0, cp.y - hp.y - 8.0))   # une rangée au moins
-	if need > ch.y and ch.y < cap:
-		ch.y = minf(need, cap)
-	if ch != heroes_hud.chosen():
-		heroes_hud.set_chosen(ch)
-	heroes_hud.place()
 
 
 func _fill_end() -> void:
@@ -2772,7 +2485,6 @@ func _place_toasts() -> void:
 
 # --- Province, héros, Influence, fin de partie ; ordres à la souris et au clavier ----------
 
-var _acts_meta := false   # le clic sur « Actions » (barre du haut) visait un lien de règle
 
 
 func _begin_move() -> void:
@@ -2981,7 +2693,7 @@ func _run_action(id: String) -> bool:
 		"p_ctx":
 			_set_panel("ctx", not sel_card.panel.visible)
 		"p_heroes":
-			_set_panel("heroes", not heroes_hud.visible)
+			_set_panel("heroes", not hero_bar.panel.visible)
 		"p_journal":
 			_set_panel("journal", not journal_panel.panel.visible)
 		"p_inf":
