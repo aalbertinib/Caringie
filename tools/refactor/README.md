@@ -13,3 +13,7 @@ FIELD=rules_win python -I tools/refactor/extract_component.py scripts/app/main.g
 
 Then: `--headless --quit` (parse), `--autotest` (output must equal the previous run byte for
 byte), `--tutotest`, the `--shot*` modes and, for anything online, the `--nettest-*` trio.
+
+Known limit: `extract_component.py` reads one line at a time, so a string literal that
+spans two lines (a line starting with `"`) hides the code after it; the parse check
+then reports « Identifier … not declared » there: add the `main.` prefix by hand.

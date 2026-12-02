@@ -1,0 +1,63 @@
+class_name GameInfoWindow
+extends RefCounted
+## Fenêtre centrale « Partie » : sauvegarde, joueurs et maisons, tableau des maisons,
+## rappel des commandes.
+
+## L'écran principal.
+var main: Main
+var box: VBoxContainer
+
+
+func _init(m: Main) -> void:
+	main = m
+
+
+func fill() -> void:
+	main._clear(box)
+	Widgets.section(box, "Sauvegarde")
+	if main.net.role == "client":
+		box.add_child(Widgets.label("L'hôte enregistre la partie à chaque tour ; vous en recevez une copie pour pouvoir la reprendre vous-même.", "MutedLabel"))
+	else:
+		var sv := Widgets.btn("Sauvegarder maintenant", func():
+			var err := main.save_store.save_game()
+			main._toast({"title": "Sauvegarde", "text": err if err != "" else "Partie enregistrée%s." % (" ; chaque joueur en a reçu une copie" if main.net.in_game else ""), "kind": "info", "prov": -1}),
+			"", "La partie s'enregistre aussi d'elle-même à chaque tour.")
+		box.add_child(sv)
+	Widgets.section(box, "Maisons")
+	main.end_screen.house_table(box)
+
+	Widgets.section(box, "Quêtes")
+	if main.g.quests.filter(func(q): return not q.closed).is_empty():
+		box.add_child(Widgets.label("Aucune quête en cours. Une nouvelle tous les 3 tours.", "MutedLabel"))
+	for q in main.g.quests:
+		if q.closed:
+			continue
+		if q.kind == "prov":
+			var b := Widgets.btn("%s · pour un %s · retirée T%d · réussie par : %s" % [main.g.provinces[q.prov].name, GameData.HERO_TYPES[q.req].n, q.ann + 4, ", ".join(q.done.map(func(x): return main.g.fname(x))) if not q.done.is_empty() else "personne"],
+				func(): main._close_pop(); main._select_prov(q.prov, true), "", "Voir sur la carte", "FlatButton")
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.add_theme_color_override("font_color", UITheme.GOLD_HI)
+			box.add_child(b)
+		else:
+			box.add_child(Widgets.label("Duel : le premier héros qui gagne un duel prend +2 Prestige (retirée T%d)." % (q.ann + 4), "BodyLabel", UITheme.GOLD_HI))
+
+	Widgets.section(box, "Événements")
+	for t in GameData.EVENTS:
+		var e: Array = GameData.EVENTS[t]
+		var past: bool = main.g.turn > t
+		box.add_child(Widgets.label("Tour %d · %s%s" % [t, e[0], " (passé)" if past else ""], "MutedLabel" if past else "BodyLabel"))
+
+	Widgets.section(box, "Bataille")
+	box.add_child(Widgets.label("D10 + (Attaque − Défense). 2 : l'attaquant perd 1 compagnie et recule · 3–4 : il recule · 5–6 : statu quo · 7–8 : le défenseur recule · 9 : repli imposé · 10 : le défenseur perd 1 compagnie et recule. Héros présent +2 (Stratège +3). Toutes les compagnies engagées sont désorganisées ; désorganisée + défaite = détruite.", "MutedLabel"))
+	Widgets.section(box, "Carte")
+	var legend := []
+	for f in main.g.order + ["danebois", "hautecime", "lanceau", "carmes", "lucerne", "seurin", "curie"]:
+		legend.append("%s : %s" % [main.g.fname(f), Look.EMBLEM_NAMES[Look.EMBLEM[f]]])
+	box.add_child(Widgets.label("Repères : " + " · ".join(legend), "MutedLabel"))
+	box.add_child(Widgets.label("Hachures = province disputée (des ennemis du propriétaire y sont). Grand disque = capitale. Pastille colorée = compagnies (* = désorganisées ; point vert = peut encore marcher). Figurine sur disque = héros. Anneau doré = quête, violet = Éther. Montagnes : pas de passage. La carte est provisoire : l'aide de jeu ne contient pas le plateau.", "MutedLabel"))
+	Widgets.section(box, "Commandes")
+	box.add_child(Widgets.label("Molette ou %s / %s : zoom · glisser : déplacer la carte · %s : défiler · %s : votre capitale · %s ou double-clic dans le vide : vue d'ensemble · %s : province choisie · %s : compagnies qui peuvent encore marcher (pastille verte) · %s / %s : votre province suivante / précédente (%s / %s : toutes les provinces) · %s : annuler la dernière action (seul) · %s : Influence · %s : Partie · %s : Statistiques · %s : journal · %s : masquer les panneaux · Tab : bouton suivant · Échap / clic droit : fermer, annuler · %s : fin du tour. Tout se change dans les Paramètres." % [Keybinds.first_label("zoom_in"), Keybinds.first_label("zoom_out"), " ".join(["pan_up", "pan_left", "pan_down", "pan_right"].map(func(i): return Keybinds.first_label(i))), Keybinds.first_label("home"), Keybinds.first_label("view_all"), Keybinds.first_label("recenter"), Keybinds.first_label("next_ready"), Keybinds.first_label("next_prov"), Keybinds.first_label("prev_prov"), Keybinds.first_label("next_prov_all"), Keybinds.first_label("prev_prov_all"), Keybinds.first_label("undo"), Keybinds.first_label("p_inf"), Keybinds.first_label("p_info"), Keybinds.first_label("p_stats"), Keybinds.first_label("p_journal"), Keybinds.first_label("hide"), Keybinds.first_label("end_turn")], "MutedLabel"))
+
+
+# --- Tours : fin du tour, ordinateur, notifications ----------------------------------------
