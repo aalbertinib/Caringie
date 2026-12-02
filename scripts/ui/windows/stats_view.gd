@@ -30,13 +30,13 @@ static var hidden := {}     # maison -> true : courbe masquée
 
 
 ## Remplit box. m : main.gd (ses aides _label, _section, _card…), g : la partie, me : ta maison.
-static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
+static func fill(m: Main, box: VBoxContainer, g: Game, me: String) -> void:
 	m._clear(box)
 	if _stat_rows(g).is_empty():
-		box.add_child(m._label("Pas encore de données : elles sont relevées au début de chaque tour.", "MutedLabel"))
+		box.add_child(Widgets.label("Pas encore de données : elles sont relevées au début de chaque tour.", "MutedLabel"))
 		return
 
-	m._section(box, "Évolution tour par tour")
+	Widgets.section(box, "Évolution tour par tour")
 	var chips := HFlowContainer.new()
 	chips.add_theme_constant_override("h_separation", UITheme.SP_1)
 	chips.add_theme_constant_override("v_separation", UITheme.SP_1)
@@ -75,9 +75,9 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 			else: hidden[pid] = true
 			fill(m, box, g, me))
 		legend.add_child(b)
-	box.add_child(m._label("Survolez la courbe pour voir les valeurs d'un tour. Dernier point : %s." % ("la fin de la partie" if g.over else "maintenant"), "MutedLabel"))
+	box.add_child(Widgets.label("Survolez la courbe pour voir les valeurs d'un tour. Dernier point : %s." % ("la fin de la partie" if g.over else "maintenant"), "MutedLabel"))
 
-	m._section(box, "Comparaison, maintenant")
+	Widgets.section(box, "Comparaison, maintenant")
 	var grid := GridContainer.new()
 	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", UITheme.SP_3)
@@ -92,7 +92,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", UITheme.SP_1)
 		card.add_child(v)
-		v.add_child(m._nowrap(m._label(s[1], "HeadingLabel")))
+		v.add_child(Widgets.nowrap(Widgets.label(s[1], "HeadingLabel")))
 		var bars := BarChart.new()
 		for pid in g.order:
 			bars.rows.append({"v": g.stat_now(pid, s[0]), "col": Look.col(pid), "me": pid == me})
@@ -100,34 +100,34 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 		bars.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(bars)
 
-	m._section(box, "Bilan des combats")
+	Widgets.section(box, "Bilan des combats")
 	var tb := GridContainer.new()
 	tb.columns = TALLY_COLS.size() + 1
 	tb.add_theme_constant_override("h_separation", 18)
 	tb.add_theme_constant_override("v_separation", 4)
 	box.add_child(tb)
-	tb.add_child(m._nowrap(m._label("Maison", "SectionLabel")))
+	tb.add_child(Widgets.nowrap(Widgets.label("Maison", "SectionLabel")))
 	for c in TALLY_COLS:
-		var hl: Label = m._nowrap(m._label(c[1], "SectionLabel"))
+		var hl: Label = Widgets.nowrap(Widgets.label(c[1], "SectionLabel"))
 		hl.tooltip_text = c[2]
 		hl.mouse_filter = Control.MOUSE_FILTER_PASS
 		tb.add_child(hl)
 	for pid in g.order:
 		var t: Dictionary = g.tally.get(pid, {})
 		var you: bool = pid == me
-		var nm: Label = m._nowrap(m._label(g.fname(pid) + (" (vous)" if you else ""), "HeadingLabel" if you else "BodyLabel", m._fc(pid)))
+		var nm: Label = Widgets.nowrap(Widgets.label(g.fname(pid) + (" (vous)" if you else ""), "HeadingLabel" if you else "BodyLabel", m._fc(pid)))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.add_child(nm)
 		for c in TALLY_COLS:
 			var txt := " / ".join(c[0].map(func(k): return str(int(t.get(k, 0)))))
-			var l: Label = m._nowrap(m._label(txt, "BodyLabel", UITheme.GOLD_HI if you else null))
+			var l: Label = Widgets.nowrap(Widgets.label(txt, "BodyLabel", UITheme.GOLD_HI if you else null))
 			l.tooltip_text = c[2]
 			l.mouse_filter = Control.MOUSE_FILTER_PASS
 			tb.add_child(l)
 	if g.tally.is_empty():
-		box.add_child(m._label("Aucun combat ni recrutement compté pour l'instant (pour une partie antérieure à cette fenêtre, le décompte commence à sa reprise).", "MutedLabel"))
+		box.add_child(Widgets.label("Aucun combat ni recrutement compté pour l'instant (pour une partie antérieure à cette fenêtre, le décompte commence à sa reprise).", "MutedLabel"))
 
-	m._section(box, "Territoire")
+	Widgets.section(box, "Territoire")
 	var share := ShareBar.new()
 	var other := 0
 	for pid in g.order:
@@ -139,7 +139,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 	share.custom_minimum_size = Vector2(0, 28)
 	share.tooltip_text = "\n".join(share.parts.map(func(q): return "%s : %d province(s)" % [q.name, q.n]))
 	box.add_child(share)
-	box.add_child(m._label("  ·  ".join(share.parts.map(func(q): return "%s %d" % [q.name, q.n])), "MutedLabel"))
+	box.add_child(Widgets.label("  ·  ".join(share.parts.map(func(q): return "%s %d" % [q.name, q.n])), "MutedLabel"))
 
 
 static func _stat_name(k: String) -> String:
