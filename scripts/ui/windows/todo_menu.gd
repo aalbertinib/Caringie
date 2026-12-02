@@ -40,7 +40,7 @@ func items() -> Array:
 			if main.g.battle_reason(main.me, pr.id, t) == "":
 				var od: Dictionary = main.g.battle_odds(main.me, pr.id, [], t)
 				out.append(["Batailles", "%s à %s · victoire %d %%" % [main.g.fname(t), pr.name, od.win * 10], "attack",
-					_go.bind(pr.id), false, "Ouvre les ordres de %s : choisissez les compagnies, puis Attaquer\n\n%s" % [pr.name, main._odds_detail(od)]])
+					_go.bind(pr.id), false, "Ouvre les ordres de %s : choisissez les compagnies, puis Attaquer\n\n%s" % [pr.name, main.sel_card.odds_detail(od)]])
 	for pr in main.g.provinces:
 		if main.g.resupply_reason(main.me, pr.id) == "":
 			var n: int = main.g.resupply_targets(main.me, pr.id).size()
@@ -73,14 +73,14 @@ func _move(p: int, ids: Array) -> void:
 func _go(p: int) -> void:
 	close()
 	main._select_prov(p, true)
-	main.ctx.set_open(true)
+	main.sel_card.panel.set_open(true)
 	main._refresh()
 
 
 func _hero(hid: int) -> void:
 	close()
 	main._show_hero(hid)
-	main.ctx.set_open(true)
+	main.sel_card.panel.set_open(true)
 	main._refresh()
 
 

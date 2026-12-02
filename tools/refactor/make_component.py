@@ -88,6 +88,12 @@ i = t.index("var main: Main\n")
 j = t.index("\n\n", i)
 t = t[:j] + "\n\n\nfunc _init(m: Main) -> void:\n\tmain = m\n" + t[j:]
 out.write_text(re.sub(r"\n{4,}", "\n\n\n", t), encoding="utf-8", newline="\n")
+# a renamed member that a function also declares as a local or a parameter is shadowed there
+for new_name in set(ren.values()):
+    for k, line in enumerate(t.split("\n"), 1):
+        if re.match(r"^\s+(var|for|const) %s\b" % re.escape(new_name), line) or \
+                re.match(r"^(static )?func \w+\([^)]*\b%s\b\s*[:=,)]" % re.escape(new_name), line):
+            print("WARNING: %s:%d declares '%s', the new name of a member: pick another name" % (out, k, new_name))
 
 m = rename(MAIN.read_text(encoding="utf-8"), field + ".", field + ".")
 anchor = "## Modes d'essai et de capture"

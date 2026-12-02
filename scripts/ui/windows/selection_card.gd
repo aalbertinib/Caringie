@@ -1,0 +1,459 @@
+class_name SelectionCard
+extends RefCounted
+## Panneau « Sélection » (en haut à gauche) : la province choisie (propriétaire,
+## compagnies, chances au combat) ou le héros choisi, et sous elle les ordres possibles ;
+## au début de votre tour, le récapitulatif de ce que les autres maisons ont fait.
+
+## L'écran principal.
+var main: Main
+var panel                        # HudPanel : province ou héros choisi
+var content_box: VBoxContainer
+var foot_box: VBoxContainer    # pied de la carte de la sélection, hors défilement
+var kind := "prov"         # "prov" ou "hero"
+var hero_id := -1
+var orders_box: VBoxContainer
+var recap: Array = []          # entrées du journal des autres maisons depuis mon dernier tour
+
+
+func _init(m: Main) -> void:
+	main = m
+
+
+## Colonne de commande, à droite : la sélection (province ou héros) et, dessous, ses
+## ordres (un gros bouton à icône par ordre, la raison d'un refus sous les boutons
+## grisés) ; cocher et ordonner au même endroit. Largeur bornée (RAIL_FRAC) : la
+## carte garde l'essentiel de la vue, même à 150 %. Repliable, refermable.
+func build(parent: Control) -> void:
+	panel = HudPanel.new()
+	parent.add_child(panel)
+	panel.build("ctx", "Sélection", Vector2i(1, -1), Vector2(10, main.TOP_H + 6), Vector2(main.RAIL_W, main.CTX_H + main.ORD_H), Vector2(220, 180), UITheme.GOLD.darkened(0.2))
+	panel.changed.connect(main._on_panel_changed)
+	# dans la barre de titre : recentrer la carte sur ce qui est choisi
+	var fb := main._icon_btn("target", "Centrer sur la carte", "Recentre la carte sur la province ou le héros choisi.", "@recenter")
+	fb.custom_minimum_size = Vector2(32, 28)
+	fb.pressed.connect(main._focus_sel)
+	panel.extra.add_child(fb)
+	var inner := main._scroll(panel.body)
+	inner.get_parent().custom_minimum_size = Vector2(0, 60)
+	inner.add_theme_constant_override("separation", UITheme.SP_2)
+	content_box = VBoxContainer.new()
+	inner.add_child(content_box)
+	orders_box = VBoxContainer.new()
+	inner.add_child(orders_box)
+	# pied : fermer le résumé, hors du défilement
+	foot_box = VBoxContainer.new()
+	panel.body.add_child(foot_box)
+	panel.grow_fit = true
+	panel.fit = func() -> float:
+		return inner.get_combined_minimum_size().y + foot_box.get_combined_minimum_size().y + float(UITheme.SP_2)
+	for c in [content_box, orders_box, foot_box]:
+		c.minimum_size_changed.connect(main._queue_fit)   # contenu changé : le panneau reprend sa hauteur
+
+
+func fill() -> void:
+	main._clear(content_box)
+	main._clear(foot_box)
+	main._clear(orders_box)
+	_fill_sel()
+	if orders_box.get_child_count() == 0:
+		var why := "Ce n'est pas votre tour." if not main._my_turn() else "Choisissez une province où se trouvent vos compagnies, votre capitale ou un portrait de héros : les ordres possibles s'affichent ici."
+		orders_box.add_child(Widgets.label(why, "MutedLabel"))
+
+
+func _fill_sel() -> void:
+	if kind == "recap":
+		if not recap.is_empty() and main._my_turn():
+			panel.title_lbl.text = "Depuis votre dernier tour"
+			_fill_recap()
+			return
+		kind = "prov"
+	if kind == "hero":
+		var h: Dictionary = main.g.hero(hero_id)
+		if not h.is_empty() and h.fac == main.me:
+			panel.title_lbl.text = "Héros · %s" % h.name
+			_fill_hero(h)
+			return
+		kind = "prov"
+	panel.title_lbl.text = "Sélection"
+	_fill_province()
+
+
+func unit_line(u: Dictionary) -> String:
+	var ut: Dictionary = GameData.UNITS[u.type]
+	var s := "%s  ·  Att %d  Déf %d" % [ut.s, ut.a, ut.d]
+	if u.fac != main.me and main.g.ctrl(u.fac) == main.me:
+		s += "  ·  allié %s" % main.g.fname(u.fac)
+	if u.dis:
+		s += "  ·  désorganisée"
+	if main.g.ctrl(u.fac) == main.me:
+		s += "  ·  %d/2 dépl." % u.moves
+	return s
+
+
+func _fill_province() -> void:
+	var box := content_box
+	if main.sel_prov < 0:
+		box.add_child(Widgets.label("Cliquez sur une province de la carte.", "MutedLabel"))
+		return
+	var folded: bool = main._steps_fold == 1 or (main._steps_fold == -1 and main.g.turn > 1)
+	if main.cfg.first_steps and main.g.turn <= 3 and main._my_turn() and folded:
+		# replié (par le joueur, ou d'office après le premier tour) : une ligne, la province d'abord
+		box.add_child(Widgets.btn("Premiers pas ›", func(): main._steps_fold = 0; main._refresh(), "", "Déplier les gestes de base", "FlatButton"))
+	elif main.cfg.first_steps and main.g.turn <= 3 and main._my_turn():
+		var fpc := PanelContainer.new()
+		fpc.theme_type_variation = "ParchmentCard"
+		box.add_child(fpc)
+		var fs := VBoxContainer.new()
+		fpc.add_child(fs)
+		var fh := HBoxContainer.new()
+		fs.add_child(fh)
+		var ft := Widgets.label("Premiers pas", "ParchmentHeading")
+		ft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		fh.add_child(ft)
+		var fold := Widgets.btn("▴", func(): main._steps_fold = 1; main._refresh(), "", "Replier « Premiers pas » (une ligne les rouvre)", "ParchmentButton")   # flèche seule : la colonne est étroite
+		fold.focus_mode = Control.FOCUS_NONE
+		fh.add_child(fold)
+		fs.add_child(Widgets.label("1. %s : votre capitale. Recrutez plus bas dans cette colonne (la compagnie arrive au tour suivant).
+2. Cochez des compagnies ici, cliquez sur « Déplacer » juste en dessous, puis sur une province en vert. %s : la prochaine compagnie qui peut marcher.
+3. Un portrait de héros ouvre ses actions ; sa première action l'active.
+4. %s : fin du tour. %s annule une action sans dé. Échap : main.menu (tutoriel complet)." % [Keybinds.first_label("main.home"), Keybinds.first_label("next_ready"), Keybinds.first_label("end_turn"), Keybinds.first_label("undo")], "ParchmentLabel"))
+		var fr := HBoxContainer.new()
+		fs.add_child(fr)
+		fr.add_child(main._wrap_btn(Widgets.btn("Compris, ne plus montrer", func(): main._set_cfg("first_steps", false); main._refresh(), "", "", "ParchmentButton")))
+	var p: Dictionary = main.g.provinces[main.sel_prov]
+	var reg: Dictionary = main.g.regions[p.region]
+	var head := Widgets.card(box, Look.col(p.owner))
+	main._faction_title(head, p.owner, "%s%s" % [p.name, "  ·  capitale" if p.capital else ""])
+	var st: String = main.g.status(main.sel_prov, main.me)
+	head.add_child(main._rich("Région %s  ·  [color=%s]%s[/color]  ·  %s  ·  %s" % [reg.name, main._hex(main._fc(p.owner)), main.g.fname(p.owner), main._bbh(st, st), main._bbh("rapporte", "r") + " " + Icons.res("R", "%d R" % p.inc)]))
+	head.add_child(main._rich(main._owner_who(p.owner)))
+	for q in main.g.quests:
+		if q.kind == "prov" and not q.closed and q.prov == main.sel_prov:
+			head.add_child(Widgets.label("Quête ici : il faut un %s et 2 actions de héros." % GameData.HERO_TYPES[q.req].n, "BodyLabel", UITheme.GOLD_HI))
+	if main.g.ether_prov == main.sel_prov:
+		head.add_child(main._rich("[color=%s]Émanation d'Éther : un héros sur place peut, pour 1 action, gagner[/color] %s [color=%s]ou[/color] %s." % [main._hex(UITheme.ETHER), Icons.res("R", "3 R"), main._hex(UITheme.ETHER), Icons.res("palier", "+2 paliers")]))
+
+	# compagnies et héros présents
+	var here: Array = main.g.units_in(main.sel_prov)
+	Widgets.section(box, "Compagnies")
+	if here.is_empty():
+		box.add_child(Widgets.label("Aucune.", "MutedLabel"))
+	var mine := false
+	for u in here:
+		if main.g.ctrl(u.fac) == main.me:
+			mine = true
+			var cb := CheckBox.new()
+			cb.text = unit_line(u)
+			main._wrap_btn(cb)   # colonne étroite (20 % de la vue) : la ligne passe à la ligne
+			cb.tooltip_text = main._tip(u.type) + ("\n\n" + main._tip("dis") if u.dis else "")
+			cb.button_pressed = main.sel_units.has(u.id)
+			cb.disabled = not main._my_turn()
+			cb.toggled.connect(func(on):
+				if on: main.sel_units[u.id] = true
+				else: main.sel_units.erase(u.id)
+				main._refresh())  # en déplacement, la portée suit la sélection
+			box.add_child(cb)
+		else:
+			box.add_child(main._hintify(Widgets.label("%s  ·  %s" % [main.g.fname(u.fac), unit_line(u)], "BodyLabel", main._fc(u.fac)), u.type))
+	var own_here: Array = here.filter(func(u): return main.g.ctrl(u.fac) == main.me)
+	if own_here.size() > 1 and main._my_turn():
+		var all_on := own_here.all(func(u): return main.sel_units.has(u.id))
+		box.add_child(Widgets.btn("Tout décocher" if all_on else "Tout cocher", func():
+			for u in own_here:
+				if all_on: main.sel_units.erase(u.id)
+				else: main.sel_units[u.id] = true
+			main._refresh(), "", "", "FlatButton"))
+	var hs: Array = main.g.heroes_in(main.sel_prov)
+	if not hs.is_empty():
+		Widgets.section(box, "Héros")
+		for h in hs:
+			var line := "◆ %s  ·  %s  ·  Comb %d  ·  PV %d/%d" % [h.name, main.g.fname(h.fac), main.g.comb(h), h.pv, main.g.max_pv(h)]
+			if h.fac == main.me:
+				var b := Widgets.btn(line, main._show_hero.bind(h.id), "", "Ouvrir sa fiche", "FlatButton")
+				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+				main._wrap_btn(b)
+				b.add_theme_color_override("font_color", main._fc(h.fac))
+				box.add_child(b)
+			else:
+				box.add_child(main._hintify(Widgets.label(line, "BodyLabel", main._fc(h.fac)), "comb"))
+	if not main._my_turn():
+		return
+	if not recap.is_empty():
+		box.add_child(Widgets.btn("Résumé des autres maisons (%d)" % recap.size(), func(): kind = "recap"; main._refresh(), "", "Ce que les autres maisons ont fait depuis votre dernier tour", "FlatButton"))
+
+	# ordres et recrutement : sous la province, dans la même colonne ; les chances restent au-dessus
+	var foot := orders_box
+	if mine:
+		Widgets.section(foot, "Ordres")
+		var ids := main.sel_units.keys()
+		var row := []
+		if main.mode == "move":
+			row.append(main._obtn("Annuler le déplacement", "close", func(): main._cancel_mode(); main._refresh(), "", "Échap ou clic droit"))
+		else:
+			var r: String = main.g.move_reason(main.me, ids, -1)
+			var left: int = main.g.move_budget_left()
+			var txt := "Déplacer (%d)" % ids.size() + (" · 1 action" if main.g.move_needs_new_order(ids) else " · ordre en cours, reste %d" % left)
+			row.append(main._obtn(txt, "move", main._begin_move, r, main._tip("move"), "PrimaryButton" if r == "" else ""))
+		var rt: Array = main.g.resupply_targets(main.me, main.sel_prov)
+		if not rt.is_empty():
+			row.append(main._obtn("Ravitailler %d (%d R)" % [rt.size(), 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov]); main._refresh(), main.g.resupply_reason(main.me, main.sel_prov), main._tip("supply")))
+		for b in row:
+			foot.add_child(b)
+		Widgets.why(foot, row)
+		if not main.g.battle_targets(main.me, main.sel_prov).is_empty():
+			Widgets.section(foot, "Bataille")
+			foot.add_child(Widgets.label("Engagées : %s." % ("les %d cochées" % main.sel_units.size() if not main.sel_units.is_empty() else "toutes vos compagnies ici (aucune n'est cochée)"), "MutedLabel"))
+		for t in main.g.battle_targets(main.me, main.sel_prov):
+			var od: Dictionary = main.g.battle_odds(main.me, main.sel_prov, main.sel_units.keys(), t)
+			var att := main._obtn("Attaquer %s  ·  %d %% de victoire" % [main.g.fname(t), od.win * 10], "attack", main._attack.bind(t), main.g.battle_reason(main.me, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "DangerButton")
+			foot.add_child(att)
+			Widgets.why(foot, [att])
+			var ol := Widgets.label("Contre %s : %s · survol : le calcul" % [main.g.fname(t), _odds_text(od)], "MutedLabel")
+			ol.tooltip_text = odds_detail(od)
+			ol.mouse_filter = Control.MOUSE_FILTER_STOP
+			ol.mouse_default_cursor_shape = Control.CURSOR_HELP
+			box.add_child(ol)
+	if p.capital and p.owner == main.me:
+		Widgets.section(foot, "Recruter · arrive au prochain tour")
+		var rr := []
+		for t in GameData.RECRUITABLE:
+			var ut: Dictionary = GameData.UNITS[t]
+			rr.append(main._obtn("%s · %d R  (%d/%d en jeu)" % [ut.s, ut.c, main.g.count_type(main.me, t), main.g.type_limit(main.me, t)], "recruit", func(): main._act("recruit", [main.sel_prov, t]); main._refresh(), main.g.recruit_reason(main.me, main.sel_prov, t), "En jeu : %d/%d\n\n%s" % [main.g.count_type(main.me, t), main.g.type_limit(main.me, t), main._tip(t)]))
+		for b in rr:
+			foot.add_child(b)
+		Widgets.why(foot, rr)
+		var pend: Array = main.g.players[main.me].pending
+		if not pend.is_empty():
+			box.add_child(Widgets.label("En route : " + ", ".join(pend.map(func(x): return GameData.UNITS[x.type].s)), "MutedLabel"))
+
+
+## Début de mon tour : les entrées du journal des autres depuis la fin du précédent.
+func build_recap() -> void:
+	recap = []
+	for l in main.g.logs:
+		if l == main._recap_top:
+			break
+		if l.k in main.RECAP_SKIP or l.f == main.me:
+			continue
+		recap.push_front(l)
+	main._recap_top = null
+	if recap.size() > 80:
+		recap = recap.slice(recap.size() - 80)
+	if recap.is_empty():
+		return
+	kind = "recap"
+	if main.open_pop == "":
+		panel.set_open(true)
+	else:
+		main._ctx_by_pop = true
+
+
+func recap_flash() -> Dictionary:
+	var out := {}
+	for l in recap:
+		if l.p >= 0 and l.k in main.RECAP_SHOW:
+			out[l.p] = Look.col(l.f) if l.f != "" else UITheme.GOLD
+	return out
+
+
+## Ligne du résumé : la carte se centre sur la province, le résumé reste ouvert.
+func recap_go(p: int) -> void:
+	if p < 0:
+		return
+	main.map.focus(p)
+	main.map.peek = p
+	main.map.queue_redraw()
+
+
+## Carte « Depuis votre dernier tour » : par maison, ce qu'elle a fait (compté), puis
+## les faits marquants (clic : la province) ; en or, ce qui te touche.
+func _fill_recap() -> void:
+	var box := content_box
+	var mine_name: String = main.g.fname(main.me)
+	var houses: Array = main.g.order.filter(func(f): return f != main.me) + [""]
+	for f in houses:
+		var ls: Array = recap.filter(func(l): return l.f == f)
+		if ls.is_empty():
+			continue
+		var n := {}
+		for l in ls:
+			n[l.k] = n.get(l.k, 0) + 1
+		var parts := []
+		for k in n:
+			parts.append("%d %s" % [n[k], main.RECAP_NOUN.get(k, k)])
+		var card := Widgets.card(box, Look.col(f) if f != "" else UITheme.GOLD)
+		card.add_child(Widgets.label(main.g.fname(f) if f != "" else "Événements", "HeadingLabel", main._fc(f) if f != "" else UITheme.GOLD_HI))
+		card.add_child(Widgets.label(" · ".join(parts), "MutedLabel"))
+		for l in ls:
+			if not l.k in main.RECAP_SHOW and not mine_name in l.m:
+				continue
+			var b := Widgets.btn(l.m, recap_go.bind(int(l.p)), "", "Clic : centre la carte sur la province" if l.p >= 0 else "", "FlatButton")
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			b.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+			if mine_name in l.m:
+				b.add_theme_color_override("font_color", UITheme.GOLD_HI)
+			card.add_child(b)
+	foot_box.add_child(Widgets.btn("Fermer le résumé", func(): kind = "prov"; main._refresh(), "", "Le rouvrir : bouton en haut de la carte de la province", "FlatButton"))
+
+
+## Chances lues dans game.battle_odds (jets sur 10, donc par pas de 10 %).
+func _odds_text(od: Dictionary) -> String:
+	var n: Dictionary = od.n
+	var s := "Attaque %d contre Défense %d · victoire %d %% · statu quo %d %% · repli %d %%" % [od.A, od.Df, od.win * 10, od.draw * 10, od.lose * 10]
+	if n.get(2, 0) > 0:
+		s += " (dont perte d'une compagnie %d %%)" % (n[2] * 10)
+	if n.get(10, 0) > 0:
+		s += " · l'ennemi perd une compagnie %d %%" % (n[10] * 10)
+	if od.att_dis > 0 and od.lose > 0:
+		s += " · en cas de repli, %d compagnie(s) désorganisée(s) détruite(s)" % od.att_dis
+	if od.def_dis > 0 and od.win > 0:
+		s += " · en cas de victoire, %d compagnie(s) ennemie(s) détruite(s)" % od.def_dis
+	return s
+
+
+## Comment le pourcentage d'une bataille est obtenu : forces détaillées, jets du D10 par issue.
+func odds_detail(od: Dictionary) -> String:
+	var side := func(list: Array, hero: Array, total: int, what: String) -> String:
+		var by := {}
+		for u in list:
+			by[u[0]] = by.get(u[0], 0) + 1
+		var parts := []
+		for t in by:
+			parts.append("%s%s %d" % ["%d × " % by[t] if by[t] > 1 else "", GameData.UNITS[t].s, by[t] * GameData.UNITS[t][what]])
+		if hero[2] > 0:
+			parts.append("héros %s (%s) +%d" % [hero[0], GameData.HERO_TYPES[hero[1]].n, hero[2]])
+		return "%d = %s" % [total, " + ".join(parts) if not parts.is_empty() else "aucune compagnie"]
+	var span := func(rolls: Array) -> String:
+		if rolls.is_empty():
+			return "aucun jet"
+		return ("jet %d" % rolls[0]) if rolls.size() == 1 else "jets %d à %d" % [rolls[0], rolls[-1]]
+	var d: int = od.A - od.Df
+	var r: Dictionary = od.get("rolls", {})
+	var lines := [
+		"Calcul : 1D10 + Attaque − Défense, lu sur la table des batailles (sous 2 : 2 ; au-dessus de 10 : 10).",
+		"Attaque " + side.call(od.get("att", []), od.get("att_hero", ["", "", 0]), od.A, "a"),
+		"Défense " + side.call(od.get("def", []), od.get("def_hero", ["", "", 0]), od.Df, "d"),
+		"Écart %+d : le D10 (1 à 10) donne un résultat de %d à %d." % [d, 1 + d, 10 + d],
+		"• Victoire (7 à 10) : %s, soit %d sur 10 = %d %%" % [span.call(r.get("win", [])), od.win, od.win * 10],
+		"• Statu quo (5 et 6) : %s, soit %d sur 10 = %d %%" % [span.call(r.get("draw", [])), od.draw, od.draw * 10],
+		"• Repli ou défaite (2 à 4) : %s, soit %d sur 10 = %d %%" % [span.call(r.get("lose", [])), od.lose, od.lose * 10],
+		"Chaque face du D10 vaut 10 %."]
+	return "\n".join(lines)
+
+
+## Comment le pourcentage d'un duel est obtenu : les 36 paires de D6.
+func _duel_detail(hid: int, tid: int) -> String:
+	var od: Dictionary = main.g.duel_odds(hid, tid)
+	var cb := func(x: Dictionary) -> String:
+		return "%s : Combativité %d (%s %d%s)" % [x.name, main.g.comb(x), GameData.HERO_TYPES[x.type].n, GameData.HERO_TYPES[x.type].c, (" + %d de quête" % x.cb) if x.cb > 0 else ""]
+	var pc := func(x: int) -> String: return "%d sur 36 = %d %%" % [x, roundi(x * 100.0 / 36.0)]
+	return "\n".join([
+		"Calcul : chaque héros lance 1D6 + sa Combativité ; on compte les 36 paires de dés possibles.",
+		cb.call(main.g.hero(hid)), cb.call(main.g.hero(tid)),
+		"• Gagner (vous menez de 4 ou plus) : %s, dont de 7 ou plus (−2 PV et recul adverse) %s" % [pc.call(od.win1 + od.win2), pc.call(od.win2)],
+		"• Écart de 0 à 3 (−1 PV chacun) : %s" % pc.call(od.both),
+		"• Perdre (il mène de 4 ou plus) : %s, dont de 7 ou plus %s" % [pc.call(od.lose1 + od.lose2), pc.call(od.lose2)]])
+
+
+func _duel_text(hid: int, tid: int) -> String:
+	var o: Dictionary = main.g.duel_odds(hid, tid)
+	var pc := func(x: int) -> int: return roundi(x * 100.0 / 36.0)
+	return "Gagner %d %% (dont adversaire −2 PV et recul %d %%) · les deux −1 PV %d %% · perdre %d %% (dont −2 PV %d %%)" % [pc.call(o.win1 + o.win2), pc.call(o.win2), pc.call(o.both), pc.call(o.lose1 + o.lose2), pc.call(o.lose2)]
+
+
+## Prix d'une action du héros, ajouté au texte du bouton.
+func hero_tag(hid: int, need: int) -> String:
+	match main.g.hero_cost(main.me, hid):
+		"action":
+			return "  ·  %d action%s" % [need, "s" if need > 1 else ""]
+		"free":
+			return ""   # activation gratuite : rien à ajouter au bouton (l'Influence a son prix en R)
+	return "  ·  l'active (1 Action)"
+
+
+## Ce que coûtera la prochaine action du héros, en une phrase.
+func _hero_cost_line(hid: int) -> String:
+	var P: Dictionary = main.g.players[main.me]
+	var other := ""
+	if main.g.active_hero >= 0 and main.g.active_hero != hid and main.g.hap > 0:
+		other = " Cela termine l'activation de %s." % main.g.hero(main.g.active_hero).name
+	match main.g.hero_cost(main.me, hid):
+		"action":
+			return "Activé : %d action%s de héros restante%s." % [main.g.hap, "s" if main.g.hap > 1 else "", "s" if main.g.hap > 1 else ""]
+		"free":
+			return "Sa première action l'active : activation gratuite (%d restante), puis 2 actions de suite.%s" % [P.activ, other]
+	var r: String = main.g.activate_reason(main.me, hid)
+	if r != "":
+		return r
+	return "Sa première action l'active contre 1 Action d'Autorité, puis 2 actions de suite.%s" % other
+
+
+## Fiche d'un héros du joueur. Pas d'étape « Activer » : sa première action
+## l'active d'elle-même (game.gd), chaque bouton dit son prix.
+func _fill_hero(h: Dictionary) -> void:
+	var box := content_box
+	var hid: int = h.id
+	var act: bool = main.g.active_hero == hid and main.g.hap > 0
+	var card := Widgets.card(box, UITheme.GOLD if act else Look.col(main.me))
+	var top := HBoxContainer.new()
+	card.add_child(top)
+	var nm := Widgets.label(h.name, "TitleLabel", UITheme.GOLD_HI if act else UITheme.TEXT)   # passe à la ligne : colonne étroite
+	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(nm)
+	if act:
+		card.add_child(Widgets.label("ACTIVÉ · %d action(s)" % main.g.hap, "SectionLabel", UITheme.GOLD_HI))
+	card.add_child(main._rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main._bbh("Comb %d" % main.g.comb(h), "comb"), main._bbh("PV %d/%d" % [h.pv, main.g.max_pv(h)], "pv"), main._bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.g.provinces[h.prov].name]))
+	if main._my_turn():
+		var obox := orders_box
+		Widgets.section(obox, "Actions du héros")
+		obox.add_child(Widgets.label(_hero_cost_line(hid), "MutedLabel", UITheme.GOLD_HI if act else null))
+		var row := VBoxContainer.new()
+		obox.add_child(row)
+		var tag := hero_tag(hid, 1)
+		row.add_child(main._obtn("Se déplacer" + tag, "move", func(): main.mode = "hero_move"; main.mode_hero = hid; main.map.focus(h.prov, main.map.SEL_ZOOM); main._refresh(), main.g.hero_move_reason(main.me, hid, -1), "1er déplacement : 3 provinces, puis 2. Choisissez la destination sur la carte."))
+		if not main.g.quest_here(h).is_empty():
+			var qr: String = main.g.quest_reason(main.me, hid)
+			var qtag := hero_tag(hid, 2)
+			row.add_child(main._obtn("Quête +1 Comb" + qtag, "quest", func(): main._act("do_quest", [hid, "cb"]); main._refresh(), qr, "La quête prend les 2 actions d'une activation."))
+			row.add_child(main._obtn("Quête +1 PV" + qtag, "quest", func(): main._act("do_quest", [hid, "pv"]); main._refresh(), qr, "La quête prend les 2 actions d'une activation."))
+		else:
+			row.add_child(main._obtn("Quête", "quest", func(): pass, main.g.quest_reason(main.me, hid)))
+		var at_cap := false
+		for f in main.g.alive:
+			if main.g.alive[f] and main.g.capital_of(f) == h.prov:
+				at_cap = true
+				row.add_child(main._obtn("Influence %s (%d R)%s" % [main.g.fname(f), main.g.infl_cost(main.me, f), tag], "influence", func(): main._act("influence", [f, hid]); main._refresh(), main.g.influence_reason(main.me, f, hid)))
+		if not at_cap:
+			# la capitale neutre la plus proche : la raison du moteur dit où aller
+			var dm: Dictionary = main.g.dist_map(h.prov)
+			var near := ""
+			for f in main.g.alive:
+				if main.g.alive[f] and (near == "" or dm.get(main.g.capital_of(f), 99) < dm.get(main.g.capital_of(near), 99)):
+					near = f
+			if near != "":
+				row.add_child(main._obtn("Influence", "influence", func(): pass, main.g.influence_reason(main.me, near, hid)))
+		if main.g.ether_prov >= 0 and main.g.ether_prov != h.prov:
+			row.add_child(main._obtn("Éther", "ether", func(): pass, main.g.ether_reason(main.me, hid)))
+		if main.g.duel_targets(h).is_empty():
+			row.add_child(main._obtn("Duel", "duel", func(): pass, main.g.duel_reason(main.me, hid, -1, false)))
+		if main.g.ether_prov == h.prov:
+			row.add_child(main._obtn("Éther : 3 R" + tag, "ether", func(): main._act("ether", [hid, "r"]); main._refresh(), main.g.ether_reason(main.me, hid)))
+			for f in main.g.alive:   # les maisons que le moteur accepte (ether_reason) ; Influence au maximum : sans objet
+				if main.g.ether_reason(main.me, hid, f) == "" and main.g.players[main.me].inf[f] < 10:
+					row.add_child(main._obtn("Éther : +2 %s%s" % [main.g.fname(f), tag], "ether", func(): main._act("ether", [hid, f]); main._refresh(), ""))
+		for o in main.g.duel_targets(h):
+			row.add_child(main._obtn("Duel : %s (Comb %d)%s" % [o.name, main.g.comb(o), tag], "duel", func(): main._act("duel", [hid, o.id, false]); main._refresh(), main.g.duel_reason(main.me, hid, o.id, false), "Chacun lance 1D6 + Combativité. Écart de 0 à 3 : −1 PV chacun ; de 4 à 6 : −1 PV au perdant ; 7 ou plus : −2 PV au perdant, qui recule.\n\n" + _duel_detail(hid, o.id), "DangerButton"))
+			if h.type == "cha":
+				row.add_child(main._obtn("Défi gratuit : %s" % o.name, "duel", func(): main._act("duel", [hid, o.id, true]); main._refresh(), main.g.duel_reason(main.me, hid, o.id, true), "1 duel gratuit par tour, sans activation.", "DangerButton"))
+		if act:
+			row.add_child(main._obtn("Terminer l'activation", "check", func(): main._act("close_orders"); main.mode = ""; main._refresh(), "", "Rend la main sans utiliser l'action qui reste", "FlatButton"))
+		Widgets.why(obox, row.get_children())
+		for o in main.g.duel_targets(h):
+			var dl := Widgets.label("Contre %s : %s · survol : le calcul" % [o.name, _duel_text(hid, o.id)], "MutedLabel")
+			dl.tooltip_text = _duel_detail(hid, o.id)
+			dl.mouse_filter = Control.MOUSE_FILTER_STOP
+			dl.mouse_default_cursor_shape = Control.CURSOR_HELP
+			box.add_child(dl)
+	box.add_child(Widgets.label("1 activation gratuite par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine.", "MutedLabel"))
+	box.add_child(main._wrap_btn(Widgets.btn("Voir la province (%s)" % main.g.provinces[h.prov].name, main._select_prov.bind(h.prov, true), "", "", "FlatButton")))

@@ -40,7 +40,7 @@ func fill() -> void:
 	if keys.is_empty():
 		box.add_child(Widgets.label("Aucune conquête.", "MutedLabel"))
 	for l in keys:
-		var b := Widgets.btn("T%d  %s" % [l.t, l.m], main._recap_go.bind(int(l.p)), "", "Clic : la province sur la carte" if l.p >= 0 else "", "FlatButton")
+		var b := Widgets.btn("T%d  %s" % [l.t, l.m], main.sel_card.recap_go.bind(int(l.p)), "", "Clic : la province sur la carte" if l.p >= 0 else "", "FlatButton")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		b.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
