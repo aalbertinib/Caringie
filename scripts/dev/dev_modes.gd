@@ -479,17 +479,17 @@ func shot_panels() -> void:
 	aev.pressed = true
 	Input.parse_input_event(aev)
 	await main.get_tree().create_timer(0.5).timeout   # apparition finie
-	if main._todo_menu and is_instance_valid(main._todo_menu):
-		var tc: Control = main._todo_menu.get_child(0)
+	if main.todo_menu.menu and is_instance_valid(main.todo_menu.menu):
+		var tc: Control = main.todo_menu.menu.get_child(0)
 		var issue := UITheme.fit_issue(tc, main.get_viewport_rect())
-		print("molette sur le menu des actions : %s" % await _wheel_check(tc.get_global_rect().get_center(), func(): return main._todo_menu != null and is_instance_valid(main._todo_menu)))
-		if not (main._todo_menu and is_instance_valid(main._todo_menu)):
-			main._todo_open()
+		print("molette sur le menu des actions : %s" % await _wheel_check(tc.get_global_rect().get_center(), func(): return main.todo_menu.menu != null and is_instance_valid(main.todo_menu.menu)))
+		if not (main.todo_menu.menu and is_instance_valid(main.todo_menu.menu)):
+			main.todo_menu.open()
 			await _frames(4)
-			tc = main._todo_menu.get_child(0)
-		print("actions possibles : %d ligne(s), %s" % [main._todo_items().size(), issue if issue != "" else "carte ajustée"])
+			tc = main.todo_menu.menu.get_child(0)
+		print("actions possibles : %d ligne(s), %s" % [main.todo_menu.items().size(), issue if issue != "" else "carte ajustée"])
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_todo.png")
-		main._todo_close()
+		main.todo_menu.close()
 	else:
 		print("actions possibles : le menu ne s'est pas ouvert (tour %d, à moi : %s)" % [main.g.turn, main._my_turn()])
 	# Notifications : liste au-dessus de la cloche, sans voile (quelques messages d'essai)
