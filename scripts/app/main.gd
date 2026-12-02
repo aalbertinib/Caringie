@@ -95,6 +95,8 @@ var reconnect := AutoReconnect.new(self)
 var save_store := SaveStore.new(self)
 ## JournalPanel (scripts/ui/windows/journal_panel.gd).
 var journal_panel := JournalPanel.new(self)
+## GameMasterPanel (scripts/ui/windows/game_master_panel.gd).
+var mj_panel := GameMasterPanel.new(self)
 ## Modes d'essai et de capture (--autotest, --shot…), voir scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
@@ -164,9 +166,6 @@ var away_box: VBoxContainer
 var game_id := ""         # nom du fichier de sauvegarde
 var resume_data := {}     # sauvegarde à reprendre ({} : nouvelle partie)
 var away := {}            # hôte : maisons reprises par l'ordinateur au départ de leur joueur
-var mj_box: VBoxContainer
-var mj_place := {}        # MJ : {"kind": "unit"/"hero", "id"} en attente d'une province
-var mj_fac := ""          # MJ : faction des compagnies ajoutées ("" : celle de la province)
 ## Ordres qu'un client peut demander à l'hôte : signatures d'arguments admises (sans la maison).
 const NET_ACTS := {
 	"recruit": [[TYPE_INT, TYPE_STRING]], "resupply": [[TYPE_INT]],
@@ -1549,7 +1548,7 @@ func _build_setup() -> void:
 	pick_mj = false
 	pick_ready = false
 	is_mj = false
-	mj_box = null
+	mj_panel.box = null
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	panel.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG, 0))
@@ -1976,7 +1975,7 @@ func _build_game_ui() -> void:
 	away_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, TOP_H + 8)
 	away_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	away_panel.visible = false
-	mj_box = _build_pop(layer, "mj", "Maître du jeu") if is_mj else null
+	mj_panel.box = _build_pop(layer, "mj", "Maître du jeu") if is_mj else null
 	pops["rules"] = rules_win.build(layer, TOP_H / 2.0)
 	pops["rules"].changed.connect(_on_panel_changed)
 	pops["settings"] = settings_win.build(layer, TOP_H / 2.0)
@@ -2303,7 +2302,7 @@ func _build_dock(hud: Control) -> void:
 		b.pressed.connect(spec[4])
 		h.add_child(b)
 	h.add_child(VSeparator.new())
-	for spec in DOCK + _mj_dock():
+	for spec in DOCK + mj_panel.dock():
 		if spec[0] in DOCK_MENU_ONLY:
 			continue   # paramètres et raccourcis : touches et menu (Échap), la barre reste courte
 		var b := _icon_btn(spec[1], spec[2], spec[3], spec[4])
@@ -2680,7 +2679,7 @@ func _refresh() -> void:
 		map.reach_fac = ""
 		map.set_banner("%s se déplace%s · clic droit / Échap : annuler" % [h.name, _hero_tag(mode_hero, 1)])
 	elif mode == "mj_place":
-		map.set_banner("MJ : cliquez sur la province où placer %s · Échap : annuler" % ("la compagnie" if mj_place.get("kind") == "unit" else "le héros"))
+		map.set_banner("MJ : cliquez sur la province où placer %s · Échap : annuler" % ("la compagnie" if mj_panel.placing.get("kind") == "unit" else "le héros"))
 	elif _halted():
 		map.set_banner("Partie en pause (maître du jeu)" if paused else "Partie suspendue : en attente de %s" % ", ".join(waiting.values()))
 	elif ai_running:
@@ -2698,7 +2697,7 @@ func _refresh() -> void:
 	elif open_pop == "end":
 		_fill_end_screen()
 	elif open_pop == "mj":
-		_fill_mj()
+		mj_panel.fill()
 	journal_panel.fill()
 	_fill_away()
 	_show_popups()
@@ -3753,7 +3752,7 @@ func _on_province(id: int) -> void:
 	if mode == "mj_place":
 		mode = ""
 		sel_prov = id
-		_mj("mj_edit", ["move_unit" if mj_place.kind == "unit" else "move_hero", [mj_place.id, id]])
+		mj_panel.send("mj_edit", ["move_unit" if mj_panel.placing.kind == "unit" else "move_hero", [mj_panel.placing.id, id]])
 		_open_pop("mj")
 		return
 	if mode == "move" and map.reach.has(id):
@@ -5077,7 +5076,7 @@ func _on_net_act(peer: int, method: String, args: Array) -> void:
 			await _lead_away(args)
 	elif method.begins_with("mj_"):
 		if mj:
-			await _mj_apply(method, args)
+			await mj_panel.apply(method, args)
 	else:
 		var pid: String = g.cur_pid()
 		var c: String = ctrl.get(pid, "")
@@ -5315,146 +5314,5 @@ func _on_net_closed(reason: String) -> void:
 
 
 # --- Maître du jeu ----------------------------------------------------------------
-
-func _mj_dock() -> Array:
-	return [["mj", "crown", "Maître du jeu", "Maisons, retouches de la partie, pause.", "@p_mj"]] if is_mj else []
-
-
-## Commande du MJ : appliquée ici s'il est l'hôte, sinon envoyée à l'hôte.
-func _mj(method: String, args: Array = []) -> void:
-	if net.role == "client":
-		_net_send(method, args)
-		return
-	await _mj_apply(method, args)
-	_refresh()
-
-
-## Hôte : applique une commande du MJ. Les retouches de règles passent par game.mj_edit().
-func _mj_apply(method: String, args: Array) -> void:
-	match method:
-		"mj_edit":
-			if args.size() == 2 and args[0] is String and args[1] is Array:
-				g.mj_edit(args[0], args[1])
-		"mj_pause":
-			if args.size() == 1 and args[0] is bool and args[0] != paused:
-				paused = args[0]
-				g.log_msg("MJ : partie en pause." if paused else "MJ : la partie reprend.", "", -1, "mj")
-				if not _halted() and not ai_running:
-					await _run_ai()
-		"mj_end_turn":
-			if not ai_running and not g.over:
-				g.log_msg("MJ : fin du tour de %s imposée." % g.fname(g.cur_pid()), g.cur_pid(), -1, "mj")
-				g.end_turn()
-				await _run_ai()
-		"mj_control":
-			if args.size() != 2 or not args[0] is String or not args[1] is String:
-				return
-			var pid: String = args[0]
-			var c: String = args[1]
-			if not pid in g.order or not c in ["ai", "player", "mj", "idle"] or ctrl.get(pid, "") == c:
-				return
-			if c == "player" and net.peer_of(pid) == 0:
-				return
-			ctrl[pid] = c
-			g.humans[pid] = c in ["player", "mj"]
-			var who: String = {"ai": "l'ordinateur", "player": "son joueur", "mj": "le maître du jeu", "idle": "personne (elle passe ses tours)"}[c]
-			g.log_msg("MJ : %s est désormais jouée par %s." % [g.fname(pid), who], pid, -1, "mj")
-			if c in ["ai", "idle"] and g.cur_pid() == pid and not ai_running and not _halted():
-				await _run_ai()
-
-
-func _fill_mj() -> void:
-	if mj_box == null:
-		return
-	_clear(mj_box)
-	Widgets.section(mj_box, "Partie")
-	mj_box.add_child(Widgets.label("Tour %d · %s joue%s" % [g.turn, g.fname(g.cur_pid()), " · en pause" if paused else ""], "BodyLabel"))
-	var row := _flow()
-	row.add_child(Widgets.btn("Reprendre" if paused else "Pause", func(): _mj("mj_pause", [not paused]), "", "En pause, personne ne joue, ni l'ordinateur.", "PrimaryButton"))
-	row.add_child(Widgets.btn("Finir le tour de %s" % g.fname(g.cur_pid()), func(): _mj("mj_end_turn"), "L'ordinateur joue en ce moment." if ai_running else "", "La maison perd ce qui lui reste ce tour."))
-	for t in GameData.EVENTS:
-		if not g.fired.has(t):
-			row.add_child(Widgets.btn("Déclencher : %s" % GameData.EVENTS[t][0], func(): _mj("mj_edit", ["event", [t]]), "", "Prévu au tour %d ; il n'aura pas lieu une seconde fois." % t))
-	mj_box.add_child(row)
-
-	Widgets.section(mj_box, "Maisons")
-	mj_box.add_child(Widgets.label("Clic sur un nom : voir la partie comme cette maison. IA / Joueur / MJ : qui la joue.", "MutedLabel"))
-	for pid in g.order:
-		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", UITheme.SP_1)
-		var nb := Widgets.btn(("▶ " if pid == me else "") + g.fname(pid) + (" (vous)" if pid == home else ""), func(): me = pid; _refresh(), "", "Voir la partie comme cette maison", "FlatButton")
-		nb.add_theme_color_override("font_color", _fc(pid))
-		nb.custom_minimum_size = Vector2(140, 0)
-		nb.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		r.add_child(nb)
-		for c in [["ai", "IA"], ["player", "Joueur"], ["mj", "MJ"], ["idle", "Inactive"]]:
-			var why := "Aucun joueur connecté n'a pris cette maison." if c[0] == "player" and net.peer_of(pid) == 0 else ""
-			var cb := Widgets.btn(c[1], func(): _mj("mj_control", [pid, c[0]]), why, "", "ChipButton")
-			cb.toggle_mode = true
-			cb.set_pressed_no_signal(ctrl.get(pid, "") == c[0])
-			r.add_child(cb)
-		var P: Dictionary = g.players[pid]
-		r.add_child(Widgets.nowrap(Widgets.label("   %d R" % P.r)))
-		for d in [-5, 5]:
-			r.add_child(Widgets.btn("%+d" % d, func(): _mj("mj_edit", ["res", [pid, "r", d]])))
-		r.add_child(Widgets.nowrap(Widgets.label("   %d Prestige" % P.pr)))
-		for d in [-1, 1]:
-			r.add_child(Widgets.btn("%+d" % d, func(): _mj("mj_edit", ["res", [pid, "pr", d]])))
-		mj_box.add_child(r)
-
-	Widgets.section(mj_box, "Province choisie")
-	if sel_prov < 0:
-		mj_box.add_child(Widgets.label("Cliquez sur une province de la carte.", "MutedLabel"))
-		return
-	var pr: Dictionary = g.provinces[sel_prov]
-	var facs: Array = GameData.FACTIONS.keys()
-	mj_box.add_child(Widgets.label("%s · à %s" % [pr.name, g.fname(pr.owner)], "BodyLabel", _fc(pr.owner)))
-	var orow := HBoxContainer.new()
-	orow.add_child(Widgets.nowrap(Widgets.label("Donner à", "MutedLabel")))
-	var ob := OptionButton.new()
-	for f in facs:
-		ob.add_item(GameData.FACTIONS[f].n)
-	ob.select(facs.find(pr.owner))
-	ob.item_selected.connect(func(i): _mj("mj_edit", ["owner", [sel_prov, facs[i]]]))
-	orow.add_child(ob)
-	mj_box.add_child(orow)
-	var arow := _flow()
-	arow.add_child(Widgets.nowrap(Widgets.label("Ajouter pour", "MutedLabel")))
-	var fb := OptionButton.new()
-	for f in facs:
-		fb.add_item(GameData.FACTIONS[f].n)
-	var fac: String = mj_fac if mj_fac != "" else pr.owner
-	fb.select(facs.find(fac))
-	fb.item_selected.connect(func(i): mj_fac = facs[i])
-	arow.add_child(fb)
-	for t in GameData.UNITS:
-		arow.add_child(Widgets.btn(GameData.UNITS[t].s, func(): _mj("mj_edit", ["add_unit", [t, mj_fac if mj_fac != "" else pr.owner, sel_prov]]), "", GameData.UNITS[t].n))
-	mj_box.add_child(arow)
-	for u in g.units_in(sel_prov):
-		var ur := HBoxContainer.new()
-		var ul := Widgets.label("%s · %s%s" % [GameData.UNITS[u.type].s, g.fname(u.fac), " · désorganisée" if u.dis else ""], "BodyLabel", _fc(u.fac))
-		ul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		ur.add_child(ul)
-		ur.add_child(Widgets.btn("Placer ailleurs", func(): _mj_place("unit", u.id)))
-		ur.add_child(Widgets.btn("Retirer", func(): _mj("mj_edit", ["del_unit", [u.id]]), "", "", "DangerButton"))
-		mj_box.add_child(ur)
-	for h in g.heroes_in(sel_prov):
-		var hr := HBoxContainer.new()
-		var hl := Widgets.label("%s · %d/%d PV" % [h.name, h.pv, g.max_pv(h)], "BodyLabel", _fc(h.fac))
-		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		hr.add_child(hl)
-		for d in [-1, 1]:
-			hr.add_child(Widgets.btn("%+d PV" % d, func(): _mj("mj_edit", ["hero_pv", [h.id, d]])))
-		hr.add_child(Widgets.btn("Placer ailleurs", func(): _mj_place("hero", h.id)))
-		mj_box.add_child(hr)
-
-
-## Le prochain clic sur la carte choisit où poser la compagnie ou le héros.
-func _mj_place(kind: String, id: int) -> void:
-	mj_place = {"kind": kind, "id": id}
-	_close_pop()
-	mode = "mj_place"
-	_refresh()
-
 
 # --- Essais réseau sans écran -------------------------------------------------------
