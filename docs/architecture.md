@@ -145,7 +145,7 @@ sequenceDiagram
 
 ## 4. The application (`main.gd`) and its components
 
-`main.gd` is the composition root. It owns the game (`g`), the network node (`net`), turn
+`main.gd` is the composition root. It owns the game (`game`), the network node (`net`), turn
 sequencing, the online order path (`_act` → host), the overlay, the dock and the map input. Each
 window is a component that main creates in a member variable and calls by its public functions:
 
@@ -255,4 +255,4 @@ sequenceDiagram
 | Curie | the church faction; `curie_dhuir` raises its troops |
 | `ether` | the Ether marker (event at round 10) |
 | MJ (maître du jeu) | game master: an online seat that can edit the board (`mj_edit`) |
-| `ctrl` | who controls each house: `"player"`, `"ai"`, `"mj"`, `"idle"` |
+| `house_control` (`ctrl` in saves and network state) | who controls each house: `"player"`, `"ai"`, `"mj"`, `"idle"` |
