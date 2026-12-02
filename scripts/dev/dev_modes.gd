@@ -857,7 +857,7 @@ func nettest(kind: String, addr: String) -> void:
 	var t0 := Time.get_ticks_msec()
 	var waited := func(s: float) -> bool: return Time.get_ticks_msec() - t0 > s * 1000.0
 	if kind == "resume":
-		var saves := main._list_saves()
+		var saves := main.save_store.list_all()
 		if saves.is_empty():
 			print("nettest resume : aucune sauvegarde")
 			main.get_tree().quit(1)
@@ -952,7 +952,7 @@ func nettest(kind: String, addr: String) -> void:
 	var mj_logs: int = main.g.logs.filter(func(l): return str(l.m).begins_with("MJ :")).size()
 	var idle: int = main.g.logs.filter(func(l): return str(l.m).contains("maison inactive")).size()
 	print("nettest %s : %d tours passés par une maison inactive, meneur %d" % [kind, idle, main.lead_peer])
-	print("nettest %s : tour %d, fini %s, %d tours joués, %d lignes MJ au journal, maisons %s, %d sauvegarde(s) · %s" % [kind, main.g.turn, main.g.over, mine, mj_logs, main.ctrl, DirAccess.get_files_at(main.SAVE_DIR).size() if DirAccess.dir_exists_absolute(main.SAVE_DIR) else 0, main.g.win_reason.split("\n")[0]])
+	print("nettest %s : tour %d, fini %s, %d tours joués, %d lignes MJ au journal, maisons %s, %d sauvegarde(s) · %s" % [kind, main.g.turn, main.g.over, mine, mj_logs, main.ctrl, DirAccess.get_files_at(SaveStore.SAVE_DIR).size() if DirAccess.dir_exists_absolute(SaveStore.SAVE_DIR) else 0, main.g.win_reason.split("\n")[0]])
 	# même empreinte chez l'hôte et chaque client : journal et carte bien suivis (envois allégés)
 	print("nettest %s : empreinte journal %s (%d entrées), carte %s" % [kind, var_to_bytes(main.g.logs).hex_encode().sha256_text().left(12), main.g.logs.size(),
 		var_to_bytes(main.g.provinces).hex_encode().sha256_text().left(12)])

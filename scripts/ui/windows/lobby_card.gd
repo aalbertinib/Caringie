@@ -83,7 +83,7 @@ func build(parent: Node) -> void:
 	var shl := Widgets.label("Parties sauvegardées · seul ou en ligne", "HeadingLabel")
 	shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sh.add_child(shl)
-	var all_btn := Widgets.btn("  Toutes…", main._open_saves, "", "Toutes les sauvegardes, terminées comprises : reprendre, ou en supprimer plusieurs à la fois", "FlatButton")
+	var all_btn := Widgets.btn("  Toutes…", main.save_store.open_window, "", "Toutes les sauvegardes, terminées comprises : reprendre, ou en supprimer plusieurs à la fois", "FlatButton")
 	all_btn.icon = Icons.tex("folder", 18, UITheme.TEXT)
 	sh.add_child(all_btn)
 	off.add_child(sh)
@@ -187,8 +187,8 @@ func fill_saves() -> void:
 	if not is_instance_valid(box):
 		return
 	main._clear(box)
-	var saves := main._list_saves()
-	var n_all := main._list_saves(true).size()
+	var saves := main.save_store.list_all()
+	var n_all := main.save_store.list_all(true).size()
 	ui.saves_all.text = "  Toutes (%d)…" % n_all if n_all > 0 else "  Toutes…"
 	if saves.is_empty():
 		box.add_child(Widgets.label("Aucune en cours. La partie s'enregistre à chaque tour ; en ligne, chaque joueur en reçoit une copie.", "MutedLabel"))
@@ -270,7 +270,7 @@ func save_when(at) -> String:
 	var day := t.left(10)
 	var hm := t.substr(11, 5)
 	var today := Time.get_date_string_from_system()
-	var yesterday := Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system()) + main._utc_offset() - 86400)
+	var yesterday := Time.get_date_string_from_unix_time(int(Time.get_unix_time_from_system()) + SaveStore.utc_offset() - 86400)
 	if day == today:
 		return "aujourd'hui à " + hm
 	if day == yesterday:
@@ -288,7 +288,7 @@ func _confirm_delete(d: Dictionary) -> void:
 	c.dialog_autowrap = true
 	c.min_size = Vector2i(480, 0)
 	main.add_child(c)
-	c.confirmed.connect(func(): main._delete_saves([d.file]))
+	c.confirmed.connect(func(): main.save_store.delete_files([d.file]))
 	c.visibility_changed.connect(func(): if not c.visible: c.queue_free())
 	c.popup_centered()
 
