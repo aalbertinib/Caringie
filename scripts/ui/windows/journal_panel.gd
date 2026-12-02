@@ -1,0 +1,144 @@
+class_name JournalPanel
+extends RefCounted
+## Panneau « Journal » : entrées de Game.logs, filtrées (tout, moi, combats),
+## chacune un lien ; un clic montre le détail et la province sur la carte.
+
+## L'écran principal.
+var main: Main
+var panel: HudPanel
+var text: RichTextLabel
+var detail: PanelContainer
+var detail_lbl: Label
+var filter := "all"    # "all", "me", "war"
+var shown: Array = []       # entrées affichées, dans l'ordre des liens [url=i]
+var selected = null             # entrée choisie (Dictionary) ou null
+
+
+func _init(m: Main) -> void:
+	main = m
+
+
+## Journal en haut à droite : filtres dans la barre de titre, liste cliquable,
+## détail de l'entrée choisie en bas ; redimensionnable par son coin bas gauche.
+func build(parent: Control) -> void:
+	panel = HudPanel.new()
+	parent.add_child(panel)
+	# en bas à gauche (la droite est à la sélection), fermé d'office : la barre du bas l'ouvre
+	panel.build("journal", "Journal", Vector2i(-1, 1), Vector2(10, main.DOCK_H), Vector2(main.JOURNAL_W, main.JOURNAL_H), Vector2(300, 160))
+	panel.visible = false
+	panel.changed.connect(main._on_panel_changed)
+	var grp := ButtonGroup.new()
+	for f in [["all", "Tout"], ["me", "Moi"], ["war", "Combats"]]:
+		var b := Button.new()
+		b.text = f[1]
+		b.toggle_mode = true
+		b.button_group = grp
+		b.theme_type_variation = "FlatButton"
+		b.focus_mode = Control.FOCUS_NONE
+		b.button_pressed = filter == f[0]
+		b.add_theme_color_override("font_pressed_color", UITheme.GOLD_HI)
+		b.toggled.connect(func(on): if on: filter = f[0]; fill())
+		panel.extra.add_child(b)
+	text = RichTextLabel.new()
+	text.bbcode_enabled = true
+	text.custom_minimum_size = Vector2(0, 60)
+	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	text.meta_underlined = false
+	text.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
+	text.meta_clicked.connect(_on_meta)
+	text.meta_hover_started.connect(func(m): peek(m, true))
+	text.meta_hover_ended.connect(func(m): peek(m, false))
+	text.tooltip_text = "Clic : détail et province sur la carte · survol : province en surbrillance"
+	panel.body.add_child(text)
+	detail = PanelContainer.new()
+	detail.theme_type_variation = "Card"
+	detail.visible = false
+	panel.body.add_child(detail)
+	panel.fit = func() -> float:
+		if not text.is_inside_tree() or text.size.x < 10.0:
+			return -1.0
+		return text.get_content_height() + 8.0 + ((detail.get_combined_minimum_size().y + 6.0) if detail.visible else 0.0)
+	var dv := VBoxContainer.new()
+	dv.add_theme_constant_override("separation", UITheme.SP_1)
+	detail.add_child(dv)
+	var dt := HBoxContainer.new()
+	dv.add_child(dt)
+	var dh := Widgets.nowrap(Widgets.label("Détail", "SectionLabel"))
+	dh.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dt.add_child(dh)
+	dt.add_child(Widgets.btn("Fermer", func(): selected = null; fill(), "", "", "FlatButton"))
+	var dsc := ScrollContainer.new()
+	dsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	dsc.custom_minimum_size = Vector2(0, 100)
+	dv.add_child(dsc)
+	detail_lbl = Widgets.label("", "MutedLabel", UITheme.TEXT)
+	detail_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dsc.add_child(detail_lbl)
+
+
+func is_visible_entry(l: Dictionary) -> bool:
+	match filter:
+		"me":
+			return l.f == main.me or l.k == "turn" or l.m.contains(main.g.fname(main.me))
+		"war":
+			return main.WAR_KINDS.has(l.k) or l.k == "turn"
+	return true
+
+
+func fill() -> void:
+	if text == null:
+		return
+	shown = []
+	var lines := []
+	for l in main.g.logs:
+		if shown.size() >= 120:
+			break
+		if not is_visible_entry(l):
+			continue
+		if l.k == "turn":
+			# séparateur de tour, sans lien ; inutile en tête d'un filtre vide
+			if not lines.is_empty() and not lines[-1].begins_with("[font_size=12]"):
+				lines.append("[font_size=12][color=%s]%s[/color][/font_size]" % [main._hex(UITheme.FAINT), l.m])
+			continue
+		var i := shown.size()
+		shown.append(l)
+		var c: Color = UITheme.TEXT if l.f == main.me else (main._fc(l.f) if l.f != "" else UITheme.MUTED)
+		var mark := "[color=%s]●[/color] " % main._hex(main.KIND_COL[l.k]) if main.KIND_COL.has(l.k) else ""
+		var more := " [color=%s]›[/color]" % main._hex(UITheme.FAINT) if l.d != "" else ""
+		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [main._hex(UITheme.FAINT), l.t, mark, main._hex(c), Icons.rich(str(l.m).replace("[", "[lb]"), 15), more]
+		if selected != null and l == selected:
+			body = "[bgcolor=%s]%s[/bgcolor]" % [main._hex(UITheme.RAISED_HI), body]
+		lines.append("[url=%d]%s[/url]" % [i, body])
+	if not lines.is_empty() and lines[-1].begins_with("[font_size=12]"):
+		lines.pop_back()
+	text.text = "\n".join(lines)
+	main._queue_fit()
+	detail.visible = selected != null
+	if selected != null:
+		var d: String = selected.d if selected.d != "" else selected.m
+		var where := (" · %s" % main.g.provinces[selected.p].name) if selected.p >= 0 else ""
+		detail_lbl.text = "Tour %d%s\n%s" % [selected.t, where, d]
+
+
+func _on_meta(meta) -> void:
+	var i := int(str(meta))
+	if i < 0 or i >= shown.size():
+		return
+	var l: Dictionary = shown[i]
+	selected = null if selected != null and selected == l else l
+	if selected != null and l.p >= 0:
+		main._select_prov(l.p, true)
+	else:
+		main._refresh()
+
+
+## Survol d'une ligne du journal : sa province s'allume sur la carte.
+func peek(meta, on: bool) -> void:
+	var i := int(str(meta))
+	if i < 0 or i >= shown.size():
+		return
+	main.map.peek = shown[i].p if on else -1
+	main.map.queue_redraw()
+
+
+# --- Tours ------------------------------------------------------------------
