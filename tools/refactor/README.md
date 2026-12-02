@@ -17,3 +17,8 @@ byte), `--tutotest`, the `--shot*` modes and, for anything online, the `--nettes
 Known limit: `extract_component.py` reads one line at a time, so a string literal that
 spans two lines (a line starting with `"`) hides the code after it; the parse check
 then reports « Identifier … not declared » there: add the `main.` prefix by hand.
+`compare_strings.py` lexes whole files, so it does catch a prefix added inside such a string.
+
+Other tools: `gd_diagnostics.py <godot>` prints every GDScript error and warning the editor
+reports (through its language server); `rename_members.py` renames main.gd members in code
+only; `tidy_vars.py` types and aligns member blocks.

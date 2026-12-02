@@ -35,7 +35,7 @@ Most work needs no stage: do not invent one.
 |---|---|
 | `scripts/data/` | `data.gd` (`GameData`: houses, units, regions from the game aid); GENERATED `map_data.gd`, `rules_data.gd` (`tools/extract_*.py`) |
 | `scripts/core/` | `game.gd` (`Game`, rules engine, `RefCounted`, `to_state`/`load_state`), `ai.gd` (`AI`) |
-| `scripts/app/main.gd` | composition root: game state `g`, turn sequencing, online orders and host sync, overlay and dock, map input; holds the components below |
+| `scripts/app/main.gd` | composition root: game state `game`, turn sequencing, online orders and host sync, overlay and dock, map input; holds the components below |
 | `scripts/app/` | `save_store.gd` (saves), `keybinds.gd` (InputMap), `updater.gd`, `licenses.gd`, `trailer.gd` |
 | `scripts/net/` | `net.gd` (ENet lobby, RPC), `relay.gd`, `relay_server.gd`, `version.gd`, `auto_reconnect.gd` |
 | `scripts/ui/windows/` | one component per window, each `RefCounted` with `main` and its own state: `setup_screen`, `lobby_card`, `selection_card` (province, hero, orders, recap), `influence_window`, `end_screen`, `game_info_window`, `rules_window`, `settings_window`, `keybinds_window`, `journal_panel`, `game_master_panel`, `todo_menu`; plus `pause_menu`, `saves_menu`, `tutorial`, `stats_view`, `dice_table` |
