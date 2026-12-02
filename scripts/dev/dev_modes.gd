@@ -508,9 +508,9 @@ func shot_panels() -> void:
 	# Paramètres, liste des raccourcis
 	main._set_panel("settings", true)
 	await _frames(4)
-	var ks := main.kb_box.get_parent().get_parent() as ScrollContainer if main.kb_box else null
+	var ks := main.keys_win.box.get_parent().get_parent() as ScrollContainer if main.keys_win.box else null
 	if ks:
-		ks.scroll_vertical = int(main.kb_box.position.y) - 40
+		ks.scroll_vertical = int(main.keys_win.box.position.y) - 40
 		await _frames(4)
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_keybinds.png")
 	main._close_pop()
@@ -543,7 +543,7 @@ func shot_catalog() -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", UITheme.SP_3)
 		root.add_child(v)
-		v.add_child(main._label("Catalogue · %s" % UITheme.PALETTE_NAMES[pal], "TitleLabel"))
+		v.add_child(Widgets.label("Catalogue · %s" % UITheme.PALETTE_NAMES[pal], "TitleLabel"))
 		var sw := HFlowContainer.new()
 		v.add_child(sw)
 		for k in ["BG", "SURFACE", "CARD", "RAISED", "RAISED_HI", "SUNKEN", "BORDER", "TEXT", "MUTED", "FAINT", "DISABLED", "DANGER", "SUCCESS", "ETHER"]:
@@ -551,19 +551,19 @@ func shot_catalog() -> void:
 			var pc := PanelContainer.new()
 			pc.add_theme_stylebox_override("panel", UITheme.box(c, UITheme.R_CTRL, Vector4(8, 26, 8, 4), UITheme.BORDER, 1))
 			pc.custom_minimum_size = Vector2(98, 0)
-			var l := main._nowrap(main._label(k.to_lower(), "MutedLabel", UITheme.ink_on(c)))
+			var l := Widgets.nowrap(Widgets.label(k.to_lower(), "MutedLabel", UITheme.ink_on(c)))
 			pc.add_child(l)
 			sw.add_child(pc)
 		var ty := HBoxContainer.new()
 		ty.add_theme_constant_override("separation", UITheme.SP_5)
 		v.add_child(ty)
 		for vr in ["TitleLabel", "HeadingLabel", "StatValue", "BodyLabel", "MutedLabel", "SectionLabel"]:
-			ty.add_child(main._nowrap(main._label(vr, vr)))
+			ty.add_child(Widgets.nowrap(Widgets.label(vr, vr)))
 		var bt := HBoxContainer.new()
 		v.add_child(bt)
 		for vr in ["", "PrimaryButton", "DangerButton", "FlatButton", "ChipButton"]:
-			bt.add_child(main._btn(vr if vr != "" else "Button", func(): pass, "", "", vr))
-		bt.add_child(main._btn("Inactif", func(): pass, "Raison du refus"))
+			bt.add_child(Widgets.btn(vr if vr != "" else "Button", func(): pass, "", "", vr))
+		bt.add_child(Widgets.btn("Inactif", func(): pass, "Raison du refus"))
 		var ib := main._icon_btn("sound", "IconButton", "")
 		bt.add_child(ib)
 		var al := Button.new()
@@ -571,30 +571,30 @@ func shot_catalog() -> void:
 		al.icon = Icons.tex("attack", 18, Color.WHITE)
 		al.text = "AlertButton"
 		bt.add_child(al)
-		var bd := main._nowrap(main._label("Badge 3", "Badge"))
+		var bd := Widgets.nowrap(Widgets.label("Badge 3", "Badge"))
 		bd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bt.add_child(bd)
 		var cards := HBoxContainer.new()
 		cards.add_theme_constant_override("separation", UITheme.SP_4)
 		cards.alignment = BoxContainer.ALIGNMENT_BEGIN
 		v.add_child(cards)
-		var c1 := main._card(cards)
-		c1.add_child(main._nowrap(main._label("Card", "HeadingLabel")))
-		c1.add_child(main._nowrap(main._label("Texte courant sur une carte.", "BodyLabel")))
-		var c2 := main._card(cards, UITheme.GOLD)
-		c2.add_child(main._nowrap(main._label("Card + liseré", "HeadingLabel")))
-		c2.add_child(main._nowrap(main._label("Accent de maison ou d'or.", "MutedLabel")))
+		var c1 := Widgets.card(cards)
+		c1.add_child(Widgets.nowrap(Widgets.label("Card", "HeadingLabel")))
+		c1.add_child(Widgets.nowrap(Widgets.label("Texte courant sur une carte.", "BodyLabel")))
+		var c2 := Widgets.card(cards, UITheme.GOLD)
+		c2.add_child(Widgets.nowrap(Widgets.label("Card + liseré", "HeadingLabel")))
+		c2.add_child(Widgets.nowrap(Widgets.label("Accent de maison ou d'or.", "MutedLabel")))
 		var pp := PanelContainer.new()
 		pp.theme_type_variation = "ParchmentCard"
 		cards.add_child(pp)
 		var pv := VBoxContainer.new()
 		pp.add_child(pv)
-		pv.add_child(main._nowrap(main._label("ParchmentCard", "ParchmentHeading")))
-		pv.add_child(main._nowrap(main._label("Lecture longue, encre brune.", "ParchmentLabel")))
-		pv.add_child(main._btn("ParchmentButton", func(): pass, "", "", "ParchmentButton"))
+		pv.add_child(Widgets.nowrap(Widgets.label("ParchmentCard", "ParchmentHeading")))
+		pv.add_child(Widgets.nowrap(Widgets.label("Lecture longue, encre brune.", "ParchmentLabel")))
+		pv.add_child(Widgets.btn("ParchmentButton", func(): pass, "", "", "ParchmentButton"))
 		var sk := PanelContainer.new()
 		sk.theme_type_variation = "Sunken"
-		sk.add_child(main._nowrap(main._label("Sunken", "MutedLabel")))
+		sk.add_child(Widgets.nowrap(Widgets.label("Sunken", "MutedLabel")))
 		cards.add_child(sk)
 		var le := LineEdit.new()
 		le.placeholder_text = "LineEdit"

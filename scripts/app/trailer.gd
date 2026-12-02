@@ -14,7 +14,7 @@ extends Node
 const SEED := 4242
 const HOUSE := "ceste"
 
-var m: Node   # main.gd
+var m: Main   # écran principal piloté
 var layer: CanvasLayer
 var snap: TextureRect      # image figée du plan précédent (fondu enchaîné)
 var veil: ColorRect
@@ -29,7 +29,7 @@ var _drift_tw: Tween
 var _ui_on := true
 
 
-func _init(main: Node) -> void:
+func _init(main: Main) -> void:
 	m = main
 	name = "Trailer"
 
@@ -233,7 +233,7 @@ func _demo() -> void:
 	await _wait(5.0)
 	m._close_pop()
 	_cut()
-	m._open_rules("Bataille")
+	m.rules_win.open("Bataille")
 	_lower("Toutes les règles sont dans le jeu, avec une recherche.", 3.6)
 	await _wait(4.0)
 	m._close_pop()

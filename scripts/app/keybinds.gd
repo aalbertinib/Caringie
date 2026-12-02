@@ -241,3 +241,15 @@ static func label(s: Dictionary) -> String:
 			n = "Pavé " + {"Add": "+", "Subtract": "−", "Multiply": "×", "Divide": "/", "Period": "."}.get(r, r)
 		parts.append(KEY_NAMES.get(n, n))
 	return "+".join(parts)
+
+
+## Première liaison de l'action (« — » si aucune), pour les textes d'aide.
+static func first_label(id: String) -> String:
+	var sp := specs(id)
+	return label(sp[0]) if not sp.is_empty() else "—"
+
+
+## « (G) » : rappel du raccourci dans un texte, "" s'il n'y en a pas.
+static func hint(id: String) -> String:
+	var t := text(id, " ou ")
+	return " (%s)" % t if t != "" else ""
