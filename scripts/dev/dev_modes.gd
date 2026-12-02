@@ -353,7 +353,7 @@ func shot_sizes() -> void:
 			for p in main._panels():
 				if p.visible and not main.get_viewport_rect().encloses(p.get_global_rect().grow(-1)):
 					bad.append(p.key)
-			for p in [main.sel_card.panel, main.journal_panel.panel, main.heroes_hud]:
+			for p in [main.sel_card.panel, main.journal_panel.panel, main.hero_bar.panel]:
 				if p.visible and p.get_global_rect().intersects(dock):
 					bad.append("%s sous la barre du bas" % p.key)
 			if dock.end.x > main.turn_btn.get_global_rect().position.x and dock.end.y > main.turn_btn.get_global_rect().position.y:
@@ -469,7 +469,7 @@ func shot_panels() -> void:
 			res.append(await _wheel_check(at, func(): return main.open_pop == k))
 		print("molette sur %s : %s" % [k, ", ".join(res)])
 		main._close_pop()
-	for p in [main.sel_card.panel, main.heroes_hud, main.journal_panel.panel]:
+	for p in [main.sel_card.panel, main.hero_bar.panel, main.journal_panel.panel]:
 		p.visible = true
 		await _frames(2)
 		print("molette sur %s : %s" % [p.key, await _wheel_check(p.get_global_rect().get_center(), func(): return p.visible)])
