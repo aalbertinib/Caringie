@@ -30,7 +30,7 @@ func reconnect() -> void:
 		return
 	main.net_msg = main.net.rejoin(rc.get_value("last", "addr", ""), rc.get_value("last", "key", ""))
 	main._net_sent = {}
-	main._setup_check()
+	main.setup.check()
 
 
 func on_key_received(key: String, gid: String) -> void:
@@ -63,7 +63,7 @@ func _step(gen: int, delay: float) -> void:
 	var n := AUTO_TRIES - tries_left + 1
 	main.net_msg = "Connexion perdue. Reconnexion automatique dans %d s (essai %d)… « Oublier » l'arrête." % [int(delay), n]
 	if main.g == null:
-		main._setup_check()
+		main.setup.check()
 	await main.get_tree().create_timer(delay).timeout
 	if gen != _gen or tries_left <= 0 or main.net.is_online():
 		return
