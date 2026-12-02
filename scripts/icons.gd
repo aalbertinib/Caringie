@@ -52,6 +52,8 @@ const SHAPES := {
 	"warn": '<path d="M12 3l10 18H2z"/><path d="M12 10v5"/><circle cx="12" cy="18" r=".6" fill="FILL"/>',
 	"sound": '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>',
 	"mute": '<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l6 6M22 9l-6 6"/>',
+	"music": '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>',
+	"music_off": '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/><path d="M3 3l18 18"/>',
 	"next": '<path d="M9 5l7 7-7 7"/>',
 	"prev": '<path d="M15 5l-7 7 7 7"/>',
 	"end_arrow": '<path d="M3 12h16"/><path d="M12 4.5l8 7.5-8 7.5"/>',

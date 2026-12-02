@@ -14,13 +14,18 @@ config/name="Caringie"
 config/description="Prototype du jeu Caringie : le trône vacant d'Almyr."
 config/version="0.3.0"
 run/main_scene="res://main.tscn"
+config/project_settings_override="user://engine.cfg"
+config/features=PackedStringArray("4.7")
+run/low_processor_mode=true
+boot_splash/bg_color=Color(0.05882353, 0.07058824, 0.09803922, 1)
+boot_splash/show_image=false
 config/icon="res://icon.svg"
 config/windows_native_icon="res://icon.ico"
-config/features=PackedStringArray("4.7")
-config/project_settings_override="user://engine.cfg"
-run/low_processor_mode=true
-boot_splash/show_image=false
-boot_splash/bg_color=Color(0.05882353, 0.07058824, 0.09803922, 1)
+
+[caringie]
+
+update/repo="aalbertinib/Caringie"
+net/relay=""
 
 [display]
 
@@ -35,8 +40,3 @@ renderer/rendering_method="gl_compatibility"
 renderer/rendering_method.mobile="gl_compatibility"
 textures/vram_compression/import_etc2_astc=true
 environment/defaults/default_clear_color=Color(0.05882353, 0.07058824, 0.09803922, 1)
-
-[caringie]
-
-update/repo=""
-net/relay=""
