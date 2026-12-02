@@ -1,0 +1,291 @@
+class_name SetupScreen
+extends RefCounted
+## Écran de mise en place : maison, jeu de couleurs, héros (et leur genre), nom du
+## joueur à gauche ; cadre « Jouer » (LobbyCard) à droite. Garde les choix (pick_*)
+## que main._start_game lit et que le salon envoie à l'hôte ; check() met à jour le
+## bouton de lancement et la raison quand il est grisé.
+
+## L'écran principal.
+var main: Main
+var columns: BoxContainer   # mise en place : ses deux cadres
+var pick_house := ""
+var pick_heroes := {}
+var pick_set := ""        # jeu de couleurs choisi ("" = celui de la maison)
+var pick_gender := {"dip": "m", "str": "m", "cha": "m"}
+var set_btns := {}
+var gender_btns := {}
+var house_btns := {}
+var hint_lbl: Label
+var pick_mj := false      # en ligne : maître du jeu, sans maison
+var pick_ready := false   # client : prêt (l'hôte lance quand tous le sont)
+
+
+func _init(m: Main) -> void:
+	main = m
+
+
+func build() -> void:
+	main._clear(main)
+	main.g = null
+	main.map = null
+	pick_house = ""
+	pick_heroes = {}
+	pick_set = ""
+	set_btns = {}
+	gender_btns = {}
+	house_btns = {}
+	main.lobby_card.ui = {}
+	main._net_sent = {}
+	main.net_wait = false
+	main.resume_data = {}
+	pick_mj = false
+	pick_ready = false
+	main.is_mj = false
+	main.mj_panel.box = null
+	var panel := PanelContainer.new()
+	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	panel.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG, 0))
+	main.add_child(panel)
+	var sc := ScrollContainer.new()   # fenêtre basse ou interface agrandie : le contenu défile
+	panel.add_child(sc)
+	var center := CenterContainer.new()
+	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	sc.add_child(center)
+	var cols := BoxContainer.new()   # côte à côte ; l'une sous l'autre si le canevas est étroit
+	cols.add_theme_constant_override("separation", UITheme.SP_4)
+	center.add_child(cols)
+	columns = cols
+	main._stack_setup()
+	var v := Widgets.card(cols)
+	v.custom_minimum_size = Vector2(820, 0)
+	v.add_theme_constant_override("separation", UITheme.SP_3)
+	var eyebrow := HBoxContainer.new()
+	v.add_child(eyebrow)
+	var eb := Widgets.label("TIR-MIEDROLLION · ROYAUME DE CARINGIE", "SectionLabel")
+	eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eyebrow.add_child(eb)
+	var ver := Widgets.nowrap(Widgets.label("Version %s" % Version.current(), "MutedLabel"))
+	ver.tooltip_text = "Version du jeu ; en ligne, tous les joueurs doivent avoir la même."
+	ver.mouse_filter = Control.MOUSE_FILTER_STOP
+	ver.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	eyebrow.add_child(ver)
+	for spec in [["tutorial", "Partie d'apprentissage", "Une partie en solo, guidée pas à pas par le tutoriel.", "", main._learning_game],
+			["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): main.rules_win.open()],
+			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "@p_settings", func(): main.settings_win.panel.set_open(not main.settings_win.panel.visible)],
+			["keys", "Raccourcis", "Touches et boutons de la souris de chaque commande, à changer.", "@p_keys", func(): main.keys_win.panel.set_open(not main.keys_win.panel.visible)],
+			["menu", "Menu", "Règles, paramètres, tutoriel, quitter le jeu.", "Échap", main._open_menu]]:
+		var ib := main._icon_btn(spec[0], spec[1], spec[2], spec[3])
+		ib.pressed.connect(spec[4])
+		eyebrow.add_child(ib)
+		if spec[0] == "settings":
+			eyebrow.add_child(main._mute_btn())
+			eyebrow.add_child(main._music_btn())
+	var title := Widgets.label("Le trône vacant d'Almyr", "TitleLabel")
+	title.add_theme_font_size_override("font_size", UITheme.FS_HERO)
+	v.add_child(title)
+	v.add_child(Widgets.label("Vous dirigez une maison noble. Vous avez 20 tours pour prouver qu'elle mérite le trône : le plus de Prestige au tour 20, ou la majorité des capitales (7 sur 12) pour une victoire immédiate. Les autres maisons sont jouées par l'ordinateur, ou par d'autres joueurs en ligne (à droite).", "MutedLabel"))
+	v.add_child(HSeparator.new())
+
+	v.add_child(Widgets.label("1 · Votre maison", "HeadingLabel"))
+	var hb := HBoxContainer.new()
+	var grp := ButtonGroup.new()
+	grp.allow_unpress = true
+	for pid in GameData.PLAYERS:
+		var b := Button.new()
+		b.text = GameData.FACTIONS[pid].n
+		b.toggle_mode = true
+		b.button_group = grp
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 46)
+		b.toggled.connect(func(on):
+			if on:
+				pick_house = pid
+				pick_set = ""
+			elif pick_house == pid:
+				pick_house = ""
+			check())
+		hb.add_child(b)
+		house_btns[pid] = b
+	v.add_child(hb)
+	v.add_child(Widgets.label("Seule la couleur et la région changent : les maisons n'ont pas de bonus propre dans les règles.", "MutedLabel"))
+
+	v.add_child(Widgets.label("2 · Vos couleurs", "HeadingLabel"))
+	v.add_child(Widgets.label("La maison qui les portait prend les vôtres.", "MutedLabel"))
+	var sets := HFlowContainer.new()
+	sets.add_theme_constant_override("h_separation", 6)
+	var sgrp := ButtonGroup.new()
+	for s in Look.SETS:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_group = sgrp
+		b.theme_type_variation = "ChipButton"
+		b.icon = Look.set_tex(s, "levee")
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(56, 56)
+		b.tooltip_text = Look.SET_NAMES[s]
+		b.toggled.connect(func(on): if on: pick_set = s; check())
+		sets.add_child(b)
+		set_btns[s] = b
+	v.add_child(sets)
+
+	v.add_child(Widgets.label("3 · Vos 2 héros (profils différents)", "HeadingLabel"))
+	for k in ["dip", "str", "cha"]:
+		var row := HBoxContainer.new()
+		var cb := CheckBox.new()
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var ht: Dictionary = GameData.HERO_TYPES[k]
+		cb.text = "%s · Combativité %d · %s" % [ht.n, ht.c, ht.tal]
+		cb.tooltip_text = Widgets.wrap_tip("%s\nCombativité %d, 3 PV. %s.\n\n%s" % [ht.n, ht.c, ht.tal, main._term_index().get("Combativité", [""])[0]])
+		cb.toggled.connect(func(on):
+			if on: pick_heroes[k] = true
+			else: pick_heroes.erase(k)
+			check())
+		row.add_child(cb)
+		main.hero_cbs[k] = cb
+		var ggrp := ButtonGroup.new()
+		for gd in ["m", "f"]:
+			var b := Button.new()
+			b.toggle_mode = true
+			b.button_group = ggrp
+			b.theme_type_variation = "ChipButton"
+			b.button_pressed = pick_gender[k] == gd
+			b.expand_icon = true
+			b.custom_minimum_size = Vector2(48, 48)
+			b.tooltip_text = "Homme" if gd == "m" else "Femme"
+			b.toggled.connect(func(on):
+				if not on:
+					return
+				pick_gender[k] = gd
+				# choisir une allure choisit aussi le héros, s'il reste une place
+				if not pick_heroes.has(k) and pick_heroes.size() < 2 and main.hero_cbs.has(k):
+					main.hero_cbs[k].button_pressed = true)
+			row.add_child(b)
+			gender_btns[k + "_" + gd] = b
+		v.add_child(row)
+	v.add_child(HSeparator.new())
+	hint_lbl = Widgets.label("", "MutedLabel")
+	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(hint_lbl)
+	var start := Widgets.btn("Commencer la partie", main._start_game, "", "", "PrimaryButton")
+	start.custom_minimum_size = Vector2(0, 52)
+	v.add_child(start)
+	main.set_meta("start_btn", start)
+	main.lobby_card.build(cols)
+	main.rules_win.build(main)
+	main.settings_win.build(main)
+	main.keys_win.build(main)
+	main.settings_win.build_licences(main)
+	main._pop_on_show(main.settings_win.licences_panel)
+	main._pop_on_show(main.rules_win.panel)
+	main._pop_on_show(main.settings_win.panel)
+	main._pop_on_show(main.keys_win.panel)
+	if main.tuto:
+		main.tuto.stop(false)
+	if main.dice_table:
+		main.dice_table.close(false)
+	check()
+	main.fx.pop_in(v.get_parent(), 0.98, 0.3)
+
+
+## Mon nom est-il déjà celui d'un joueur arrivé avant moi dans le salon ? (comparaison
+## exacte, majuscules comprises ; le premier arrivé garde son nom, l'hôte refuse de
+## lancer tant que deux noms sont identiques : net.problems)
+func _name_clash() -> bool:
+	for id in main.net.lobby:
+		if id == main.net.my_id():
+			return false
+		if str(main.net.lobby[id].get("name", "")) == main.player_name:
+			return true
+	return main.player_name in main.net.taken("name")   # pas encore dans le salon : tous comptent
+
+
+func check() -> void:
+	var b: Button = main.get_meta("start_btn")
+	var online: bool = main.net.is_online()
+	var rh := main._resume_houses()
+	var resuming := not rh.is_empty()
+	var missing := []
+	if not (online and pick_mj and pick_house == ""):
+		if pick_house == "":
+			missing.append("une maison" if not resuming else "votre maison parmi celles de la partie sauvegardée")
+		elif resuming and not pick_house in rh:
+			missing.append("une maison jouée dans la partie sauvegardée")
+		if not resuming and pick_heroes.size() != 2:
+			missing.append("2 héros (%d choisi%s)" % [pick_heroes.size(), "s" if pick_heroes.size() > 1 else ""])
+	var hint := "Il reste à choisir : " + " et ".join(missing) + "." if not missing.is_empty() else "Prêt."
+	b.text = "Reprendre la partie" if resuming else "Commencer la partie"
+	if online:
+		# un nom, et pas celui d'un autre joueur (comparaison exacte, majuscules comprises)
+		if main.player_name == "":
+			hint = "Indiquez votre nom (champ « Votre nom »)."
+			missing.append(hint)
+		elif _name_clash():
+			hint = "« %s » est déjà le nom d'un autre joueur : choisissez-en un autre." % main.player_name
+			missing.append(hint)
+		elif pick_house != "" and pick_house in main.net.taken("house"):
+			hint = "%s est déjà prise par un autre joueur." % GameData.FACTIONS[pick_house].n
+			missing.append(hint)
+		elif pick_house != "" and main.net.is_locked(pick_house):
+			hint = "%s est réservée par le meneur du salon." % GameData.FACTIONS[pick_house].n
+			missing.append(hint)
+		elif not pick_mj and not resuming and pick_set != "" and pick_set in main.net.taken("set"):
+			hint = "Ces couleurs sont déjà prises par un autre joueur."
+			missing.append(hint)
+		if not missing.is_empty():
+			pick_ready = false
+		main._net_send_pick()
+		if main.net.role == "client":
+			b.text = "Je ne suis plus prêt" if pick_ready else "Je suis prêt"
+			if missing.is_empty():
+				hint = "Prêt : l'hôte lance la partie quand tout le monde l'est." if pick_ready else "Vos choix sont faits : cliquez sur « Je suis prêt »."
+		else:
+			var others: int = main.net.lobby.size() - 1
+			var ready_n := 0
+			for id in main.net.lobby:
+				if id != 1 and main.net.lobby[id].get("ready", false):
+					ready_n += 1
+			b.text = "%s la partie (%s)" % ["Reprendre" if resuming else "Lancer",
+				"seul dans le salon" if others <= 0 else "%d/%d prêt%s" % [ready_n, others, "s" if others > 1 else ""]]
+			var pb: Array = main.net.problems()
+			if missing.is_empty() and not pb.is_empty():
+				hint = "En attente : " + " ; ".join(pb) + "."
+				missing.append(hint)
+	b.disabled = not missing.is_empty()
+	hint_lbl.text = hint
+	# allure d'un héros non choisi : estompée, pour ne pas sembler sélectionnée
+	for key in gender_btns:
+		gender_btns[key].modulate.a = 1.0 if pick_heroes.has(key.get_slice("_", 0)) else 0.45
+	var th: Array = main.net.taken("house") if online else []
+	var ts: Array = main.net.taken("set") if online else []
+	for pid in house_btns:
+		var holder: int = main.net.peer_of(pid) if online else 0
+		var other: bool = holder != 0 and holder != main.net.my_id()
+		var lk: bool = online and main.net.is_locked(pid)
+		house_btns[pid].disabled = other or lk or (resuming and not pid in rh)
+		house_btns[pid].text = GameData.FACTIONS[pid].n + (" · " + main.net.name_of(holder) if other else (" · réservée" if lk else ""))
+		house_btns[pid].tooltip_text = ("Prise par %s" % main.net.name_of(holder)) if other else ("Réservée par le meneur du salon" if lk else ("Pas jouée dans la partie sauvegardée" if resuming and not pid in rh else ""))
+	for k in set_btns:
+		set_btns[k].disabled = (k in ts and k != pick_set) or resuming
+	main.lobby_card.fill()
+	# aperçu : couleurs choisies, sinon celles de la maison
+	var s: String = pick_set if pick_set != "" else Look.DEFAULT.get(pick_house, "gray")
+	# set_pressed_no_signal ne relâche pas les autres boutons du groupe : on le fait ici
+	for k in set_btns:
+		set_btns[k].set_pressed_no_signal(k == s)
+	for key in gender_btns:
+		gender_btns[key].icon = Look.set_tex(s, key)
+	# boutons de maison : liseré à leur couleur, celle choisie en aplat
+	for pid in house_btns:
+		var hb: Button = house_btns[pid]
+		var c := Look.col(pid) if pid != pick_house else Color(Look.SETS[s])
+		var n := UITheme.box(UITheme.RAISED, UITheme.R_CTRL, Vector4(10, 8, 10, 8))
+		n.border_width_bottom = 4
+		n.border_color = c
+		hb.add_theme_stylebox_override("normal", n)
+		hb.add_theme_stylebox_override("hover", n)
+		var p := UITheme.box(c, UITheme.R_CTRL, Vector4(10, 8, 10, 8), UITheme.GOLD_HI, 2)
+		hb.add_theme_stylebox_override("pressed", p)
+		hb.add_theme_stylebox_override("hover_pressed", p)
+		hb.add_theme_color_override("font_pressed_color", UITheme.ink_on(c))
+		hb.add_theme_color_override("font_hover_pressed_color", UITheme.ink_on(c))

@@ -34,7 +34,7 @@ func build(parent: Node) -> void:
 	nm.max_length = 20
 	nm.placeholder_text = "obligatoire pour jouer en ligne"
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	nm.text_changed.connect(func(t): main.player_name = t.strip_edges(); if main.net.is_online(): main._setup_check())
+	nm.text_changed.connect(func(t): main.player_name = t.strip_edges(); if main.net.is_online(): main.setup.check())
 	nr.add_child(nm)
 	v.add_child(nr)
 
@@ -48,7 +48,7 @@ func build(parent: Node) -> void:
 		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rr.add_child(rl)
 		rr.add_child(Widgets.btn("Reconnecter", main.reconnect.reconnect, "", "Reprendre votre place dans la partie, si l'hôte est toujours en ligne", "PrimaryButton"))
-		rr.add_child(Widgets.btn("Oublier", func(): main.reconnect.stop(); DirAccess.remove_absolute(ProjectSettings.globalize_path(main.reconnect.file)); main.net_msg = ""; rr.queue_free(); main._setup_check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
+		rr.add_child(Widgets.btn("Oublier", func(): main.reconnect.stop(); DirAccess.remove_absolute(ProjectSettings.globalize_path(main.reconnect.file)); main.net_msg = ""; rr.queue_free(); main.setup.check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
 		off.add_child(rr)
 	var intro := Widgets.label("Un joueur héberge la partie sur son ordinateur ; les autres la rejoignent avec son lien d'invitation. Dans le salon, chacun prend une maison libre, l'hôte comme les autres ; celles qui restent libres sont jouées par l'ordinateur.", "MutedLabel")
 	intro.custom_minimum_size = Vector2(400, 0)
@@ -76,7 +76,7 @@ func build(parent: Node) -> void:
 	var resume_lbl := Widgets.label("", "BodyLabel", UITheme.GOLD_HI)
 	resume_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	resume_row.add_child(resume_lbl)
-	resume_row.add_child(Widgets.btn("Annuler", func(): main.resume_data = {}; main.pick_house = ""; main._setup_check(), "", "Revenir à une nouvelle partie", "FlatButton"))
+	resume_row.add_child(Widgets.btn("Annuler", func(): main.resume_data = {}; main.setup.pick_house = ""; main.setup.check(), "", "Revenir à une nouvelle partie", "FlatButton"))
 	off.add_child(resume_row)
 	off.add_child(HSeparator.new())
 	var sh := HBoxContainer.new()
@@ -154,7 +154,7 @@ func build(parent: Node) -> void:
 	var mjc := CheckBox.new()
 	mjc.text = "Je suis le maître du jeu"
 	mjc.tooltip_text = "Un seul par partie. Voit tout, retouche la partie, met en pause, décide qui joue les maisons libres. Il peut aussi prendre une maison à gauche (un second clic la rend)."
-	mjc.toggled.connect(func(b): main.pick_mj = b; main.pick_ready = false; main._setup_check())
+	mjc.toggled.connect(func(b): main.setup.pick_mj = b; main.setup.pick_ready = false; main.setup.check())
 	on.add_child(mjc)
 	var chat := RichTextLabel.new()
 	chat.bbcode_enabled = true
@@ -174,7 +174,7 @@ func build(parent: Node) -> void:
 	sr.add_child(say)
 	sr.add_child(Widgets.btn("Envoyer", send))
 	on.add_child(sr)
-	on.add_child(Widgets.btn("Quitter le salon", func(): main.reconnect.stop(); main.net.leave(); main.net_msg = ""; main._net_sent = {}; main.resume_data = {}; main.pick_mj = false; main.pick_ready = false; main._setup_check(), "", "", "FlatButton"))
+	on.add_child(Widgets.btn("Quitter le salon", func(): main.reconnect.stop(); main.net.leave(); main.net_msg = ""; main._net_sent = {}; main.resume_data = {}; main.setup.pick_mj = false; main.setup.pick_ready = false; main.setup.check(), "", "", "FlatButton"))
 	ui = {"off": off, "on": on, "port": port, "addr": addr, "status": st, "code_row": cr, "code": code,
 		"lobby": lob, "seats": seats, "mj": mjc, "chat": chat, "resume_row": resume_row, "resume_lbl": resume_lbl,
 		"saves": saves_box, "saves_all": all_btn, "up": up, "up_lbl": up_lbl, "up_btn": up_btn}
@@ -326,7 +326,7 @@ func fill() -> void:
 	if not main.resume_data.is_empty():
 		ui.resume_lbl.text = "Reprise : partie au tour %d" % main.resume_data.turn
 	var other_mj: int = main.net.mj_peer()
-	ui.mj.set_pressed_no_signal(main.pick_mj)
+	ui.mj.set_pressed_no_signal(main.setup.pick_mj)
 	ui.mj.disabled = other_mj != 0 and other_mj != main.net.my_id()
 	var n: int = main.net.lobby.size()
 	var title := "Salon · %d joueur%s" % [n, "s" if n > 1 else ""]
@@ -387,7 +387,7 @@ func _fill_seats() -> void:
 			var sl := Widgets.nowrap(Widgets.label(st if heroes_ok else "choisit ses héros…", "MutedLabel", UITheme.SUCCESS if st == "prêt ✓" else null))
 			r.add_child(sl)
 			if mine:
-				r.add_child(Widgets.btn("Rendre", func(): main.house_btns[f].button_pressed = false, "", "Laisser cette maison libre (vous restez dans le salon)", "FlatButton"))
+				r.add_child(Widgets.btn("Rendre", func(): main.setup.house_btns[f].button_pressed = false, "", "Laisser cette maison libre (vous restez dans le salon)", "FlatButton"))
 			elif main.net.role == "host":
 				r.add_child(Widgets.btn("Faire sortir", _confirm_exclude.bind(holder), "", "Faire sortir ce joueur du salon", "FlatButton"))
 			continue
@@ -395,7 +395,7 @@ func _fill_seats() -> void:
 		who.text = "Pas dans la partie sauvegardée" if gone else ("Réservée" if locked else "Libre")
 		who.add_theme_color_override("font_color", UITheme.FAINT if gone or locked else UITheme.SUCCESS)
 		if not gone and not locked:
-			var take := Widgets.btn("Prendre", func(): main.house_btns[f].button_pressed = true, "", "Jouer cette maison", "ChipButton")
+			var take := Widgets.btn("Prendre", func(): main.setup.house_btns[f].button_pressed = true, "", "Jouer cette maison", "ChipButton")
 			r.add_child(take)
 		if gone:
 			continue

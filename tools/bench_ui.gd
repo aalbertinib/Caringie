@@ -16,8 +16,8 @@ func _run() -> void:
 	await process_frame
 	m.layout_io = false
 	m.settings_io = false
-	m.house_btns["ceste"].button_pressed = true
-	m.pick_heroes = {"str": true, "cha": true}
+	m.setup.house_btns["ceste"].button_pressed = true
+	m.setup.pick_heroes = {"str": true, "cha": true}
 	m.ai_fast = true
 	await m._start_game()
 	for i in 12:

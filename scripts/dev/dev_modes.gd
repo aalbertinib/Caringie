@@ -21,10 +21,10 @@ func shot() -> void:
 	await main.get_tree().process_frame
 	await main.get_tree().process_frame
 	# contrôle : une couleur choisie puis un changement de maison ne laisse qu'un jeu enfoncé
-	main.set_btns["red"].button_pressed = true
-	main.house_btns["contus"].button_pressed = true
-	print("setup: jeux enfoncés ", main.set_btns.keys().filter(func(k): return main.set_btns[k].button_pressed))
-	main.house_btns["ceste"].button_pressed = true
+	main.setup.set_btns["red"].button_pressed = true
+	main.setup.house_btns["contus"].button_pressed = true
+	print("setup: jeux enfoncés ", main.setup.set_btns.keys().filter(func(k): return main.setup.set_btns[k].button_pressed))
+	main.setup.house_btns["ceste"].button_pressed = true
 	await main.get_tree().process_frame
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_setup.png")
 	main.rules_win.open("Bataille")
@@ -54,7 +54,7 @@ func shot() -> void:
 	await _frames(12)
 	for k in ["r", "cap", "acts", "dis", "garde", "arch", "Disputée", "palier"]:
 		print("infobulle %s : %s" % [k, main._tip(k).replace("\n", " | ")])
-	main.pick_heroes = {"str": true, "cha": true}
+	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true
 	await main._start_game()
 	# table des dés (lancers d'essai, avec une égalité) : en cours, égalité, résultat
@@ -337,8 +337,8 @@ func shot_sizes() -> void:
 		await _frames(5)
 		print("mise en place, fenêtre %s → %s : canevas %s" % [sz, w.size, main.get_viewport_rect().size.round()])
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_size_setup_%dx%d.png" % [sz.x, sz.y])
-	main.pick_house = "ceste"
-	main.pick_heroes = {"str": true, "cha": true}
+	main.setup.pick_house = "ceste"
+	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true
 	await main._start_game()
 	main._go_capital()
@@ -362,7 +362,7 @@ func shot_sizes() -> void:
 				bad.append("Fin du tour sur la Sélection (%s · %s)" % [main.ctx.get_global_rect(), main.turn_btn.get_global_rect()])
 			print("partie ×%.2f (effectif ×%.2f), fenêtre %s : canevas %s · barre du bas %s · %s" % [f, w.content_scale_factor, w.size, main.get_viewport_rect().size.round(), dock.size.round(), ", ".join(bad) if not bad.is_empty() else "rien ne déborde"])
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_size_game_%d_%dx%d.png" % [int(f * 100), sz.x, sz.y])
-	main._build_setup()   # mise en place au plus petit canevas : elle défile
+	main.setup.build()   # mise en place au plus petit canevas : elle défile
 	w.size = Vector2i(1280, 720)
 	await _frames(5)
 	print("mise en place ×%.2f : canevas %s" % [w.content_scale_factor, main.get_viewport_rect().size.round()])
@@ -402,8 +402,8 @@ func shot_panels() -> void:
 	var dir := OS.get_user_data_dir()
 	var w := main.get_window()
 	w.size = Vector2i(1280, 720)
-	main.pick_house = "ceste"
-	main.pick_heroes = {"str": true, "cha": true}
+	main.setup.pick_house = "ceste"
+	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true
 	await main._start_game()
 	for f in [0.5, 1.0, 1.5]:
@@ -652,8 +652,8 @@ func tutotest() -> void:
 	main.layout_io = false
 	var bad := []
 	await _frames(2)
-	main.pick_house = GameData.PLAYERS[0]
-	main.pick_heroes = {"str": true, "cha": true}
+	main.setup.pick_house = GameData.PLAYERS[0]
+	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true
 	main.dice_test = true
 	main.cfg.dice = "manual"
@@ -865,13 +865,13 @@ func nettest(kind: String, addr: String) -> void:
 		print("nettest resume : reprise de %s au tour %d" % [saves[0].id, saves[0].turn])
 		var hs := main._save_houses(saves[0])
 		main.resume_data = saves[0]
-		main.pick_house = hs[0]
+		main.setup.pick_house = hs[0]
 		main._start_game()
 	else:
 		main.player_name = {"host": "Hôte-test", "join": "Client-test", "mj": "MJ-test", "rejoin": "Revenant-test"}[kind]
-		main.pick_mj = kind == "mj"
-		main.pick_house = {"host": "ceste", "join": "contus", "mj": "pertuisane", "rejoin": "contus"}[kind]
-		main.pick_heroes = {"str": true, "cha": true}
+		main.setup.pick_mj = kind == "mj"
+		main.setup.pick_house = {"host": "ceste", "join": "contus", "mj": "pertuisane", "rejoin": "contus"}[kind]
+		main.setup.pick_heroes = {"str": true, "cha": true}
 		# --nettest-port=N : un autre port, si le jeu tourne déjà sur celui par défaut
 		var tport := Net.PORT
 		for arg in OS.get_cmdline_user_args():
@@ -882,8 +882,8 @@ func nettest(kind: String, addr: String) -> void:
 		var said := false
 		while main.g == null and not waited.call(30.0):
 			if kind != "host" and main.net.lobby.has(main.net.my_id()):
-				main.pick_ready = true
-			main._setup_check()
+				main.setup.pick_ready = true
+			main.setup.check()
 			if main.net.lobby.size() >= 2 and not said:
 				main.net.say("Bonjour de %s" % main.player_name)
 				said = true

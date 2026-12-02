@@ -59,9 +59,9 @@ func run(kind: String) -> void:
 
 func _bande() -> void:
 	veil.color.a = 1.0   # la mise en place reste cachée ; coupée au montage (TRIM)
-	m.pick_house = HOUSE
-	m.pick_heroes = {"str": true, "cha": true}
-	m.house_btns[HOUSE].button_pressed = true
+	m.setup.pick_house = HOUSE
+	m.setup.pick_heroes = {"str": true, "cha": true}
+	m.setup.house_btns[HOUSE].button_pressed = true
 	m.cfg.ai_pause = 0.0
 	m.ai_fast = true
 	m._start_game()
@@ -149,7 +149,7 @@ func _demo() -> void:
 	await _wait(1.2)
 	_lower("Choisissez votre maison : cinq maisons jouables.", 3.6)
 	for pid in ["pertuisane", "contus", "framee", HOUSE]:
-		m.house_btns[pid].button_pressed = true
+		m.setup.house_btns[pid].button_pressed = true
 		await _wait(0.9)
 	await _wait(0.6)
 	_lower("Puis deux héros, de profils différents.", 3.0)

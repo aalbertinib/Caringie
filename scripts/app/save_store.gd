@@ -88,7 +88,7 @@ func delete_files(files: Array) -> void:
 		main.saves_menu.refresh(_rows())
 	if main.g == null:
 		main.lobby_card.fill_saves()
-		main._setup_check()
+		main.setup.check()
 
 
 ## Seul ou hôte : à chaque nouveau tour.
