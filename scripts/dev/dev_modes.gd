@@ -38,8 +38,8 @@ func shot() -> void:
 		var dd := {"id": "demo%d" % i, "file": "demo%d.save" % i, "turn": 3 + i * 2, "at": "2026-11-%02dT1%d:3%d:00" % [29 - i, i, i], "ctrl": {pid: "player"},
 			"state": {"order": GameData.PLAYERS}, "online": i % 2 == 1, "version": Version.current(), "names": {pid: ["Aubin", "Bérénice", ""][i % 3]},
 			"sum": {pid: {"pr": 12 + i, "r": 5, "caps": 2, "units": 6}}}
-		demo.append({"file": "demo%d.save" % i, "title": main._save_title(dd), "sub": main._save_when(dd.at) + (" · terminée" if i == 4 else " · en cours"),
-			"over": i == 4, "bad": i == 6, "current": false, "solo_reason": "", "host_reason": "", "d": dd, "details": main._save_details(dd)})
+		demo.append({"file": "demo%d.save" % i, "title": main.lobby_card.save_title(dd), "sub": main.lobby_card.save_when(dd.at) + (" · terminée" if i == 4 else " · en cours"),
+			"over": i == 4, "bad": i == 6, "current": false, "solo_reason": "", "host_reason": "", "d": dd, "details": main.lobby_card.save_details(dd)})
 	demo[6].title = "Fichier illisible · demo6.save"
 	demo[6].erase("details")
 	main.saves_menu.open(demo)
