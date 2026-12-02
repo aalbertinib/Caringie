@@ -1,7 +1,7 @@
 {
   "framework": "icm-ai-framework",
-  "framework_version": "1.4.0",
-  "composed": "2026-11-29",
+  "framework_version": "1.4.1",
+  "composed": "2026-12-02",
   "chain": [
     "core:core",
     "domain:software-engineering",
@@ -15,7 +15,11 @@
     },
     {
       "layer": "domain:software-engineering",
-      "origin": "framework"
+      "origin": "framework",
+      "skip": [
+        ".claude/rules/engineering/dependencies.md",
+        ".claude/rules/engineering/public-api.md"
+      ]
     },
     {
       "layer": "stack:speckit",
@@ -128,12 +132,12 @@
       "kind": "managed"
     },
     ".claude/hooks/icm-context.sh": {
-      "sha": "28d6ecea2c322a58f4824533c5672f9182969cc0d63218b907b51f9fd6d7fd20",
+      "sha": "c6209f4707c107861744b39feafe12a7b4f14aafa3535ad6ae70a20b1ceb5928",
       "from": "core:core",
       "kind": "managed"
     },
     ".claude/hooks/icm-lib.sh": {
-      "sha": "d9807219ffe77ea06790831764de404211a2c4574b15fbdd435cd2c6359ec49f",
+      "sha": "062f0581bf66b1c96f1993e1e772a4a7a7edbbc68aa159846bec787c720d861b",
       "from": "core:core",
       "kind": "managed"
     },
@@ -143,12 +147,12 @@
       "kind": "managed"
     },
     ".claude/hooks/icm-stop-gate.sh": {
-      "sha": "31f8ed1589180ff6ceee66704c4719577787297309ba4316f4a5531205a27b96",
+      "sha": "e66657f169383fcaad99cbe10e857a680e3ba524f61b554f58f0c75c08b325c8",
       "from": "core:core",
       "kind": "managed"
     },
     ".claude/hooks/icm-sync.sh": {
-      "sha": "c3c4bfe0bec95d3529a9136bda0dc477ce316f37fcf020a716a496bb460a317d",
+      "sha": "42486a803c725f0727f59ffe55ae736d69d7ee38fe955f1958f5ad8a9e995101",
       "from": "core:core",
       "kind": "managed"
     },
@@ -158,18 +162,8 @@
       "kind": "managed"
     },
     ".claude/hooks/stage-write-guard.sh": {
-      "sha": "17b164637facd574f1ea0094b31b654f73fba660f29e8bd0a86f33f6686b2cd8",
+      "sha": "05035c486e945ec7986735c4c888f196dcaf792846a21aa8124c0a1a4d8427b4",
       "from": "core:core",
-      "kind": "managed"
-    },
-    ".claude/rules/engineering/dependencies.md": {
-      "sha": "bb8ffe8c24a8b887c5aaa8a4cea8574a85ecd4340590be021e3e00156a5fb17b",
-      "from": "domain:software-engineering",
-      "kind": "managed"
-    },
-    ".claude/rules/engineering/public-api.md": {
-      "sha": "4acc27ea517bbc21ec2dfaeee21936a74ad5da8323eae8b275fc211f5c9e05d4",
-      "from": "domain:software-engineering",
       "kind": "managed"
     },
     ".claude/rules/engineering/testing.md": {
@@ -449,7 +443,7 @@
       "kind": "managed"
     },
     ".claude/hooks/icm-improve-nudge.sh": {
-      "sha": "bbaafce3dbf017b8467c59c6a83b63f2d8cbc5ef0626730ddad0309866cdf6d2",
+      "sha": "52346b6b13bc64f2c48b801b67dbbc13c00cc650786ff4e7e5ab3501380b60aa",
       "from": "core:core",
       "kind": "managed"
     },
@@ -469,7 +463,22 @@
       "kind": "managed"
     },
     ".claude/rules/godot/gdscript.md": {
-      "sha": "8aeddbdfdb0e3584ab5f7c64bfdc2b95136b45e67cb0596239abe357eb271c9f",
+      "sha": "57491898dfe9f1b2ff9c8ac186231d054ad9c80626ddd46e1010d28ccdb5a664",
+      "from": "project:project",
+      "kind": "managed"
+    },
+    ".claude/rules/net/online.md": {
+      "sha": "565f0fde88eaa501e3aa5cf4ac1362cd6ca5d9bcc4779958baf405bff599fdc1",
+      "from": "project:project",
+      "kind": "managed"
+    },
+    ".claude/rules/tools/generators.md": {
+      "sha": "7feec138884a7e64882d51a9858ff39c1c95fdb032939ca60a9806eb153ae6a2",
+      "from": "project:project",
+      "kind": "managed"
+    },
+    ".claude/rules/godot/ui-layout.md": {
+      "sha": "ae4c946f85d25837ef96d9e4d95742f730d6fe080ea7377858cdc7171072e2e4",
       "from": "project:project",
       "kind": "managed"
     },

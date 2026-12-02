@@ -53,6 +53,12 @@ icm_stage_is_gate() {
   [ -n "$1" ] && [ -f "$ICM_P/$1" ] && grep -Eq '(\*\*Gate\.\*\*|\*\*This is (a|the) gate|Stop .{0,4}GATE)' "$ICM_P/$1"
 }
 
+# One string variable from profile.json vars, lower-cased (best effort, flat JSON).
+icm_var() {
+  tr -d '\n\r' < "$ICM_P/.ai_workspace/profile.json" 2>/dev/null \
+    | sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\\([^\"]*\\)\".*/\\1/p" | tr '[:upper:]' '[:lower:]'
+}
+
 # COUNCIL_AT_GATES from profile.json vars: auto (default), offer or off.
 icm_council_mode() {
   local m
@@ -82,7 +88,13 @@ icm_route_mode() {
 }
 
 # Correction phrases, English and French: shared by the route hint and the improve nudge.
-ICM_FIX_START='(no|nope|non|nan|wrong|faux|again|encore|revert|undo|annule)([^[:alnum:]]|$)'
+# A message that OPENS with one of these. A bare no/non/nope counts only when punctuation or the end of
+# the message follows ("no, keep the old API", "non !"), so "no problem", "no tests needed" and
+# "non merci" do not. "again"/"encore" were dropped as openers ("again, thanks", "encore merci"): the
+# phrase list keeps "try again", "do it again", "recommence". Precision cases: test-hooks.sh.
+ICM_FIX_START='((no|nope|non|nan)[[:space:]]*([,.!:;"]|$)|(wrong|faux|revert|undo|annule)([^[:alnum:]]|$))'
+# An opener followed by a polite or approving tail is not a correction ("no, that's fine", "non, c'est bon").
+ICM_FIX_BENIGN='(no|nope|non|nan)[[:space:]]*[,.!]?[[:space:]]*(problem|prob|worries|worry|thanks|thank you|merci|souci|soucis|all good|that.{1,3}s (fine|good|ok|okay|perfect|great)|it.{1,3}s (fine|ok|okay)|c.{1,3}est (bon|parfait|ok)|(ça|ca) (va|marche|ira))'
 ICM_FIX_PHRASE="(^|[^[:alnum:]])(that.{1,3}s not what|that is not what|not what i (asked|wanted|meant)|i (already )?(said|told you)|you forgot|you missed|you broke|why did you|stop doing|wrong file|that.{1,3}s wrong|this is wrong|try again|do it again|(undo|revert) (that|this|it)|ce n.{1,3}est pas ce que|c.{1,3}est pas ce que|pas ce que (j.{1,3}ai|je)|je t.{1,3}ai (dit|demand)|tu as oubli|t.{1,3}as oubli|pourquoi (tu|as-tu|t.{1,3}as)|c.{1,3}est faux|(ce n|c).{1,3}est pas (ca|ça)|recommence|annule (ca|ça)|reviens en arri|(arrete|arrête) de)"
 
 # One line routing a prompt to the ICM tool that fits it (ROUTE=hint), or nothing. A keyword match, no
@@ -90,7 +102,8 @@ ICM_FIX_PHRASE="(^|[^[:alnum:]])(that.{1,3}s not what|that is not what|not what 
 icm_route_hint() {
   local p="$1" st="$2"
   case "$p" in /*|'!'*) return 0 ;; esac   # a slash command or a shell line already says what it wants
-  if printf '%s' "$p" | grep -Eqi "^[[:space:]]*$ICM_FIX_START" || printf '%s' "$p" | grep -Eqi "$ICM_FIX_PHRASE"; then
+  if { printf '%s' "$p" | grep -Eqi "^[[:space:]]*$ICM_FIX_START" && ! printf '%s' "$p" | grep -Eqi "^[[:space:]]*$ICM_FIX_BENIGN"; } \
+     || printf '%s' "$p" | grep -Eqi "$ICM_FIX_PHRASE"; then
     printf 'ICM route: this reads as a correction. Fix it; if it states a convention for an area, propose it with /rule-capture; after several corrections in a session, offer /icm-improve before it ends.\n'
   elif printf '%s' "$p" | grep -Eqi '(should (we|i)|which (is|one|option|approach)|better (to|option|approach)|trade-?offs?|pros and cons|[^[:alnum:]](vs\.?|versus)[^[:alnum:]]|or should|faut-il|vaut-il mieux|lequel|quelle (option|approche)|est-ce qu.{1,3}on devrait)'; then
     printf 'ICM route: a choice between options. If it is hard to undo (architecture, public API, data model, data loss), convene /icm-council --quick before deciding; otherwise answer from the code and the rules.\n'

@@ -3,36 +3,45 @@
 # Stop / SessionEnd: notice a session where the user had to correct the agent, point at /icm-improve.
 # Wired only when IMPROVE is `offer` or `auto` (`icm vars IMPROVE=offer`). Reads the session transcript
 # Claude Code names in the payload; nothing leaves this machine.
-#   (no argument) Stop: once per session, at ICM_IMPROVE_MIN (default 2) corrections, interrupts or refused
-#                 tool calls. offer: one line for the user. auto: Claude runs /icm-improve, shows its table,
-#                 applies nothing.
-#   end           SessionEnd: when /icm-improve never ran, the counts and a few short excerpts go to
-#                 state/friction.jsonl (read by /icm-improve --last and /icm-retro), and the next session
-#                 start says so once.
+#   (no argument) Stop, `offer` only: once per session, at ICM_IMPROVE_MIN (default 2) corrections,
+#                 interrupts or refused tool calls, one line for the user. `auto` never interrupts a turn.
+#   end           SessionEnd: when /icm-improve never ran, the counts, a few short excerpts and the files the
+#                 session edited (relative to the project; files outside it are left out) go to
+#                 state/friction.jsonl - a draft for /icm-improve --drafts, /icm-improve --last and /icm-retro -
+#                 and the next session start says so once. When /icm-improve did run, state/improve-last-run
+#                 records when, so the drafts before it count as reviewed.
 . "$(dirname "$0")/icm-lib.sh"
 payload="$(cat)"
 [ -f "$ICM_P/.ai_workspace/profile.json" ] || exit 0
-[ "$(icm_improve_mode)" = off ] && exit 0
+mode="$(icm_improve_mode)"
+[ "$mode" = off ] && exit 0
 ev="${1:-stop}"
+[ "$ev" = stop ] && [ "$mode" = auto ] && exit 0
 [ "$ev" = stop ] && printf '%s' "$payload" | tr -d ' \n' | grep -q '"stop_hook_active":true' && exit 0
 [ "$ev" = end ] && [ "${ICM_NO_TELEMETRY:-}" = "1" ] && exit 0
 sid="$(icm_payload_path "$payload" session_id)"
 tp="$(icm_payload_path "$payload" transcript_path)"
 [ -n "$tp" ] && [ -f "$tp" ] || exit 0
 min="${ICM_IMPROVE_MIN:-2}"; case "$min" in ''|*[!0-9]*) min=2 ;; esac
+now() { date -u +%Y-%m-%dT%H:%M:%SZ; }
 
 S='[[:space:]]*'
 # Already run in this session: the slash command itself, or a Skill tool call - not the name quoted in
 # some tool input or output (inside a JSON string its quotes are escaped, so these do not match).
-grep -Eq "\"content\"$S:$S\"<command-name>/?([a-z-]+:)?icm-improve<|\"name\"$S:$S\"Skill\"$S,$S\"input\"$S:$S\\{$S\"skill\"$S:$S\"([a-z-]+:)?icm-improve\"" "$tp" 2>/dev/null && exit 0
+if grep -Eq "\"content\"$S:$S\"<command-name>/?([a-z-]+:)?icm-improve<|\"name\"$S:$S\"Skill\"$S,$S\"input\"$S:$S\\{$S\"skill\"$S:$S\"([a-z-]+:)?icm-improve\"" "$tp" 2>/dev/null; then
+  if [ "$ev" = end ] && mkdir -p "$ICM_STATE" 2>/dev/null; then now > "$ICM_STATE/improve-last-run" 2>/dev/null; fi
+  exit 0
+fi
 
 # What the user typed: user entries that are not tool results, meta lines, slash-command echoes or agent notes.
 typed="$(grep -E "\"type\"$S:$S\"user\"" "$tp" 2>/dev/null \
   | grep -vE "\"tool_result\"|\"isMeta\"$S:${S}true|\"isSidechain\"$S:${S}true|<command-name>|<local-command-std|<task-notification>|<agent-message")"
-# A message that opens with a refusal, or holds a correction phrase anywhere (English, French).
-START="\"(content|text)\"$S:$S\"$S$ICM_FIX_START"   # the phrases live in icm-lib.sh, shared with the route hint
-PHRASE="$ICM_FIX_PHRASE"
-hits="$(printf '%s\n' "$typed" | grep -iE -e "$START" -e "$PHRASE")"
+# A message that opens with a refusal (not a polite one: "no problem", "non merci"), or holds a correction
+# phrase anywhere (English, French). The phrases live in icm-lib.sh, shared with the route hint.
+OPEN="\"(content|text)\"$S:$S\"$S"
+a="$(printf '%s\n' "$typed" | grep -iE "$OPEN$ICM_FIX_START" | grep -viE "$OPEN$ICM_FIX_BENIGN")"
+b="$(printf '%s\n' "$typed" | grep -iE "$ICM_FIX_PHRASE")"
+hits="$(printf '%s\n%s\n' "$a" "$b" | awk 'NF && !seen[$0]++')"
 c=0; [ -n "$hits" ] && c="$(printf '%s\n' "$hits" | grep -c '')"
 i="$(printf '%s\n' "$typed" | grep -cF '[Request interrupted by user')"
 # A tool call the user refused at the permission prompt comes back as an error tool result.
@@ -52,21 +61,37 @@ if [ "$ev" = end ]; then
     t="$(printf '%s' "$l" | sed -E "s/.*\"(content|text)\"$S:$S\"(([^\"\\\\]|\\\\.){1,160}).*/\\2/")"
     [ -n "$t" ] && [ "$t" != "$l" ] && ex="${ex:+$ex,}\"$t\""
   done <<< "$(printf '%s\n' "$hits" | head -n 5)"
-  printf '{"ts":"%s","session_id":"%s","corrections":%s,"interrupts":%s,"refused":%s,"excerpts":[%s]}\n' \
-    "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(icm_json_str "$sid")" "$c" "$i" "$r" "$ex" >> "$ICM_STATE/friction.jsonl" 2>/dev/null
-  printf '%s\n' "$what" > "$ICM_STATE/improve-pending" 2>/dev/null
+  # The files this session wrote (Edit, Write, MultiEdit, NotebookEdit), relative to the project. A path
+  # outside the project is dropped: it would be a home path, and it says nothing about this project's rules.
+  # Paths compare as one spelling: lower case, Git Bash /c/... read as c:/... (same length, so the project
+  # prefix is cut from the original by its length).
+  _norm() { printf '%s' "$1" | sed -E 's#^/([a-zA-Z])/#\1:/#' | tr 'A-Z' 'a-z'; }
+  pn="$(_norm "$ICM_P")"
+  paths=""
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    f="$(printf '%s' "$f" | sed 's#\\\\#/#g')"   # a JSON-escaped Windows path: D:\\work\\x.py -> D:/work/x.py
+    case "$(_norm "$f")" in
+      "$pn"/*) f="${f:$((${#ICM_P} + 1))}" ;;
+      *) continue ;;
+    esac
+    case ",$paths," in *",\"$(icm_json_str "$f")\","*) continue ;; esac
+    paths="${paths:+$paths,}\"$(icm_json_str "$f")\""
+  done <<< "$(grep -oE "\"name\"$S:$S\"(Edit|Write|MultiEdit|NotebookEdit)\"$S,$S\"input\"$S:$S\\{$S\"(file_path|notebook_path)\"$S:$S\"([^\"\\\\]|\\\\.)*\"" "$tp" 2>/dev/null \
+                | sed -E "s/.*\"(file_path|notebook_path)\"$S:$S\"//; s/\"\$//" | head -n 50)"
+  printf '{"ts":"%s","session_id":"%s","corrections":%s,"interrupts":%s,"refused":%s,"excerpts":[%s],"paths":[%s]}\n' \
+    "$(now)" "$(icm_json_str "$sid")" "$c" "$i" "$r" "$ex" "$paths" >> "$ICM_STATE/friction.jsonl" 2>/dev/null
+  # Drafts: sessions recorded since the last /icm-improve run (ISO timestamps compare as strings).
+  last="$(head -n 1 "$ICM_STATE/improve-last-run" 2>/dev/null | tr -d '\r')"
+  d="$(sed -n 's/^{"ts":"\([^"]*\)".*/\1/p' "$ICM_STATE/friction.jsonl" 2>/dev/null | awk -v l="$last" '$0 > l' | grep -c '')"
+  printf '%s\n%s\n' "$what" "$d" > "$ICM_STATE/improve-pending" 2>/dev/null
   exit 0
 fi
 
-# Stop: once per session.
+# Stop (offer): once per session.
 seen="$ICM_STATE/improve-offered"
 [ -n "$sid" ] && [ -f "$seen" ] && grep -qxF "$sid" "$seen" && exit 0
 [ -n "$sid" ] && { printf '%s\n' "$sid" >> "$seen"; tail -n 200 "$seen" > "$seen.tmp" 2>/dev/null && mv -f "$seen.tmp" "$seen"; }
-if [ "$(icm_improve_mode)" = auto ]; then
-  reason="ICM improve (IMPROVE=auto): this session shows $what. Run /icm-improve on this session now: present its table of proposed fixes, then stop. Apply and commit nothing; the user picks. If no item generalises, say so in one line."
-  printf '{"decision":"block","reason":"%s"}\n' "$(icm_json_str "$reason")"
-else
-  msg="ICM: this session shows $what. /icm-improve turns them into proposed fixes to the rules or skills; nothing changes until you pick. (Once per session. icm vars IMPROVE=off mutes it.)"
-  printf '{"systemMessage":"%s"}\n' "$(icm_json_str "$msg")"
-fi
+msg="ICM: this session shows $what. /icm-improve turns them into proposed fixes to the rules or skills; nothing changes until you pick. (Once per session. icm vars IMPROVE=off mutes it.)"
+printf '{"systemMessage":"%s"}\n' "$(icm_json_str "$msg")"
 exit 0
