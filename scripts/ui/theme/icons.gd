@@ -82,11 +82,11 @@ static func tex(name: String, px := 20, col := UITheme.TEXT) -> Texture2D:
 	var hex := col.to_html(false)
 	var body: String = SHAPES.get(name, SHAPES.dot).replace("FILL", "#" + hex)
 	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#%s" stroke-opacity="%.3f" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">%s</svg>' % [hex, col.a, body]
-	var img := Image.new()
-	if img.load_svg_from_string(svg, px * oversample / 24.0) != OK:
-		img = Image.create(px, px, false, Image.FORMAT_RGBA8)
-	img.generate_mipmaps()
-	var t := ImageTexture.create_from_image(img)
+	var image := Image.new()
+	if image.load_svg_from_string(svg, px * oversample / 24.0) != OK:
+		image = Image.create(px, px, false, Image.FORMAT_RGBA8)
+	image.generate_mipmaps()
+	var t := ImageTexture.create_from_image(image)
 	t.set_size_override(Vector2i(px, px))
 	_cache[key] = t
 	return t

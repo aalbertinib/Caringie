@@ -16,25 +16,25 @@ func _init(m: Main) -> void:
 ## Fin de partie : vainqueur et raison, classement, moments clés, nouvelle partie.
 func fill() -> void:
 	main._clear(box)
-	var won: bool = main.g.winner == main.me
+	var won: bool = main.game.winner == main.acting_house
 	var head := Widgets.card(box, UITheme.GOLD)
-	head.add_child(Widgets.label(("Victoire ! " if won else "") + "%s monte sur le trône d'Almyr." % main.g.fname(main.g.winner), "TitleLabel", UITheme.GOLD_HI if won else main._fc(main.g.winner)))
+	head.add_child(Widgets.label(("Victoire ! " if won else "") + "%s monte sur le trône d'Almyr." % main.game.fname(main.game.winner), "TitleLabel", UITheme.GOLD_HI if won else main._fc(main.game.winner)))
 	if reason != "":
 		head.add_child(Widgets.label(reason, "BodyLabel"))
 	Widgets.section(box, "Classement")
 	house_table(box)
-	if not main.g.pr_hist.is_empty():
+	if not main.game.pr_hist.is_empty():
 		Widgets.section(box, "Prestige tour par tour")
 		var ch := PrestigeChart.new()
 		ch.series = []
-		for pid in main.g.order:
-			ch.series.append([main.g.pr_hist.get(pid, []), Look.col(pid), pid == main.me, main.g.fname(pid)])
+		for pid in main.game.order:
+			ch.series.append([main.game.pr_hist.get(pid, []), Look.col(pid), pid == main.acting_house, main.game.fname(pid)])
 		ch.custom_minimum_size = Vector2(0, 200)
 		ch.tooltip_text = "
-".join(main.g.order.map(func(pid): return "%s : %s" % [main.g.fname(pid), " · ".join(main.g.pr_hist.get(pid, []).map(func(x): return str(x)))]))
+".join(main.game.order.map(func(pid): return "%s : %s" % [main.game.fname(pid), " · ".join(main.game.pr_hist.get(pid, []).map(func(x): return str(x)))]))
 		box.add_child(ch)
 	Widgets.section(box, "Moments clés")
-	var keys: Array = main.g.logs.filter(func(l): return l.k in ["conquest", "end"] or (l.k in ["battle", "duel"] and main.g.fname(main.me) in l.m))
+	var keys: Array = main.game.logs.filter(func(l): return l.k in ["conquest", "end"] or (l.k in ["battle", "duel"] and main.game.fname(main.acting_house) in l.m))
 	keys = keys.slice(0, 14)
 	keys.reverse()
 	if keys.is_empty():
@@ -55,31 +55,31 @@ func fill() -> void:
 
 
 ## Tableau des maisons (Partie, fin de partie) : rang au Prestige, toi en or.
-func house_table(box: Node) -> void:
+func house_table(parent_box: Node) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 6
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 4)
-	box.add_child(grid)
+	parent_box.add_child(grid)
 	for h in [["Maison", ""], ["Prestige", "pr"], ["Capitales", "cap"], ["Pour gagner", "cap"], ["Compagnies", ""], ["Richesses", "r"]]:
 		var hl := Widgets.nowrap(Widgets.label(h[0], "SectionLabel"))
 		grid.add_child(main._hintify(hl, h[1]) if h[1] != "" else hl)
-	var ranked: Array = main.g.order.duplicate()
-	ranked.sort_custom(func(a, b): return main.g.players[a].pr > main.g.players[b].pr)
-	var top_pr: int = main.g.players[ranked[0]].pr if not ranked.is_empty() else 0
+	var ranked: Array = main.game.order.duplicate()
+	ranked.sort_custom(func(a, b): return main.game.players[a].pr > main.game.players[b].pr)
+	var top_pr: int = main.game.players[ranked[0]].pr if not ranked.is_empty() else 0
 	for pid in ranked:
-		var Q: Dictionary = main.g.players[pid]
-		var you: bool = pid == main.me
+		var Q: Dictionary = main.game.players[pid]
+		var you: bool = pid == main.acting_house
 		var first: bool = Q.pr == top_pr
-		var nm := Widgets.nowrap(Widgets.label(("▶ " if you else "") + main.g.fname(pid) + (" (vous)" if you else "") + ("  ★" if first else ""), "HeadingLabel" if you else "BodyLabel", main._fc(pid)))
+		var nm := Widgets.nowrap(Widgets.label(("▶ " if you else "") + main.game.fname(pid) + (" (vous)" if you else "") + ("  ★" if first else ""), "HeadingLabel" if you else "BodyLabel", main._fc(pid)))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if first:
 			nm.tooltip_text = "En tête au Prestige"
 		grid.add_child(nm)
-		var need: int = maxi(0, GameData.CAPITAL_MAJORITY - main.g.capitals_for_victory(pid))
-		var vals := [Q.pr, main.g.capitals_for_victory(pid), "%d capitale(s)" % need, main.g.own_units(pid).size(), "%d R" % Q.r]
+		var need: int = maxi(0, GameData.CAPITAL_MAJORITY - main.game.capitals_for_victory(pid))
+		var vals := [Q.pr, main.game.capitals_for_victory(pid), "%d capitale(s)" % need, main.game.own_units(pid).size(), "%d R" % Q.r]
 		for i in vals.size():
-			var col = UITheme.GOLD_HI if you else null
+			var col = Widgets.color_if(you, UITheme.GOLD_HI)
 			if i == 2 and need <= 2 and not you:
 				col = UITheme.DANGER   # proche de la victoire militaire
 			elif i == 0:

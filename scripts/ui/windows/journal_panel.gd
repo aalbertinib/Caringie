@@ -79,7 +79,7 @@ func build(parent: Control) -> void:
 func is_visible_entry(l: Dictionary) -> bool:
 	match filter:
 		"me":
-			return l.f == main.me or l.k == "turn" or l.m.contains(main.g.fname(main.me))
+			return l.f == main.acting_house or l.k == "turn" or l.m.contains(main.game.fname(main.acting_house))
 		"war":
 			return main.WAR_KINDS.has(l.k) or l.k == "turn"
 	return true
@@ -90,7 +90,7 @@ func fill() -> void:
 		return
 	shown = []
 	var lines := []
-	for l in main.g.logs:
+	for l in main.game.logs:
 		if shown.size() >= 120:
 			break
 		if not is_visible_entry(l):
@@ -102,7 +102,7 @@ func fill() -> void:
 			continue
 		var i := shown.size()
 		shown.append(l)
-		var c: Color = UITheme.TEXT if l.f == main.me else (main._fc(l.f) if l.f != "" else UITheme.MUTED)
+		var c: Color = UITheme.TEXT if l.f == main.acting_house else (main._fc(l.f) if l.f != "" else UITheme.MUTED)
 		var mark := "[color=%s]●[/color] " % main._hex(main.KIND_COL[l.k]) if main.KIND_COL.has(l.k) else ""
 		var more := " [color=%s]›[/color]" % main._hex(UITheme.FAINT) if l.d != "" else ""
 		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [main._hex(UITheme.FAINT), l.t, mark, main._hex(c), Icons.rich(str(l.m).replace("[", "[lb]"), 15), more]
@@ -116,7 +116,7 @@ func fill() -> void:
 	detail.visible = selected != null
 	if selected != null:
 		var d: String = selected.d if selected.d != "" else selected.m
-		var where := (" · %s" % main.g.provinces[selected.p].name) if selected.p >= 0 else ""
+		var where := (" · %s" % main.game.provinces[selected.p].name) if selected.p >= 0 else ""
 		detail_lbl.text = "Tour %d%s\n%s" % [selected.t, where, d]
 
 
@@ -125,7 +125,10 @@ func _on_meta(meta) -> void:
 	if i < 0 or i >= shown.size():
 		return
 	var l: Dictionary = shown[i]
-	selected = null if selected != null and selected == l else l
+	if selected != null and selected == l:
+		selected = null   # second clic : désélectionne
+	else:
+		selected = l
 	if selected != null and l.p >= 0:
 		main._select_prov(l.p, true)
 	else:

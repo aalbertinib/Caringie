@@ -6,6 +6,14 @@ extends RefCounted
 
 
 ## Libellé à variation de thème (BodyLabel, MutedLabel, HeadingLabel…), couleur facultative.
+## La couleur si la condition tient, sinon rien (null : la couleur du thème), pour le
+## dernier argument de label().
+static func color_if(condition: bool, col: Color) -> Variant:
+	if condition:
+		return col
+	return null
+
+
 static func label(t: String, variation := "BodyLabel", col = null) -> Label:
 	var l := Label.new()
 	l.text = t

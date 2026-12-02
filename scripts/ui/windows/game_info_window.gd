@@ -27,13 +27,13 @@ func fill() -> void:
 	main.end_screen.house_table(box)
 
 	Widgets.section(box, "Quêtes")
-	if main.g.quests.filter(func(q): return not q.closed).is_empty():
+	if main.game.quests.filter(func(q): return not q.closed).is_empty():
 		box.add_child(Widgets.label("Aucune quête en cours. Une nouvelle tous les 3 tours.", "MutedLabel"))
-	for q in main.g.quests:
+	for q in main.game.quests:
 		if q.closed:
 			continue
 		if q.kind == "prov":
-			var b := Widgets.btn("%s · pour un %s · retirée T%d · réussie par : %s" % [main.g.provinces[q.prov].name, GameData.HERO_TYPES[q.req].n, q.ann + 4, ", ".join(q.done.map(func(x): return main.g.fname(x))) if not q.done.is_empty() else "personne"],
+			var b := Widgets.btn("%s · pour un %s · retirée T%d · réussie par : %s" % [main.game.provinces[q.prov].name, GameData.HERO_TYPES[q.req].n, q.ann + 4, ", ".join(q.done.map(func(x): return main.game.fname(x))) if not q.done.is_empty() else "personne"],
 				func(): main._close_pop(); main._select_prov(q.prov, true), "", "Voir sur la carte", "FlatButton")
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -45,15 +45,15 @@ func fill() -> void:
 	Widgets.section(box, "Événements")
 	for t in GameData.EVENTS:
 		var e: Array = GameData.EVENTS[t]
-		var past: bool = main.g.turn > t
+		var past: bool = main.game.turn > t
 		box.add_child(Widgets.label("Tour %d · %s%s" % [t, e[0], " (passé)" if past else ""], "MutedLabel" if past else "BodyLabel"))
 
 	Widgets.section(box, "Bataille")
 	box.add_child(Widgets.label("D10 + (Attaque − Défense). 2 : l'attaquant perd 1 compagnie et recule · 3–4 : il recule · 5–6 : statu quo · 7–8 : le défenseur recule · 9 : repli imposé · 10 : le défenseur perd 1 compagnie et recule. Héros présent +2 (Stratège +3). Toutes les compagnies engagées sont désorganisées ; désorganisée + défaite = détruite.", "MutedLabel"))
 	Widgets.section(box, "Carte")
 	var legend := []
-	for f in main.g.order + ["danebois", "hautecime", "lanceau", "carmes", "lucerne", "seurin", "curie"]:
-		legend.append("%s : %s" % [main.g.fname(f), Look.EMBLEM_NAMES[Look.EMBLEM[f]]])
+	for f in main.game.order + ["danebois", "hautecime", "lanceau", "carmes", "lucerne", "seurin", "curie"]:
+		legend.append("%s : %s" % [main.game.fname(f), Look.EMBLEM_NAMES[Look.EMBLEM[f]]])
 	box.add_child(Widgets.label("Repères : " + " · ".join(legend), "MutedLabel"))
 	box.add_child(Widgets.label("Hachures = province disputée (des ennemis du propriétaire y sont). Grand disque = capitale. Pastille colorée = compagnies (* = désorganisées ; point vert = peut encore marcher). Figurine sur disque = héros. Anneau doré = quête, violet = Éther. Montagnes : pas de passage. La carte est provisoire : l'aide de jeu ne contient pas le plateau.", "MutedLabel"))
 	Widgets.section(box, "Commandes")

@@ -43,13 +43,13 @@ func build(parent: Node) -> void:
 	v.add_child(off)
 	var rc := ConfigFile.new()
 	if rc.load(main.reconnect.file) == OK and rc.get_value("last", "key", "") != "":
-		var rr := HBoxContainer.new()
+		var reconnect_row := HBoxContainer.new()
 		var rl := Widgets.label("Partie en ligne en cours", "BodyLabel", UITheme.GOLD_HI)
 		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rr.add_child(rl)
-		rr.add_child(Widgets.btn("Reconnecter", main.reconnect.reconnect, "", "Reprendre votre place dans la partie, si l'hôte est toujours en ligne", "PrimaryButton"))
-		rr.add_child(Widgets.btn("Oublier", func(): main.reconnect.stop(); DirAccess.remove_absolute(ProjectSettings.globalize_path(main.reconnect.file)); main.net_msg = ""; rr.queue_free(); main.setup.check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
-		off.add_child(rr)
+		reconnect_row.add_child(rl)
+		reconnect_row.add_child(Widgets.btn("Reconnecter", main.reconnect.reconnect, "", "Reprendre votre place dans la partie, si l'hôte est toujours en ligne", "PrimaryButton"))
+		reconnect_row.add_child(Widgets.btn("Oublier", func(): main.reconnect.stop(); DirAccess.remove_absolute(ProjectSettings.globalize_path(main.reconnect.file)); main.net_msg = ""; reconnect_row.queue_free(); main.setup.check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
+		off.add_child(reconnect_row)
 	var intro := Widgets.label("Un joueur héberge la partie sur son ordinateur ; les autres la rejoignent avec son lien d'invitation. Dans le salon, chacun prend une maison libre, l'hôte comme les autres ; celles qui restent libres sont jouées par l'ordinateur.", "MutedLabel")
 	intro.custom_minimum_size = Vector2(400, 0)
 	off.add_child(intro)
@@ -384,7 +384,7 @@ func _fill_seats() -> void:
 			else:
 				st = "pas prêt"
 			var heroes_ok: bool = not main.net.resume.is_empty() or p.get("heroes", []).size() == 2
-			var sl := Widgets.nowrap(Widgets.label(st if heroes_ok else "choisit ses héros…", "MutedLabel", UITheme.SUCCESS if st == "prêt ✓" else null))
+			var sl := Widgets.nowrap(Widgets.label(st if heroes_ok else "choisit ses héros…", "MutedLabel", Widgets.color_if(st == "prêt ✓", UITheme.SUCCESS)))
 			r.add_child(sl)
 			if mine:
 				r.add_child(Widgets.btn("Rendre", func(): main.setup.house_btns[f].button_pressed = false, "", "Laisser cette maison libre (vous restez dans le salon)", "FlatButton"))
@@ -488,7 +488,7 @@ func _lobby_roster(box: Node) -> void:
 		role.append(GameData.FACTIONS[house].n if house != "" else ("sans maison" if not p.get("mj", false) else ""))
 		role = role.filter(func(x): return x != "")
 		var ready: bool = id == 1 or p.get("ready", false)
-		var sub := Widgets.nowrap(Widgets.label(" · ".join(role) + (" · prêt ✓" if ready and id != 1 else ("" if id == 1 else " · pas prêt")), "MutedLabel", UITheme.SUCCESS if ready and id != 1 else null))
+		var sub := Widgets.nowrap(Widgets.label(" · ".join(role) + (" · prêt ✓" if ready and id != 1 else ("" if id == 1 else " · pas prêt")), "MutedLabel", Widgets.color_if(ready and id != 1, UITheme.SUCCESS)))
 		sub.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		v.add_child(sub)
 		chip.tooltip_text = "%s%s\n%s" % [nm, " (vous)" if you else "", " · ".join(role)]

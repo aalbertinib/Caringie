@@ -62,7 +62,7 @@ func _step(gen: int, delay: float) -> void:
 		return
 	var n := AUTO_TRIES - tries_left + 1
 	main.net_msg = "Connexion perdue. Reconnexion automatique dans %d s (essai %d)… « Oublier » l'arrête." % [int(delay), n]
-	if main.g == null:
+	if main.game == null:
 		main.setup.check()
 	await main.get_tree().create_timer(delay).timeout
 	if gen != _gen or tries_left <= 0 or main.net.is_online():
@@ -84,7 +84,7 @@ func try_at_launch() -> void:
 	# rejointe, file), et seulement si son hôte répond encore
 	if not await main.net.probe(str(rc.get_value("last", "addr", ""))):
 		return   # hôte parti : rien à proposer ; on redemandera s'il revient d'ici là
-	if not main.is_inside_tree() or main.g != null or main.net.is_online() or not FileAccess.file_exists(file):
+	if not main.is_inside_tree() or main.game != null or main.net.is_online() or not FileAccess.file_exists(file):
 		return   # entre-temps : une partie lancée, un salon rejoint, ou le lien oublié
 	rc.set_value("last", "asked", true)   # proposée : pas une deuxième fois au prochain lancement
 	rc.save(file)
@@ -95,7 +95,7 @@ func try_at_launch() -> void:
 	var l := Widgets.label("Vous avez quitté une partie en ligne il y a %s ; son hôte est toujours en ligne. Reprendre votre place (même maison, même état de la partie) ?\n\nCette question ne revient pas ; le bouton « Reconnecter » reste dans le cadre « Jouer en ligne »." % _ago(age))
 	l.custom_minimum_size = Vector2(440, 0)
 	d.add_child(l)
-	main.ov_root.add_child(d)
+	main.overlay_root.add_child(d)
 	d.confirmed.connect(func():
 		d.queue_free()
 		stop()
@@ -109,7 +109,9 @@ func _ago(s: int) -> String:
 	if s < 60:
 		return "moins d'une minute"
 	if s < 3600:
+		@warning_ignore("integer_division")
 		return "%d min" % (s / 60)
+	@warning_ignore("integer_division")
 	return "%d h %02d" % [s / 3600, (s % 3600) / 60]
 
 

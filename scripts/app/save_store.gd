@@ -32,13 +32,13 @@ func _rows() -> Array:
 				"over": false, "bad": true, "current": false, "solo_reason": "", "host_reason": "", "d": d})
 			continue
 		var over: bool = d.state.get("over", false)
-		var current: bool = main.g != null and d.id == main.game_id
+		var current: bool = main.game != null and d.id == main.game_id
 		var solo := ""
 		var host := ""
 		if current:
 			solo = "C'est la partie en cours."
 			host = solo
-		elif main.g == null and main.net.is_online():
+		elif main.game == null and main.net.is_online():
 			host = "Quittez d'abord le salon en ligne."
 			if main.net.role == "client":
 				solo = host
@@ -53,7 +53,7 @@ func _rows() -> Array:
 ## Reprendre depuis la fenêtre : en pleine partie, on la quitte d'abord (enregistrée).
 func load_from_menu(d: Dictionary, how: String) -> void:
 	main.saves_menu.close()
-	if main.g == null:
+	if main.game == null:
 		resume(d, how)
 		return
 	main._pending_load = {"d": d, "how": how}
@@ -86,30 +86,30 @@ func delete_files(files: Array) -> void:
 		main._snack("%d sauvegarde%s supprimée%s." % [n, "s" if n > 1 else "", "s" if n > 1 else ""], "ok")
 	if main.saves_menu.is_open():
 		main.saves_menu.refresh(_rows())
-	if main.g == null:
+	if main.game == null:
 		main.lobby_card.fill_saves()
 		main.setup.check()
 
 
 ## Seul ou hôte : à chaque nouveau tour.
 func autosave() -> void:
-	if main.net.role == "client" or main.g == null or main.g.over or main.g.turn == saved_turn or main.game_id == "":
+	if main.net.role == "client" or main.game == null or main.game.over or main.game.turn == saved_turn or main.game_id == "":
 		return
 	var targs := OS.get_cmdline_user_args()
 	if "--shot" in targs or "--shot-sizes" in targs:   # captures d'écran : pas de sauvegarde dans la liste du joueur
 		return
-	saved_turn = main.g.turn
+	saved_turn = main.game.turn
 	save_game()
 
 
 ## Enregistre la partie ; en ligne, chaque joueur en reçoit une copie.
 func save_game() -> String:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
-	var st: Dictionary = main.g.to_state()
+	var st: Dictionary = main.game.to_state()
 	st.popups = []
-	var d := {"v": 1, "id": main.game_id, "at": Time.get_datetime_string_from_system(false, true), "turn": main.g.turn,
-		"state": st, "seed": main.g.rng.seed, "rng": main.g.rng.state, "sets": Look.sets.duplicate(),
-		"genders": Look.genders.duplicate(), "ctrl": main.ctrl.duplicate(),
+	var d := {"v": 1, "id": main.game_id, "at": Time.get_datetime_string_from_system(false, true), "turn": main.game.turn,
+		"state": st, "seed": main.game.rng.seed, "rng": main.game.rng.state, "sets": Look.sets.duplicate(),
+		"genders": Look.genders.duplicate(), "ctrl": main.house_control.duplicate(),
 		"names": main.seat_names.duplicate(), "mj": main.mj_name, "online": main.net.role == "host" and main.net.in_game,
 		"version": Version.current(), "sum": summary()}
 	var file := main.game_id + ".save"
@@ -127,9 +127,9 @@ func save_game() -> String:
 ## la partie) : par maison, Prestige, Richesses, capitales et compagnies.
 func summary() -> Dictionary:
 	var out := {}
-	for pid in main.g.order:
-		var P: Dictionary = main.g.players[pid]
-		out[pid] = {"pr": P.pr, "r": P.r, "caps": main.g.owned_capitals(pid).size(), "units": main.g.own_units(pid).size()}
+	for pid in main.game.order:
+		var P: Dictionary = main.game.players[pid]
+		out[pid] = {"pr": P.pr, "r": P.r, "caps": main.game.owned_capitals(pid).size(), "units": main.game.own_units(pid).size()}
 	return out
 
 
@@ -158,7 +158,7 @@ func read_file(file: String) -> Dictionary:
 	if not (d is Dictionary and d.get("state") is Dictionary and d.has("id") and d.get("turn") is int
 			and d.get("ctrl") is Dictionary and d.get("at") is String and d.state.get("order") is Array):
 		return {}
-	var known := func(f): return f is String and GameData.FACTIONS.has(f)
+	var known := func(fac): return fac is String and GameData.FACTIONS.has(fac)
 	if not (Array(d.state.order).all(known) and d.ctrl.keys().all(known)):
 		return {}
 	return d

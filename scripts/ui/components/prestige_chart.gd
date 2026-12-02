@@ -26,6 +26,7 @@ func _draw() -> void:
 		var y := pad.y + h - h * val / float(top)
 		draw_line(Vector2(pad.x, y), Vector2(pad.x + w, y), Color(UITheme.BORDER, 0.6), 1.0)
 		draw_string(font, Vector2(0, y + 5), str(val), HORIZONTAL_ALIGNMENT_RIGHT, pad.x - 6, 12, UITheme.FAINT)
+	@warning_ignore("integer_division")
 	for t in range(0, n, maxi(1, n / 10)):   # tours sur l'axe du bas
 		var x := pad.x + w * t / float(n - 1)
 		# point t : Prestige au début du tour t + 1 ; le dernier : à la fin de la partie

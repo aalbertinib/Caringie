@@ -89,20 +89,20 @@ func _exit_tree() -> void:
 	_streams.clear()
 
 ## Joue un son (nom de MIX). pitch : 1 = hauteur normale.
-func play(name: String, pitch := 1.0) -> void:
-	if _off or sound_volume <= 0.001 or not MIX.has(name):
+func play(sound_name: String, pitch := 1.0) -> void:
+	if _off or sound_volume <= 0.001 or not MIX.has(sound_name):
 		return
 	var now := Time.get_ticks_msec()
-	if now - int(_last.get(name, -100000)) < int(MIX[name][1]):
+	if now - int(_last.get(sound_name, -100000)) < int(MIX[sound_name][1]):
 		return
-	_last[name] = now
-	if not _streams.has(name):
-		_streams[name] = _make(name)
+	_last[sound_name] = now
+	if not _streams.has(sound_name):
+		_streams[sound_name] = _make(sound_name)
 	var p: AudioStreamPlayer = _players[_next]
 	_next = (_next + 1) % VOICES
-	p.stream = _streams[name]
+	p.stream = _streams[sound_name]
 	p.pitch_scale = pitch
-	p.volume_db = linear_to_db(sound_volume) + float(MIX[name][0])
+	p.volume_db = linear_to_db(sound_volume) + float(MIX[sound_name][0])
 	p.play()
 
 ## Voix enregistrée (assets/sounds, les seuls sons en fichier) : son propre lecteur,
@@ -174,9 +174,9 @@ func _noise(b: PackedFloat32Array, at: float, dur: float, amp: float, k: float, 
 		b[j] += y * amp * exp(-k * t)
 
 
-func _make(name: String) -> AudioStreamWAV:
+func _make(sound_name: String) -> AudioStreamWAV:
 	var b: PackedFloat32Array
-	match name:
+	match sound_name:
 		"hover":
 			b = _buf(0.04)
 			_note(b, 0, 0.04, 2300, 2200, 0.5, 120)
@@ -238,7 +238,7 @@ func _make(name: String) -> AudioStreamWAV:
 			var fan := [523.3, 659.3, 784.0, 1046.5]
 			for i in fan.size():
 				var long := i == fan.size() - 1
-				_note(b, i * 0.16, 0.9 if long else 0.2, fan[i], fan[i], 0.4, 2.5 if long else 9, [[1.0, 1.0], [2.0, 0.35], [3.0, 0.15]], 0.01, "tri")
+				_note(b, i * 0.16, 0.9 if long else 0.2, fan[i], fan[i], 0.4, 2.5 if long else 9.0, [[1.0, 1.0], [2.0, 0.35], [3.0, 0.15]], 0.01, "tri")
 		"defeat":
 			b = _buf(1.5)
 			var dn := [392.0, 311.1, 261.6]

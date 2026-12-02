@@ -21,11 +21,11 @@ func _run() -> void:
 	m.ai_fast = true
 	await m._start_game()
 	for i in 12:
-		AI.play_turn(m.g, m.me)
+		AI.play_turn(m.game, m.acting_house)
 		m.ai_fast = true
 		await m._end_turn(true)
-	m.dlg.hide()
-	m.g.popups.clear()
+	m.popup_dlg.hide()
+	m.game.popups.clear()
 	await process_frame
 	var n := 30
 	var t0 := Time.get_ticks_usec()

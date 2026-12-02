@@ -52,15 +52,15 @@ func send_pick() -> void:
 
 ## Envoie l'état à chaque client s'il a changé, avec les messages qui le concernent.
 func push(force := false) -> void:
-	if main.net.role != "host" or not main.net.in_game or main.g == null:
+	if main.net.role != "host" or not main.net.in_game or main.game == null:
 		return
 	force = force or force_push
 	force_push = false
-	var s: Dictionary = main.g.to_state()
+	var s: Dictionary = main.game.to_state()
 	s.erase("popups")
 	s["ai_running"] = main.ai_running
 	s["flash"] = main.map.flash if main.map else {}
-	s["ctrl"] = main.ctrl
+	s["ctrl"] = main.house_control
 	s["paused"] = main.paused
 	s["waiting"] = main.waiting
 	s["lead"] = main.lead_peer
@@ -72,14 +72,14 @@ func push(force := false) -> void:
 			var pid: String = e.get("house", "")
 			var all: bool = e.get("mj", false)
 			var lead: bool = id == main.lead_peer
-			out[id] = main.g.popups.filter(func(p): return all or Game.popup_for(p, pid) or (lead and main._to_mj(p)))
-	main.g.popups = main.g.popups.filter(main._popup_mine)
+			out[id] = main.game.popups.filter(func(p): return all or Game.popup_for(p, pid) or (lead and main._to_mj(p)))
+	main.game.popups = main.game.popups.filter(main._popup_mine)
 	var any_pop: bool = out.values().any(func(a): return not a.is_empty())
 	if not force and not any_pop and raw == _last_sent:
 		return
 	_last_sent = raw
 	var all_logs: Array = s.logs
-	var owners: Array = main.g.provinces.map(func(p): return p.owner)
+	var owners: Array = main.game.provinces.map(func(p): return p.owner)
 	for id in out:
 		var c := s.duplicate()   # superficielle : seules les clés propres au client changent
 		c["popups"] = out[id]
@@ -88,7 +88,7 @@ func push(force := false) -> void:
 		# positions, voisins fixés par _build_map), et le journal (les 3/4 de l'état) par ses
 		# entrées nouvelles. Tout l'état la première fois, après un "resync" ou un grand saut.
 		var base: int = _logs_sent.get(id, -1)
-		var add: int = main.g.log_seq - base
+		var add: int = main.game.log_seq - base
 		if base >= 0:
 			c.erase("provinces")
 			c.erase("regions")
@@ -97,22 +97,22 @@ func push(force := false) -> void:
 			c.erase("logs")
 			c["logs_add"] = all_logs.slice(0, add)
 			c["logs_from"] = base
-		c["logs_seq"] = main.g.log_seq
-		_logs_sent[id] = main.g.log_seq
+		c["logs_seq"] = main.game.log_seq
+		_logs_sent[id] = main.game.log_seq
 		main.net.send_state(id, c)
 
 ## Hôte : un client demande un ordre (ou une commande de MJ). Refusé si ce n'est pas
 ## à lui de jouer, en pause, ou mal formé ; l'état repart dans tous les cas (le client l'attend).
 func on_act(peer: int, method: String, args: Array) -> void:
-	if main.g == null:
+	if main.game == null:
 		return
 	if method == "resync":   # journal du client désaccordé : tout le journal au prochain envoi
 		_logs_sent.erase(peer)
 		push(true)
 		return
 	if method == "dice":   # table des dés : seul le joueur d'une maison lance son dé, tiré ici, renvoyé à tous par l'état
-		if args.size() == 1 and args[0] is String and main.net.lobby.get(peer, {}).get("house", "") == args[0] and main.g.order_roll_reason(args[0]) == "":
-			main.g.order_roll(args[0])
+		if args.size() == 1 and args[0] is String and main.net.lobby.get(peer, {}).get("house", "") == args[0] and main.game.order_roll_reason(args[0]) == "":
+			main.game.order_roll(args[0])
 			push()
 		return
 	if method == "dice_done":
@@ -128,18 +128,18 @@ func on_act(peer: int, method: String, args: Array) -> void:
 		if mj:
 			await main.mj_panel.apply(method, args)
 	else:
-		var pid: String = main.g.cur_pid()
-		var c: String = main.ctrl.get(pid, "")
+		var pid: String = main.game.cur_pid()
+		var c: String = main.house_control.get(pid, "")
 		var mine: bool = (c == "player" and e.get("house", "") == pid) or (c == "mj" and peer == main.lead_peer)
-		var ok: bool = mine and not main.g.over and not main.ai_running and not main._halted() and _args_ok(method, args)
+		var ok: bool = mine and not main.game.over and not main.ai_running and not main._halted() and _args_ok(method, args)
 		if ok and method == "end_turn":
-			main.g.end_turn()
+			main.game.end_turn()
 			await main._run_ai()
 		elif ok and method == "close_orders":
-			main.g.close_orders()
+			main.game.close_orders()
 		elif ok:
-			main.g.callv(method, [pid] + args)
-	if main.g != null:
+			main.game.callv(method, [pid] + args)
+	if main.game != null:
 		force_push = true   # _refresh envoie l'état (une seule mise en octets)
 		main._refresh()
 
@@ -159,7 +159,7 @@ func _args_ok(method: String, args: Array) -> bool:
 		if fits:
 			break
 	if fits and method == "ether":
-		fits = args[1] == "r" or (main.g.allies.has(args[1]) and main.g.kind(args[1]) == "neutral")
+		fits = args[1] == "r" or (main.game.allies.has(args[1]) and main.game.kind(args[1]) == "neutral")
 	return fits
 
 ## Client : la partie commence, avec l'état initial de l'hôte.
@@ -169,16 +169,16 @@ func on_started(cfg: Dictionary) -> void:
 	main.net_msg = ""
 	main.net.rejoin_key = ""
 	main.is_mj = e.get("mj", false)
-	main.ctrl = cfg.get("ctrl", {})
+	main.house_control = cfg.get("ctrl", {})
 	main.game_id = cfg.get("id", "")
 	main.paused = false
 	Look.reset()
 	Look.sets = Dictionary(cfg.get("sets", Look.DEFAULT)).duplicate()
 	Look.genders = Dictionary(cfg.get("genders", {})).duplicate()
-	main.g = Game.new()
-	main.g.load_state(cfg.get("state", {}))
-	main.home = e.get("house", "")
-	main.me = main.home if main.home != "" else main.g.order[0]
+	main.game = Game.new()
+	main.game.load_state(cfg.get("state", {}))
+	main.player_house = e.get("house", "")
+	main.acting_house = main.player_house if main.player_house != "" else main.game.order[0]
 	main.lead_peer = cfg.get("lead", 1)
 	main._last_cur = ""
 	main.waiting = {}
@@ -194,21 +194,21 @@ func on_started(cfg: Dictionary) -> void:
 		return
 	if main.net.role == "client":
 		main.net.send_act("dice_done", [])   # l'hôte attend chaque table fermée avant de jouer
-	if main.g != null and main.g.turn <= 1:
+	if main.game != null and main.game.turn <= 1:
 		main._offer_tutorial()
 
 ## Client : nouvel état de l'hôte. Les messages reçus s'ajoutent à ceux pas encore montrés.
 func on_state(s: Dictionary) -> void:
-	if main.g == null or main.net.role != "client":
+	if main.game == null or main.net.role != "client":
 		return
 	waiting_host = s.get("ack", 0) < sent_count
-	var keep: Array = main.g.popups
+	var keep: Array = main.game.popups
 	var add = s.get("logs_add")
 	if add is Array:   # entrées nouvelles du journal, sur celui déjà reçu
 		if int(s.get("logs_from", -2)) == log_seq:
-			main.g.logs = add + main.g.logs
-			if main.g.logs.size() > Game.LOG_MAX:
-				main.g.logs.resize(Game.LOG_MAX)
+			main.game.logs = add + main.game.logs
+			if main.game.logs.size() > Game.LOG_MAX:
+				main.game.logs.resize(Game.LOG_MAX)
 			log_seq = int(s.get("logs_seq", -1))
 		elif not _resync:   # un envoi manqué : demander tout le journal
 			_resync = true
@@ -218,22 +218,22 @@ func on_state(s: Dictionary) -> void:
 		_resync = false
 	var owners = s.get("owners")
 	if owners is Array:   # carte connue : seuls les propriétaires changent
-		if owners.size() == main.g.provinces.size() and owners.all(func(o): return o is String):
+		if owners.size() == main.game.provinces.size() and owners.all(func(o): return o is String):
 			for i in owners.size():
-				main.g.provinces[i].owner = owners[i]
+				main.game.provinces[i].owner = owners[i]
 		elif not _resync:
 			_resync = true
 			main.net.send_act("resync", [])
-	main.g.load_state(s)
-	main.g.popups = keep + s.get("popups", [])
+	main.game.load_state(s)
+	main.game.popups = keep + s.get("popups", [])
 	main.ai_running = s.get("ai_running", false)
-	main.ctrl = s.get("ctrl", main.ctrl)
+	main.house_control = s.get("ctrl", main.house_control)
 	main.paused = s.get("paused", false)
 	main.waiting = s.get("waiting", {})
 	main.lead_peer = s.get("lead", main.lead_peer)
 	if main.map:
 		main.map.flash = s.get("flash", {})
-	if main.g.over:
+	if main.game.over:
 		main.reconnect.forget()
 	if not main._my_turn() and main.mode != "mj_place":
 		main.mode = ""
@@ -242,7 +242,7 @@ func on_state(s: Dictionary) -> void:
 ## Hôte : un joueur (ou le MJ) est parti en cours de partie. Sa maison passe à
 ## l'ordinateur ; si c'était le MJ, l'hôte devient le meneur et garde ses maisons « MJ ».
 func on_peer_lost(peer: int, e: Dictionary) -> void:
-	if main.g == null:
+	if main.game == null:
 		return
 	var who: String = e.get("name", "") if e.get("name", "") != "" else ("Le maître du jeu" if e.get("mj", false) else "Le joueur")
 	var t := "%s s'est déconnecté." % who
@@ -250,15 +250,15 @@ func on_peer_lost(peer: int, e: Dictionary) -> void:
 		main.lead_peer = 1
 		main.paused = false
 		main._last_cur = ""
-		if main.ctrl.values().has("mj"):
+		if main.house_control.values().has("mj"):
 			t += " L'hôte joue désormais les maisons du maître du jeu."
 	var pid: String = e.get("house", "")
-	if pid != "" and main.ctrl.get(pid, "") == "player":
+	if pid != "" and main.house_control.get(pid, "") == "player":
 		main.away[pid] = true
 		main.waiting[pid] = who
-		t += " Partie suspendue : %s attend son retour ou confie la maison %s." % ["le maître du jeu" if main.net.mj_peer() != 0 else "l'hôte", main.g.fname(pid)]
-	main.g.log_msg(t, "", -1, "mj")
-	main.g.popup("Joueur déconnecté", t, "info")
+		t += " Partie suspendue : %s attend son retour ou confie la maison %s." % ["le maître du jeu" if main.net.mj_peer() != 0 else "l'hôte", main.game.fname(pid)]
+	main.game.log_msg(t, "", -1, "mj")
+	main.game.popup("Joueur déconnecté", t, "info")
 	if not main.ai_running and not main._halted():
 		await main._run_ai()
 	main._refresh()
@@ -267,7 +267,7 @@ func on_peer_lost(peer: int, e: Dictionary) -> void:
 ## à l'ordinateur, au meneur ou laissée inactive), la partie reprend s'il était attendu,
 ## et le MJ redevient le meneur.
 func on_peer_back(peer: int, e: Dictionary) -> void:
-	if main.g == null:
+	if main.game == null:
 		return
 	var who: String = e.get("name", "") if e.get("name", "") != "" else ("Le maître du jeu" if e.get("mj", false) else "Un joueur")
 	var t := "%s revient dans la partie." % who
@@ -275,15 +275,15 @@ func on_peer_back(peer: int, e: Dictionary) -> void:
 	if pid != "" and main.away.has(pid):
 		main.away.erase(pid)
 		main.waiting.erase(pid)
-		main.ctrl[pid] = "player"
-		main.g.humans[pid] = true
-		t += " Il reprend la maison %s." % main.g.fname(pid)
+		main.house_control[pid] = "player"
+		main.game.humans[pid] = true
+		t += " Il reprend la maison %s." % main.game.fname(pid)
 	if e.get("mj", false):
 		main.lead_peer = peer
 		main._last_cur = ""
-	main.g.log_msg(t, pid, -1, "mj")
-	main.g.popup("Retour", t, "info")
-	main.net.send_rejoin(peer, {"state": main.g.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": main.ctrl,
+	main.game.log_msg(t, pid, -1, "mj")
+	main.game.popup("Retour", t, "info")
+	main.net.send_rejoin(peer, {"state": main.game.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": main.house_control,
 		"id": main.game_id, "lead": main.lead_peer, "you": e})
 	force_push = true
 	main._refresh()

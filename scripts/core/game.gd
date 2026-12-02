@@ -383,8 +383,8 @@ func log_msg(m: String, who: String = "", p := -1, k := "", d := "") -> void:
 ## kind : "event", "end", "quest", "conquest", "battle", "duel", "influence".
 ## prov : province concernée (-1 si aucune).
 ## to : maisons à qui le message s'adresse ([] : tous les joueurs humains).
-func popup(title: String, text: String, kind := "info", prov := -1, to: Array = []) -> void:
-	popups.append({"title": title, "text": text, "kind": kind, "prov": prov, "to": to})
+func popup(title: String, text: String, popup_kind := "info", prov := -1, to: Array = []) -> void:
+	popups.append({"title": title, "text": text, "kind": popup_kind, "prov": prov, "to": to})
 
 
 func involves_human(a: String, b: String = "") -> bool:
@@ -648,6 +648,7 @@ func _quest_pool() -> Array:
 
 
 func _new_quest() -> void:
+	@warning_ignore("integer_division")
 	var q := {"ann": turn, "closed": false, "done": [], "kind": "prov" if (turn / 3) % 2 == 1 else "duel", "prov": -1, "req": ""}
 	if q.kind == "prov":
 		var pool := _quest_pool()
@@ -669,7 +670,7 @@ func _event_routiers() -> void:
 	for i in seats.size():
 		var target: String = seats[(i + 1) % seats.size()]
 		var reg: Dictionary = regions[provinces[capital_of(target)].region]
-		var free: Array = reg.provs.filter(func(p): return not provinces[p].capital and units_in(p).is_empty())
+		var free: Array = reg.provs.filter(func(prov): return not provinces[prov].capital and units_in(prov).is_empty())
 		if free.is_empty():
 			continue
 		var p: int = free[rng.randi_range(0, free.size() - 1)]
@@ -1341,20 +1342,20 @@ func hero_cost(pid: String, hid: int) -> String:
 const HERO_ONCE := {"influence": "Influence", "duel": "duel", "quest": "quête", "ether": "Éther"}
 
 
-func hero_once_reason(hid: int, kind: String) -> String:
+func hero_once_reason(hid: int, once_kind: String) -> String:
 	var h := hero(hid)
-	if h.is_empty() or not kind in h.get("did", []):
+	if h.is_empty() or not once_kind in h.get("did", []):
 		return ""
-	return "%s a déjà fait son action « %s » ce tour (une fois par héros ; seuls les déplacements se répètent)." % [h.name, HERO_ONCE[kind]]
+	return "%s a déjà fait son action « %s » ce tour (une fois par héros ; seuls les déplacements se répètent)." % [h.name, HERO_ONCE[once_kind]]
 
 
-func _hero_did(hid: int, kind: String) -> void:
+func _hero_did(hid: int, once_kind: String) -> void:
 	var h := hero(hid)
 	if h.is_empty():
 		return
 	if not h.has("did"):
 		h["did"] = []
-	h.did.append(kind)
+	h.did.append(once_kind)
 
 
 ## Active le héros si sa prochaine action le demande (après son *_reason()).

@@ -140,7 +140,7 @@ func host(port: int, resume_info := {}, fixed_token := "") -> String:
 const RELAY_FILE := "user://relay.cfg"
 
 
-static func relay_addr() -> String:
+static func relay_host_port() -> String:
 	var a := _arg("--relay=")
 	if a != "":
 		return a
@@ -195,7 +195,7 @@ static func _arg(prefix: String) -> String:
 ## Hôte : prend une place sur le relais (s'il y en a un) ; le lien la gagne quand elle arrive.
 func _relay_connect() -> void:
 	var peer := multiplayer.multiplayer_peer as Relay.HostPeer
-	var ra := relay_addr()
+	var ra := relay_host_port()
 	if peer == null or ra == "":
 		_relay_state = ""
 		return
@@ -323,9 +323,9 @@ static func encode_code(raw: String) -> String:
 	var b := PackedByteArray()
 	var addr := raw.get_slice("/", 0)
 	var tk := raw.substr(addr.length() + 1)
-	var host := addr.substr(0, addr.rfind(":")) if addr.count(":") == 1 else ""
+	var host_part := addr.substr(0, addr.rfind(":")) if addr.count(":") == 1 else ""
 	var port := addr.substr(addr.rfind(":") + 1).to_int() if addr.count(":") == 1 else 0
-	var parts := host.split(".")
+	var parts := host_part.split(".")
 	var v4 := parts.size() == 4 and Array(parts).all(func(x): return x.is_valid_int() and x.to_int() >= 0 and x.to_int() <= 255)
 	if v4 and port > 0 and port <= 65535 and tk.length() % 2 == 0 and tk.is_valid_hex_number() and tk.length() <= 64:
 		b.append(1)
@@ -417,12 +417,12 @@ static func _enc2(raw: String) -> PackedByteArray:
 		a = a.strip_edges()
 		if a.begins_with("~"):
 			var at := a.find("@")
-			var hp := Relay.Wire.parse_addr(a.substr(at + 1), Relay.DEFAULT_PORT) if at > 0 else []
+			var relay_target := Relay.Wire.parse_addr(a.substr(at + 1), Relay.DEFAULT_PORT) if at > 0 else []
 			var room := a.substr(1, at - 1) if at > 0 else ""
-			if hp.is_empty() or not Relay.Wire.room_ok(room):
+			if relay_target.is_empty() or not Relay.Wire.room_ok(room):
 				return PackedByteArray()
 			var packed := _room_pack(room)
-			var dflt := _default_relay() != "" and Relay.Wire.join_addr(hp[0], hp[1]) == _default_relay()
+			var dflt := _default_relay() != "" and Relay.Wire.join_addr(relay_target[0], relay_target[1]) == _default_relay()
 			b.append(0x30 | (0 if not packed.is_empty() else 1) | (0 if dflt else 2))
 			if not packed.is_empty():
 				b.append_array(packed)
@@ -430,7 +430,7 @@ static func _enc2(raw: String) -> PackedByteArray:
 				b.append(room.length())
 				b.append_array(room.to_ascii_buffer())
 			if not dflt:
-				var rr := _host_rec(hp[0], hp[1], Relay.DEFAULT_PORT)
+				var rr := _host_rec(relay_target[0], relay_target[1], Relay.DEFAULT_PORT)
 				if rr.is_empty():
 					return PackedByteArray()
 				b.append_array(rr)
@@ -1091,7 +1091,7 @@ func set_pick(pick: Dictionary) -> bool:
 
 static func _clean(p: Dictionary) -> Dictionary:
 	var nm := str(p.get("name", "")).strip_edges().left(20)
-	var ready: bool = p.get("ready", false) == true
+	var is_ready: bool = p.get("ready", false) == true
 	var house := str(p.get("house", ""))
 	var s := str(p.get("set", ""))
 	var heroes: Array = []
@@ -1104,7 +1104,7 @@ static func _clean(p: Dictionary) -> Dictionary:
 	if gd is Dictionary:
 		for k in GameData.HERO_TYPES:
 			genders[k] = "f" if str(gd.get(k, "m")) == "f" else "m"
-	return {"mj": p.get("mj", false) == true, "name": nm, "ready": ready, "house": house if house in GameData.PLAYERS else "", "heroes": heroes,
+	return {"mj": p.get("mj", false) == true, "name": nm, "ready": is_ready, "house": house if house in GameData.PLAYERS else "", "heroes": heroes,
 		"set": s if Look.SETS.has(s) else "", "genders": genders}
 
 
