@@ -2,12 +2,18 @@ extends Node
 ## Bruitages de l'interface, synthétisés ici à la première lecture (aucun fichier),
 ## et les voix enregistrées d'assets/sounds (play_voice). Affichage seulement :
 ## game.gd n'en sait rien.
-## Réglage « Volume des sons » : `volume` (0 : muet).
+## Réglage « Volume des sons » : `sound_volume` (0 : muet).
+## Réglage « Volume de la musique » : `music_volume` (0 : muet).
 
 const RATE := 22050
 const VOICES := 10
 
-var volume := 0.7
+## Volume de la musique : appliqué tout de suite au morceau en cours (0 : en pause).
+var music_volume := 0.7:
+	set(v):
+		music_volume = v
+		_music_level()
+var sound_volume := 0.7
 var _streams := {}
 var _players: Array = []
 var _last := {}          # son -> ms de la dernière lecture (anti-rafale)
@@ -24,6 +30,8 @@ const MIX := {
 	"dice": [-9.0, 40], "dice_land": [-7.0, 40],
 }
 
+## Musique en cours de lecture (AudioStreamPlayer)
+var _music_player: AudioStreamPlayer
 
 func _ready() -> void:
 	# sans écran (essais --headless) : pas de son ; le pilote audio factice ne libère pas
@@ -34,6 +42,43 @@ func _ready() -> void:
 		add_child(p)
 		_players.append(p)
 
+## Joue la musique de fond (chemin res://, en boucle par son import). Le même morceau
+## déjà lancé continue sans reprendre au début. Volume à 0 : chargé mais en pause,
+## il reprend quand le volume remonte.
+func play_music(path: String) -> void:
+	if _off:
+		return
+	if _music_player == null:
+		_music_player = AudioStreamPlayer.new()
+		add_child(_music_player)
+		_players.append(_music_player)   # arrêté avec les autres à la fermeture
+	if _music_path == path and _music_player.stream != null:
+		_music_level()
+		return
+	var st := load(path) as AudioStream
+	if st == null:
+		push_warning("Musique introuvable : " + path)
+		return
+	_music_path = path
+	_music_player.stream = st
+	_music_player.play()
+	_music_level()
+
+
+## Arrête la musique de fond.
+func stop_music() -> void:
+	_music_path = ""
+	if _music_player != null:
+		_music_player.stop()
+		_music_player.stream = null
+
+
+var _music_path := ""
+func _music_level() -> void:
+	if _music_player == null or _music_player.stream == null:
+		return
+	_music_player.volume_db = linear_to_db(maxf(music_volume, 0.0001))
+	_music_player.stream_paused = music_volume <= 0.001
 
 ## Un son encore en cours à la fermeture du jeu fuirait (lecture du serveur audio).
 func _exit_tree() -> void:
@@ -42,10 +87,9 @@ func _exit_tree() -> void:
 		p.stream = null
 	_streams.clear()
 
-
 ## Joue un son (nom de MIX). pitch : 1 = hauteur normale.
 func play(name: String, pitch := 1.0) -> void:
-	if _off or volume <= 0.001 or not MIX.has(name):
+	if _off or sound_volume <= 0.001 or not MIX.has(name):
 		return
 	var now := Time.get_ticks_msec()
 	if now - int(_last.get(name, -100000)) < int(MIX[name][1]):
@@ -57,22 +101,21 @@ func play(name: String, pitch := 1.0) -> void:
 	_next = (_next + 1) % VOICES
 	p.stream = _streams[name]
 	p.pitch_scale = pitch
-	p.volume_db = linear_to_db(volume) + float(MIX[name][0])
+	p.volume_db = linear_to_db(sound_volume) + float(MIX[name][0])
 	p.play()
-
 
 ## Voix enregistrée (assets/sounds, les seuls sons en fichier) : son propre lecteur,
 ## une voix à la fois, au volume des sons.
 var _voice: AudioStreamPlayer
 func play_voice(stream: AudioStream) -> void:
-	if _off or volume <= 0.001 or stream == null:
+	if _off or sound_volume <= 0.001 or stream == null:
 		return
 	if _voice == null:
 		_voice = AudioStreamPlayer.new()
 		add_child(_voice)
 		_players.append(_voice)   # arrêté avec les autres à la fermeture
 	_voice.stream = stream
-	_voice.volume_db = linear_to_db(volume) - 4.0
+	_voice.volume_db = linear_to_db(sound_volume) - 4.0
 	_voice.play()
 
 

@@ -119,8 +119,9 @@ var lic_panel                  # HudPanel « Licences » (mise en place et jeu)
 ## Réglages du joueur (SETTINGS_FILE) ; valeurs par défaut ici.
 var cfg := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
-	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "volume": 0.7, "mute": false, "anim": true, "palette": "parchemin",
-	"follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true}
+	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.7, "mute_music": false,
+	"anim": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true}
+const MUSIC := "res://assets/musics/kiravale-medieval-music-593694-free-of-rights-pixabay.mp3"
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
 var scale_note: Label          # Paramètres : taille de l'interface réellement appliquée
 var setup_cols: BoxContainer   # mise en place : ses deux cadres
@@ -249,7 +250,8 @@ const OPT := {
 	"text": [["net", "Net (recommandé)"], ["lisse", "Lisse"], ["lcd", "Écran LCD (sous-pixels)"], ["msdf", "Vectoriel (MSDF)"]],
 	"tip_delay": [[0.05, "Immédiat"], [0.25, "Rapide"], [0.5, "Normal"], [0.9, "Lent"], [1.5, "Très lent"]],
 	"palette": [["parchemin", "Parchemin (chaud)"], ["sombre", "Sombre neutre"]],
-	"volume": [[0.0, "Muet"], [0.25, "25 %"], [0.5, "50 %"], [0.7, "70 %"], [1.0, "100 %"]],
+	"sound_volume": [[0.0, "Muet"], [0.25, "25 %"], [0.5, "50 %"], [0.7, "70 %"], [1.0, "100 %"]],
+	"music_volume": [[0.0, "Muet"], [0.25, "25 %"], [0.5, "50 %"], [0.7, "70 %"], [1.0, "100 %"]],
 	"opacity": [[0.75, "75 %"], [0.85, "85 %"], [0.96, "96 %"], [1.0, "Opaque"]],
 	"portrait": [[44, "Petits"], [64, "Moyens"], [84, "Grands"]],
 	"ai_pause": [[0.0, "Instantané"], [0.3, "Rapide"], [0.7, "Normal"], [1.4, "Lent"]],
@@ -1685,7 +1687,7 @@ func _tutorial_steps() -> Array:
 		"target": func(): return _rect(heroes_hud), "panel": "heroes", "wait": func(): return ctx_kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "Ces boutons ouvrent l'Influence (paliers auprès des autres maisons : alliance, intégration) et la Partie (classement, quêtes, événements). Survolez un bouton de la barre du bas pour voir son nom et son raccourci.", "target": func(): return _dock_pair("inf", "info")})
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_hud), "panel": "journal"})
-	st.append({"t": "La barre du bas", "b": "Elle ouvre et ferme chaque panneau (chacun a son raccourci, affiché au survol et modifiable dans les Paramètres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. %s masque tout, %s coupe les sons, un clic milieu épingle une infobulle. Les Règles%s ont leur bouton ici (un terme souligné les ouvre aussi, sur son passage) ; Paramètres%s est dans le menu (Échap)." % [_kb_any("hide"), _kb_any("mute"), _kb_paren("p_rules"), _kb_paren("p_settings")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
+	st.append({"t": "La barre du bas", "b": "Elle ouvre et ferme chaque panneau (chacun a son raccourci, affiché au survol et modifiable dans les Paramètres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. %s masque tout, %s coupe les sons et %s la musique, un clic milieu épingle une infobulle. Les Règles%s ont leur bouton ici (un terme souligné les ouvre aussi, sur son passage) ; Paramètres%s est dans le menu (Échap)." % [_kb_any("hide"), _kb_any("mute"), _kb_any("mute_music"), _kb_paren("p_rules"), _kb_paren("p_settings")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
 	st.append({"t": "Finir le tour", "b": "Le bouton indique ce qu'il vous reste (« 2 Actions · Fin du tour »)%s. Les actions encore possibles : clic sur « Actions », en haut%s. %s annule une action sans dé. Le bouton pulse quand tout est joué." % [_kb_paren("end_turn"), _kb_paren("todo"), _kb_any("undo")], "target": func(): return _rect(end_v)})
 	st.append({"t": "Le menu", "b": "Échap, ou ce bouton à droite de la barre du bas, ouvre le menu : reprendre, règles, paramètres (taille de l'interface, rendu du texte, sons, animations, vitesse des infobulles…), ce tutoriel, sauvegarder, menu principal, quitter. La version du jeu (%s) y est écrite, comme sur l'écran d'accueil.\n\nÀ vous de jouer !" % Version.current(), "target": func(): return _rect(menu_btn)})
 	return st
@@ -2497,6 +2499,8 @@ func _load_settings() -> void:
 			var v = cf.get_value("ui", k, cfg[k])
 			if typeof(v) == typeof(cfg[k]) or (v is float and cfg[k] is int) or (v is int and cfg[k] is float):
 				cfg[k] = type_convert(v, typeof(cfg[k]))
+		if not cf.has_section_key("ui", "sound_volume") and cf.has_section_key("ui", "volume"):
+			cfg.sound_volume = float(cf.get_value("ui", "volume", cfg.sound_volume))   # réglage d'avant la musique
 	var keys := {}   # raccourcis changés par le joueur : action -> [liaisons]
 	if settings_io and cf.has_section("keys"):
 		for id in cf.get_section_keys("keys"):
@@ -2537,11 +2541,9 @@ func _apply_settings() -> void:
 			ov_root.theme = th
 	ProjectSettings.set_setting("gui/timers/tooltip_delay_sec", cfg.tip_delay)   # fenêtres créées ensuite
 	if sfx:
-		sfx.volume = 0.0 if cfg.mute else cfg.volume
-	for b in mute_btns:
-		if is_instance_valid(b):
-			b.icon = Icons.tex("mute" if _silent() else "sound", 22, Color.WHITE)
-			b.set_pressed_no_signal(_silent())
+		sfx.sound_volume = 0.0 if cfg.mute else cfg.sound_volume
+		sfx.music_volume = 0.0 if cfg.mute_music else cfg.music_volume
+	_sync_mute_btns()
 	if fx:
 		fx.anim = cfg.anim
 		snack.anim = cfg.anim
@@ -2598,44 +2600,94 @@ func _set_cfg(k: String, v) -> void:
 		_save_settings()
 		_apply_palette.call_deferred()
 		return
-	if k == "volume":
+	if k == "sound_volume":
 		cfg.mute = false   # choisir un volume rétablit les sons
+	if k == "music_volume":
+		cfg.mute_music = false   # de même pour la musique
 	if k == "confirm_end":
 		end_ask = v
 	if k == "tip_delay":
 		_write_engine_cfg()
 	_apply_settings()
 	_save_settings()
-	if k == "volume" and sfx:
+	if k == "sound_volume" and sfx:
 		sfx.play("confirm")
 
 
-## Sons coupés : bouton haut-parleur (barre du bas, mise en place) ou touche M.
-var mute_btns: Array = []
+## Sons et musique coupés chacun à part : boutons de la barre du bas (et de la mise
+## en place), touches M et Maj+M. Rétablir rend le volume choisi (70 % s'il était à 0).
+var mute_btns: Array = []   # [bouton, "sound" | "music"]
 func _silent() -> bool:
-	return cfg.mute or cfg.volume <= 0.001
+	return cfg.mute or cfg.sound_volume <= 0.001
+
+
+## Musique de fond d'une partie (neuve, reprise ou en ligne) ; continue si elle joue
+## déjà. Pas dans les vidéos (--trailer) : leur musique est ajoutée au montage.
+func _play_music() -> void:
+	if not Array(OS.get_cmdline_user_args()).any(func(x): return x.begins_with("--trailer")):
+		sfx.play_music(MUSIC)
+
+
+func _music_silent() -> bool:
+	return cfg.mute_music or cfg.music_volume <= 0.001
 
 
 func _toggle_mute() -> void:
 	if _silent():
 		cfg.mute = false
-		if cfg.volume <= 0.001:
-			cfg.volume = 0.7
+		if cfg.sound_volume <= 0.001:
+			cfg.sound_volume = 0.7
 	else:
 		cfg.mute = true
 	_apply_settings()
 	_save_settings()
 	sfx.play("confirm")
 	if is_instance_valid(snack):
-		snack.show_msg("Sons coupés (M pour les rétablir)" if _silent() else "Sons rétablis")
+		snack.show_msg("Sons coupés (%s pour les rétablir)" % _kb_any("mute") if _silent() else "Sons rétablis")
+
+
+func _toggle_music() -> void:
+	if _music_silent():
+		cfg.mute_music = false
+		if cfg.music_volume <= 0.001:
+			cfg.music_volume = 0.7
+	else:
+		cfg.mute_music = true
+	_apply_settings()
+	_save_settings()
+	sfx.play("confirm")
+	if is_instance_valid(snack):
+		snack.show_msg("Musique coupée (%s pour la rétablir)" % _kb_any("mute_music") if _music_silent() else "Musique rétablie")
+
+
+func _mute_icon(kind: String) -> String:
+	if kind == "music":
+		return "music_off" if _music_silent() else "music"
+	return "mute" if _silent() else "sound"
+
+
+func _sync_mute_btns() -> void:
+	mute_btns = mute_btns.filter(func(e): return is_instance_valid(e[0]))   # écrans reconstruits
+	for e in mute_btns:
+		e[0].icon = Icons.tex(_mute_icon(e[1]), 22, Color.WHITE)
+		e[0].set_pressed_no_signal(_music_silent() if e[1] == "music" else _silent())
 
 
 func _mute_btn() -> Button:
-	var b := _icon_btn("mute" if _silent() else "sound", "Couper ou rétablir les sons", "Coupe tous les bruitages ; le volume choisi dans les Paramètres revient au rétablissement.", "@mute")
+	var b := _icon_btn(_mute_icon("sound"), "Couper ou rétablir les sons", "Coupe les bruitages et les voix, pas la musique ; le volume choisi dans les Paramètres revient au rétablissement.", "@mute")
 	b.toggle_mode = true
 	b.set_pressed_no_signal(_silent())
 	b.toggled.connect(func(_on): _toggle_mute())
-	mute_btns.append(b)
+	mute_btns.append([b, "sound"])
+	return b
+
+
+func _music_btn() -> Button:
+	var b := _icon_btn(_mute_icon("music"), "Couper ou rétablir la musique", "Coupe la musique de fond, pas les bruitages ; le volume choisi dans les Paramètres revient au rétablissement.", "@mute_music")
+	b.toggle_mode = true
+	b.set_pressed_no_signal(_music_silent())
+	b.toggled.connect(func(_on): _toggle_music())
+	mute_btns.append([b, "music"])
 	return b
 
 
@@ -2710,7 +2762,8 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_cfg_check(v, "emblems", "Repères de forme des maisons sur la carte", "Une forme par maison (rond, carré, triangle…) près de ses pions : les maisons se distinguent sans la couleur")
 	_cfg_option(v, "portrait", "Portraits des héros", "Petits portraits : plus de héros tiennent dans le panneau Héros")
 	v = _settings_card(root, "Sons et animations", "sound")
-	_cfg_option(v, "volume", "Volume des sons", "Bruitages de l'interface et de la carte, et voix entre les tours. M ou le haut-parleur de la barre du bas les coupe d'un coup.")
+	_cfg_option(v, "sound_volume", "Volume des sons", "Bruitages de l'interface et de la carte, et voix entre les tours. %s ou le haut-parleur de la barre du bas les coupe d'un coup." % _kb_any("mute"))
+	_cfg_option(v, "music_volume", "Volume de la musique", "Musique de fond, réglée à part des bruitages. %s ou la note de la barre du bas la coupe d'un coup." % _kb_any("mute_music"))
 	_cfg_check(v, "voices", "Voix entre les tours", "Au début du tour d'une maison, parfois une courte voix : au hasard, jamais deux fois la même de suite, au plus un tour de maison sur deux. En ligne, tout le monde entend la même.")
 	_cfg_check(v, "anim", "Animations", "Apparitions des panneaux, figurines qui marchent, éclats des batailles, chiffres flottants, glissement de la carte. Décoché : tout est instantané.")
 	_cfg_check(v, "follow_sel", "Recentrer la carte sur la sélection", "Choisir une province ou un héros rapproche la carte et la centre dessus (si elle est trop loin ou sous un panneau)")
@@ -3162,6 +3215,7 @@ func _build_setup() -> void:
 		eyebrow.add_child(ib)
 		if spec[0] == "settings":
 			eyebrow.add_child(_mute_btn())
+			eyebrow.add_child(_music_btn())
 	var title := _label("Le trône vacant d'Almyr", "TitleLabel")
 	title.add_theme_font_size_override("font_size", UI.FS_HERO)
 	v.add_child(title)
@@ -3452,6 +3506,7 @@ func _start_game() -> void:
 		waiting = {}
 		net.start({"state": g.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": ctrl, "id": game_id, "lead": lead_peer, "fresh": fresh})
 	_build_game_ui()
+	_play_music()
 	sel_prov = _my_capital()
 	_refresh()
 	if map:
@@ -3948,6 +4003,7 @@ func _build_dock(hud: Control) -> void:
 	h.add_child(hide)
 	dock_btns["hide"] = hide
 	h.add_child(_mute_btn())
+	h.add_child(_music_btn())
 	var mb := _icon_btn("menu", "Menu", "Reprendre, sauvegarder, tutoriel, menu principal, quitter.", "Échap")
 	mb.pressed.connect(_open_menu)
 	menu_btn = mb
@@ -5500,6 +5556,8 @@ func _run_action(id: String) -> bool:
 					keys_panel.set_open(not keys_panel.visible)
 			"mute":
 				_toggle_mute()
+			"mute_music":
+				_toggle_music()
 			_:
 				return false
 		return true
@@ -5523,6 +5581,8 @@ func _run_action(id: String) -> bool:
 			_toggle_pop("rules")
 		"mute":
 			_toggle_mute()
+		"mute_music":
+			_toggle_music()
 		"p_mj":
 			if is_mj:
 				_toggle_pop("mj")
@@ -7607,6 +7667,7 @@ func _on_net_started(cfg: Dictionary) -> void:
 	_net_log_seq = -1   # le premier état de l'hôte apporte tout le journal
 	_net_resync = false
 	_build_game_ui()
+	_play_music()
 	sel_prov = _my_capital()
 	_refresh()
 	if cfg.get("fresh", false) and not await _show_dice():

@@ -17,3 +17,5 @@ build/
 /Caringie.exe
 /Caringie.console.exe
 /Caringie.pck
+
+*.tmp

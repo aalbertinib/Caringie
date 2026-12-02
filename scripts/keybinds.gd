@@ -32,6 +32,7 @@ const ACTIONS := [
 	["p_keys", "Raccourcis", "Panneaux", [{"k": KEY_F9}]],
 	["hide", "Masquer les panneaux", "Panneaux", [{"k": KEY_H}]],
 	["mute", "Couper les sons", "Panneaux", [{"k": KEY_M}]],
+	["mute_music", "Couper la musique", "Panneaux", [{"k": KEY_M, "shift": true}]],
 	["home", "Votre capitale", "Carte", [{"k": KEY_HOME}]],
 	["view_all", "Vue d'ensemble", "Carte", [{"k": KEY_F}]],
 	["recenter", "Recentrer", "Carte", [{"k": KEY_C}]],
@@ -46,7 +47,8 @@ const ACTIONS := [
 const HINTS := {"undo": "Annuler la dernière action (en solo, sans jet de dé)", "next_ready": "Choisir les compagnies qui peuvent encore marcher",
 	"next_prov": "Vos provinces et celles où se trouvent vos troupes", "prev_prov": "Vos provinces et celles où se trouvent vos troupes",
 	"next_prov_all": "Toutes les provinces, une à une", "prev_prov_all": "Toutes les provinces, une à une",
-	"recenter": "Recentrer la carte sur la province choisie", "hide": "Masquer ou réafficher tous les panneaux",
+	"recenter": "Recentrer la carte sur la province choisie",
+	"mute": "Bruitages et voix ; la musique a sa propre touche", "mute_music": "Musique de fond ; les bruitages ont leur propre touche", "hide": "Masquer ou réafficher tous les panneaux",
 	"todo": "Ce qui reste possible ce tour : un clic le joue ou vous y amène"}
 const GROUPS := ["Partie", "Panneaux", "Carte"]
 
