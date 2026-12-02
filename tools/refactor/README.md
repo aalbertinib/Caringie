@@ -1,0 +1,15 @@
+# Splitting main.gd into components
+
+`extract_component.py` moves top-level functions (and `var:` state) out of `scripts/app/main.gd`
+into a new script that reaches main through `main.`; with `FIELD=name`, main's remaining code
+calls the moved names through `name.`. It does not touch other scripts that reach into main
+(`scripts/dev/dev_modes.gd`): rewire those by hand, then rename the moved API to public names.
+
+```sh
+godot --headless --script tools/refactor/dump_control_members.gd -- /tmp/control_members.txt
+FIELD=rules_win python -I tools/refactor/extract_component.py scripts/app/main.gd /tmp/control_members.txt \
+    scripts/ui/windows/rules_window.gd header.gd _build_rules _open_rules var:rules_panel
+```
+
+Then: `--headless --quit` (parse), `--autotest` (output must equal the previous run byte for
+byte), `--tutotest`, the `--shot*` modes and, for anything online, the `--nettest-*` trio.
