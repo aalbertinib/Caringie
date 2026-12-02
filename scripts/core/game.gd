@@ -1,11 +1,8 @@
+class_name Game
 extends RefCounted
 ## Moteur de règles de Caringie. Aucun code d'affichage ici : l'UI et l'IA
 ## appellent ces fonctions. Les fonctions *_reason() renvoient "" si l'action
 ## est possible, sinon la raison du refus.
-
-const D = preload("res://scripts/data.gd")
-const M = preload("res://scripts/map_data.gd")
-
 var rng := RandomNumberGenerator.new()
 var turn := 1
 var order: Array = []
@@ -33,7 +30,7 @@ var win_reason := ""
 var move_order := {}    # {"budget": 3, "ids": {uid: true}}
 var active_hero := -1
 var hap := 0            # actions de héros restantes pour active_hero
-var fired := {}         # tour de D.EVENTS -> true quand l'événement a eu lieu
+var fired := {}         # tour de GameData.EVENTS -> true quand l'événement a eu lieu
 var pr_hist := {}       # maison joueuse -> Prestige au début de chaque tour (indice = tour − 1), puis à la fin
 var hist := {}          # statistique (STATS) -> maison joueuse -> valeurs, mêmes indices que pr_hist
 var dice_wait := false      # ordre du tour en cours de tirage, dé par dé (order_roll) : la partie attend
@@ -58,9 +55,9 @@ func setup(human_heroes: Dictionary, seed_v: int = 0, dice_live := false) -> voi
 	else:
 		rng.randomize()
 	_build_map()
-	order = D.PLAYERS.duplicate()
-	for f in D.FACTIONS:
-		var k: String = D.FACTIONS[f].kind
+	order = GameData.PLAYERS.duplicate()
+	for f in GameData.FACTIONS:
+		var k: String = GameData.FACTIONS[f].kind
 		if k == "neutral" or k == "curie":
 			allies[f] = ""
 			alive[f] = true
@@ -73,12 +70,12 @@ func setup(human_heroes: Dictionary, seed_v: int = 0, dice_live := false) -> voi
 		for f in allies:
 			P.inf[f] = 0
 		players[pid] = P
-		for t in D.PLAYER_START:
+		for t in GameData.PLAYER_START:
 			_spawn(t, pid, cap)
 		for t in types:
-			_spawn_hero("%s de %s" % [D.HERO_TYPES[t].n, fname(pid)], t, pid, cap)
-	for f in D.NEUTRAL_START:
-		var s: Dictionary = D.NEUTRAL_START[f]
+			_spawn_hero("%s de %s" % [GameData.HERO_TYPES[t].n, fname(pid)], t, pid, cap)
+	for f in GameData.NEUTRAL_START:
+		var s: Dictionary = GameData.NEUTRAL_START[f]
 		var cap: int = capital_of(f)
 		for t in s.units:
 			_spawn(t, f, cap)
@@ -219,19 +216,19 @@ func _random_heroes() -> Array:
 
 func _build_map() -> void:
 	var by_name := {}
-	for ri in D.REGIONS.size():
-		var R: Dictionary = D.REGIONS[ri]
+	for ri in GameData.REGIONS.size():
+		var R: Dictionary = GameData.REGIONS[ri]
 		var reg := {"id": R.id, "name": R.name, "fac": R.fac, "provs": [], "capital": -1}
 		for i in R.provs.size():
 			var nm: String = R.provs[i]
 			var p := {"id": provinces.size(), "name": nm, "region": ri, "capital": i == 0,
-				"pos": M.PROV[nm].token, "owner": R.fac, "inc": 2 if (i == 0 or nm in D.RICH) else 1, "adj": []}
+				"pos": MapData.PROV[nm].token, "owner": R.fac, "inc": 2 if (i == 0 or nm in GameData.RICH) else 1, "adj": []}
 			provinces.append(p)
 			reg.provs.append(p.id)
 			by_name[nm] = p.id
 		reg.capital = reg.provs[0]
 		regions.append(reg)
-	for pair in M.ADJ:
+	for pair in MapData.ADJ:
 		_link(by_name[pair[0]], by_name[pair[1]])
 
 
@@ -258,11 +255,11 @@ func _spawn_hero(nm: String, t: String, f: String, p: int) -> Dictionary:
 # --- Requêtes ----------------------------------------------------------------
 
 func fname(f: String) -> String:
-	return D.FACTIONS[f].n
+	return GameData.FACTIONS[f].n
 
 
 func kind(f: String) -> String:
-	return D.FACTIONS[f].kind
+	return GameData.FACTIONS[f].kind
 
 
 func cur_pid() -> String:
@@ -364,13 +361,13 @@ func max_pv(h: Dictionary) -> int:
 
 
 func comb(h: Dictionary) -> int:
-	return D.HERO_TYPES[h.type].c + h.cb
+	return GameData.HERO_TYPES[h.type].c + h.cb
 
 
 func strength(list: Array, key: String) -> int:
 	var t := 0
 	for u in list:
-		t += D.UNITS[u.type][key]
+		t += GameData.UNITS[u.type][key]
 	return t
 
 
@@ -450,7 +447,7 @@ func begin_round() -> void:
 	quests = quests.filter(func(q): return not q.closed and turn < q.ann + 4)
 	if turn % 3 == 0:
 		_new_quest()
-	if D.EVENTS.has(turn) and not fired.has(turn):
+	if GameData.EVENTS.has(turn) and not fired.has(turn):
 		fire_event(turn)
 	for f in alive:
 		if alive[f] and kind(f) == "neutral" and units.filter(func(u): return u.fac == f).is_empty():
@@ -460,10 +457,10 @@ func begin_round() -> void:
 				log_msg("%s, sans troupe, lève un Clan Dhuir à %s." % [fname(f), provinces[cap].name], f, cap, "recruit")
 
 
-## Déclenche l'événement prévu au tour t (D.EVENTS), une seule fois par partie.
+## Déclenche l'événement prévu au tour t (GameData.EVENTS), une seule fois par partie.
 func fire_event(t: int) -> void:
 	fired[t] = true
-	var e: Array = D.EVENTS[t]
+	var e: Array = GameData.EVENTS[t]
 	if t == 5:
 		_event_routiers()
 	elif t == 10:
@@ -506,14 +503,14 @@ func end_turn() -> void:
 		return
 	var pid := cur_pid()
 	close_orders()
-	if capitals_for_victory(pid) >= D.CAPITAL_MAJORITY:
+	if capitals_for_victory(pid) >= GameData.CAPITAL_MAJORITY:
 		_win(pid, "Victoire militaire : %s tient %d capitales sur 12." % [fname(pid), capitals_for_victory(pid)])
 		return
 	cur += 1
 	if cur >= order.size():
 		cur = 0
 		turn += 1
-		if turn > D.MAX_TURN:
+		if turn > GameData.MAX_TURN:
 			_final_scoring()
 			return
 		begin_round()
@@ -584,7 +581,7 @@ func _win(pid: String, why: String) -> void:
 
 
 func _final_scoring() -> void:
-	turn = D.MAX_TURN
+	turn = GameData.MAX_TURN
 	var ranked := order.duplicate()
 	ranked.sort_custom(func(a, b):
 		var pa: int = players[a].pr
@@ -640,7 +637,7 @@ func _deploy(pid: String) -> void:
 			keep.append(pd)
 		else:
 			_spawn(pd.type, pid, dest)
-			log_msg("%s : %s déployé à %s." % [fname(pid), D.UNITS[pd.type].n, provinces[dest].name], pid, dest, "recruit")
+			log_msg("%s : %s déployé à %s." % [fname(pid), GameData.UNITS[pd.type].n, provinces[dest].name], pid, dest, "recruit")
 	P.pending = keep
 
 
@@ -656,7 +653,7 @@ func _new_quest() -> void:
 		var pool := _quest_pool()
 		q.prov = pool[rng.randi_range(0, pool.size() - 1)]
 		q.req = ["dip", "str", "cha"][rng.randi_range(0, 2)]
-		var t := "Quête de province : un %s doit se rendre à %s (2 actions de héros). 1er : +3 Prestige, 2e : +2." % [D.HERO_TYPES[q.req].n, provinces[q.prov].name]
+		var t := "Quête de province : un %s doit se rendre à %s (2 actions de héros). 1er : +3 Prestige, 2e : +2." % [GameData.HERO_TYPES[q.req].n, provinces[q.prov].name]
 		log_msg(t, "", q.prov, "quest")
 		popup("Tour %d · Nouvelle quête" % turn, t, "quest", q.prov)
 	else:
@@ -667,8 +664,8 @@ func _new_quest() -> void:
 
 
 func _event_routiers() -> void:
-	# Voisin de gauche autour de la table (D.PLAYERS), pas le suivant dans l'ordre du tour tiré aux dés.
-	var seats: Array = D.PLAYERS
+	# Voisin de gauche autour de la table (GameData.PLAYERS), pas le suivant dans l'ordre du tour tiré aux dés.
+	var seats: Array = GameData.PLAYERS
 	for i in seats.size():
 		var target: String = seats[(i + 1) % seats.size()]
 		var reg: Dictionary = regions[provinces[capital_of(target)].region]
@@ -709,7 +706,7 @@ func recruit_reason(pid: String, p: int, t: String) -> String:
 		return "Ce n'est pas votre tour."
 	if P.acts < 1:
 		return "Plus aucune Action d'Autorité."
-	if not _prov_ok(p) or not D.UNITS.has(t):
+	if not _prov_ok(p) or not GameData.UNITS.has(t):
 		return "Province ou compagnie inconnue."
 	var pr: Dictionary = provinces[p]
 	if not pr.capital or pr.owner != pid:
@@ -720,7 +717,7 @@ func recruit_reason(pid: String, p: int, t: String) -> String:
 		return "Cette capitale a déjà recruté ce tour."
 	if t == "varh" and not fired.has(15):
 		return "Varhliges : disponibles à partir du tour 15."
-	if P.r < D.UNITS[t].c:
+	if P.r < GameData.UNITS[t].c:
 		return "Pas assez de Richesses."
 	if count_type(pid, t) >= type_limit(pid, t):
 		return "Nombre maximal atteint pour ce type de compagnie."
@@ -732,11 +729,11 @@ func recruit(pid: String, p: int, t: String) -> bool:
 		return false
 	var P: Dictionary = players[pid]
 	_spend_act(pid)
-	P.r -= D.UNITS[t].c
+	P.r -= GameData.UNITS[t].c
 	P.rec.append(p)
 	P.pending.append({"type": t, "cap": p})
 	_count(pid, "rec")
-	log_msg("%s recrute %s à %s (arrive au prochain tour)." % [fname(pid), D.UNITS[t].n, provinces[p].name], pid, p, "recruit")
+	log_msg("%s recrute %s à %s (arrive au prochain tour)." % [fname(pid), GameData.UNITS[t].n, provinces[p].name], pid, p, "recruit")
 	return true
 
 
@@ -838,7 +835,7 @@ func move_reason(pid: String, ids: Array, dest: int) -> String:
 		if u.is_empty() or ctrl(u.fac) != pid:
 			return "Cette compagnie n'est pas sous votre commandement."
 		if unit_range(u) <= 0:
-			return "%s a déjà fait 2 déplacements ce tour." % D.UNITS[u.type].s
+			return "%s a déjà fait 2 déplacements ce tour." % GameData.UNITS[u.type].s
 	if dest >= 0 and not unit_reach(pid, ids).has(dest):
 		return "Destination hors de portée."
 	return ""
@@ -962,7 +959,7 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 		if u.dis:
 			pre_dis[u.id] = true
 		u.dis = true
-	var res: Array = D.OUTCOMES[eff]
+	var res: Array = GameData.OUTCOMES[eff]
 	var lines := ["%s attaque %s à %s." % [fname(pid), fname(target), provinces[p].name],
 		"Attaque %d%s contre Défense %d%s, D10 = %d → %d%s : %s." % [A, (" (héros +%d)" % ha.b) if ha.b else "", Df, (" (héros +%d)" % hd.b) if hd.b else "", roll, total, (" (lu %d)" % eff) if eff != total else "", res[0]]]
 	var loser := ""
@@ -982,9 +979,9 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 			lines.append("%s : %d compagnie(s) déjà désorganisée(s) détruite(s)." % [fname(loser), dead])
 		var left: Array = losers.filter(func(u): return units.has(u))
 		if (eff == 2 or eff == 10) and not left.is_empty():
-			left.sort_custom(func(a, b): return D.UNITS[a.type].c > D.UNITS[b.type].c)
+			left.sort_custom(func(a, b): return GameData.UNITS[a.type].c > GameData.UNITS[b.type].c)
 			units.erase(left[0])
-			lines.append("%s perd sa compagnie %s." % [fname(loser), D.UNITS[left[0].type].s])
+			lines.append("%s perd sa compagnie %s." % [fname(loser), GameData.UNITS[left[0].type].s])
 			left.remove_at(0)
 		if not left.is_empty():
 			lines.append(_retreat(left, loser, p))
@@ -1024,8 +1021,8 @@ func battle_odds(pid: String, p: int, att_ids: Array, target: String) -> Diction
 	var Df: int = strength(dfn, "d") + hd.b
 	var n := {}
 	var out := {"A": A, "Df": Df, "n": n, "lose": 0, "draw": 0, "win": 0,
-		"att": att.map(func(u): return [u.type, D.UNITS[u.type].a]),   # détail du calcul (affichage)
-		"def": dfn.map(func(u): return [u.type, D.UNITS[u.type].d]),
+		"att": att.map(func(u): return [u.type, GameData.UNITS[u.type].a]),   # détail du calcul (affichage)
+		"def": dfn.map(func(u): return [u.type, GameData.UNITS[u.type].d]),
 		"att_hero": [ha.h.get("name", ""), ha.h.get("type", ""), ha.b], "def_hero": [hd.h.get("name", ""), hd.h.get("type", ""), hd.b],
 		"rolls": {},
 		"att_dis": att.filter(func(u): return u.dis).size(),
@@ -1591,7 +1588,7 @@ func ether(pid: String, hid: int, choice: String) -> bool:
 ##   "move_hero" [id, province]
 ##   "hero_pv"   [id, écart]                      entre 1 et le maximum
 ##   "owner"     [province, faction]
-##   "event"     [tour de D.EVENTS]               l'événement a lieu tout de suite
+##   "event"     [tour de GameData.EVENTS]               l'événement a lieu tout de suite
 
 const MJ_ARGS := {"res": [TYPE_STRING, TYPE_STRING, TYPE_INT], "add_unit": [TYPE_STRING, TYPE_STRING, TYPE_INT],
 	"del_unit": [TYPE_INT], "move_unit": [TYPE_INT, TYPE_INT], "move_hero": [TYPE_INT, TYPE_INT],
@@ -1618,7 +1615,7 @@ func mj_reason(op: String, a: Array) -> String:
 			if not players.has(a[0]) or not a[1] in ["r", "pr"]:
 				return "Maison ou valeur inconnue."
 		"add_unit":
-			if not D.UNITS.has(a[0]) or not D.FACTIONS.has(a[1]) or not _prov_ok(a[2]):
+			if not GameData.UNITS.has(a[0]) or not GameData.FACTIONS.has(a[1]) or not _prov_ok(a[2]):
 				return "Type, faction ou province inconnu."
 		"del_unit":
 			if unit(a[0]).is_empty():
@@ -1632,10 +1629,10 @@ func mj_reason(op: String, a: Array) -> String:
 			if op == "move_hero" and not _prov_ok(a[1]):
 				return "Province inconnue."
 		"owner":
-			if not _prov_ok(a[0]) or not D.FACTIONS.has(a[1]):
+			if not _prov_ok(a[0]) or not GameData.FACTIONS.has(a[1]):
 				return "Province ou faction inconnue."
 		"event":
-			if not D.EVENTS.has(a[0]):
+			if not GameData.EVENTS.has(a[0]):
 				return "Événement inconnu."
 			if fired.has(a[0]):
 				return "Cet événement a déjà eu lieu."
@@ -1652,15 +1649,15 @@ func mj_edit(op: String, a: Array) -> bool:
 			log_msg("MJ : %s %+d %s (%d)." % [fname(a[0]), a[2], "R" if a[1] == "r" else "Prestige", P[a[1]]], a[0], -1, "mj")
 		"add_unit":
 			var u := _spawn(a[0], a[1], a[2])
-			log_msg("MJ : %s pour %s à %s." % [D.UNITS[u.type].n, fname(a[1]), provinces[a[2]].name], a[1], a[2], "mj")
+			log_msg("MJ : %s pour %s à %s." % [GameData.UNITS[u.type].n, fname(a[1]), provinces[a[2]].name], a[1], a[2], "mj")
 		"del_unit":
 			var u := unit(a[0])
 			units.erase(u)
-			log_msg("MJ : %s de %s retirée de %s." % [D.UNITS[u.type].s, fname(u.fac), provinces[u.prov].name], u.fac, u.prov, "mj")
+			log_msg("MJ : %s de %s retirée de %s." % [GameData.UNITS[u.type].s, fname(u.fac), provinces[u.prov].name], u.fac, u.prov, "mj")
 		"move_unit":
 			var u := unit(a[0])
 			u.prov = a[1]
-			log_msg("MJ : %s de %s placée à %s." % [D.UNITS[u.type].s, fname(u.fac), provinces[a[1]].name], u.fac, a[1], "mj")
+			log_msg("MJ : %s de %s placée à %s." % [GameData.UNITS[u.type].s, fname(u.fac), provinces[a[1]].name], u.fac, a[1], "mj")
 		"move_hero":
 			var h := hero(a[0])
 			h.prov = a[1]

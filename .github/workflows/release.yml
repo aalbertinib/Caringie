@@ -75,7 +75,7 @@ jobs:
         run: |
           set -euo pipefail
           name="Caringie-${TAG}-${{ matrix.dir }}"
-          # Licences (Alegreya OFL, Godot MIT): inside the game, menu Échap > Licences (scripts/licenses.gd).
+          # Licences (Alegreya OFL, Godot MIT): inside the game, menu Échap > Licences (scripts/app/licenses.gd).
           cd build/${{ matrix.dir }}
           if [ "${{ matrix.dir }}" = "macos" ]; then
             mv Caringie.zip "../${name}.zip"     # Godot already zips the .app

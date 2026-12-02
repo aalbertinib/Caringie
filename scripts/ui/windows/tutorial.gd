@@ -1,18 +1,15 @@
+class_name Tutorial
 extends Control
 ## Tutoriel pas à pas, par-dessus une vraie partie : l'écran s'assombrit sauf
 ## autour de l'élément montré (cadre doré qui pulse), une fiche explique et
 ## propose Précédent / Suivant / Quitter. Une étape peut attendre un geste du
 ## joueur (wait) : elle passe d'elle-même quand il est fait. Les étapes viennent
 ## de main.gd (set_steps). La souris traverse le voile : on joue pendant le tutoriel.
-
-const UI = preload("res://scripts/ui_theme.gd")
-const Icons = preload("res://scripts/icons.gd")
-
 signal finished(completed: bool)
 signal step_changed(i: int)
 
-var fx                       # Node (scripts/fx.gd)
-var sfx                      # Node (scripts/sfx.gd)
+var fx                       # Node (scripts/ui/fx/fx.gd)
+var sfx                      # Node (scripts/ui/fx/sfx.gd)
 var steps: Array = []        # [{t, b, target: Callable -> Rect2, wait: Callable -> bool, todo, enter: Callable}]
 var idx := -1
 var _hole := Rect2()
@@ -47,7 +44,7 @@ func _ready() -> void:
 	_prog.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(_prog)
 	var x := Button.new()
-	x.icon = Icons.tex("close", 16, UI.MUTED)
+	x.icon = Icons.tex("close", 16, UITheme.MUTED)
 	x.theme_type_variation = "FlatButton"
 	x.tooltip_text = "Quitter le tutoriel (vous pourrez le relancer depuis le menu Échap ou les Paramètres)"
 	x.focus_mode = Control.FOCUS_NONE
@@ -55,7 +52,7 @@ func _ready() -> void:
 	top.add_child(x)
 	_title = Label.new()
 	_title.theme_type_variation = "TitleLabel"
-	_title.add_theme_font_size_override("font_size", UI.FS_H2)
+	_title.add_theme_font_size_override("font_size", UITheme.FS_H2)
 	_title.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_title)
 	_body = Label.new()
@@ -64,7 +61,7 @@ func _ready() -> void:
 	v.add_child(_body)
 	_todo = Label.new()
 	_todo.theme_type_variation = "BodyLabel"
-	_todo.add_theme_color_override("font_color", UI.GOLD_HI)
+	_todo.add_theme_color_override("font_color", UITheme.GOLD_HI)
 	_todo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(_todo)
 	var row := HBoxContainer.new()
@@ -87,12 +84,12 @@ func _ready() -> void:
 	var text_w := CARD_W - 36.0   # marges gauche + droite de restyle()
 	for l in [_title, _body, _todo]:
 		l.custom_minimum_size.x = text_w
-	UI.keep_fitted(_card, _place_card)
+	UITheme.keep_fitted(_card, _place_card)
 
 
 ## Fond de la bulle, d'après la palette en cours (rappelé après un changement de thème).
 func restyle() -> void:
-	var sb := UI.box(Color(UI.SURFACE, 0.99), UI.R_CARD, Vector4(18, 14, 18, 14), UI.GOLD, 2)
+	var sb := UITheme.box(Color(UITheme.SURFACE, 0.99), UITheme.R_CARD, Vector4(18, 14, 18, 14), UITheme.GOLD, 2)
 	sb.shadow_color = Color(0, 0, 0, 0.55)
 	sb.shadow_size = 16
 	_card.add_theme_stylebox_override("panel", sb)
@@ -142,10 +139,10 @@ func go(i: int) -> void:
 	_todo.text = ("→ " + s.todo) if s.has("todo") else ""
 	_todo.visible = s.has("todo")
 	_todo.remove_theme_color_override("font_color")
-	_todo.add_theme_color_override("font_color", UI.GOLD_HI)
+	_todo.add_theme_color_override("font_color", UITheme.GOLD_HI)
 	_prev.disabled = idx == 0
 	_next.text = "Terminer" if idx == steps.size() - 1 else ("Passer" if s.has("wait") else "Suivant")
-	_next.icon = Icons.tex("check" if idx == steps.size() - 1 else "next", 16, UI.GOLD_INK)
+	_next.icon = Icons.tex("check" if idx == steps.size() - 1 else "next", 16, UITheme.GOLD_INK)
 	if sfx:
 		sfx.play("page")
 	_update_hole()
@@ -183,7 +180,7 @@ func _process(delta: float) -> void:
 	if s.has("wait") and _done_at < 0.0 and s.wait.call():
 		_done_at = _t
 		_todo.text = "✓ Bien joué !"
-		_todo.add_theme_color_override("font_color", UI.SUCCESS)
+		_todo.add_theme_color_override("font_color", UITheme.SUCCESS)
 		_next.text = "Terminer" if idx == steps.size() - 1 else "Suivant"
 		if sfx and _auto:
 			sfx.play("confirm")
@@ -227,5 +224,5 @@ func _draw() -> void:
 	draw_rect(Rect2(0, h.position.y, h.position.x, h.size.y), dim)
 	draw_rect(Rect2(h.end.x, h.position.y, vp.size.x - h.end.x, h.size.y), dim)
 	var a := 0.55 + 0.45 * sin(_t * 4.0)
-	draw_rect(h.grow(2.0 + 2.0 * a), Color(UI.GOLD_HI, 0.35 * a), false, 6.0)
-	draw_rect(h, Color(UI.GOLD, 0.9), false, 2.5)
+	draw_rect(h.grow(2.0 + 2.0 * a), Color(UITheme.GOLD_HI, 0.35 * a), false, 6.0)
+	draw_rect(h, Color(UITheme.GOLD, 0.9), false, 2.5)

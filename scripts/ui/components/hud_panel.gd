@@ -1,3 +1,4 @@
+class_name HudPanel
 extends PanelContainer
 ## Panneau flottant de l'interface de jeu : barre de titre (replier ▾, fermer ✕),
 ## corps. Chaque bord et chaque coin se glisse pour redimensionner (une poignée
@@ -6,9 +7,6 @@ extends PanelContainer
 ## au tiers de l'écran le plus proche (il suit ainsi un changement de taille de
 ## la fenêtre) et reste dans l'écran. Affichage seulement. main.gd enregistre
 ## l'état (ouvert, replié, taille, place) à chaque signal `changed`.
-
-const UI = preload("res://scripts/ui_theme.gd")
-
 signal changed   # ouvert/fermé, replié, taille ou place modifiée
 
 ## Opacité du fond des panneaux (réglage « Opacité des panneaux »).
@@ -45,7 +43,7 @@ var _from := Vector2.ZERO
 var _moving := false   # barre de titre tenue
 var _moved := false    # … et glissée au-delà du seuil
 var _pos_from := Vector2.ZERO
-var _accent := UI.BORDER
+var _accent := UITheme.BORDER
 var _defaults := []    # [côté, marge, taille] de build(), pour reset()
 var _tw: Tween         # glissement de taille en cours
 var _goal := Vector4.ZERO   # marges visées (gauche, haut, droite, bas)
@@ -57,7 +55,7 @@ const CORNER := 18.0   # près d'un coin, sur cette longueur : les deux bords à
 const DRAG_START := 4.0
 
 
-func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vector2, minimum: Vector2, accent := UI.BORDER) -> void:
+func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vector2, minimum: Vector2, accent := UITheme.BORDER) -> void:
 	key = k
 	_side = side
 	_margin = margin
@@ -70,7 +68,7 @@ func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vec
 	var v := VBoxContainer.new()
 	add_child(v)
 	header = HBoxContainer.new()
-	header.add_theme_constant_override("separation", UI.SP_1)
+	header.add_theme_constant_override("separation", UITheme.SP_1)
 	header.mouse_filter = Control.MOUSE_FILTER_STOP
 	header.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	header.gui_input.connect(_head_input)
@@ -87,7 +85,7 @@ func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vec
 	title_lbl.mouse_filter = Control.MOUSE_FILTER_PASS   # le glisser remonte à la barre de titre
 	header.add_child(title_lbl)
 	extra = HBoxContainer.new()
-	extra.add_theme_constant_override("separation", UI.SP_1)
+	extra.add_theme_constant_override("separation", UITheme.SP_1)
 	header.add_child(extra)
 	header.add_child(_tool("✕", "Fermer (la barre du bas le rouvre)", func(): set_open(false)))
 	body = VBoxContainer.new()
@@ -112,7 +110,7 @@ func _ready() -> void:
 
 ## Fond et bordure, d'après l'opacité commune des panneaux.
 func restyle() -> void:
-	add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 1.0 if opaque else opacity), UI.R_CARD, Vector4(14, 8, 14, 14), _accent, 1))
+	add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 1.0 if opaque else opacity), UITheme.R_CARD, Vector4(14, 8, 14, 14), _accent, 1))
 
 
 ## Remet le côté, la marge et la taille d'origine (réglage « Réinitialiser la disposition »).
@@ -237,7 +235,7 @@ func _eff() -> Vector2:
 	if fit.is_valid() and body != null and not collapsed:
 		var n: float = fit.call()
 		if n >= 0.0:
-			var chrome := get_theme_stylebox("panel").get_minimum_size().y + header.get_combined_minimum_size().y + float(UI.SP_2)
+			var chrome := get_theme_stylebox("panel").get_minimum_size().y + header.get_combined_minimum_size().y + float(UITheme.SP_2)
 			# jamais redimensionné par le joueur (grow_fit) : le contenu entier, jusqu'au plafond de l'écran
 			var top := m.y if grow_fit and pfrac == Vector2.ZERO else e.y
 			e.y = clampf(n + chrome, min_sz.y, top)
@@ -386,7 +384,7 @@ func _anchor_grip() -> void:
 
 func _draw_grip() -> void:
 	var d := _grip_dir()
-	var c := Color(UI.MUTED, 0.85 if _drag else 0.6)
+	var c := Color(UITheme.MUTED, 0.85 if _drag else 0.6)
 	# trois traits parallèles orientés vers le coin
 	for i in 3:
 		var k := 4.0 + i * 4.0

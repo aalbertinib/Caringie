@@ -1,3 +1,4 @@
+class_name Keybinds
 extends RefCounted
 ## Raccourcis réassignables : chaque action du jeu est une action de l'InputMap
 ## (« cg_<id> »), avec ses touches ou boutons de souris. Échap n'en fait pas partie :

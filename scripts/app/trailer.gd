@@ -1,3 +1,4 @@
+class_name Trailer
 extends Node
 ## Vidéos de présentation, enregistrées par le Movie Maker de Godot (images à pas fixe :
 ## le rendu ne dépend pas de la vitesse de la machine) :
@@ -10,13 +11,6 @@ extends Node
 ##
 ## Les maisons jouent par l'IA, qui tire ses hasards de g.rng : un tour peut être joué
 ## hors champ, repris (état et rng remis), puis rejoué devant la caméra déjà en place.
-
-const D = preload("res://scripts/data.gd")
-const AI = preload("res://scripts/ai.gd")
-const UI = preload("res://scripts/ui_theme.gd")
-const Look = preload("res://scripts/look.gd")
-const M = preload("res://scripts/map_data.gd")
-
 const SEED := 4242
 const HOUSE := "ceste"
 
@@ -97,7 +91,7 @@ func _bande() -> void:
 	_fast_turns(3)
 	_cut()
 	_ui(false)
-	_at_point(Vector2(M.SIZE) / 2.0, 1.3)
+	_at_point(Vector2(MapData.SIZE) / 2.0, 1.3)
 	_drift(1.12, Vector2(-60, 20), 4.2)
 	_lower("Douze capitales à prendre.", 3.4)
 	await _wait(4.0)
@@ -138,7 +132,7 @@ func _bande() -> void:
 	_cut(0.5)
 	m._close_pop()
 	_ui(false)
-	_at_point(Vector2(M.SIZE) / 2.0, 1.35)
+	_at_point(Vector2(MapData.SIZE) / 2.0, 1.35)
 	_drift(1.06, Vector2(30, 0), 5.0)
 	_title("Caringie", "le trône vacant d'Almyr", "Stratégie au tour par tour · seul ou en ligne · prototype")
 	await _fade(card_box, 1.0, 0.6)
@@ -184,7 +178,7 @@ func _demo() -> void:
 	_cut()
 	_ui(false)
 	_chapter("La carte d'Almyr")
-	_at_point(Vector2(M.SIZE) / 2.0, 1.3)
+	_at_point(Vector2(MapData.SIZE) / 2.0, 1.3)
 	_drift(1.15, Vector2(40, -20), 5.0)
 	_lower("Douze régions, douze capitales. La vôtre porte vos couleurs.", 4.4)
 	await _wait(5.0)
@@ -265,7 +259,7 @@ func _demo() -> void:
 	m._close_pop()
 	_cut()
 	_ui(false)
-	_at_point(Vector2(M.SIZE) / 2.0, 1.3)
+	_at_point(Vector2(MapData.SIZE) / 2.0, 1.3)
 	_drift(1.1, Vector2(0, 30), 6.0)
 	_chapter("Victoire")
 	_lower("Tenez 7 capitales sur 12 : victoire immédiate.", 3.0)
@@ -282,7 +276,7 @@ func _demo() -> void:
 	_cut(0.5)
 	m._close_pop()
 	_ui(false)
-	_at_point(Vector2(M.SIZE) / 2.0, 1.35)
+	_at_point(Vector2(MapData.SIZE) / 2.0, 1.35)
 	_drift(1.05, Vector2(30, 0), 5.0)
 	_title("Caringie", "le trône vacant d'Almyr", "Stratégie au tour par tour · seul ou en ligne · prototype")
 	await _fade(card_box, 1.0, 0.6)
@@ -556,9 +550,9 @@ func _build_overlay() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	cc.add_child(v)
-	title_lbl = _text(UI.serif_bold, 104, UI.GOLD_HI, 10)
-	sub_lbl = _text(UI.serif, 40, Color(0.95, 0.93, 0.88), 6)
-	small_lbl = _text(UI.serif, 24, Color(0.85, 0.83, 0.78), 5)
+	title_lbl = _text(UITheme.serif_bold, 104, UITheme.GOLD_HI, 10)
+	sub_lbl = _text(UITheme.serif, 40, Color(0.95, 0.93, 0.88), 6)
+	small_lbl = _text(UITheme.serif, 24, Color(0.85, 0.83, 0.78), 5)
 	for l in [title_lbl, sub_lbl, small_lbl]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
@@ -568,10 +562,10 @@ func _build_overlay() -> void:
 	lt_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	lt_box.modulate.a = 0.0
 	root.add_child(lt_box)
-	lt_lbl = _text(UI.serif_bold, 36, Color(0.97, 0.95, 0.9), 9)
+	lt_lbl = _text(UITheme.serif_bold, 36, Color(0.97, 0.95, 0.9), 9)
 	lt_box.add_child(lt_lbl)
 	var rule := ColorRect.new()
-	rule.color = UI.GOLD
+	rule.color = UITheme.GOLD
 	rule.custom_minimum_size = Vector2(0, 3)
 	lt_box.add_child(rule)
 

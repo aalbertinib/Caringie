@@ -1,3 +1,4 @@
+class_name Updater
 extends Node
 ## Mises à jour depuis les versions publiées sur GitHub (dépôt : caringie/update/repo dans
 ## project.godot). Seulement dans un jeu exporté : jamais depuis l'éditeur.
@@ -5,9 +6,6 @@ extends Node
 ## Installer : télécharge l'archive de ce système, vérifie son empreinte (sha256 donnée par
 ## GitHub), remplace les fichiers du jeu à côté de l'exécutable puis relance le jeu.
 ## Dossier protégé (Program Files…) ou système inconnu : ouvre la page de la version.
-
-const Version = preload("res://scripts/version.gd")
-
 signal changed
 
 const API := "https://api.github.com/repos/%s/releases/%s"

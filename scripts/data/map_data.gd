@@ -1,3 +1,4 @@
+class_name MapData
 extends RefCounted
 ## Géométrie de la carte de Caringie. GÉNÉRÉ par tools/extract_map.py depuis
 ## tools/map_source.png : ne pas éditer à la main, relancer le script.

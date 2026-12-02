@@ -1,10 +1,7 @@
 extends SceneTree
 ## Serveur relais pour jouer en ligne sans ouvrir de port (voir relay.gd).
-## godot --headless --path . --script res://scripts/relay_server.gd -- --port=24681
+## godot --headless --path . --script res://scripts/net/relay_server.gd -- --port=24681
 ## Il ne lance pas le jeu : ni scène principale, ni partie, ni fichiers de l'utilisateur.
-
-const Relay = preload("res://scripts/relay.gd")
-
 var server: Relay.Server
 
 

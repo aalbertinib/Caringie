@@ -1,9 +1,7 @@
+class_name Look
 extends RefCounted
 ## Apparence des maisons : jeu de couleurs (sprites de assets/units/<jeu>/) et
 ## allure des héros. Affichage seulement : le moteur de règles n'en dépend pas.
-
-const D = preload("res://scripts/data.gd")
-
 ## Jeux de couleurs disponibles et leur teinte (celle des régions de la carte).
 const SETS := {
 	"gray": "#969384", "lblue": "#39f7ee", "pink": "#f774a3", "blue": "#39a7ee",
@@ -107,7 +105,7 @@ static func assign(f: String, s: String) -> void:
 static func col(f: String) -> Color:
 	if sets.has(f):
 		return Color(SETS[sets[f]])
-	return Color(D.FACTIONS[f].col)
+	return Color(GameData.FACTIONS[f].col)
 
 
 static func tex(path: String) -> Texture2D:

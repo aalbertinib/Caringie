@@ -1,3 +1,4 @@
+class_name Main
 extends Control
 ## Écran de mise en place, interface de jeu et enchaînement des tours.
 ## Disposition « carte pleine » : la carte occupe tout l'écran ; par-dessus,
@@ -5,32 +6,8 @@ extends Control
 ## gauche, journal en haut à droite, fin du tour en bas à droite, barre du bas
 ## au centre (vues, panneaux) ; Influence, Partie, Règles et Paramètres s'ouvrent
 ## au centre. Les panneaux se déplacent (barre de titre), se replient, se ferment
-## et se redimensionnent (scripts/hud_panel.gd). Réglages : SETTINGS_FILE.
-## Couleurs, tailles et styles : scripts/ui_theme.gd (posé sur la fenêtre racine).
-
-const D = preload("res://scripts/data.gd")
-const Game = preload("res://scripts/game.gd")
-const AI = preload("res://scripts/ai.gd")
-const MapView = preload("res://scripts/map_view.gd")
-const Look = preload("res://scripts/look.gd")
-const UI = preload("res://scripts/ui_theme.gd")
-const HudPanel = preload("res://scripts/hud_panel.gd")
-const R = preload("res://scripts/rules_data.gd")
-const Net = preload("res://scripts/net.gd")
-const Updater = preload("res://scripts/updater.gd")
-const Version = preload("res://scripts/version.gd")
-const Icons = preload("res://scripts/icons.gd")
-const Sfx = preload("res://scripts/sfx.gd")
-const Fx = preload("res://scripts/fx.gd")
-const Snackbar = preload("res://scripts/snackbar.gd")
-const PauseMenu = preload("res://scripts/pause_menu.gd")
-const SavesMenu = preload("res://scripts/saves_menu.gd")
-const Tutorial = preload("res://scripts/tutorial.gd")
-const DiceTable = preload("res://scripts/dice_table.gd")
-const Licenses = preload("res://scripts/licenses.gd")
-const StatsView = preload("res://scripts/stats_view.gd")
-const Keybinds = preload("res://scripts/keybinds.gd")
-
+## et se redimensionnent (scripts/ui/components/hud_panel.gd). Réglages : SETTINGS_FILE.
+## Couleurs, tailles et styles : scripts/ui/theme/ui_theme.gd (posé sur la fenêtre racine).
 var g: Game
 # calque permanent (gardé d'un écran à l'autre) : sons, effets, bandeau, menu Échap, tutoriel
 var overlay: CanvasLayer
@@ -39,10 +16,10 @@ var sfx
 var fx
 var snack
 var menu
-var saves_menu   # Control (scripts/saves_menu.gd)
+var saves_menu   # Control (scripts/ui/windows/saves_menu.gd)
 var _pending_load := {}   # {d, how} : partie à reprendre après avoir quitté celle en cours
 var tuto
-var dice_table                 # table des dés du début de partie (scripts/dice_table.gd)
+var dice_table                 # table des dés du début de partie (scripts/ui/windows/dice_table.gd)
 var dice_test := false         # --tutotest : la table des dés joue aussi pendant l'essai
 var quit_dlg: ConfirmationDialog
 var _quit_action := ""     # "main", "quit" ou "load" (voir _pending_load) : ce que quit_dlg confirme
@@ -63,7 +40,7 @@ var stat_vals := {}     # clé -> [valeur, précision]
 var acts_lbl: RichTextLabel
 var turn_bar                     # TurnBar · barre du haut : avancée de la partie (tour / 20), crans aux événements
 var top_sb: StyleBoxFlat       # cadre de la barre du haut : liseré d'or quand c'est votre tour
-# panneaux flottants (scripts/hud_panel.gd)
+# panneaux flottants (scripts/ui/components/hud_panel.gd)
 var layer: Control             # tout ce que H masque d'un coup
 var heroes_hud                 # HudPanel : portraits des héros du joueur
 var hero_bar: HFlowContainer   # … leur grille (passe à la ligne, défile au-delà)
@@ -98,7 +75,7 @@ var inf_box: VBoxContainer
 var end_box: VBoxContainer      # écran de fin de partie (fenêtre centrale « end »)
 var end_text := ""              # raison de la victoire, gardée pour l'écran de fin
 var info_box: VBoxContainer
-var stats_box: VBoxContainer    # fenêtre centrale « stats » (scripts/stats_view.gd)
+var stats_box: VBoxContainer    # fenêtre centrale « stats » (scripts/ui/windows/stats_view.gd)
 var notif_log: Array = []       # notifications montrées, la plus récente d'abord : {t, title, text, kind, prov}
 var notif_seen := 0             # combien en avaient été vues à la dernière ouverture
 var dock_btns := {}            # clé -> bouton à bascule de la barre du bas
@@ -161,10 +138,10 @@ var setup_hint: Label
 
 var ai_running := false
 var ai_fast := false      # Échap pendant le tour de l'ordinateur : plus de pause
-var net                   # Node (scripts/net.gd) : partie en réseau, garde ses liens d'un écran à l'autre
+var net                   # Node (scripts/net/net.gd) : partie en réseau, garde ses liens d'un écran à l'autre
 var net_wait := false     # client : ordre envoyé, en attente de l'état de l'hôte
 var net_msg := ""         # dernière raison de déconnexion, montrée à la mise en place
-var updater               # Node (scripts/updater.gd) : versions publiées sur GitHub
+var updater               # Node (scripts/app/updater.gd) : versions publiées sur GitHub
 var net_ui := {}          # éléments du cadre « Jouer en ligne »
 var _net_sent := {}       # dernier choix envoyé au salon
 var _net_last := PackedByteArray()   # hôte : dernier état envoyé (sans les messages)
@@ -216,8 +193,8 @@ const NET_ACTS := {
 }
 const MODAL_KINDS := ["event", "end"]   # les autres messages vont en notification
 const WAR_KINDS := ["battle", "conquest", "duel"]
-var KIND_COL := {"battle": UI.DANGER, "conquest": UI.GOLD, "duel": UI.GOLD,
-	"quest": UI.GOLD, "influence": UI.ETHER, "event": UI.ETHER}
+var KIND_COL := {"battle": UITheme.DANGER, "conquest": UITheme.GOLD, "duel": UITheme.GOLD,
+	"quest": UITheme.GOLD, "influence": UITheme.ETHER, "event": UITheme.ETHER}
 const TOP_H := 84.0       # hauteur réservée à la barre du haut (marge comprise)
 const DOCK_H := 66.0      # hauteur réservée à la barre du bas (marge comprise) : la sélection s'ouvre au-dessus
 const END_W := 284.0      # largeur du bouton de fin du tour (marges comprises) : la barre du bas s'en écarte
@@ -290,8 +267,8 @@ var _terms := {}   # terme -> [description, section] (index construit à la dema
 
 func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
-	UI.use_palette(_peek_palette(targs))
-	get_window().theme = UI.build()
+	UITheme.use_palette(_peek_palette(targs))
+	get_window().theme = UITheme.build()
 	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	var w := get_window()
 	if DisplayServer.get_name() != "headless":
@@ -348,9 +325,9 @@ func _ready() -> void:
 	if "--updatetest" in args:
 		_updatetest()
 	for arg in args:
-		if arg.begins_with("--trailer"):   # vidéos de présentation (scripts/trailer.gd)
+		if arg.begins_with("--trailer"):   # vidéos de présentation (scripts/app/trailer.gd)
 			# sous la racine : l'écran de jeu, bâti plus tard, vide les enfants de main
-			var tr := preload("res://scripts/trailer.gd").new(self)
+			var tr := Trailer.new(self)
 			get_tree().root.add_child.call_deferred(tr)
 			tr.run.call_deferred(arg.get_slice("=", 1) if arg.contains("=") else "bande")
 			return
@@ -389,9 +366,9 @@ func _shot() -> void:
 	# fenêtre des sauvegardes, avec des lignes d'essai (aucun fichier touché) : deux cochées
 	var demo := []
 	for i in 7:
-		var pid: String = D.PLAYERS[i % D.PLAYERS.size()]
+		var pid: String = GameData.PLAYERS[i % GameData.PLAYERS.size()]
 		var dd := {"id": "demo%d" % i, "file": "demo%d.save" % i, "turn": 3 + i * 2, "at": "2026-11-%02dT1%d:3%d:00" % [29 - i, i, i], "ctrl": {pid: "player"},
-			"state": {"order": D.PLAYERS}, "online": i % 2 == 1, "version": Version.current(), "names": {pid: ["Aubin", "Bérénice", ""][i % 3]},
+			"state": {"order": GameData.PLAYERS}, "online": i % 2 == 1, "version": Version.current(), "names": {pid: ["Aubin", "Bérénice", ""][i % 3]},
 			"sum": {pid: {"pr": 12 + i, "r": 5, "caps": 2, "units": 6}}}
 		demo.append({"file": "demo%d.save" % i, "title": _save_title(dd), "sub": _save_when(dd.at) + (" · terminée" if i == 4 else " · en cours"),
 			"over": i == 4, "bad": i == 6, "current": false, "solo_reason": "", "host_reason": "", "d": dd, "details": _save_details(dd)})
@@ -414,24 +391,24 @@ func _shot() -> void:
 	await _start_game()
 	# table des dés (lancers d'essai, avec une égalité) : en cours, égalité, résultat
 	# les faces n'arrivent qu'au clic de votre dé, comme Game.order_roll les tirerait
-	var rival: String = D.PLAYERS.filter(func(p): return p != me)[0]
+	var rival: String = GameData.PLAYERS.filter(func(p): return p != me)[0]
 	var first_rolls := {}
-	for p in D.PLAYERS:
+	for p in GameData.PLAYERS:
 		if p != me:
 			first_rolls[p] = 6 if p == rival else [3, 1, 4][first_rolls.size() % 3]
-	var dsrc := {"rounds": [{"group": D.PLAYERS, "rolls": first_rolls}], "wait": true, "order": []}
-	dice_table.open(D.PLAYERS, func(): return dsrc, me, true, g.fname)
+	var dsrc := {"rounds": [{"group": GameData.PLAYERS, "rolls": first_rolls}], "wait": true, "order": []}
+	dice_table.open(GameData.PLAYERS, func(): return dsrc, me, true, g.fname)
 	await _wait_s(1.3)
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_roll.png")
 	var wait_mine: bool = dice_table._waiting
-	var others_rolled: bool = dice_table._thrown.size() == D.PLAYERS.size() - 1
+	var others_rolled: bool = dice_table._thrown.size() == GameData.PLAYERS.size() - 1
 	dice_table._throw_mine()
 	dsrc.rounds[0].rolls[me] = 6
 	dsrc.rounds.append({"group": [me, rival], "rolls": {rival: 5}})
 	await _wait_s(2.2)
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_tie.png")
 	var rival_waited: bool = dice_table._waiting   # le rival a relancé, votre dé attend encore votre clic
-	var rest: Array = D.PLAYERS.filter(func(p): return p != me and p != rival)
+	var rest: Array = GameData.PLAYERS.filter(func(p): return p != me and p != rival)
 	for k in 600:
 		if dice_table._done:
 			break
@@ -584,7 +561,7 @@ func _shot() -> void:
 	_set_cfg("text", "msdf")
 	_set_cfg("scale_mode", "native")
 	await _frames(4)
-	print("réglages : texte %s, échelle %s → canevas %s, facteur %.2f" % [UI.text_mode, cfg.scale_mode, get_viewport_rect().size.round(), get_window().content_scale_factor])
+	print("réglages : texte %s, échelle %s → canevas %s, facteur %.2f" % [UITheme.text_mode, cfg.scale_mode, get_viewport_rect().size.round(), get_window().content_scale_factor])
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_settings_msdf_native.png")
 	_set_cfg("text", "net")
 	_set_cfg("scale_mode", "fit")
@@ -648,7 +625,7 @@ func _shot() -> void:
 		tuto.go(i)
 		await _frames(2)
 		found.append("%d:%s" % [i + 1, "cadre" if tuto._hole.has_area() else ("—" if not tuto.steps[i].has("target") else "MANQUE")])
-		var misfit := UI.fit_issue(tuto._card, get_viewport_rect())
+		var misfit := UITheme.fit_issue(tuto._card, get_viewport_rect())
 		if misfit != "":
 			found[-1] += "(fiche %s)" % misfit
 		if i in [4, 6, 10]:
@@ -794,7 +771,7 @@ func _shot_panels() -> void:
 	g.popups.clear()   # messages des tours joués d'office : rien par-dessus la fenêtre
 	_clear(toasts)
 	dlg.hide()
-	# par un appui simulé : vérifie la chaîne des raccourcis (scripts/keybinds.gd)
+	# par un appui simulé : vérifie la chaîne des raccourcis (scripts/app/keybinds.gd)
 	var kev := InputEventKey.new()
 	kev.keycode = KEY_G
 	kev.pressed = true
@@ -836,7 +813,7 @@ func _shot_panels() -> void:
 	await get_tree().create_timer(0.5).timeout   # apparition finie
 	if _todo_menu and is_instance_valid(_todo_menu):
 		var tc: Control = _todo_menu.get_child(0)
-		var issue := UI.fit_issue(tc, get_viewport_rect())
+		var issue := UITheme.fit_issue(tc, get_viewport_rect())
 		print("molette sur le menu des actions : %s" % await _wheel_check(tc.get_global_rect().get_center(), func(): return _todo_menu != null and is_instance_valid(_todo_menu)))
 		if not (_todo_menu and is_instance_valid(_todo_menu)):
 			_todo_open()
@@ -854,7 +831,7 @@ func _shot_panels() -> void:
 	_set_panel("notifs", true)
 	await _frames(4)
 	if _notif_open():
-		print("notifications : %s, bouton enfoncé %s" % [UI.fit_issue(_notif_menu.get_child(0), get_viewport_rect()) if UI.fit_issue(_notif_menu.get_child(0), get_viewport_rect()) != "" else "carte ajustée", dock_btns["notifs"].button_pressed])
+		print("notifications : %s, bouton enfoncé %s" % [UITheme.fit_issue(_notif_menu.get_child(0), get_viewport_rect()) if UITheme.fit_issue(_notif_menu.get_child(0), get_viewport_rect()) != "" else "carte ajustée", dock_btns["notifs"].button_pressed])
 		get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_notifs.png")
 	_notif_close()
 	notif_log.clear()
@@ -872,7 +849,7 @@ func _shot_panels() -> void:
 	# changement de thème en pleine partie : tout se reconstruit, Paramètres rouverts
 	_set_cfg("palette", "sombre")
 	await _frames(8)
-	print("thème sombre en jeu : %s, Paramètres %s" % [UI.palette, "ouverts" if open_pop == "settings" else "fermés"])
+	print("thème sombre en jeu : %s, Paramètres %s" % [UITheme.palette, "ouverts" if open_pop == "settings" else "fermés"])
 	get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_sombre.png")
 	_open_menu()
 	_snack("Message après changement de thème", "ok")
@@ -886,31 +863,31 @@ func _shot_panels() -> void:
 func _shot_catalog() -> void:
 	var dir := OS.get_user_data_dir()
 	get_window().size = Vector2i(1600, 900)
-	for pal in UI.PALETTES:
-		UI.use_palette(pal)
-		var th := UI.build()
+	for pal in UITheme.PALETTES:
+		UITheme.use_palette(pal)
+		var th := UITheme.build()
 		get_window().theme = th
 		ov_root.theme = th   # le thème de la fenêtre ne traverse pas le CanvasLayer
 		var root := PanelContainer.new()
-		root.add_theme_stylebox_override("panel", UI.box(UI.BG, 0, Vector4(24, 20, 24, 20)))
+		root.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG, 0, Vector4(24, 20, 24, 20)))
 		ov_root.add_child(root)
 		root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", UI.SP_3)
+		v.add_theme_constant_override("separation", UITheme.SP_3)
 		root.add_child(v)
-		v.add_child(_label("Catalogue · %s" % UI.PALETTE_NAMES[pal], "TitleLabel"))
+		v.add_child(_label("Catalogue · %s" % UITheme.PALETTE_NAMES[pal], "TitleLabel"))
 		var sw := HFlowContainer.new()
 		v.add_child(sw)
 		for k in ["BG", "SURFACE", "CARD", "RAISED", "RAISED_HI", "SUNKEN", "BORDER", "TEXT", "MUTED", "FAINT", "DISABLED", "DANGER", "SUCCESS", "ETHER"]:
-			var c := Color(UI.PALETTES[pal][k])
+			var c := Color(UITheme.PALETTES[pal][k])
 			var pc := PanelContainer.new()
-			pc.add_theme_stylebox_override("panel", UI.box(c, UI.R_CTRL, Vector4(8, 26, 8, 4), UI.BORDER, 1))
+			pc.add_theme_stylebox_override("panel", UITheme.box(c, UITheme.R_CTRL, Vector4(8, 26, 8, 4), UITheme.BORDER, 1))
 			pc.custom_minimum_size = Vector2(98, 0)
-			var l := _nowrap(_label(k.to_lower(), "MutedLabel", UI.ink_on(c)))
+			var l := _nowrap(_label(k.to_lower(), "MutedLabel", UITheme.ink_on(c)))
 			pc.add_child(l)
 			sw.add_child(pc)
 		var ty := HBoxContainer.new()
-		ty.add_theme_constant_override("separation", UI.SP_5)
+		ty.add_theme_constant_override("separation", UITheme.SP_5)
 		v.add_child(ty)
 		for vr in ["TitleLabel", "HeadingLabel", "StatValue", "BodyLabel", "MutedLabel", "SectionLabel"]:
 			ty.add_child(_nowrap(_label(vr, vr)))
@@ -930,13 +907,13 @@ func _shot_catalog() -> void:
 		bd.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		bt.add_child(bd)
 		var cards := HBoxContainer.new()
-		cards.add_theme_constant_override("separation", UI.SP_4)
+		cards.add_theme_constant_override("separation", UITheme.SP_4)
 		cards.alignment = BoxContainer.ALIGNMENT_BEGIN
 		v.add_child(cards)
 		var c1 := _card(cards)
 		c1.add_child(_nowrap(_label("Card", "HeadingLabel")))
 		c1.add_child(_nowrap(_label("Texte courant sur une carte.", "BodyLabel")))
-		var c2 := _card(cards, UI.GOLD)
+		var c2 := _card(cards, UITheme.GOLD)
 		c2.add_child(_nowrap(_label("Card + liseré", "HeadingLabel")))
 		c2.add_child(_nowrap(_label("Accent de maison ou d'or.", "MutedLabel")))
 		var pp := PanelContainer.new()
@@ -957,13 +934,13 @@ func _shot_catalog() -> void:
 		cards.add_child(le)
 		var sp := HBoxContainer.new()
 		v.add_child(sp)
-		for n in [UI.SP_1, UI.SP_2, UI.SP_3, UI.SP_4, UI.SP_5, UI.SP_6]:
+		for n in [UITheme.SP_1, UITheme.SP_2, UITheme.SP_3, UITheme.SP_4, UITheme.SP_5, UITheme.SP_6]:
 			var r := ColorRect.new()
-			r.color = UI.GOLD
+			r.color = UITheme.GOLD
 			r.custom_minimum_size = Vector2(n, 16)
 			sp.add_child(r)
 			var gap := Control.new()
-			gap.custom_minimum_size = Vector2(UI.SP_3, 0)
+			gap.custom_minimum_size = Vector2(UITheme.SP_3, 0)
 			sp.add_child(gap)
 		await _frames(6)
 		get_viewport().get_texture().get_image().save_png(dir + "/shot_catalog_%s.png" % pal)
@@ -1007,7 +984,7 @@ func _tutotest() -> void:
 	layout_io = false
 	var bad := []
 	await _frames(2)
-	pick_house = D.PLAYERS[0]
+	pick_house = GameData.PLAYERS[0]
 	pick_heroes = {"str": true, "cha": true}
 	ai_fast = true
 	dice_test = true
@@ -1049,7 +1026,7 @@ func _tutotest() -> void:
 			bad.append("%s : élément montré introuvable" % tag)
 		if s.has("target") and tuto._hole.has_area() and not tuto._hole.intersects(get_viewport_rect()):
 			bad.append("%s : élément hors de l'écran" % tag)
-		var misfit := UI.fit_issue(tuto._card, get_viewport_rect())
+		var misfit := UITheme.fit_issue(tuto._card, get_viewport_rect())
 		if misfit != "":
 			bad.append("%s : fiche %s" % [tag, misfit])
 		# ce qui pourrait casser l'étape : menu, fenêtres centrales, tout masquer
@@ -1086,7 +1063,7 @@ func _tutotest() -> void:
 				_select_prov(cap, true)
 			elif s.t == "Recruter":
 				var done := false
-				for t in D.RECRUITABLE:
+				for t in GameData.RECRUITABLE:
 					if not done and g.recruit_reason(me, cap, t) == "":
 						_act("recruit", [cap, t])
 						_refresh()
@@ -1255,7 +1232,7 @@ func _build_overlay() -> void:
 	ov_root.add_child(quit_dlg)
 
 
-## Bandeau bref en bas au centre (voir scripts/snackbar.gd).
+## Bandeau bref en bas au centre (voir scripts/ui/components/snackbar.gd).
 func _snack(text: String, kind := "info") -> void:
 	if snack == null:
 		return
@@ -1397,7 +1374,7 @@ func _open_menu() -> void:
 		items.append(["licences", "Licences", "info", "Licences de la police Alegreya et du moteur Godot", ""])
 		items += ["-", ["main", "Menu principal", "exit", "Quitter cette partie (en ligne : quitter le salon)", ""],
 			["quit", "Quitter le jeu", "quit", "Fermer Caringie", "DangerButton"]]
-		var sub := "Tour %d / %d · Maison %s" % [g.turn, D.MAX_TURN, g.fname(me)]
+		var sub := "Tour %d / %d · Maison %s" % [g.turn, GameData.MAX_TURN, g.fname(me)]
 		if net.is_online():
 			sub += " · en ligne (la partie continue)"
 		menu.open(sub, items)
@@ -1491,7 +1468,7 @@ func _offer_tutorial() -> void:
 	d.ok_button_text = "Suivre le tutoriel"
 	d.cancel_button_text = "Pas maintenant"
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_3)
+	v.add_theme_constant_override("separation", UITheme.SP_3)
 	var l := _label("Une visite guidée de l'interface sur cette partie : la carte, les ressources, recruter, déplacer, attaquer, les héros, la fin du tour. Environ 5 minutes ; vous jouez pendant les explications.%s" % ("" if not cfg.tutorial_done else "\n\nVous l'avez déjà suivi une fois."))
 	l.custom_minimum_size = Vector2(440, 0)
 	v.add_child(l)
@@ -1517,7 +1494,7 @@ func _learning_game() -> void:
 		_snack("Quittez d'abord le salon en ligne pour lancer une partie d'apprentissage.", "warn")
 		return
 	if pick_house == "":
-		pick_house = D.PLAYERS[0]
+		pick_house = GameData.PLAYERS[0]
 	if pick_heroes.size() != 2:
 		pick_heroes = {"str": true, "cha": true}
 	set_meta("tuto_pending", true)
@@ -1530,7 +1507,7 @@ func _show_dice() -> bool:
 	if g == null or g.start_rolls.is_empty() or (not settings_io and not dice_test):
 		_dice_finish()
 		return true
-	var seats: Array = D.PLAYERS.filter(func(p): return g.order.has(p))
+	var seats: Array = GameData.PLAYERS.filter(func(p): return g.order.has(p))
 	var mine := home if ctrl.get(home, "") == "player" else ""
 	var online: bool = net.is_online()
 	# la même table partout : chaque joueur lance son dé sur son écran, les autres le voient rouler
@@ -1669,7 +1646,7 @@ func _tutorial_steps() -> Array:
 	var pend0: int = g.players[me].pending.size()
 	var turn0: int = g.turn
 	var st := []
-	st.append({"t": "Bienvenue en Caringie", "b": "Vous dirigez la maison %s. Objectif : le plus de Prestige au tour %d, ou %d capitales sur 12 pour une victoire immédiate. Ce tutoriel présente l'interface pas à pas ; vous jouez réellement pendant les explications.\n\nSuivant pour continuer, Précédent pour revenir en arrière. La croix ferme le tutoriel." % [g.fname(me), D.MAX_TURN, D.CAPITAL_MAJORITY]})
+	st.append({"t": "Bienvenue en Caringie", "b": "Vous dirigez la maison %s. Objectif : le plus de Prestige au tour %d, ou %d capitales sur 12 pour une victoire immédiate. Ce tutoriel présente l'interface pas à pas ; vous jouez réellement pendant les explications.\n\nSuivant pour continuer, Précédent pour revenir en arrière. La croix ferme le tutoriel." % [g.fname(me), GameData.MAX_TURN, GameData.CAPITAL_MAJORITY]})
 	st.append({"t": "La carte", "b": "Glisser (clic gauche ou droit maintenu) : déplacer la carte. Molette ou + / − : zoomer. Flèches ou ZQSD : faire défiler. F ou double clic dans le vide : toute la carte.\n\nLes couleurs sont celles des maisons ; une province hachurée est disputée (des ennemis y campent).", "target": func(): return Rect2(get_viewport_rect().size * Vector2(0.3, 0.3), get_viewport_rect().size * Vector2(0.4, 0.4))})
 	st.append({"t": "Votre maison et vos ressources", "b": "En haut : le tour, vos Richesses (R) et votre revenu par tour, votre Prestige et votre rang, les capitales tenues. Survolez un terme souligné pour l'expliquer ; un clic ouvre la règle correspondante.", "target": func(): return _rect(house_lbl.get_parent().get_parent().get_parent())})
 	st.append({"t": "Actions d'Autorité", "b": "Vous disposez de 3 Actions d'Autorité par tour : recruter, déplacer, ravitailler, influencer… coûtent chacun une Action. Les héros ont en plus une activation gratuite par tour.", "target": func(): return _rect(acts_lbl)})
@@ -1725,11 +1702,11 @@ func _feedback() -> void:
 		sfx.play("march")
 	var lost: Array = old.u.keys().filter(func(id): return not now.u.has(id))
 	for id in lost.slice(0, 8):
-		map.burst(old.u[id][0], UI.DANGER)
+		map.burst(old.u[id][0], UITheme.DANGER)
 	var taken := false
 	for i in now.own.size():
 		if old.own[i] != now.own[i]:
-			map.burst(i, Look.col(now.own[i]) if now.own[i] != "" else UI.GOLD, true)
+			map.burst(i, Look.col(now.own[i]) if now.own[i] != "" else UITheme.GOLD, true)
 			taken = true
 	if taken:
 		sfx.play("conquest")
@@ -1756,7 +1733,7 @@ func _log_cues() -> void:
 	var loud := false
 	for l in fresh:
 		if l.k in ["battle", "duel"] and l.p >= 0:
-			map.burst(l.p, UI.DANGER, l.k == "battle")
+			map.burst(l.p, UITheme.DANGER, l.k == "battle")
 			loud = true
 	if loud:
 		sfx.play("battle")
@@ -1768,11 +1745,11 @@ func _stat_delta(key: String, d: int, suffix: String) -> void:
 	var l: Label = stat_vals[key][0]
 	if l.size.x < 2.0:
 		return   # barre du haut pas encore mise en page (premières images)
-	var col := UI.SUCCESS if d > 0 else UI.DANGER
+	var col := UITheme.SUCCESS if d > 0 else UITheme.DANGER
 	var at := l.get_global_position() + l.size / 2.0 + Vector2(0, 34)   # avant la pulsation (échelle)
 	fx.pulse(l, 1.3, col)
 	var rk := "R" if key == "r" else "Prestige"
-	fx.float_text(at, "%+d%s" % [d, suffix], col, UI.FS_H3, Icons.tex(Icons.RES[rk][0], 20, Icons.res_col(rk)))
+	fx.float_text(at, "%+d%s" % [d, suffix], col, UITheme.FS_H3, Icons.tex(Icons.RES[rk][0], 20, Icons.res_col(rk)))
 	if key == "r":
 		sfx.play("coin", 1.0 if d < 0 else 1.12)
 
@@ -1855,7 +1832,7 @@ func _player_label(pid: String) -> String:
 func _turn_cue() -> void:
 	sfx.play("turn")
 	fx.pulse(house_lbl, 1.25, _fc(me))
-	fx.pulse(whose_lbl, 1.4, UI.SUCCESS)
+	fx.pulse(whose_lbl, 1.4, UITheme.SUCCESS)
 
 
 ## Grand bandeau au centre, en haut : victoire, défaite…
@@ -1863,7 +1840,7 @@ func _banner(text: String, sub: String, col: Color, sound := "turn") -> void:
 	if is_instance_valid(turn_banner):
 		turn_banner.queue_free()
 	var pc := PanelContainer.new()
-	var sb := UI.box(Color(UI.BG, 0.94), 10, Vector4(36, 12, 36, 14), col, 2)
+	var sb := UITheme.box(Color(UITheme.BG, 0.94), 10, Vector4(36, 12, 36, 14), col, 2)
 	sb.shadow_color = Color(0, 0, 0, 0.5)
 	sb.shadow_size = 18
 	pc.add_theme_stylebox_override("panel", sb)
@@ -1872,11 +1849,11 @@ func _banner(text: String, sub: String, col: Color, sound := "turn") -> void:
 	v.add_theme_constant_override("separation", 0)
 	pc.add_child(v)
 	var t := _nowrap(_label(text, "TitleLabel", col))
-	t.add_theme_font_size_override("font_size", UI.FS_H1 + 6)
+	t.add_theme_font_size_override("font_size", UITheme.FS_H1 + 6)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
 	if sub != "":
-		var s := _nowrap(_label(sub, "MutedLabel", UI.TEXT))
+		var s := _nowrap(_label(sub, "MutedLabel", UITheme.TEXT))
 		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(s)
 	ov_root.add_child(pc)
@@ -1983,7 +1960,7 @@ func _card(parent: Node, accent = null) -> VBoxContainer:
 	pc.theme_type_variation = "Card"
 	if accent != null:
 		# même boîte que la variation « Card », liseré gauche à la couleur donnée
-		var sb := UI.box(UI.CARD, UI.R_CARD, Vector4(14, 12, 14, 12), UI.BORDER, 1)
+		var sb := UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(14, 12, 14, 12), UITheme.BORDER, 1)
 		sb.border_width_left = 4
 		sb.border_color = accent
 		pc.add_theme_stylebox_override("panel", sb)
@@ -2003,7 +1980,7 @@ func _faction_title(parent: Node, fid: String, text: String) -> void:
 		em.custom_minimum_size = Vector2(26, 26)
 		em.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		em.tooltip_text = "Maison %s" % g.fname(fid)
-		em.draw.connect(func(): Look.draw_emblem(em, fid, em.size / 2.0, 11.0, Look.col(fid), UI.BG))
+		em.draw.connect(func(): Look.draw_emblem(em, fid, em.size / 2.0, 11.0, Look.col(fid), UITheme.BG))
 		h.add_child(em)
 	var t := _label(text, "TitleLabel")
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2013,7 +1990,7 @@ func _faction_title(parent: Node, fid: String, text: String) -> void:
 ## Panneau flottant au-dessus de la carte : fond sombre presque opaque, bord fin.
 func _float_panel(parent: Node) -> PanelContainer:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.96), 10, Vector4(14, 12, 14, 12), UI.BORDER, 1))
+	pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.96), 10, Vector4(14, 12, 14, 12), UITheme.BORDER, 1))
 	parent.add_child(pc)
 	return pc
 
@@ -2076,7 +2053,7 @@ func _wrap(s: String, n := 60) -> String:
 
 
 func _rule_sections() -> Array:
-	return R.SECTIONS + [PROTO]
+	return RulesData.SECTIONS + [PROTO]
 
 
 func _term_index() -> Dictionary:
@@ -2089,8 +2066,8 @@ func _term_index() -> Dictionary:
 			var m := line_re.search(line)
 			if m and not _terms.has(m.get_string(1)):
 				_terms[m.get_string(1)] = [bb.sub(m.get_string(2), "", true), s.t]
-	for k in R.TIPS:
-		_terms[k] = [R.TIPS[k], _terms.get(k, ["", ""])[1]]
+	for k in RulesData.TIPS:
+		_terms[k] = [RulesData.TIPS[k], _terms.get(k, ["", ""])[1]]
 	return _terms
 
 
@@ -2102,8 +2079,8 @@ func _tip(key: String) -> String:
 	if HINTS.has(key):
 		name = HINTS[key][0]
 		sec = HINTS[key][1]
-	elif D.UNITS.has(key):
-		name = UNIT_TIP.get(key, D.UNITS[key].n)
+	elif GameData.UNITS.has(key):
+		name = UNIT_TIP.get(key, GameData.UNITS[key].n)
 		sec = "Troupes"
 	var e: Array = idx.get(name, ["", ""])
 	if e[0] == "":
@@ -2113,9 +2090,9 @@ func _tip(key: String) -> String:
 	var title: String = name.replace("R = ", "")
 	var txt: String = e[0]
 	if key == "cap":
-		txt += " Ce prototype : %d capitales sur 12." % D.CAPITAL_MAJORITY
-	if D.UNITS.has(key):
-		var ut: Dictionary = D.UNITS[key]
+		txt += " Ce prototype : %d capitales sur 12." % GameData.CAPITAL_MAJORITY
+	if GameData.UNITS.has(key):
+		var ut: Dictionary = GameData.UNITS[key]
 		title = "%s · Att %d · Déf %d%s" % [ut.n, ut.a, ut.d, (" · %d R" % ut.c) if ut.c > 0 else ""]
 	return _wrap("%s\n%s%s" % [title, txt, ("\n\nClic : règle « %s »" % sec) if sec != "" else ""])
 
@@ -2124,15 +2101,15 @@ func _tip(key: String) -> String:
 func _tip_name(key: String) -> String:
 	if HINTS.has(key):
 		return HINTS[key][0]
-	if D.UNITS.has(key):
-		return UNIT_TIP.get(key, D.UNITS[key].n)
+	if GameData.UNITS.has(key):
+		return UNIT_TIP.get(key, GameData.UNITS[key].n)
 	return key
 
 
 func _tip_sec(key: String) -> String:
 	if HINTS.has(key):
 		return HINTS[key][1]
-	if D.UNITS.has(key):
+	if GameData.UNITS.has(key):
 		return "Troupes"
 	return _term_index().get(key, ["", ""])[1]
 
@@ -2180,11 +2157,11 @@ func _build_rules(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build("rules", "Règles", Vector2i(0, 0), Vector2(0, y), Vector2(940, 660), Vector2(560, 300), UI.GOLD)
+	p.build("rules", "Règles", Vector2i(0, 0), Vector2(0, y), Vector2(940, 660), Vector2(560, 300), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", UI.SP_4)
+	h.add_theme_constant_override("separation", UITheme.SP_4)
 	h.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	p.body.add_child(h)
 	var left := VBoxContainer.new()
@@ -2211,7 +2188,7 @@ func _build_rules(parent: Control, y := 0.0):
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.focus_mode = Control.FOCUS_NONE
 		b.toggle_mode = true   # la section affichée garde le fond « enfoncé »
-		b.add_theme_constant_override("h_separation", UI.SP_2)
+		b.add_theme_constant_override("h_separation", UITheme.SP_2)
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		b.text = "Toutes les règles" if i < 0 else secs[i].t
 		b.tooltip_text = "Toutes les sections à la suite" if i < 0 else secs[i].t + " — " + secs[i].sub
@@ -2220,15 +2197,15 @@ func _build_rules(parent: Control, y := 0.0):
 		rules_btns.append(b)
 	var right := VBoxContainer.new()
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	right.add_theme_constant_override("separation", UI.SP_2)
+	right.add_theme_constant_override("separation", UITheme.SP_2)
 	h.add_child(right)
 	rules_view = RichTextLabel.new()
 	rules_view.bbcode_enabled = true
 	rules_view.selection_enabled = true
 	rules_view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rules_view.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	rules_view.add_theme_font_size_override("normal_font_size", UI.FS_BODY)
-	rules_view.add_theme_color_override("default_color", UI.TEXT)
+	rules_view.add_theme_font_size_override("normal_font_size", UITheme.FS_BODY)
+	rules_view.add_theme_color_override("default_color", UITheme.TEXT)
 	rules_view.add_theme_constant_override("line_separation", 5)
 	rules_view.meta_clicked.connect(func(m):   # « sec:N » : liens de la vue d'ensemble
 		var s := str(m)
@@ -2237,7 +2214,7 @@ func _build_rules(parent: Control, y := 0.0):
 	right.add_child(rules_view)
 	# section précédente / suivante, quand une seule section est affichée
 	rules_nav = HBoxContainer.new()
-	rules_nav.add_theme_constant_override("separation", UI.SP_2)
+	rules_nav.add_theme_constant_override("separation", UITheme.SP_2)
 	right.add_child(rules_nav)
 	for d in [-1, 1]:
 		var nb := Button.new()
@@ -2277,7 +2254,7 @@ func _mark_text(t: String, q: String) -> String:
 		var j := low.find(q, i)
 		if j < 0:
 			break
-		out += t.substr(i, j - i) + "[bgcolor=%s][color=%s]%s[/color][/bgcolor]" % [_hex(UI.GOLD), _hex(UI.GOLD_INK), t.substr(j, q.length())]
+		out += t.substr(i, j - i) + "[bgcolor=%s][color=%s]%s[/color][/bgcolor]" % [_hex(UITheme.GOLD), _hex(UITheme.GOLD_INK), t.substr(j, q.length())]
 		i = j + q.length()
 	return out + t.substr(i)
 
@@ -2306,14 +2283,14 @@ func _rule_hits(s: Dictionary, q: String) -> int:
 ## « [b]Nom[/b] · détail », puces « • », sous-puces « – », lignes « [b]terme[/b] : … ».
 ## Le « [b]terme » reste collé, _focus_rule le cherche ensuite.
 func _rule_line(line: String) -> String:
-	var gold := _hex(UI.GOLD)
+	var gold := _hex(UITheme.GOLD)
 	var head := RegEx.create_from_string("^\\[b\\]([^\\[]+)\\[/b\\](?: · (.*))?$")
 	var m := head.search(line)
 	if m:   # sous-titre : icône, nom en serif doré, détail estompé
 		var nm := m.get_string(1)
-		var ic: String = Icons.img(RULE_ICONS[nm], 20, UI.GOLD) + " " if RULE_ICONS.has(nm) else ""
-		var det := "   [color=%s]%s[/color]" % [_hex(UI.MUTED), m.get_string(2)] if m.get_string(2) != "" else ""
-		return "%s[font_size=%d][color=%s][b]%s[/b][/color][/font_size]%s" % [ic, UI.FS_H3 + 1, _hex(UI.GOLD_HI), nm, det]
+		var ic: String = Icons.img(RULE_ICONS[nm], 20, UITheme.GOLD) + " " if RULE_ICONS.has(nm) else ""
+		var det := "   [color=%s]%s[/color]" % [_hex(UITheme.MUTED), m.get_string(2)] if m.get_string(2) != "" else ""
+		return "%s[font_size=%d][color=%s][b]%s[/b][/color][/font_size]%s" % [ic, UITheme.FS_H3 + 1, _hex(UITheme.GOLD_HI), nm, det]
 	if line.begins_with("• "):
 		return "[color=%s]•[/color]  %s" % [gold, line.substr(2)]
 	if line.begins_with("    – "):
@@ -2321,7 +2298,7 @@ func _rule_line(line: String) -> String:
 	var term := RegEx.create_from_string("^\\[b\\]([^\\[]+)\\[/b\\] : ")
 	m = term.search(line)
 	if m:   # ligne de tableau : le terme en doré
-		return "[color=%s]▸[/color] [color=%s][b]%s[/b][/color] : %s" % [gold, _hex(UI.GOLD_HI), m.get_string(1), line.substr(m.get_end())]
+		return "[color=%s]▸[/color] [color=%s][b]%s[/b][/color] : %s" % [gold, _hex(UITheme.GOLD_HI), m.get_string(1), line.substr(m.get_end())]
 	return line
 
 
@@ -2332,21 +2309,21 @@ func _fill_rules() -> void:
 	var secs := _rule_sections()
 	var parts := []
 	var focus_par := -1
-	rules_search.right_icon = Icons.tex("search", 18, UI.MUTED)
+	rules_search.right_icon = Icons.tex("search", 18, UITheme.MUTED)
 	for i in secs.size():
 		var s: Dictionary = secs[i]
 		var n := _rule_hits(s, q)
 		var hit: bool = n > 0
-		var col := UI.MUTED
+		var col := UITheme.MUTED
 		if i == rules_sel:
-			col = UI.GOLD_HI
+			col = UITheme.GOLD_HI
 		elif q != "":
-			col = UI.GOLD if hit else UI.FAINT
+			col = UITheme.GOLD if hit else UITheme.FAINT
 		var b: Button = rules_btns[i + 1]
 		b.add_theme_color_override("font_color", col)
-		b.add_theme_color_override("font_hover_color", UI.GOLD_HI if hit or q == "" else UI.MUTED)
+		b.add_theme_color_override("font_hover_color", UITheme.GOLD_HI if hit or q == "" else UITheme.MUTED)
 		for st in ["font_pressed_color", "font_hover_pressed_color"]:
-			b.add_theme_color_override(st, UI.GOLD_HI)
+			b.add_theme_color_override(st, UITheme.GOLD_HI)
 		b.icon = Icons.tex(RULE_ICONS.get(s.t, "rules"), 18, col)
 		b.text = s.t + ("  (%d)" % n if hit else "")
 		b.set_pressed_no_signal(i == rules_sel)
@@ -2365,12 +2342,12 @@ func _fill_rules() -> void:
 		if rules_sel < 0:   # vue d'ensemble : le titre mène à sa section
 			title = "[url=sec:%d]%s[/url]" % [i, s.t]
 		parts.append("%s [font_size=%d][color=%s][b]%s[/b][/color][/font_size]   [color=%s]%s[/color]\n[hr color=#%s height=1 width=100%%]\n%s" % [
-			Icons.img(RULE_ICONS.get(s.t, "rules"), 26, UI.GOLD_HI), UI.FS_H1 - 2, _hex(UI.GOLD_HI), title,
-			_hex(UI.MUTED), s.sub, Color(UI.GOLD, 0.45).to_html(true), body])
-	rules_btns[0].add_theme_color_override("font_color", UI.GOLD_HI if rules_sel < 0 else UI.MUTED)
-	rules_btns[0].icon = Icons.tex("rules", 18, UI.GOLD_HI if rules_sel < 0 else UI.MUTED)
+			Icons.img(RULE_ICONS.get(s.t, "rules"), 26, UITheme.GOLD_HI), UITheme.FS_H1 - 2, _hex(UITheme.GOLD_HI), title,
+			_hex(UITheme.MUTED), s.sub, Color(UITheme.GOLD, 0.45).to_html(true), body])
+	rules_btns[0].add_theme_color_override("font_color", UITheme.GOLD_HI if rules_sel < 0 else UITheme.MUTED)
+	rules_btns[0].icon = Icons.tex("rules", 18, UITheme.GOLD_HI if rules_sel < 0 else UITheme.MUTED)
 	rules_btns[0].set_pressed_no_signal(rules_sel < 0)
-	rules_view.text = "\n\n\n".join(parts) if not parts.is_empty() else "%s  [color=%s]Aucune règle ne contient « %s ».[/color]" % [Icons.img("search", 18, UI.MUTED), _hex(UI.MUTED), q]
+	rules_view.text = "\n\n\n".join(parts) if not parts.is_empty() else "%s  [color=%s]Aucune règle ne contient « %s ».[/color]" % [Icons.img("search", 18, UITheme.MUTED), _hex(UITheme.MUTED), q]
 	# section précédente / suivante
 	rules_nav.visible = rules_sel >= 0
 	if rules_sel >= 0:
@@ -2379,7 +2356,7 @@ func _fill_rules() -> void:
 			var j: int = rules_sel + (-1 if k == 0 else 1)
 			nb.disabled = j < 0 or j >= secs.size()
 			nb.text = "" if nb.disabled else secs[j].t
-			nb.icon = Icons.tex("prev" if k == 0 else "next", 18, UI.MUTED)
+			nb.icon = Icons.tex("prev" if k == 0 else "next", 18, UITheme.MUTED)
 			nb.modulate.a = 0.0 if nb.disabled else 1.0
 			nb.tooltip_text = "" if nb.disabled else ("Section précédente" if k == 0 else "Section suivante")
 	rules_view.scroll_to_line(0)
@@ -2415,11 +2392,11 @@ func _focus_rule(body: String) -> Array:
 				break
 	if at < 0:
 		return [body, -1]
-	var bg := Color(UI.GOLD, 0.28 if rules_focus_hot else 0.14)
+	var bg := Color(UITheme.GOLD, 0.28 if rules_focus_hot else 0.14)
 	var line: String = lines[at]
 	if rules_focus_hot:
-		line = "[pulse freq=1.4 color=#%s ease=-2.0]%s[/pulse]" % [UI.GOLD_HI.to_html(true).left(6) + "66", line]
-	lines[at] = "[bgcolor=#%s][color=%s]▶[/color] %s[/bgcolor]" % [bg.to_html(true), _hex(UI.GOLD_HI), line]
+		line = "[pulse freq=1.4 color=#%s ease=-2.0]%s[/pulse]" % [UITheme.GOLD_HI.to_html(true).left(6) + "66", line]
+	lines[at] = "[bgcolor=#%s][color=%s]▶[/color] %s[/bgcolor]" % [bg.to_html(true), _hex(UITheme.GOLD_HI), line]
 	return ["\n".join(lines), at]
 
 
@@ -2470,8 +2447,8 @@ func _peek_palette(targs: PackedStringArray) -> String:
 ## Change de thème en jeu : nouveau thème, puis l'écran en cours reconstruit
 ## (Paramètres rouverts) pour que chaque contrôle reprenne les couleurs.
 func _apply_palette() -> void:
-	UI.use_palette(cfg.palette)
-	var th := UI.build()
+	UITheme.use_palette(cfg.palette)
+	var th := UITheme.build()
 	get_window().theme = th
 	if ov_root:
 		ov_root.theme = th
@@ -2531,8 +2508,8 @@ func _apply_settings() -> void:
 			w.mode = Window.MODE_FULLSCREEN if cfg.fullscreen else Window.MODE_WINDOWED
 	HudPanel.opacity = cfg.opacity
 	HudPanel.animate = cfg.anim and settings_io   # essais (--shot…) : tailles posées d'un coup
-	if UI.text_mode != cfg.text:
-		UI.apply_text(cfg.text)
+	if UITheme.text_mode != cfg.text:
+		UITheme.apply_text(cfg.text)
 		var th := w.theme
 		w.theme = null   # les contrôles reprennent leurs polices (re-mise en forme du texte)
 		w.theme = th
@@ -2705,7 +2682,7 @@ func _write_engine_cfg() -> void:
 ## Liste de choix d'un réglage (OPT[k]) ; la valeur la plus proche est cochée.
 func _cfg_option(parent: Node, k: String, title: String, tip: String) -> void:
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", UI.SP_3)
+	row.add_theme_constant_override("separation", UITheme.SP_3)
 	parent.add_child(row)
 	var l := _label(title)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2743,18 +2720,18 @@ func _build_settings(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(540, 620), Vector2(420, 260), UI.GOLD)
+	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(540, 620), Vector2(420, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	var root := _fit_scroll(p)
-	root.add_theme_constant_override("separation", UI.SP_4)
+	root.add_theme_constant_override("separation", UITheme.SP_4)
 	var v := _settings_card(root, "Affichage", "eye")
 	_cfg_option(v, "palette", "Thème", "Parchemin : panneaux chauds, cadre de bronze autour de la carte.
 Sombre neutre : l'ancien thème, gris-bleu.")
 	_cfg_check(v, "fullscreen", "Plein écran", "Basculer entre fenêtre et plein écran")
 	_cfg_option(v, "scale_mode", "Mise à l'échelle", "Suit la fenêtre : l'interface grandit avec la fenêtre.\nPixels de l'écran : un pixel de l'interface est un pixel de l'écran (selon sa mise à l'échelle) ; le texte est le plus net, la taille se règle ci-dessous jusqu'à 300 %.")
 	_cfg_option(v, "scale", "Taille de l'interface", "Agrandit ou réduit tout l'affichage (texte, panneaux, carte)")
-	scale_note = _label("", "MutedLabel", UI.GOLD_HI)
+	scale_note = _label("", "MutedLabel", UITheme.GOLD_HI)
 	v.add_child(scale_note)
 	_fit_scale.call_deferred()
 	_cfg_option(v, "text", "Rendu du texte", "Net : lettres calées sur les pixels (le plus lisible).\nLisse : rendu d'origine, plus doux.\nÉcran LCD : lissage sous-pixel (écrans classiques).\nVectoriel : net à toutes les tailles, un peu plus doux en petit.\nLes noms de la carte sont toujours vectoriels (nets au zoom).")
@@ -2796,27 +2773,27 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 ## Une section des Paramètres : carte à liseré doré, titre à icône plus grand, réglages dedans.
 func _settings_card(parent: Node, title: String, icon: String) -> VBoxContainer:
 	var pc := PanelContainer.new()
-	var sb := UI.box(UI.CARD, UI.R_CARD, Vector4(16, 12, 16, 14), UI.BORDER, 1)
+	var sb := UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(16, 12, 16, 14), UITheme.BORDER, 1)
 	sb.border_width_top = 3
-	sb.border_color = UI.GOLD.darkened(0.15)
+	sb.border_color = UITheme.GOLD.darkened(0.15)
 	pc.add_theme_stylebox_override("panel", sb)
 	parent.add_child(pc)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_3)
+	v.add_theme_constant_override("separation", UITheme.SP_3)
 	pc.add_child(v)
 	var head := HBoxContainer.new()
-	head.add_theme_constant_override("separation", UI.SP_2)
+	head.add_theme_constant_override("separation", UITheme.SP_2)
 	v.add_child(head)
 	var ic := TextureRect.new()
-	ic.texture = Icons.tex(icon, 22, UI.GOLD_HI)
+	ic.texture = Icons.tex(icon, 22, UITheme.GOLD_HI)
 	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	head.add_child(ic)
-	var l := _label(title, "HeadingLabel", UI.GOLD_HI)
-	l.add_theme_font_size_override("font_size", UI.FS_H2)
+	var l := _label(title, "HeadingLabel", UITheme.GOLD_HI)
+	l.add_theme_font_size_override("font_size", UITheme.FS_H2)
 	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(l)
 	var line := ColorRect.new()
-	line.color = Color(UI.BORDER, 0.8)
+	line.color = Color(UITheme.BORDER, 0.8)
 	line.custom_minimum_size = Vector2(0, 1)
 	v.add_child(line)
 	return v
@@ -2827,32 +2804,32 @@ func _build_keys(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build("keys", "Raccourcis", Vector2i(0, 0), Vector2(0, y), Vector2(620, 640), Vector2(420, 260), UI.GOLD)
+	p.build("keys", "Raccourcis", Vector2i(0, 0), Vector2(0, y), Vector2(620, 640), Vector2(420, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	var root := _fit_scroll(p)
-	root.add_theme_constant_override("separation", UI.SP_4)
+	root.add_theme_constant_override("separation", UITheme.SP_4)
 	var v := _settings_card(root, "Touches et souris", "keys")
 	v.add_child(_label("Cliquez sur une touche, puis appuyez sur la nouvelle touche ou sur un bouton de la souris (Échap : annuler). Clic droit : la retirer ; ↺ : rétablir celle d'origine. Échap ouvre toujours le menu.", "MutedLabel"))
 	kb_box = VBoxContainer.new()
-	kb_box.add_theme_constant_override("separation", UI.SP_2)
+	kb_box.add_theme_constant_override("separation", UITheme.SP_2)
 	v.add_child(kb_box)
 	_fill_keybinds()
 	keys_panel = p
 	return p
 
 
-## Fenêtre « Licences » (menu Échap) : police Alegreya et moteur Godot (scripts/licenses.gd).
+## Fenêtre « Licences » (menu Échap) : police Alegreya et moteur Godot (scripts/app/licenses.gd).
 func _build_licences(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build("licences", "Licences", Vector2i(0, 0), Vector2(0, y), Vector2(760, 640), Vector2(420, 260), UI.GOLD)
+	p.build("licences", "Licences", Vector2i(0, 0), Vector2(0, y), Vector2(760, 640), Vector2(420, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	var t := TextEdit.new()   # lecture seule : sélection, copie, défilement d'un long texte
 	t.editable = false
-	t.add_theme_color_override("font_readonly_color", UI.TEXT)   # lisible : pas grisé comme un champ inactif
+	t.add_theme_color_override("font_readonly_color", UITheme.TEXT)   # lisible : pas grisé comme un champ inactif
 	t.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	t.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	t.text = Licenses.text()
@@ -2870,7 +2847,7 @@ func _open_keys() -> void:
 		_set_panel("keys", true)
 
 
-# --- Raccourcis réassignables (scripts/keybinds.gd) ---------------------------
+# --- Raccourcis réassignables (scripts/app/keybinds.gd) ---------------------------
 
 var kb_box: VBoxContainer        # liste des raccourcis dans les Paramètres
 var _kb_btns: Array = []         # boutons à icône dont l'infobulle cite un raccourci
@@ -2900,8 +2877,8 @@ func _fill_keybinds() -> void:
 	# alignées d'un groupe à l'autre
 	var grid := GridContainer.new()
 	grid.columns = 4
-	grid.add_theme_constant_override("h_separation", UI.SP_2)
-	grid.add_theme_constant_override("v_separation", UI.SP_1)
+	grid.add_theme_constant_override("h_separation", UITheme.SP_2)
+	grid.add_theme_constant_override("v_separation", UITheme.SP_1)
 	kb_box.add_child(grid)
 	for grp in Keybinds.GROUPS:
 		var gl := _nowrap(_label(grp.to_upper(), "SectionLabel"))
@@ -2918,7 +2895,7 @@ func _fill_keybinds() -> void:
 			if a[2] != grp:
 				continue
 			var id: String = a[0]
-			var l := _nowrap(_label(a[1], "BodyLabel", UI.GOLD_HI if _kb_capture == id else null))
+			var l := _nowrap(_label(a[1], "BodyLabel", UITheme.GOLD_HI if _kb_capture == id else null))
 			l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			l.clip_text = true
 			l.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -2964,7 +2941,7 @@ func _kb_start(id: String, slot: int) -> void:
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	pc.add_child(l)
 	_kb_card = pc
-	UI.keep_fitted(pc, func(): pc.position = (ov_root.size - pc.size) / 2.0)
+	UITheme.keep_fitted(pc, func(): pc.position = (ov_root.size - pc.size) / 2.0)
 	_fill_keybinds()
 
 
@@ -3030,7 +3007,7 @@ func _kb_ask(id: String, slot: int, s: Dictionary, other: String) -> void:
 	pc.theme_type_variation = "Overlay"
 	ov_root.add_child(pc)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_2)
+	v.add_theme_constant_override("separation", UITheme.SP_2)
 	pc.add_child(v)
 	var l := _label("%s sert déjà à « %s ».
 La donner à « %s » ? « %s » la perdra." % [Keybinds.label(s), Keybinds.title(other), Keybinds.title(id), Keybinds.title(other)], "BodyLabel")
@@ -3039,12 +3016,12 @@ La donner à « %s » ? « %s » la perdra." % [Keybinds.label(s), Keybinds.titl
 	v.add_child(l)
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_theme_constant_override("separation", UI.SP_2)
+	h.add_theme_constant_override("separation", UITheme.SP_2)
 	v.add_child(h)
 	h.add_child(_btn("Remplacer", func(): _kb_end(); _kb_apply(id, slot, s, other), "", "", "PrimaryButton"))
 	h.add_child(_btn("Annuler", func(): _kb_end(); _fill_keybinds(), "", "", "FlatButton"))
 	_kb_card = pc
-	UI.keep_fitted(pc, func(): pc.position = (ov_root.size - pc.size) / 2.0)
+	UITheme.keep_fitted(pc, func(): pc.position = (ov_root.size - pc.size) / 2.0)
 	_fill_keybinds()
 
 
@@ -3154,7 +3131,7 @@ func _hex(c: Color) -> String:
 
 ## Couleur d'une maison, lisible sur les panneaux.
 func _fc(f: String) -> Color:
-	return UI.fac_text(Look.col(f))
+	return UITheme.fac_text(Look.col(f))
 
 
 # --- Mise en place -----------------------------------------------------------
@@ -3179,7 +3156,7 @@ func _build_setup() -> void:
 	mj_box = null
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	panel.add_theme_stylebox_override("panel", UI.box(UI.BG, 0))
+	panel.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG, 0))
 	add_child(panel)
 	var sc := ScrollContainer.new()   # fenêtre basse ou interface agrandie : le contenu défile
 	panel.add_child(sc)
@@ -3188,13 +3165,13 @@ func _build_setup() -> void:
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.add_child(center)
 	var cols := BoxContainer.new()   # côte à côte ; l'une sous l'autre si le canevas est étroit
-	cols.add_theme_constant_override("separation", UI.SP_4)
+	cols.add_theme_constant_override("separation", UITheme.SP_4)
 	center.add_child(cols)
 	setup_cols = cols
 	_stack_setup()
 	var v := _card(cols)
 	v.custom_minimum_size = Vector2(820, 0)
-	v.add_theme_constant_override("separation", UI.SP_3)
+	v.add_theme_constant_override("separation", UITheme.SP_3)
 	var eyebrow := HBoxContainer.new()
 	v.add_child(eyebrow)
 	var eb := _label("TIR-MIEDROLLION · ROYAUME DE CARINGIE", "SectionLabel")
@@ -3217,7 +3194,7 @@ func _build_setup() -> void:
 			eyebrow.add_child(_mute_btn())
 			eyebrow.add_child(_music_btn())
 	var title := _label("Le trône vacant d'Almyr", "TitleLabel")
-	title.add_theme_font_size_override("font_size", UI.FS_HERO)
+	title.add_theme_font_size_override("font_size", UITheme.FS_HERO)
 	v.add_child(title)
 	v.add_child(_label("Vous dirigez une maison noble. Vous avez 20 tours pour prouver qu'elle mérite le trône : le plus de Prestige au tour 20, ou la majorité des capitales (7 sur 12) pour une victoire immédiate. Les autres maisons sont jouées par l'ordinateur, ou par d'autres joueurs en ligne (à droite).", "MutedLabel"))
 	v.add_child(HSeparator.new())
@@ -3226,9 +3203,9 @@ func _build_setup() -> void:
 	var hb := HBoxContainer.new()
 	var grp := ButtonGroup.new()
 	grp.allow_unpress = true
-	for pid in D.PLAYERS:
+	for pid in GameData.PLAYERS:
 		var b := Button.new()
-		b.text = D.FACTIONS[pid].n
+		b.text = GameData.FACTIONS[pid].n
 		b.toggle_mode = true
 		b.button_group = grp
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -3269,7 +3246,7 @@ func _build_setup() -> void:
 		var row := HBoxContainer.new()
 		var cb := CheckBox.new()
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var ht: Dictionary = D.HERO_TYPES[k]
+		var ht: Dictionary = GameData.HERO_TYPES[k]
 		cb.text = "%s · Combativité %d · %s" % [ht.n, ht.c, ht.tal]
 		cb.tooltip_text = _wrap("%s\nCombativité %d, 3 PV. %s.\n\n%s" % [ht.n, ht.c, ht.tal, _term_index().get("Combativité", [""])[0]])
 		cb.toggled.connect(func(on):
@@ -3359,10 +3336,10 @@ func _setup_check() -> void:
 			hint = "« %s » est déjà le nom d'un autre joueur : choisissez-en un autre." % player_name
 			missing.append(hint)
 		elif pick_house != "" and pick_house in net.taken("house"):
-			hint = "%s est déjà prise par un autre joueur." % D.FACTIONS[pick_house].n
+			hint = "%s est déjà prise par un autre joueur." % GameData.FACTIONS[pick_house].n
 			missing.append(hint)
 		elif pick_house != "" and net.is_locked(pick_house):
-			hint = "%s est réservée par le meneur du salon." % D.FACTIONS[pick_house].n
+			hint = "%s est réservée par le meneur du salon." % GameData.FACTIONS[pick_house].n
 			missing.append(hint)
 		elif not pick_mj and not resuming and pick_set != "" and pick_set in net.taken("set"):
 			hint = "Ces couleurs sont déjà prises par un autre joueur."
@@ -3398,7 +3375,7 @@ func _setup_check() -> void:
 		var other: bool = holder != 0 and holder != net.my_id()
 		var lk: bool = online and net.is_locked(pid)
 		house_btns[pid].disabled = other or lk or (resuming and not pid in rh)
-		house_btns[pid].text = D.FACTIONS[pid].n + (" · " + net.name_of(holder) if other else (" · réservée" if lk else ""))
+		house_btns[pid].text = GameData.FACTIONS[pid].n + (" · " + net.name_of(holder) if other else (" · réservée" if lk else ""))
 		house_btns[pid].tooltip_text = ("Prise par %s" % net.name_of(holder)) if other else ("Réservée par le meneur du salon" if lk else ("Pas jouée dans la partie sauvegardée" if resuming and not pid in rh else ""))
 	for k in set_btns:
 		set_btns[k].disabled = (k in ts and k != pick_set) or resuming
@@ -3414,16 +3391,16 @@ func _setup_check() -> void:
 	for pid in house_btns:
 		var hb: Button = house_btns[pid]
 		var c := Look.col(pid) if pid != pick_house else Color(Look.SETS[s])
-		var n := UI.box(UI.RAISED, UI.R_CTRL, Vector4(10, 8, 10, 8))
+		var n := UITheme.box(UITheme.RAISED, UITheme.R_CTRL, Vector4(10, 8, 10, 8))
 		n.border_width_bottom = 4
 		n.border_color = c
 		hb.add_theme_stylebox_override("normal", n)
 		hb.add_theme_stylebox_override("hover", n)
-		var p := UI.box(c, UI.R_CTRL, Vector4(10, 8, 10, 8), UI.GOLD_HI, 2)
+		var p := UITheme.box(c, UITheme.R_CTRL, Vector4(10, 8, 10, 8), UITheme.GOLD_HI, 2)
 		hb.add_theme_stylebox_override("pressed", p)
 		hb.add_theme_stylebox_override("hover_pressed", p)
-		hb.add_theme_color_override("font_pressed_color", UI.ink_on(c))
-		hb.add_theme_color_override("font_hover_pressed_color", UI.ink_on(c))
+		hb.add_theme_color_override("font_pressed_color", UITheme.ink_on(c))
+		hb.add_theme_color_override("font_hover_pressed_color", UITheme.ink_on(c))
 
 
 ## Seul ou hôte : met la partie en place (nouvelle ou reprise) avec les choix du salon.
@@ -3651,13 +3628,13 @@ func _build_topbar(hud: Control) -> void:
 	bar.add_theme_stylebox_override("panel", sb)
 	top_sb = sb
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", UI.SP_5)
+	h.add_theme_constant_override("separation", UITheme.SP_5)
 	bar.add_child(h)
 	var who := VBoxContainer.new()
 	who.add_theme_constant_override("separation", 0)
 	h.add_child(who)
 	house_lbl = _nowrap(_label("", "TitleLabel"))
-	house_lbl.add_theme_font_size_override("font_size", UI.FS_H2 + 2)
+	house_lbl.add_theme_font_size_override("font_size", UITheme.FS_H2 + 2)
 	who.add_child(house_lbl)
 	whose_lbl = _nowrap(_label("", "MutedLabel"))
 	whose_lbl.mouse_filter = Control.MOUSE_FILTER_PASS   # infobulle : qui doit encore jouer
@@ -3669,12 +3646,12 @@ func _build_topbar(hud: Control) -> void:
 		h.add_child(sv)
 		_hintify(sv, key)
 		var hd := HBoxContainer.new()
-		hd.add_theme_constant_override("separation", UI.SP_1)
+		hd.add_theme_constant_override("separation", UITheme.SP_1)
 		hd.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sv.add_child(hd)
 		if key in ["turn", "cap"]:   # Richesses et Prestige : l'icône en couleur est devant le chiffre
 			var hi := TextureRect.new()
-			hi.texture = Icons.tex({"turn": "hourglass", "cap": "crown"}[key], 14, UI.FAINT)
+			hi.texture = Icons.tex({"turn": "hourglass", "cap": "crown"}[key], 14, UITheme.FAINT)
 			hi.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 			hi.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			hd.add_child(hi)
@@ -3712,7 +3689,7 @@ func _build_topbar(hud: Control) -> void:
 	acts_lbl.scroll_active = false
 	acts_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	acts_lbl.custom_minimum_size = Vector2(250, 0)
-	acts_lbl.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
+	acts_lbl.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
 	h.add_child(acts_lbl)
 
 
@@ -3742,7 +3719,7 @@ func _build_hero_bar(parent: Control) -> void:
 func _build_ctx(parent: Control) -> void:
 	ctx = HudPanel.new()
 	parent.add_child(ctx)
-	ctx.build("ctx", "Sélection", Vector2i(1, -1), Vector2(10, TOP_H + 6), Vector2(RAIL_W, CTX_H + ORD_H), Vector2(220, 180), UI.GOLD.darkened(0.2))
+	ctx.build("ctx", "Sélection", Vector2i(1, -1), Vector2(10, TOP_H + 6), Vector2(RAIL_W, CTX_H + ORD_H), Vector2(220, 180), UITheme.GOLD.darkened(0.2))
 	ctx.changed.connect(_on_panel_changed)
 	# dans la barre de titre : recentrer la carte sur ce qui est choisi
 	var fb := _icon_btn("target", "Centrer sur la carte", "Recentre la carte sur la province ou le héros choisi.", "@recenter")
@@ -3751,7 +3728,7 @@ func _build_ctx(parent: Control) -> void:
 	ctx.extra.add_child(fb)
 	var inner := _scroll(ctx.body)
 	inner.get_parent().custom_minimum_size = Vector2(0, 60)
-	inner.add_theme_constant_override("separation", UI.SP_2)
+	inner.add_theme_constant_override("separation", UITheme.SP_2)
 	ctx_box = VBoxContainer.new()
 	inner.add_child(ctx_box)
 	ord_box = VBoxContainer.new()
@@ -3761,7 +3738,7 @@ func _build_ctx(parent: Control) -> void:
 	ctx.body.add_child(ctx_foot)
 	ctx.grow_fit = true
 	ctx.fit = func() -> float:
-		return inner.get_combined_minimum_size().y + ctx_foot.get_combined_minimum_size().y + float(UI.SP_2)
+		return inner.get_combined_minimum_size().y + ctx_foot.get_combined_minimum_size().y + float(UITheme.SP_2)
 	for c in [ctx_box, ord_box, ctx_foot]:
 		c.minimum_size_changed.connect(_queue_fit)   # contenu changé : le panneau reprend sa hauteur
 
@@ -3789,7 +3766,7 @@ func _focus_sel() -> void:
 		return
 	_sync_view_offset()
 	map.focus(p, MapView.SEL_ZOOM)
-	map.ripple(g.provinces[p].pos, UI.GOLD_HI)
+	map.ripple(g.provinces[p].pos, UITheme.GOLD_HI)
 
 
 ## Bouton ou case dont le texte passe à la ligne : il ne force pas la largeur de la
@@ -3803,8 +3780,8 @@ func _wrap_btn(b: Button) -> Button:
 ## Bouton d'ordre : pleine largeur, icône à gauche ; grisé avec sa raison (_btn).
 func _obtn(t: String, icon: String, cb: Callable, reason := "", tip := "", variation := "") -> Button:
 	var b := _btn(t, cb, reason, tip, variation)
-	var col := UI.GOLD_INK if variation == "PrimaryButton" else (Color("#ffd9d1") if variation == "DangerButton" else UI.GOLD_HI)
-	b.icon = Icons.tex(icon, 20, col if reason == "" else UI.DISABLED)
+	var col := UITheme.GOLD_INK if variation == "PrimaryButton" else (Color("#ffd9d1") if variation == "DangerButton" else UITheme.GOLD_HI)
+	b.icon = Icons.tex(icon, 20, col if reason == "" else UITheme.DISABLED)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.custom_minimum_size = Vector2(0, 40)
@@ -3831,7 +3808,7 @@ func _build_journal(parent: Control) -> void:
 		b.theme_type_variation = "FlatButton"
 		b.focus_mode = Control.FOCUS_NONE
 		b.button_pressed = journal_filter == f[0]
-		b.add_theme_color_override("font_pressed_color", UI.GOLD_HI)
+		b.add_theme_color_override("font_pressed_color", UITheme.GOLD_HI)
 		b.toggled.connect(func(on): if on: journal_filter = f[0]; _fill_journal())
 		journal_hud.extra.add_child(b)
 	journal = RichTextLabel.new()
@@ -3839,7 +3816,7 @@ func _build_journal(parent: Control) -> void:
 	journal.custom_minimum_size = Vector2(0, 60)
 	journal.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	journal.meta_underlined = false
-	journal.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
+	journal.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
 	journal.meta_clicked.connect(_on_journal_meta)
 	journal.meta_hover_started.connect(func(m): _peek_log(m, true))
 	journal.meta_hover_ended.connect(func(m): _peek_log(m, false))
@@ -3854,7 +3831,7 @@ func _build_journal(parent: Control) -> void:
 			return -1.0
 		return journal.get_content_height() + 8.0 + ((journal_detail.get_combined_minimum_size().y + 6.0) if journal_detail.visible else 0.0)
 	var dv := VBoxContainer.new()
-	dv.add_theme_constant_override("separation", UI.SP_1)
+	dv.add_theme_constant_override("separation", UITheme.SP_1)
 	journal_detail.add_child(dv)
 	var dt := HBoxContainer.new()
 	dv.add_child(dt)
@@ -3866,7 +3843,7 @@ func _build_journal(parent: Control) -> void:
 	dsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	dsc.custom_minimum_size = Vector2(0, 100)
 	dv.add_child(dsc)
-	journal_detail_lbl = _label("", "MutedLabel", UI.TEXT)
+	journal_detail_lbl = _label("", "MutedLabel", UITheme.TEXT)
 	journal_detail_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dsc.add_child(journal_detail_lbl)
 
@@ -3874,7 +3851,7 @@ func _build_journal(parent: Control) -> void:
 ## Bouton de fin du tour, en bas à droite, avec ce qui reste à jouer.
 func _build_end(hud: Control) -> void:
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_1)
+	v.add_theme_constant_override("separation", UITheme.SP_1)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.alignment = BoxContainer.ALIGNMENT_END   # la boîte garde sa plus grande hauteur : le bouton reste collé en bas
 	hud.add_child(v)
@@ -3885,7 +3862,7 @@ func _build_end(hud: Control) -> void:
 	v.add_child(undo_btn)
 	# « Reste » et « Actions possibles » : un seul encart au-dessus du bouton
 	todo_pc = PanelContainer.new()
-	todo_pc.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.94), 6, Vector4(10, 4, 10, 4)))
+	todo_pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.94), 6, Vector4(10, 4, 10, 4)))
 	todo_pc.size_flags_horizontal = Control.SIZE_SHRINK_END
 	todo_pc.mouse_filter = Control.MOUSE_FILTER_STOP
 	todo_pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -3897,7 +3874,7 @@ func _build_end(hud: Control) -> void:
 	todo_box = VBoxContainer.new()
 	todo_box.add_theme_constant_override("separation", 0)
 	todo_pc.add_child(todo_box)
-	turn_hint = _nowrap(_label("", "MutedLabel", UI.TEXT))
+	turn_hint = _nowrap(_label("", "MutedLabel", UITheme.TEXT))
 	turn_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	turn_hint.size_flags_horizontal = Control.SIZE_SHRINK_END
 	todo_box.add_child(turn_hint)
@@ -3909,21 +3886,21 @@ func _build_end(hud: Control) -> void:
 	turn_btn = _btn("Fin du tour", _on_turn_btn, "", "Fin du tour", "PrimaryIconButton")
 	turn_btn.icon = Icons.tex("end_arrow", 26, Color.WHITE)
 	turn_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	turn_btn.add_theme_constant_override("h_separation", UI.SP_2)
+	turn_btn.add_theme_constant_override("h_separation", UITheme.SP_2)
 	turn_btn.custom_minimum_size = Vector2(96, 58)
 	turn_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
-	turn_btn.add_theme_font_size_override("font_size", UI.FS_H3)
+	turn_btn.add_theme_font_size_override("font_size", UITheme.FS_H3)
 	# à gauche du bouton : la liste de ce qui reste possible (un clic le joue ou y mène)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", UI.SP_2)
+	row.add_theme_constant_override("separation", UITheme.SP_2)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(row)
 	todo_btn = _icon_btn("orders", "Actions possibles", "Tout ce qui reste possible ce tour : un clic le joue ou vous y amène.", "@todo")
 	todo_btn.custom_minimum_size = Vector2(64, 58)
 	todo_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT   # l'icône puis le nombre
-	todo_btn.add_theme_font_size_override("font_size", UI.FS_H3)
-	todo_btn.add_theme_constant_override("h_separation", UI.SP_1)
+	todo_btn.add_theme_font_size_override("font_size", UITheme.FS_H3)
+	todo_btn.add_theme_constant_override("h_separation", UITheme.SP_1)
 	todo_btn.pressed.connect(_todo_toggle)
 	todo_btn.visible = false
 	row.add_child(todo_btn)
@@ -3948,7 +3925,7 @@ func _build_pop(parent: Control, key: String, title: String) -> VBoxContainer:
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build(key, title, Vector2i(0, 0), Vector2(0, TOP_H / 2.0), Vector2(720, 600), Vector2(420, 260), UI.GOLD)
+	p.build(key, title, Vector2i(0, 0), Vector2(0, TOP_H / 2.0), Vector2(720, 600), Vector2(420, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	p.changed.connect(_on_panel_changed)
@@ -3964,7 +3941,7 @@ func _fit_scroll(p) -> VBoxContainer:
 	p.fit = func() -> float:
 		if not v.is_inside_tree() or v.size.x < 10.0:
 			return -1.0
-		return v.get_combined_minimum_size().y + float(UI.SP_2)
+		return v.get_combined_minimum_size().y + float(UITheme.SP_2)
 	v.minimum_size_changed.connect(_queue_fit)
 	return v
 
@@ -3977,10 +3954,10 @@ func _panels() -> Array:
 ## Barre du bas, au centre : vues de la carte, panneaux à ouvrir ou fermer.
 func _build_dock(hud: Control) -> void:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.96), 10, Vector4(8, 6, 8, 6), UI.BORDER, 1))
+	pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.96), 10, Vector4(8, 6, 8, 6), UITheme.BORDER, 1))
 	hud.add_child(pc)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", UI.SP_1)
+	h.add_theme_constant_override("separation", UITheme.SP_1)
 	pc.add_child(h)
 	for spec in [["home", "Votre capitale", "Recentre la carte sur votre capitale et la sélectionne.", "@home", _go_capital],
 			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all", func(): map.reset_view()]]:
@@ -4032,7 +4009,7 @@ const DOCK := [
 
 
 ## Bouton à icône (barre du bas, mise en place) : nom, description et raccourci au survol.
-## key « @id » : les touches de l'action id (scripts/keybinds.gd), suivies à chaque changement.
+## key « @id » : les touches de l'action id (scripts/app/keybinds.gd), suivies à chaque changement.
 func _icon_btn(icon: String, title: String, desc: String, key := "") -> Button:
 	var b := Button.new()
 	b.icon = Icons.tex(icon, 22, Color.WHITE)   # blanche : teintée par icon_*_color
@@ -4157,7 +4134,7 @@ func _build_dialogs() -> void:
 	end_dlg.ok_button_text = "Terminer le tour"
 	end_dlg.cancel_button_text = "Continuer à jouer"
 	var ev := VBoxContainer.new()
-	ev.add_theme_constant_override("separation", UI.SP_3)
+	ev.add_theme_constant_override("separation", UITheme.SP_3)
 	end_msg = _label("")
 	end_msg.custom_minimum_size = Vector2(420, 0)
 	ev.add_child(end_msg)
@@ -4224,7 +4201,7 @@ func _close_pop() -> void:
 var scrim: ColorRect
 func _build_scrim(parent: Control) -> void:
 	scrim = ColorRect.new()
-	scrim.color = Color(UI.BG, 0.55)
+	scrim.color = Color(UITheme.BG, 0.55)
 	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	scrim.mouse_filter = Control.MOUSE_FILTER_STOP
 	scrim.visible = false
@@ -4352,7 +4329,7 @@ func _refresh() -> void:
 	map.reach_origin = -1
 	if mode == "move":
 		map.reach = g.unit_reach(me, sel_units.keys())
-		map.reach_col = UI.SUCCESS
+		map.reach_col = UITheme.SUCCESS
 		map.reach_origin = sel_prov
 		map.reach_fac = me
 		var left: int = g.move_budget_left()
@@ -4360,7 +4337,7 @@ func _refresh() -> void:
 	elif mode == "hero_move":
 		var h: Dictionary = g.hero(mode_hero)
 		map.reach = g.hero_reach(h)
-		map.reach_col = UI.GOLD
+		map.reach_col = UITheme.GOLD
 		map.reach_origin = h.prov
 		map.reach_fac = ""
 		map.set_banner("%s se déplace%s · clic droit / Échap : annuler" % [h.name, _hero_tag(mode_hero, 1)])
@@ -4413,17 +4390,17 @@ func _fill_topbar() -> void:
 	house_lbl.add_theme_color_override("font_color", _fc(me))
 	if g.over:
 		whose_lbl.text = "Partie terminée : %s l'emporte." % g.fname(g.winner)
-		whose_lbl.add_theme_color_override("font_color", UI.GOLD_HI)
+		whose_lbl.add_theme_color_override("font_color", UITheme.GOLD_HI)
 	else:
 		whose_lbl.text = "À vous de jouer" if _my_turn() else "Maison %s joue…" % g.fname(g.cur_pid())
-		whose_lbl.add_theme_color_override("font_color", UI.SUCCESS if _my_turn() else UI.MUTED)
+		whose_lbl.add_theme_color_override("font_color", UITheme.SUCCESS if _my_turn() else UITheme.MUTED)
 		whose_lbl.tooltip_text = ""
 		var wait := _still_to_play()
 		if not _my_turn() and not wait.is_empty():
 			whose_lbl.text += " · %d joueur%s avant le tour %d" % [wait.size(), "s" if wait.size() > 1 else "", g.turn + 1]
 			whose_lbl.tooltip_text = "Pas encore fini leur tour : %s.\nLe tour %d commence quand toute la table a joué." % [", ".join(wait.map(_player_label)), g.turn + 1]
 	stat_vals.turn[0].text = "%d" % g.turn
-	stat_vals.turn[1].text = "/ %d" % D.MAX_TURN
+	stat_vals.turn[1].text = "/ %d" % GameData.MAX_TURN
 	stat_vals.r[0].text = "%d R" % P.r
 	stat_vals.r[1].text = "+%d/tour" % g.income(me)
 	# Prestige : rang, ex æquo, écart avec le premier (ou avance sur le deuxième)
@@ -4454,32 +4431,32 @@ func _fill_topbar() -> void:
 	for pid in g.order:
 		if pid != me and g.alive.get(pid, true) != false and (best == "" or g.capitals_for_victory(pid) > g.capitals_for_victory(best)):
 			best = pid
-	var capsub := "/ %d pour gagner" % D.CAPITAL_MAJORITY
+	var capsub := "/ %d pour gagner" % GameData.CAPITAL_MAJORITY
 	var danger := false
 	if best != "":
 		var bc: int = g.capitals_for_victory(best)
 		capsub += " · max %s %d" % [g.fname(best), bc]
-		danger = bc >= D.CAPITAL_MAJORITY - 2
+		danger = bc >= GameData.CAPITAL_MAJORITY - 2
 	stat_vals.cap[1].text = capsub
 	if danger:
-		stat_vals.cap[1].add_theme_color_override("font_color", UI.DANGER)
+		stat_vals.cap[1].add_theme_color_override("font_color", UITheme.DANGER)
 	else:
 		stat_vals.cap[1].remove_theme_color_override("font_color")
 	stat_vals.cap[1].tooltip_text = "En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if danger else ""
 	# tour : prochain événement (5, 10, 15) et prochaine quête (tous les 3 tours)
 	var nxt := _next_events()
-	stat_vals.turn[1].text = "/ %d" % D.MAX_TURN + ((" · %s" % nxt[0]) if nxt[0] != "" else "")
+	stat_vals.turn[1].text = "/ %d" % GameData.MAX_TURN + ((" · %s" % nxt[0]) if nxt[0] != "" else "")
 	stat_vals.turn[1].tooltip_text = nxt[1]
 	stat_vals.turn[1].mouse_filter = Control.MOUSE_FILTER_PASS
 	if is_instance_valid(turn_bar):
 		turn_bar.turn = g.turn
-		turn_bar.marks = D.EVENTS.keys()
+		turn_bar.marks = GameData.EVENTS.keys()
 		turn_bar.queue_redraw()
 	# cadre : liseré d'or à votre tour
 	if top_sb:
 		top_sb.set_border_width_all(2 if _my_turn() else 1)
 		top_sb.border_width_left = 5
-		top_sb.border_color = Look.col(me) if not _my_turn() else UI.GOLD_HI
+		top_sb.border_color = Look.col(me) if not _my_turn() else UITheme.GOLD_HI
 	acts_lbl.text = _acts_text(P)
 	acts_lbl.tooltip_text = "Pastilles : Actions d'Autorité restantes (or) et activation de héros (violet).%s
 Clic : « Actions possibles », tout ce qui reste à jouer ce tour." % ("" if P.traded or P.acts < 1 else "
@@ -4491,28 +4468,28 @@ Une Action peut devenir une activation de héros de plus.")
 func _acts_text(P: Dictionary) -> String:
 	var mine := _my_turn() and not ai_running
 	var pip := func(on: bool, col: Color) -> String:
-		return "[color=%s]%s[/color]" % [_hex(col if on else UI.FAINT), "◆" if on else "◇"]
+		return "[color=%s]%s[/color]" % [_hex(col if on else UITheme.FAINT), "◆" if on else "◇"]
 	var pips := ""
 	for i in 3:
-		pips += pip.call(i < P.acts, UI.GOLD_HI)
+		pips += pip.call(i < P.acts, UITheme.GOLD_HI)
 	var hero_on: bool = P.activ > 0 and g.heroes.any(func(h): return h.fac == me)
-	var line1 := "[font_size=%d]%s %s [b]%d/3[/b]   %s %s[/font_size]" % [UI.FS_H3, _bbh("Actions", "acts"), pips, P.acts,
-		_bbh("Héros", "activ"), pip.call(hero_on, UI.ETHER)]
+	var line1 := "[font_size=%d]%s %s [b]%d/3[/b]   %s %s[/font_size]" % [UITheme.FS_H3, _bbh("Actions", "acts"), pips, P.acts,
+		_bbh("Héros", "activ"), pip.call(hero_on, UITheme.ETHER)]
 	var line2 := ""
 	if g.over:
-		line2 = "[color=%s]Partie terminée[/color]" % _hex(UI.MUTED)
+		line2 = "[color=%s]Partie terminée[/color]" % _hex(UITheme.MUTED)
 	elif _halted():
-		line2 = "[color=%s]Partie suspendue[/color]" % _hex(UI.DANGER)
+		line2 = "[color=%s]Partie suspendue[/color]" % _hex(UITheme.DANGER)
 	elif not mine:
 		var cur: String = g.cur_pid()
-		line2 = "[color=%s]En attente · %s joue[/color]" % [_hex(UI.MUTED), "[color=%s]%s[/color]" % [_hex(_fc(cur)), _player_label(cur)]]
+		line2 = "[color=%s]En attente · %s joue[/color]" % [_hex(UITheme.MUTED), "[color=%s]%s[/color]" % [_hex(_fc(cur)), _player_label(cur)]]
 	else:
 		var n: int = _todo_items().size() if P.acts > 0 or hero_on else 0
 		if n > 0:
-			line2 = "[color=%s]À vous · %d possible%s ›[/color]" % [_hex(UI.SUCCESS), n, "s" if n > 1 else ""]
+			line2 = "[color=%s]À vous · %d possible%s ›[/color]" % [_hex(UITheme.SUCCESS), n, "s" if n > 1 else ""]
 		else:
-			line2 = "[color=%s]Tout est joué · %s : fin du tour[/color]" % [_hex(UI.GOLD_HI), _kb_any("end_turn")]
-	return line1 + "\n[font_size=%d]%s[/font_size]" % [UI.FS_SMALL, line2]
+			line2 = "[color=%s]Tout est joué · %s : fin du tour[/color]" % [_hex(UITheme.GOLD_HI), _kb_any("end_turn")]
+	return line1 + "\n[font_size=%d]%s[/font_size]" % [UITheme.FS_SMALL, line2]
 
 
 ## [court, détail] : prochain événement et prochaine quête, pour la barre du haut.
@@ -4520,38 +4497,36 @@ func _next_events() -> Array:
 	var lines := []
 	var short := ""
 	var ev_t := -1
-	for t in D.EVENTS.keys():
+	for t in GameData.EVENTS.keys():
 		if t >= g.turn and (ev_t < 0 or t < ev_t):
 			ev_t = t
 	if ev_t >= 0:
-		var name: String = D.EVENTS[ev_t][0]
+		var name: String = GameData.EVENTS[ev_t][0]
 		short = ("%s ce tour" % name) if ev_t == g.turn else "%s dans %d" % [name, ev_t - g.turn]
 		lines.append("Événement au tour %d : %s." % [ev_t, name])
 	var q_t := g.turn + 1
 	while q_t % 3 != 0:
 		q_t += 1
-	if q_t <= D.MAX_TURN:
+	if q_t <= GameData.MAX_TURN:
 		lines.append("Prochaine quête annoncée au tour %d (dans %d)." % [q_t, q_t - g.turn])
-	lines.append("Fin de la partie au tour %d : %d tour%s après celui-ci." % [D.MAX_TURN, D.MAX_TURN - g.turn, "s" if D.MAX_TURN - g.turn > 1 else ""])
+	lines.append("Fin de la partie au tour %d : %d tour%s après celui-ci." % [GameData.MAX_TURN, GameData.MAX_TURN - g.turn, "s" if GameData.MAX_TURN - g.turn > 1 else ""])
 	return [short, "\n".join(lines)]
 
 
 ## Avancée de la partie sous le numéro du tour : remplie jusqu'au tour en cours, un cran
 ## à chaque événement (or : déjà passé).
 class TurnBar extends Control:
-	const UI = preload("res://scripts/ui_theme.gd")
-	const D = preload("res://scripts/data.gd")
 	var turn := 1
 	var marks: Array = []
 
 	func _draw() -> void:
 		var w := size.x
 		var h := size.y
-		draw_rect(Rect2(0, 0, w, h), UI.SUNKEN)
-		draw_rect(Rect2(0, 0, w * clampf(turn / float(D.MAX_TURN), 0.0, 1.0), h), UI.GOLD)
+		draw_rect(Rect2(0, 0, w, h), UITheme.SUNKEN)
+		draw_rect(Rect2(0, 0, w * clampf(turn / float(GameData.MAX_TURN), 0.0, 1.0), h), UITheme.GOLD)
 		for t in marks:
-			var x: float = w * t / float(D.MAX_TURN)
-			draw_rect(Rect2(x - 1.0, -1.0, 2.0, h + 2.0), UI.GOLD_HI if t <= turn else UI.ETHER)
+			var x: float = w * t / float(GameData.MAX_TURN)
+			draw_rect(Rect2(x - 1.0, -1.0, 2.0, h + 2.0), UITheme.GOLD_HI if t <= turn else UITheme.ETHER)
 
 
 func _fill_hero_bar() -> void:
@@ -4564,7 +4539,7 @@ func _fill_hero_bar() -> void:
 		var act: bool = g.active_hero == h.id and g.hap > 0
 		var shown: bool = ctx.visible and ctx_kind == "hero" and ctx_hero == h.id
 		var pc := PanelContainer.new()
-		pc.add_theme_stylebox_override("panel", UI.box(Color(UI.SURFACE, 0.94), 8, Vector4(4, 4, 4, 4), UI.GOLD if act or shown else UI.BORDER, 2 if act or shown else 1))
+		pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.94), 8, Vector4(4, 4, 4, 4), UITheme.GOLD if act or shown else UITheme.BORDER, 2 if act or shown else 1))
 		hero_bar.add_child(pc)
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
@@ -4578,7 +4553,7 @@ func _fill_hero_bar() -> void:
 		b.tooltip_text = "%s · Comb %d · PV %d/%d · à %s%s\nClic : sa fiche et ses actions." % [h.name, g.comb(h), h.pv, g.max_pv(h), g.provinces[h.prov].name, "\nACTIVÉ : %d action(s)" % g.hap if act else ""]
 		b.pressed.connect(_show_hero.bind(h.id))
 		v.add_child(b)
-		var pv := _nowrap(_label(("● %d act." % g.hap) if act else "PV %d/%d" % [h.pv, g.max_pv(h)], "MutedLabel", UI.GOLD_HI if act else (UI.DANGER if h.pv < g.max_pv(h) else null)))
+		var pv := _nowrap(_label(("● %d act." % g.hap) if act else "PV %d/%d" % [h.pv, g.max_pv(h)], "MutedLabel", UITheme.GOLD_HI if act else (UITheme.DANGER if h.pv < g.max_pv(h) else null)))
 		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		pv.add_theme_font_size_override("font_size", 12)
 		pv.custom_minimum_size = Vector2(cfg.portrait, 0)
@@ -4674,7 +4649,7 @@ Reste : " + " · ".join(left) if not left.is_empty() else "") + "".join(poss.map
 var players_bar: HBoxContainer
 func _build_players(parent: Control) -> void:
 	players_bar = HBoxContainer.new()
-	players_bar.add_theme_constant_override("separation", UI.SP_1)
+	players_bar.add_theme_constant_override("separation", UITheme.SP_1)
 	players_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(players_bar)
 	players_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
@@ -4696,18 +4671,18 @@ func _seat_name(pid: String) -> String:
 ## Qui joue la maison, en clair : [texte, icône, couleur].
 func _seat_who(pid: String) -> Array:
 	if waiting.has(pid):
-		return ["%s · déconnecté" % waiting[pid], "warn", UI.DANGER]
+		return ["%s · déconnecté" % waiting[pid], "warn", UITheme.DANGER]
 	match ctrl.get(pid, "ai"):
 		"player":
 			var nm := _seat_name(pid)
 			if pid == home:
 				nm = ("%s (vous)" % nm) if nm != "" else "Vous"
-			return [nm if nm != "" else "Joueur", "player", UI.TEXT]
+			return [nm if nm != "" else "Joueur", "player", UITheme.TEXT]
 		"mj":
-			return ["MJ" + ((" · %s" % mj_name) if mj_name != "" else ""), "crown", UI.GOLD_HI]
+			return ["MJ" + ((" · %s" % mj_name) if mj_name != "" else ""), "crown", UITheme.GOLD_HI]
 		"idle":
-			return ["Vide", "close", UI.FAINT]
-	return ["Ordinateur" + (" (absent)" if away.has(pid) else ""), "bot", UI.MUTED]
+			return ["Vide", "close", UITheme.FAINT]
+	return ["Ordinateur" + (" (absent)" if away.has(pid) else ""), "bot", UITheme.MUTED]
 
 
 ## Qui tient la maison f, pour la fiche d'une province (BBCode) : le joueur (nom, « vous »),
@@ -4718,7 +4693,7 @@ func _owner_who(f: String) -> String:
 	if g.kind(f) == "neutral":
 		var a: String = g.allies.get(f, "")
 		if a == "":
-			return "%s [color=%s]Maison neutre : personne ne la joue[/color]" % [Icons.img("dot", 16, UI.MUTED), _hex(UI.MUTED)]
+			return "%s [color=%s]Maison neutre : personne ne la joue[/color]" % [Icons.img("dot", 16, UITheme.MUTED), _hex(UITheme.MUTED)]
 		who = _seat_who(a)
 		pre = "Alliée de [color=%s]%s[/color], jouée par" % [_hex(_fc(a)), g.fname(a)]
 	else:
@@ -4739,9 +4714,9 @@ func _fill_players() -> void:
 		var done := not g.over and i < g.cur
 		var who := _seat_who(pid)
 		var chip := PanelContainer.new()
-		var sb := UI.box(Color(UI.SURFACE, 0.94), UI.R_CTRL, Vector4(10, 4, 10, 4), UI.GOLD_HI if now else UI.BORDER, 2 if now else 1)
+		var sb := UITheme.box(Color(UITheme.SURFACE, 0.94), UITheme.R_CTRL, Vector4(10, 4, 10, 4), UITheme.GOLD_HI if now else UITheme.BORDER, 2 if now else 1)
 		sb.border_width_left = 4
-		sb.border_color = Look.col(pid) if not now else UI.GOLD_HI
+		sb.border_color = Look.col(pid) if not now else UITheme.GOLD_HI
 		chip.add_theme_stylebox_override("panel", sb)
 		chip.mouse_filter = Control.MOUSE_FILTER_STOP
 		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -4759,12 +4734,12 @@ func _fill_players() -> void:
 		v.add_theme_constant_override("separation", 0)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chip.add_child(v)
-		var top := _nowrap(_label("%d %s%s" % [i + 1, "▶ " if now else "· ", g.fname(pid)], "BodyLabel", UI.GOLD_HI if now else _fc(pid)))   # rang dans l'ordre du tour
-		top.add_theme_font_size_override("font_size", UI.FS_SMALL)
+		var top := _nowrap(_label("%d %s%s" % [i + 1, "▶ " if now else "· ", g.fname(pid)], "BodyLabel", UITheme.GOLD_HI if now else _fc(pid)))   # rang dans l'ordre du tour
+		top.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(top)
 		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", UI.SP_1)
+		row.add_theme_constant_override("separation", UITheme.SP_1)
 		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(row)
 		var ic := TextureRect.new()
@@ -4774,7 +4749,7 @@ func _fill_players() -> void:
 		row.add_child(ic)
 		var nm: String = who[0]
 		var wl := _nowrap(_label(nm if nm.length() <= 18 else nm.left(17) + "…", "MutedLabel", who[2]))
-		wl.add_theme_font_size_override("font_size", UI.FS_SMALL)
+		wl.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(wl)
 		players_bar.add_child(chip)
@@ -4790,7 +4765,7 @@ func _fill_players() -> void:
 ## Haut de ce qui se place sous la table des joueurs (alertes, bandeau de la carte).
 func _below_players() -> float:
 	if is_instance_valid(players_bar) and players_bar.visible and layer.visible:
-		return TOP_H + 2.0 + players_bar.size.y + UI.SP_1
+		return TOP_H + 2.0 + players_bar.size.y + UITheme.SP_1
 	return TOP_H + 2.0
 
 
@@ -4798,7 +4773,7 @@ var menu_btn: Button   # barre du bas : ouvre le menu d'Échap (le tutoriel le m
 var alerts: HBoxContainer
 func _build_alerts(hud: Control) -> void:
 	alerts = HBoxContainer.new()
-	alerts.add_theme_constant_override("separation", UI.SP_1)
+	alerts.add_theme_constant_override("separation", UITheme.SP_1)
 	alerts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(alerts)
 	alerts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
@@ -4865,9 +4840,9 @@ func _todo_items() -> Array:
 	var out := []
 	var P: Dictionary = g.players[me]
 	for p in g.owned_capitals(me):
-		for t in D.RECRUITABLE:
+		for t in GameData.RECRUITABLE:
 			if g.recruit_reason(me, p, t) == "":
-				var ut: Dictionary = D.UNITS[t]
+				var ut: Dictionary = GameData.UNITS[t]
 				out.append(["Recruter", "%s à %s · %d R" % [ut.s, g.provinces[p].name, ut.c], "recruit",
 					func(): _act("recruit", [p, t]), true, "1 Action ; arrive au prochain tour. En jeu : %d/%d" % [g.count_type(me, t), g.type_limit(me, t)]])
 	var ready := {}   # province -> compagnies qui peuvent marcher
@@ -4957,12 +4932,12 @@ func _todo_open() -> void:
 	_todo_menu = veil
 	var card := PanelContainer.new()
 	# opaque (même boîte que _card, sans l'opacité des panneaux) : rien ne transparaît dessous
-	card.add_theme_stylebox_override("panel", UI.box(Color(UI.CARD, 1.0), UI.R_CARD, Vector4(14, 12, 14, 12), UI.GOLD, 1))
+	card.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.CARD, 1.0), UITheme.R_CARD, Vector4(14, 12, 14, 12), UITheme.GOLD, 1))
 	card.custom_minimum_size = Vector2(TODO_W, 0)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP   # un conteneur laisse passer : la molette remonterait au voile
 	veil.add_child(card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_1)
+	v.add_theme_constant_override("separation", UITheme.SP_1)
 	card.add_child(v)
 	var P: Dictionary = g.players[me]
 	var head := HBoxContainer.new()
@@ -4993,7 +4968,7 @@ func _todo_open() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
 		b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		b.add_theme_color_override("font_color", UI.TEXT)
+		b.add_theme_color_override("font_color", UITheme.TEXT)
 		if not it[4]:
 			b.text += "  ›"
 		list.add_child(b)
@@ -5010,7 +4985,7 @@ func _todo_open() -> void:
 		card.reset_size()
 		var r := _rect(turn_btn)
 		card.position = Vector2(clampf(r.end.x - card.size.x, 8, vp.x - card.size.x - 8), clampf(r.position.y - card.size.y - 8, TOP_H, vp.y - card.size.y - 8))
-	UI.keep_fitted(card, place)
+	UITheme.keep_fitted(card, place)
 	place.call_deferred()
 	if fx and not keep:
 		fx.pop_in(card, 0.97, 0.12)
@@ -5029,7 +5004,7 @@ func _todo_pick(cb: Callable, direct: bool) -> void:
 func _possible() -> Array:
 	var out := []
 	var cap := _my_capital()
-	if cap >= 0 and g.provinces[cap].owner == me and D.RECRUITABLE.any(func(t): return g.recruit_reason(me, cap, t) == ""):
+	if cap >= 0 and g.provinces[cap].owner == me and GameData.RECRUITABLE.any(func(t): return g.recruit_reason(me, cap, t) == ""):
 		out.append(["Recruter à %s" % g.provinces[cap].name, _select_prov.bind(cap, true), "recruit", "Recruter"])
 	var ready: Array = g.units.filter(func(u): return g.ctrl(u.fac) == me and g.move_reason(me, [u.id], -1) == "")
 	if not ready.is_empty():
@@ -5079,7 +5054,7 @@ func _fill_sel() -> void:
 
 
 func _unit_line(u: Dictionary) -> String:
-	var ut: Dictionary = D.UNITS[u.type]
+	var ut: Dictionary = GameData.UNITS[u.type]
 	var s := "%s  ·  Att %d  Déf %d" % [ut.s, ut.a, ut.d]
 	if u.fac != me and g.ctrl(u.fac) == me:
 		s += "  ·  allié %s" % g.fname(u.fac)
@@ -5129,9 +5104,9 @@ func _fill_province() -> void:
 	head.add_child(_rich(_owner_who(p.owner)))
 	for q in g.quests:
 		if q.kind == "prov" and not q.closed and q.prov == sel_prov:
-			head.add_child(_label("Quête ici : il faut un %s et 2 actions de héros." % D.HERO_TYPES[q.req].n, "BodyLabel", UI.GOLD_HI))
+			head.add_child(_label("Quête ici : il faut un %s et 2 actions de héros." % GameData.HERO_TYPES[q.req].n, "BodyLabel", UITheme.GOLD_HI))
 	if g.ether_prov == sel_prov:
-		head.add_child(_rich("[color=%s]Émanation d'Éther : un héros sur place peut, pour 1 action, gagner[/color] %s [color=%s]ou[/color] %s." % [_hex(UI.ETHER), Icons.res("R", "3 R"), _hex(UI.ETHER), Icons.res("palier", "+2 paliers")]))
+		head.add_child(_rich("[color=%s]Émanation d'Éther : un héros sur place peut, pour 1 action, gagner[/color] %s [color=%s]ou[/color] %s." % [_hex(UITheme.ETHER), Icons.res("R", "3 R"), _hex(UITheme.ETHER), Icons.res("palier", "+2 paliers")]))
 
 	# compagnies et héros présents
 	var here: Array = g.units_in(sel_prov)
@@ -5216,15 +5191,15 @@ func _fill_province() -> void:
 	if p.capital and p.owner == me:
 		_section(foot, "Recruter · arrive au prochain tour")
 		var rr := []
-		for t in D.RECRUITABLE:
-			var ut: Dictionary = D.UNITS[t]
+		for t in GameData.RECRUITABLE:
+			var ut: Dictionary = GameData.UNITS[t]
 			rr.append(_obtn("%s · %d R  (%d/%d en jeu)" % [ut.s, ut.c, g.count_type(me, t), g.type_limit(me, t)], "recruit", func(): _act("recruit", [sel_prov, t]); _refresh(), g.recruit_reason(me, sel_prov, t), "En jeu : %d/%d\n\n%s" % [g.count_type(me, t), g.type_limit(me, t), _tip(t)]))
 		for b in rr:
 			foot.add_child(b)
 		_why(foot, rr)
 		var pend: Array = g.players[me].pending
 		if not pend.is_empty():
-			box.add_child(_label("En route : " + ", ".join(pend.map(func(x): return D.UNITS[x.type].s)), "MutedLabel"))
+			box.add_child(_label("En route : " + ", ".join(pend.map(func(x): return GameData.UNITS[x.type].s)), "MutedLabel"))
 
 
 ## Début de mon tour : les entrées du journal des autres depuis la fin du précédent.
@@ -5252,7 +5227,7 @@ func _recap_flash() -> Dictionary:
 	var out := {}
 	for l in recap:
 		if l.p >= 0 and l.k in RECAP_SHOW:
-			out[l.p] = Look.col(l.f) if l.f != "" else UI.GOLD
+			out[l.p] = Look.col(l.f) if l.f != "" else UITheme.GOLD
 	return out
 
 
@@ -5281,8 +5256,8 @@ func _fill_recap() -> void:
 		var parts := []
 		for k in n:
 			parts.append("%d %s" % [n[k], RECAP_NOUN.get(k, k)])
-		var card := _card(box, Look.col(f) if f != "" else UI.GOLD)
-		card.add_child(_label(g.fname(f) if f != "" else "Événements", "HeadingLabel", _fc(f) if f != "" else UI.GOLD_HI))
+		var card := _card(box, Look.col(f) if f != "" else UITheme.GOLD)
+		card.add_child(_label(g.fname(f) if f != "" else "Événements", "HeadingLabel", _fc(f) if f != "" else UITheme.GOLD_HI))
 		card.add_child(_label(" · ".join(parts), "MutedLabel"))
 		for l in ls:
 			if not l.k in RECAP_SHOW and not mine_name in l.m:
@@ -5290,9 +5265,9 @@ func _fill_recap() -> void:
 			var b := _btn(l.m, _recap_go.bind(int(l.p)), "", "Clic : centre la carte sur la province" if l.p >= 0 else "", "FlatButton")
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			b.add_theme_font_size_override("font_size", UI.FS_SMALL)
+			b.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 			if mine_name in l.m:
-				b.add_theme_color_override("font_color", UI.GOLD_HI)
+				b.add_theme_color_override("font_color", UITheme.GOLD_HI)
 			card.add_child(b)
 	ctx_foot.add_child(_btn("Fermer le résumé", func(): ctx_kind = "prov"; _refresh(), "", "Le rouvrir : bouton en haut de la carte de la province", "FlatButton"))
 
@@ -5320,9 +5295,9 @@ func _odds_detail(od: Dictionary) -> String:
 			by[u[0]] = by.get(u[0], 0) + 1
 		var parts := []
 		for t in by:
-			parts.append("%s%s %d" % ["%d × " % by[t] if by[t] > 1 else "", D.UNITS[t].s, by[t] * D.UNITS[t][what]])
+			parts.append("%s%s %d" % ["%d × " % by[t] if by[t] > 1 else "", GameData.UNITS[t].s, by[t] * GameData.UNITS[t][what]])
 		if hero[2] > 0:
-			parts.append("héros %s (%s) +%d" % [hero[0], D.HERO_TYPES[hero[1]].n, hero[2]])
+			parts.append("héros %s (%s) +%d" % [hero[0], GameData.HERO_TYPES[hero[1]].n, hero[2]])
 		return "%d = %s" % [total, " + ".join(parts) if not parts.is_empty() else "aucune compagnie"]
 	var span := func(rolls: Array) -> String:
 		if rolls.is_empty():
@@ -5346,7 +5321,7 @@ func _odds_detail(od: Dictionary) -> String:
 func _duel_detail(hid: int, tid: int) -> String:
 	var od: Dictionary = g.duel_odds(hid, tid)
 	var cb := func(x: Dictionary) -> String:
-		return "%s : Combativité %d (%s %d%s)" % [x.name, g.comb(x), D.HERO_TYPES[x.type].n, D.HERO_TYPES[x.type].c, (" + %d de quête" % x.cb) if x.cb > 0 else ""]
+		return "%s : Combativité %d (%s %d%s)" % [x.name, g.comb(x), GameData.HERO_TYPES[x.type].n, GameData.HERO_TYPES[x.type].c, (" + %d de quête" % x.cb) if x.cb > 0 else ""]
 	var pc := func(x: int) -> String: return "%d sur 36 = %d %%" % [x, roundi(x * 100.0 / 36.0)]
 	return "\n".join([
 		"Calcul : chaque héros lance 1D6 + sa Combativité ; on compte les 36 paires de dés possibles.",
@@ -5387,7 +5362,7 @@ func _attack(t: String) -> void:
 	d.ok_button_text = "Attaquer"
 	d.cancel_button_text = "Annuler"
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_2)
+	v.add_theme_constant_override("separation", UITheme.SP_2)
 	d.add_child(v)
 	var intro := _label("Quelles compagnies engagez-vous ? Celles qui restent hors de la bataille ne risquent rien.", "BodyLabel")
 	intro.custom_minimum_size = Vector2(520, 0)
@@ -5399,10 +5374,10 @@ func _attack(t: String) -> void:
 		var ids: Array = picked.keys()
 		d.get_ok_button().disabled = ids.is_empty()
 		if ids.is_empty():
-			odds.text = "[color=%s]Cochez au moins une compagnie.[/color]" % _hex(UI.DANGER)
+			odds.text = "[color=%s]Cochez au moins une compagnie.[/color]" % _hex(UITheme.DANGER)
 			return
 		var od: Dictionary = g.battle_odds(me, p, ids, t)
-		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%\n[color=%s]%s[/color]" % [od.win * 10, od.draw * 10, od.lose * 10, _hex(UI.MUTED), _odds_detail(od).replace("[", "[lb]")]
+		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%\n[color=%s]%s[/color]" % [od.win * 10, od.draw * 10, od.lose * 10, _hex(UITheme.MUTED), _odds_detail(od).replace("[", "[lb]")]
 	for u in own:
 		var cb := CheckBox.new()
 		cb.text = _unit_line(u)
@@ -5414,7 +5389,7 @@ func _attack(t: String) -> void:
 				picked.erase(u.id)
 			upd.call())
 		v.add_child(cb)
-	v.add_child(_label("En face : " + ", ".join(foes.map(func(u): return "%s (Déf %d)" % [D.UNITS[u.type].s, D.UNITS[u.type].d])), "MutedLabel"))
+	v.add_child(_label("En face : " + ", ".join(foes.map(func(u): return "%s (Déf %d)" % [GameData.UNITS[u.type].s, GameData.UNITS[u.type].d])), "MutedLabel"))
 	v.add_child(odds)
 	upd.call()
 	ov_root.add_child(d)
@@ -5480,7 +5455,7 @@ func _on_map_hover(id: int) -> void:
 		if q.kind == "prov" and not q.closed and q.prov == id:
 			var by: Array = q.done.map(func(f): return g.fname(f))
 			lines.append("Quête (cercle doré) : un %s doit venir ici et y faire 2 actions de héros. 1er : +3 Prestige, 2e : +2.%s" % [
-				D.HERO_TYPES[q.req].n, ("\n  Déjà faite par " + ", ".join(by) + ".") if not by.is_empty() else ""])
+				GameData.HERO_TYPES[q.req].n, ("\n  Déjà faite par " + ", ".join(by) + ".") if not by.is_empty() else ""])
 	if g.ether_prov == id:
 		lines.append("Émanation d'Éther (cercle violet) : un de vos héros présent ici peut y puiser, une fois par partie : +3 R ou +2 paliers auprès d'une maison neutre.")
 	var ids: Array = sel_units.keys() if id == sel_prov else []
@@ -5539,7 +5514,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Joue l'action id (scripts/keybinds.gd) ; faux si elle ne fait rien ici.
+## Joue l'action id (scripts/app/keybinds.gd) ; faux si elle ne fait rien ici.
 func _run_action(id: String) -> bool:
 	if id == "" or menu.is_open() or saves_menu.is_open():
 		return false
@@ -5681,19 +5656,19 @@ func _fill_hero(h: Dictionary) -> void:
 	var box := ctx_box
 	var hid: int = h.id
 	var act: bool = g.active_hero == hid and g.hap > 0
-	var card := _card(box, UI.GOLD if act else Look.col(me))
+	var card := _card(box, UITheme.GOLD if act else Look.col(me))
 	var top := HBoxContainer.new()
 	card.add_child(top)
-	var nm := _label(h.name, "TitleLabel", UI.GOLD_HI if act else UI.TEXT)   # passe à la ligne : colonne étroite
+	var nm := _label(h.name, "TitleLabel", UITheme.GOLD_HI if act else UITheme.TEXT)   # passe à la ligne : colonne étroite
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nm)
 	if act:
-		card.add_child(_label("ACTIVÉ · %d action(s)" % g.hap, "SectionLabel", UI.GOLD_HI))
-	card.add_child(_rich("%s · %s · %s · %s · à %s" % [D.HERO_TYPES[h.type].tal, _bbh("Comb %d" % g.comb(h), "comb"), _bbh("PV %d/%d" % [h.pv, g.max_pv(h)], "pv"), _bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), g.provinces[h.prov].name]))
+		card.add_child(_label("ACTIVÉ · %d action(s)" % g.hap, "SectionLabel", UITheme.GOLD_HI))
+	card.add_child(_rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, _bbh("Comb %d" % g.comb(h), "comb"), _bbh("PV %d/%d" % [h.pv, g.max_pv(h)], "pv"), _bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), g.provinces[h.prov].name]))
 	if _my_turn():
 		var obox := ord_box
 		_section(obox, "Actions du héros")
-		obox.add_child(_label(_hero_cost_line(hid), "MutedLabel", UI.GOLD_HI if act else null))
+		obox.add_child(_label(_hero_cost_line(hid), "MutedLabel", UITheme.GOLD_HI if act else null))
 		var row := VBoxContainer.new()
 		obox.add_child(row)
 		var tag := _hero_tag(hid, 1)
@@ -5747,7 +5722,7 @@ func _fill_hero(h: Dictionary) -> void:
 
 func _fill_influence() -> void:
 	_clear(inf_box)
-	inf_box.add_child(_rich("[color=%s]%s[/color]" % [_hex(UI.MUTED), Icons.rich("Palier : 2 R (1–5), 3 R (6–10), −1 R avec votre Diplomate dans leur capitale. Neutres : 3 = compagnie offerte, 5 = alliance (+3 Prestige), 10 = intégration. Curie : 3 = passage, 5+ = Dhuir de la Curie, 10 = alliance sacrée.")]))
+	inf_box.add_child(_rich("[color=%s]%s[/color]" % [_hex(UITheme.MUTED), Icons.rich("Palier : 2 R (1–5), 3 R (6–10), −1 R avec votre Diplomate dans leur capitale. Neutres : 3 = compagnie offerte, 5 = alliance (+3 Prestige), 10 = intégration. Curie : 3 = passage, 5+ = Dhuir de la Curie, 10 = alliance sacrée.")]))
 	var P: Dictionary = g.players[me]
 	var grid := GridContainer.new()
 	grid.columns = 2
@@ -5769,7 +5744,7 @@ func _fill_influence() -> void:
 		var nm := _nowrap(_label(g.fname(f), "HeadingLabel", _fc(f)))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nm)
-		top.add_child(_nowrap(_label(st, "MutedLabel", UI.SUCCESS if ally == me else null)))
+		top.add_child(_nowrap(_label(st, "MutedLabel", UITheme.SUCCESS if ally == me else null)))
 		# barre : ton palier, crans 3 · 5 · 10, et les autres maisons (triangles)
 		var rivals := []
 		for pid in g.order:
@@ -5792,11 +5767,11 @@ func _fill_influence() -> void:
 			txt += "  ·  " + ", ".join(rivals.map(func(r): return "%s %d" % [r[2], r[0]]))
 		var lead: bool = not rivals.is_empty() and rivals[0][0] > n
 		var tr := HBoxContainer.new()
-		tr.add_theme_constant_override("separation", UI.SP_1)
+		tr.add_theme_constant_override("separation", UITheme.SP_1)
 		card.add_child(tr)
 		star.size_flags_vertical = Control.SIZE_SHRINK_BEGIN   # en face de la première ligne
 		tr.add_child(star)
-		var pl := _label(txt, "MutedLabel", UI.DANGER if lead and rivals[0][0] >= 4 else null)
+		var pl := _label(txt, "MutedLabel", UITheme.DANGER if lead and rivals[0][0] >= 4 else null)
 		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # sans largeur, le texte se coupait lettre par lettre
 		pl.custom_minimum_size.x = 120
 		tr.add_child(_hintify(pl, "palier"))
@@ -5836,16 +5811,16 @@ class PrChart extends Control:
 		var w: float = size.x - pad.x - 8
 		var h: float = size.y - pad.y - 22
 		var font := get_theme_default_font()
-		draw_rect(Rect2(pad.x, pad.y, w, h), UI.SUNKEN)
+		draw_rect(Rect2(pad.x, pad.y, w, h), UITheme.SUNKEN)
 		for k in 5:   # graduations du Prestige
 			var val := roundi(top * k / 4.0)
 			var y := pad.y + h - h * val / float(top)
-			draw_line(Vector2(pad.x, y), Vector2(pad.x + w, y), Color(UI.BORDER, 0.6), 1.0)
-			draw_string(font, Vector2(0, y + 5), str(val), HORIZONTAL_ALIGNMENT_RIGHT, pad.x - 6, 12, UI.FAINT)
+			draw_line(Vector2(pad.x, y), Vector2(pad.x + w, y), Color(UITheme.BORDER, 0.6), 1.0)
+			draw_string(font, Vector2(0, y + 5), str(val), HORIZONTAL_ALIGNMENT_RIGHT, pad.x - 6, 12, UITheme.FAINT)
 		for t in range(0, n, maxi(1, n / 10)):   # tours sur l'axe du bas
 			var x := pad.x + w * t / float(n - 1)
 			# point t : Prestige au début du tour t + 1 ; le dernier : à la fin de la partie
-			draw_string(font, Vector2(x - 14, pad.y + h + 16), "Fin" if t == n - 1 else "T%d" % (t + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, 12, UI.FAINT)
+			draw_string(font, Vector2(x - 14, pad.y + h + 16), "Fin" if t == n - 1 else "T%d" % (t + 1), HORIZONTAL_ALIGNMENT_CENTER, 28, 12, UITheme.FAINT)
 		for s in series:
 			var pts := PackedVector2Array()
 			for i in s[0].size():
@@ -5866,12 +5841,12 @@ class InfBar extends Control:
 		var y0 := 4.0
 		var h := 10.0
 		var w := size.x
-		draw_rect(Rect2(0, y0, w, h), UI.SUNKEN)
+		draw_rect(Rect2(0, y0, w, h), UITheme.SUNKEN)
 		draw_rect(Rect2(0, y0, w * n / 10.0, h), fill)
-		draw_rect(Rect2(0, y0, w, h), UI.BORDER, false, 1.0)
+		draw_rect(Rect2(0, y0, w, h), UITheme.BORDER, false, 1.0)
 		for k in [3, 5, 10]:
 			var x: float = w * k / 10.0 - (1.0 if k == 10 else 0.0)
-			draw_line(Vector2(x, y0 - 3), Vector2(x, y0 + h + 3), UI.TEXT, 2.0)
+			draw_line(Vector2(x, y0 - 3), Vector2(x, y0 + h + 3), UITheme.TEXT, 2.0)
 		var seen := {}
 		for r in rivals:
 			var x: float = w * r[0] / 10.0
@@ -5879,15 +5854,15 @@ class InfBar extends Control:
 			seen[r[0]] = seen.get(r[0], 0) + 1
 			var tip := Vector2(clampf(x, 5, w - 5), y0 + h + 1 + dy)
 			draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-5, 7), tip + Vector2(5, 7)]), r[1])
-			draw_polyline(PackedVector2Array([tip, tip + Vector2(-5, 7), tip + Vector2(5, 7), tip]), UI.BG, 1.0)
+			draw_polyline(PackedVector2Array([tip, tip + Vector2(-5, 7), tip + Vector2(5, 7), tip]), UITheme.BG, 1.0)
 
 
 ## Fin de partie : vainqueur et raison, classement, moments clés, nouvelle partie.
 func _fill_end_screen() -> void:
 	_clear(end_box)
 	var won: bool = g.winner == me
-	var head := _card(end_box, UI.GOLD)
-	head.add_child(_label(("Victoire ! " if won else "") + "%s monte sur le trône d'Almyr." % g.fname(g.winner), "TitleLabel", UI.GOLD_HI if won else _fc(g.winner)))
+	var head := _card(end_box, UITheme.GOLD)
+	head.add_child(_label(("Victoire ! " if won else "") + "%s monte sur le trône d'Almyr." % g.fname(g.winner), "TitleLabel", UITheme.GOLD_HI if won else _fc(g.winner)))
 	if end_text != "":
 		head.add_child(_label(end_text, "BodyLabel"))
 	_section(end_box, "Classement")
@@ -5912,7 +5887,7 @@ func _fill_end_screen() -> void:
 		var b := _btn("T%d  %s" % [l.t, l.m], _recap_go.bind(int(l.p)), "", "Clic : la province sur la carte" if l.p >= 0 else "", "FlatButton")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.add_theme_font_size_override("font_size", UI.FS_SMALL)
+		b.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		if l.f != "":
 			b.add_theme_color_override("font_color", _fc(l.f))
 		end_box.add_child(b)
@@ -5945,12 +5920,12 @@ func _house_table(box: Node) -> void:
 		if first:
 			nm.tooltip_text = "En tête au Prestige"
 		grid.add_child(nm)
-		var need: int = maxi(0, D.CAPITAL_MAJORITY - g.capitals_for_victory(pid))
+		var need: int = maxi(0, GameData.CAPITAL_MAJORITY - g.capitals_for_victory(pid))
 		var vals := [Q.pr, g.capitals_for_victory(pid), "%d capitale(s)" % need, g.own_units(pid).size(), "%d R" % Q.r]
 		for i in vals.size():
-			var col = UI.GOLD_HI if you else null
+			var col = UITheme.GOLD_HI if you else null
 			if i == 2 and need <= 2 and not you:
-				col = UI.DANGER   # proche de la victoire militaire
+				col = UITheme.DANGER   # proche de la victoire militaire
 			elif i == 0:
 				col = Icons.res_col("Prestige")
 			elif i == 4:
@@ -5979,18 +5954,18 @@ func _fill_info() -> void:
 		if q.closed:
 			continue
 		if q.kind == "prov":
-			var b := _btn("%s · pour un %s · retirée T%d · réussie par : %s" % [g.provinces[q.prov].name, D.HERO_TYPES[q.req].n, q.ann + 4, ", ".join(q.done.map(func(x): return g.fname(x))) if not q.done.is_empty() else "personne"],
+			var b := _btn("%s · pour un %s · retirée T%d · réussie par : %s" % [g.provinces[q.prov].name, GameData.HERO_TYPES[q.req].n, q.ann + 4, ", ".join(q.done.map(func(x): return g.fname(x))) if not q.done.is_empty() else "personne"],
 				func(): _close_pop(); _select_prov(q.prov, true), "", "Voir sur la carte", "FlatButton")
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			b.add_theme_color_override("font_color", UI.GOLD_HI)
+			b.add_theme_color_override("font_color", UITheme.GOLD_HI)
 			info_box.add_child(b)
 		else:
-			info_box.add_child(_label("Duel : le premier héros qui gagne un duel prend +2 Prestige (retirée T%d)." % (q.ann + 4), "BodyLabel", UI.GOLD_HI))
+			info_box.add_child(_label("Duel : le premier héros qui gagne un duel prend +2 Prestige (retirée T%d)." % (q.ann + 4), "BodyLabel", UITheme.GOLD_HI))
 
 	_section(info_box, "Événements")
-	for t in D.EVENTS:
-		var e: Array = D.EVENTS[t]
+	for t in GameData.EVENTS:
+		var e: Array = GameData.EVENTS[t]
 		var past: bool = g.turn > t
 		info_box.add_child(_label("Tour %d · %s%s" % [t, e[0], " (passé)" if past else ""], "MutedLabel" if past else "BodyLabel"))
 
@@ -6030,16 +6005,16 @@ func _fill_journal() -> void:
 		if l.k == "turn":
 			# séparateur de tour, sans lien ; inutile en tête d'un filtre vide
 			if not lines.is_empty() and not lines[-1].begins_with("[font_size=12]"):
-				lines.append("[font_size=12][color=%s]%s[/color][/font_size]" % [_hex(UI.FAINT), l.m])
+				lines.append("[font_size=12][color=%s]%s[/color][/font_size]" % [_hex(UITheme.FAINT), l.m])
 			continue
 		var i := log_view.size()
 		log_view.append(l)
-		var c: Color = UI.TEXT if l.f == me else (_fc(l.f) if l.f != "" else UI.MUTED)
+		var c: Color = UITheme.TEXT if l.f == me else (_fc(l.f) if l.f != "" else UITheme.MUTED)
 		var mark := "[color=%s]●[/color] " % _hex(KIND_COL[l.k]) if KIND_COL.has(l.k) else ""
-		var more := " [color=%s]›[/color]" % _hex(UI.FAINT) if l.d != "" else ""
-		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [_hex(UI.FAINT), l.t, mark, _hex(c), Icons.rich(str(l.m).replace("[", "[lb]"), 15), more]
+		var more := " [color=%s]›[/color]" % _hex(UITheme.FAINT) if l.d != "" else ""
+		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [_hex(UITheme.FAINT), l.t, mark, _hex(c), Icons.rich(str(l.m).replace("[", "[lb]"), 15), more]
 		if sel_log != null and l == sel_log:
-			body = "[bgcolor=%s]%s[/bgcolor]" % [_hex(UI.RAISED_HI), body]
+			body = "[bgcolor=%s]%s[/bgcolor]" % [_hex(UITheme.RAISED_HI), body]
 		lines.append("[url=%d]%s[/url]" % [i, body])
 	if not lines.is_empty() and lines[-1].begins_with("[font_size=12]"):
 		lines.pop_back()
@@ -6250,7 +6225,7 @@ func _show_popups() -> void:
 		end_text = p.text
 		_open_pop("end")
 		var won: bool = g.winner == me
-		_banner("Victoire !" if won else "Fin de la partie", "%s monte sur le trône d'Almyr." % g.fname(g.winner), UI.GOLD_HI if won else _fc(g.winner), "victory" if won else "defeat")
+		_banner("Victoire !" if won else "Fin de la partie", "%s monte sur le trône d'Almyr." % g.fname(g.winner), UITheme.GOLD_HI if won else _fc(g.winner), "victory" if won else "defeat")
 		_show_popups.call_deferred()
 		return
 	dlg.title = p.title
@@ -6259,7 +6234,7 @@ func _show_popups() -> void:
 	sfx.play("notify")
 	if p.prov >= 0:
 		map.focus(p.prov)
-		map.burst(p.prov, UI.ETHER)
+		map.burst(p.prov, UITheme.ETHER)
 
 
 func _toast(p: Dictionary) -> void:
@@ -6279,10 +6254,10 @@ func _toast(p: Dictionary) -> void:
 	b.custom_minimum_size = Vector2(JOURNAL_W, 0)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var col: Color = KIND_COL.get(p.kind, UI.MUTED)
+	var col: Color = KIND_COL.get(p.kind, UITheme.MUTED)
 	var looks := {}
 	for st in ["normal", "hover"]:
-		var sb := UI.box(Color(UI.BG, 0.94) if st == "normal" else UI.CARD, 6, Vector4(12, 8, 12, 8), UI.BORDER, 1)
+		var sb := UITheme.box(Color(UITheme.BG, 0.94) if st == "normal" else UITheme.CARD, 6, Vector4(12, 8, 12, 8), UITheme.BORDER, 1)
 		sb.border_width_left = 4
 		sb.border_color = col
 		looks[st] = sb
@@ -6300,8 +6275,8 @@ func _toast(p: Dictionary) -> void:
 	rt.custom_minimum_size = Vector2(JOURNAL_W - 62, 0)   # largeur connue : hauteur juste dès la première mise en page
 	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rt.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
-	rt.add_theme_font_size_override("bold_font_size", UI.FS_SMALL)
+	rt.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
+	rt.add_theme_font_size_override("bold_font_size", UITheme.FS_SMALL)
 	rt.text = "[b]%s[/b]\n%s" % [str(p.title).replace("[", "[lb]"), Icons.rich(str(p.text).replace("[", "[lb]"), 15)]
 	row.add_child(rt)
 	var x := _icon_btn("close", "Fermer", "Ferme cette notification (elle reste dans la liste de la cloche).")
@@ -6357,7 +6332,7 @@ func _notif_badge() -> void:
 	var n := notif_log.size() - notif_seen
 	b.text = str(mini(n, 99)) if n > 0 else ""
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if n > 0 else HORIZONTAL_ALIGNMENT_CENTER   # la cloche, puis le nombre
-	b.add_theme_color_override("font_color", UI.GOLD_HI)
+	b.add_theme_color_override("font_color", UITheme.GOLD_HI)
 
 
 ## « Notifications » : petite liste au-dessus de la cloche de la barre du bas (comme
@@ -6397,12 +6372,12 @@ func _fill_notifs() -> void:
 	ov_root.add_child(veil)
 	_notif_menu = veil
 	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UI.box(Color(UI.CARD, 1.0), UI.R_CARD, Vector4(14, 12, 14, 12), UI.GOLD, 1))
+	card.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.CARD, 1.0), UITheme.R_CARD, Vector4(14, 12, 14, 12), UITheme.GOLD, 1))
 	card.custom_minimum_size = Vector2(NOTIF_W, 0)
 	card.mouse_filter = Control.MOUSE_FILTER_STOP
 	veil.add_child(card)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_1)
+	v.add_theme_constant_override("separation", UITheme.SP_1)
 	card.add_child(v)
 	var head := HBoxContainer.new()
 	v.add_child(head)
@@ -6430,7 +6405,7 @@ func _fill_notifs() -> void:
 		var cx := r.get_center().x if r.size.x > 0 else vp.x / 2.0
 		var top := r.position.y if r.size.y > 0 else vp.y - DOCK_H
 		card.position = Vector2(clampf(cx - card.size.x / 2.0, 8, vp.x - card.size.x - 8), clampf(top - card.size.y - 8, TOP_H, vp.y - card.size.y - 8))
-	UI.keep_fitted(card, place)
+	UITheme.keep_fitted(card, place)
 	place.call_deferred()
 	if fx and not keep:
 		fx.pop_in(card, 0.97, 0.12)
@@ -6447,9 +6422,9 @@ func _fill_notifs() -> void:
 			var count: int = notif_log.filter(func(q): return q.t == turn).size()
 			_section(notif_box, "Tour %d · %d" % [turn, count])
 		var nc := PanelContainer.new()
-		var sb := UI.box(UI.CARD, 6, Vector4(12, 6, 12, 6), UI.BORDER, 1)
+		var sb := UITheme.box(UITheme.CARD, 6, Vector4(12, 6, 12, 6), UITheme.BORDER, 1)
 		sb.border_width_left = 4
-		sb.border_color = KIND_COL.get(n.kind, UI.MUTED)
+		sb.border_color = KIND_COL.get(n.kind, UITheme.MUTED)
 		nc.add_theme_stylebox_override("panel", sb)
 		notif_box.add_child(nc)
 		var rt := _rich("[b]%s[/b]  %s" % [n.title.replace("[", "[lb]"), Icons.rich(n.text.replace("[", "[lb]").replace("\n", " · "), 15)])
@@ -6486,7 +6461,7 @@ func _next_popup() -> void:
 	_show_popups.call_deferred()
 
 
-# --- Partie en ligne (scripts/net.gd) -----------------------------------------
+# --- Partie en ligne (scripts/net/net.gd) -----------------------------------------
 
 func _my_turn() -> bool:
 	if g.over or _halted() or g.cur_pid() != me:
@@ -6668,7 +6643,7 @@ func _build_net_card(parent: Node) -> void:
 	v.add_child(_label("À PLUSIEURS", "SectionLabel"))
 	# mise à jour proposée (dernière version publiée, ou celle d'un hôte plus récent)
 	var up := HBoxContainer.new()
-	var up_lbl := _label("", "BodyLabel", UI.GOLD_HI)
+	var up_lbl := _label("", "BodyLabel", UITheme.GOLD_HI)
 	up_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	up.add_child(up_lbl)
 	var up_btn := _btn("Mettre à jour", func(): updater.install(), "", "Télécharge la nouvelle version, l'installe à la place de celle-ci et relance le jeu", "PrimaryButton")
@@ -6692,7 +6667,7 @@ func _build_net_card(parent: Node) -> void:
 	var rc := ConfigFile.new()
 	if rc.load(reconnect_file) == OK and rc.get_value("last", "key", "") != "":
 		var rr := HBoxContainer.new()
-		var rl := _label("Partie en ligne en cours", "BodyLabel", UI.GOLD_HI)
+		var rl := _label("Partie en ligne en cours", "BodyLabel", UITheme.GOLD_HI)
 		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rr.add_child(rl)
 		rr.add_child(_btn("Reconnecter", _reconnect, "", "Reprendre votre place dans la partie, si l'hôte est toujours en ligne", "PrimaryButton"))
@@ -6721,7 +6696,7 @@ func _build_net_card(parent: Node) -> void:
 	jr.add_child(_btn("Rejoindre", _net_join))
 	off.add_child(jr)
 	var resume_row := HBoxContainer.new()
-	var resume_lbl := _label("", "BodyLabel", UI.GOLD_HI)
+	var resume_lbl := _label("", "BodyLabel", UITheme.GOLD_HI)
 	resume_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	resume_row.add_child(resume_lbl)
 	resume_row.add_child(_btn("Annuler", func(): resume_data = {}; pick_house = ""; _setup_check(), "", "Revenir à une nouvelle partie", "FlatButton"))
@@ -6732,7 +6707,7 @@ func _build_net_card(parent: Node) -> void:
 	shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sh.add_child(shl)
 	var all_btn := _btn("  Toutes…", _open_saves, "", "Toutes les sauvegardes, terminées comprises : reprendre, ou en supprimer plusieurs à la fois", "FlatButton")
-	all_btn.icon = Icons.tex("folder", 18, UI.TEXT)
+	all_btn.icon = Icons.tex("folder", 18, UITheme.TEXT)
 	sh.add_child(all_btn)
 	off.add_child(sh)
 	var saves_box := VBoxContainer.new()
@@ -6757,7 +6732,7 @@ func _build_net_card(parent: Node) -> void:
 	code.tooltip_text = "À coller dans la case « Lien de l'hôte » des autres joueurs, ou à cliquer (là où ce genre de lien est cliquable : le jeu s'ouvre et rejoint)"
 	lr.add_child(code)
 	var cp := _btn("  Copier le lien", func(): _copy(net.link(), "Lien d'invitation copié : envoyez-le aux autres joueurs."), "", "Copie le lien d'invitation : cliquable dans Discord et les autres messageries, il ouvre le jeu. L'adresse n'y est pas en clair ; sans son jeton, personne n'entre", "PrimaryButton")
-	cp.icon = Icons.tex("copy", 18, UI.GOLD_INK)
+	cp.icon = Icons.tex("copy", 18, UITheme.GOLD_INK)
 	lr.add_child(cp)
 	var ar := HBoxContainer.new()
 	cr.add_child(ar)
@@ -6775,14 +6750,14 @@ func _build_net_card(parent: Node) -> void:
 	pub.text_submitted.connect(func(_t): apply_pub.call())
 	ar.add_child(pub)
 	ar.add_child(_btn("Appliquer", apply_pub, "", "Recréer le lien d'invitation avec cette adresse", "FlatButton"))
-	# relais : facultatif, pour qui en fait tourner un (scripts/relay_server.gd, tools/relay/README.md)
+	# relais : facultatif, pour qui en fait tourner un (scripts/net/relay_server.gd, tools/relay/README.md)
 	var rr := HBoxContainer.new()
 	cr.add_child(rr)
 	var rel := LineEdit.new()
 	rel.placeholder_text = "Serveur relais (facultatif)"
 	rel.text = net.saved_relay()
 	rel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rel.tooltip_text = "Seulement si vous ou un ami faites tourner un serveur relais Caringie (sur un serveur loué, par exemple).\nSaisissez son adresse (nom ou IP, et :port s'il n'utilise pas %d), puis « Utiliser ».\nLe lien passe alors aussi par le relais : il fonctionne par Internet même si votre box reste fermée.\nGardé pour les prochaines parties ; videz le champ pour ne plus l'utiliser." % Net.Relay.DEFAULT_PORT
+	rel.tooltip_text = "Seulement si vous ou un ami faites tourner un serveur relais Caringie (sur un serveur loué, par exemple).\nSaisissez son adresse (nom ou IP, et :port s'il n'utilise pas %d), puis « Utiliser ».\nLe lien passe alors aussi par le relais : il fonctionne par Internet même si votre box reste fermée.\nGardé pour les prochaines parties ; videz le champ pour ne plus l'utiliser." % Relay.DEFAULT_PORT
 	var apply_rel := func():
 		var err: String = net.set_relay(rel.text)
 		if err != "":
@@ -6797,7 +6772,7 @@ func _build_net_card(parent: Node) -> void:
 	lob.custom_minimum_size = Vector2(400, 0)
 	on.add_child(lob)
 	var seats := VBoxContainer.new()
-	seats.add_theme_constant_override("separation", UI.SP_1)
+	seats.add_theme_constant_override("separation", UITheme.SP_1)
 	on.add_child(seats)
 	var mjc := CheckBox.new()
 	mjc.text = "Je suis le maître du jeu"
@@ -6808,7 +6783,7 @@ func _build_net_card(parent: Node) -> void:
 	chat.bbcode_enabled = true
 	chat.scroll_following = true
 	chat.custom_minimum_size = Vector2(400, 150)
-	chat.add_theme_font_size_override("normal_font_size", UI.FS_SMALL)
+	chat.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
 	on.add_child(chat)
 	var sr := HBoxContainer.new()
 	var say := LineEdit.new()
@@ -6861,9 +6836,9 @@ func _fill_saves() -> void:
 ## « Tour 5 / 20 · Ceste (Aubin), Framée » : maisons jouées, avec le nom du joueur s'il est connu.
 func _save_title(d: Dictionary) -> String:
 	var names: Dictionary = d.get("names", {})
-	return "Tour %d / %d · %s" % [d.turn, D.MAX_TURN, ", ".join(_save_houses(d).map(func(f):
+	return "Tour %d / %d · %s" % [d.turn, GameData.MAX_TURN, ", ".join(_save_houses(d).map(func(f):
 		var nm := str(names.get(f, ""))
-		return D.FACTIONS[f].n + (" (%s)" % nm if nm != "" else "")))]
+		return GameData.FACTIONS[f].n + (" (%s)" % nm if nm != "" else "")))]
 
 
 ## Détails d'une sauvegarde pour la fenêtre : {facts: [[libellé, valeur]…],
@@ -6880,13 +6855,13 @@ func _save_details(d: Dictionary) -> Dictionary:
 		facts.append(["Maître du jeu", mj])
 	if st.get("over", false):
 		var w := str(st.get("winner", ""))
-		facts.append(["Résultat", (D.FACTIONS[w].n + " l'emporte" if D.FACTIONS.has(w) else "partie terminée")])
+		facts.append(["Résultat", (GameData.FACTIONS[w].n + " l'emporte" if GameData.FACTIONS.has(w) else "partie terminée")])
 		var why := str(st.get("win_reason", "")).split("
 ")[0]
 		if why != "":
 			facts.append(["", why])
 	else:
-		facts.append(["Avancement", "tour %d sur %d" % [d.turn, D.MAX_TURN]])
+		facts.append(["Avancement", "tour %d sur %d" % [d.turn, GameData.MAX_TURN]])
 	facts.append(["Version du jeu", str(d.get("version", "—")) if str(d.get("version", "")) != "" else "—"])
 	facts.append(["Fichier", str(d.file)])
 	var names: Dictionary = d.get("names", {})
@@ -6903,7 +6878,7 @@ func _save_details(d: Dictionary) -> Dictionary:
 			who += " (était %s)" % names[pid]   # joueur parti, maison confiée
 		var row: Dictionary = sum.get(pid, {})
 		var P: Dictionary = players.get(pid, {})
-		houses.append([D.FACTIONS[pid].n if D.FACTIONS.has(pid) else str(pid), who,
+		houses.append([GameData.FACTIONS[pid].n if GameData.FACTIONS.has(pid) else str(pid), who,
 			str(row.get("pr", P.get("pr", "—"))), str(row.get("caps", "—")), str(row.get("r", P.get("r", "—"))),
 			c == "player"])
 	houses.sort_custom(func(a, b): return int(a[2]) > int(b[2]) if a[2].is_valid_int() and b[2].is_valid_int() else false)
@@ -6930,7 +6905,7 @@ func _save_when(at) -> String:
 func _confirm_delete(d: Dictionary) -> void:
 	var c := ConfirmationDialog.new()
 	c.title = "Supprimer la sauvegarde"
-	c.dialog_text = "Supprimer la partie du tour %d (%s) ?\nLe fichier est effacé de cet ordinateur ; on ne peut pas revenir en arrière.\nLes copies des autres joueurs restent chez eux." % [d.turn, ", ".join(_save_houses(d).map(func(f): return D.FACTIONS[f].n))]
+	c.dialog_text = "Supprimer la partie du tour %d (%s) ?\nLe fichier est effacé de cet ordinateur ; on ne peut pas revenir en arrière.\nLes copies des autres joueurs restent chez eux." % [d.turn, ", ".join(_save_houses(d).map(func(f): return GameData.FACTIONS[f].n))]
 	c.ok_button_text = "Supprimer"
 	c.cancel_button_text = "Garder"
 	c.dialog_autowrap = true
@@ -6941,7 +6916,7 @@ func _confirm_delete(d: Dictionary) -> void:
 	c.popup_centered()
 
 
-# --- Fenêtre des parties sauvegardées (scripts/saves_menu.gd) -------------------
+# --- Fenêtre des parties sauvegardées (scripts/ui/windows/saves_menu.gd) -------------------
 
 func _open_saves() -> void:
 	menu.close()
@@ -7180,21 +7155,21 @@ func _fill_seats() -> void:
 	var lead_name: String = "vous" if lead else net.name_of(net.lead_peer())
 	var rh := _resume_houses()
 	_lobby_roster(box)
-	for f in D.PLAYERS:
+	for f in GameData.PLAYERS:
 		var holder: int = net.peer_of(f)
 		var mine: bool = holder != 0 and holder == net.my_id()
 		var card := PanelContainer.new()
-		var sb := UI.box(UI.CARD if mine else Color(UI.SUNKEN, 0.6), 6, Vector4(10, 6, 8, 6), UI.GOLD if mine else UI.BORDER, 1)
+		var sb := UITheme.box(UITheme.CARD if mine else Color(UITheme.SUNKEN, 0.6), 6, Vector4(10, 6, 8, 6), UITheme.GOLD if mine else UITheme.BORDER, 1)
 		sb.border_width_left = 5
-		sb.border_color = Look.col(f) if not mine else UI.GOLD
+		sb.border_color = Look.col(f) if not mine else UITheme.GOLD
 		card.add_theme_stylebox_override("panel", sb)
 		box.add_child(card)
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", UI.SP_1)
+		v.add_theme_constant_override("separation", UITheme.SP_1)
 		card.add_child(v)
 		var r := HBoxContainer.new()
 		v.add_child(r)
-		var nm := _nowrap(_label(D.FACTIONS[f].n, "BodyLabel", UI.fac_text(Look.col(f))))
+		var nm := _nowrap(_label(GameData.FACTIONS[f].n, "BodyLabel", UITheme.fac_text(Look.col(f))))
 		nm.custom_minimum_size = Vector2(96, 0)
 		r.add_child(nm)
 		var who := _nowrap(_label("", "BodyLabel"))
@@ -7214,7 +7189,7 @@ func _fill_seats() -> void:
 			else:
 				st = "pas prêt"
 			var heroes_ok: bool = not net.resume.is_empty() or p.get("heroes", []).size() == 2
-			var sl := _nowrap(_label(st if heroes_ok else "choisit ses héros…", "MutedLabel", UI.SUCCESS if st == "prêt ✓" else null))
+			var sl := _nowrap(_label(st if heroes_ok else "choisit ses héros…", "MutedLabel", UITheme.SUCCESS if st == "prêt ✓" else null))
 			r.add_child(sl)
 			if mine:
 				r.add_child(_btn("Rendre", func(): house_btns[f].button_pressed = false, "", "Laisser cette maison libre (vous restez dans le salon)", "FlatButton"))
@@ -7223,7 +7198,7 @@ func _fill_seats() -> void:
 			continue
 		var locked: bool = net.is_locked(f)
 		who.text = "Pas dans la partie sauvegardée" if gone else ("Réservée" if locked else "Libre")
-		who.add_theme_color_override("font_color", UI.FAINT if gone or locked else UI.SUCCESS)
+		who.add_theme_color_override("font_color", UITheme.FAINT if gone or locked else UITheme.SUCCESS)
 		if not gone and not locked:
 			var take := _btn("Prendre", func(): house_btns[f].button_pressed = true, "", "Jouer cette maison", "ChipButton")
 			r.add_child(take)
@@ -7259,7 +7234,7 @@ func _fill_seats() -> void:
 		else:
 			for o in opts:
 				if o[0] == net.seat(f):
-					var ol := _nowrap(_label(o[1], "MutedLabel", UI.TEXT))
+					var ol := _nowrap(_label(o[1], "MutedLabel", UITheme.TEXT))
 					ol.tooltip_text = "%s · choisi par %s" % [o[2], lead_name]
 					ol.mouse_filter = Control.MOUSE_FILTER_STOP
 					r2.add_child(ol)
@@ -7285,24 +7260,24 @@ const SEATS_IDX := {"ai": 0, "mj": 1, "idle": 2}
 ## son nom, son rôle (hôte, MJ, maison) et s'il est prêt ; vous, liseré d'or.
 func _lobby_roster(box: Node) -> void:
 	var flow := _flow()
-	flow.add_theme_constant_override("h_separation", UI.SP_2)
-	flow.add_theme_constant_override("v_separation", UI.SP_1)
+	flow.add_theme_constant_override("h_separation", UITheme.SP_2)
+	flow.add_theme_constant_override("v_separation", UITheme.SP_1)
 	box.add_child(flow)
 	for id in net.lobby:
 		var p: Dictionary = net.lobby[id]
 		var house: String = p.get("house", "")
 		var you: bool = id == net.my_id()
-		var col: Color = Look.col(house) if house != "" else UI.RAISED_HI
+		var col: Color = Look.col(house) if house != "" else UITheme.RAISED_HI
 		var chip := PanelContainer.new()
-		var sb := UI.box(UI.CARD, 16, Vector4(4, 3, 10, 3), UI.GOLD if you else UI.BORDER, 2 if you else 1)
+		var sb := UITheme.box(UITheme.CARD, 16, Vector4(4, 3, 10, 3), UITheme.GOLD if you else UITheme.BORDER, 2 if you else 1)
 		chip.add_theme_stylebox_override("panel", sb)
 		flow.add_child(chip)
 		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", UI.SP_2)
+		h.add_theme_constant_override("separation", UITheme.SP_2)
 		chip.add_child(h)
 		var nm: String = net.name_of(id)
-		var av := _nowrap(_label(nm.left(1).to_upper(), "BodyLabel", UI.ink_on(col)))
-		av.add_theme_stylebox_override("normal", UI.box(col, 13, Vector4(0, 0, 0, 0)))
+		var av := _nowrap(_label(nm.left(1).to_upper(), "BodyLabel", UITheme.ink_on(col)))
+		av.add_theme_stylebox_override("normal", UITheme.box(col, 13, Vector4(0, 0, 0, 0)))
 		av.custom_minimum_size = Vector2(26, 26)
 		av.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		av.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -7310,19 +7285,19 @@ func _lobby_roster(box: Node) -> void:
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		h.add_child(v)
-		var top := _nowrap(_label(nm + (" (vous)" if you else ""), "BodyLabel", UI.GOLD_HI if you else UI.TEXT))
-		top.add_theme_font_size_override("font_size", UI.FS_SMALL)
+		var top := _nowrap(_label(nm + (" (vous)" if you else ""), "BodyLabel", UITheme.GOLD_HI if you else UITheme.TEXT))
+		top.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		v.add_child(top)
 		var role := []
 		if id == 1:
 			role.append("hôte")
 		if p.get("mj", false):
 			role.append("maître du jeu")
-		role.append(D.FACTIONS[house].n if house != "" else ("sans maison" if not p.get("mj", false) else ""))
+		role.append(GameData.FACTIONS[house].n if house != "" else ("sans maison" if not p.get("mj", false) else ""))
 		role = role.filter(func(x): return x != "")
 		var ready: bool = id == 1 or p.get("ready", false)
-		var sub := _nowrap(_label(" · ".join(role) + (" · prêt ✓" if ready and id != 1 else ("" if id == 1 else " · pas prêt")), "MutedLabel", UI.SUCCESS if ready and id != 1 else null))
-		sub.add_theme_font_size_override("font_size", UI.FS_SMALL)
+		var sub := _nowrap(_label(" · ".join(role) + (" · prêt ✓" if ready and id != 1 else ("" if id == 1 else " · pas prêt")), "MutedLabel", UITheme.SUCCESS if ready and id != 1 else null))
+		sub.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		v.add_child(sub)
 		chip.tooltip_text = "%s%s\n%s" % [nm, " (vous)" if you else "", " · ".join(role)]
 
@@ -7348,9 +7323,9 @@ func _fill_chat() -> void:
 	for e in net.chat:
 		var t: String = str(e.text).replace("[", "[lb]")
 		if e.who == "":
-			out.append("[color=%s][i]%s[/i][/color]" % [_hex(UI.MUTED), t])
+			out.append("[color=%s][i]%s[/i][/color]" % [_hex(UITheme.MUTED), t])
 		else:
-			out.append("[color=%s][b]%s[/b][/color] : %s" % [_hex(UI.GOLD_HI), str(e.who).replace("[", "[lb]"), t])
+			out.append("[color=%s][b]%s[/b][/color] : %s" % [_hex(UITheme.GOLD_HI), str(e.who).replace("[", "[lb]"), t])
 	net_ui.chat.text = "\n".join(out)
 
 
@@ -7499,7 +7474,7 @@ func _read_save(file: String) -> Dictionary:
 	if not (d is Dictionary and d.get("state") is Dictionary and d.has("id") and d.get("turn") is int
 			and d.get("ctrl") is Dictionary and d.get("at") is String and d.state.get("order") is Array):
 		return {}
-	var known := func(f): return f is String and D.FACTIONS.has(f)
+	var known := func(f): return f is String and GameData.FACTIONS.has(f)
 	if not (Array(d.state.order).all(known) and d.ctrl.keys().all(known)):
 		return {}
 	return d
@@ -7899,16 +7874,16 @@ func _fill_mj() -> void:
 	var row := _flow()
 	row.add_child(_btn("Reprendre" if paused else "Pause", func(): _mj("mj_pause", [not paused]), "", "En pause, personne ne joue, ni l'ordinateur.", "PrimaryButton"))
 	row.add_child(_btn("Finir le tour de %s" % g.fname(g.cur_pid()), func(): _mj("mj_end_turn"), "L'ordinateur joue en ce moment." if ai_running else "", "La maison perd ce qui lui reste ce tour."))
-	for t in D.EVENTS:
+	for t in GameData.EVENTS:
 		if not g.fired.has(t):
-			row.add_child(_btn("Déclencher : %s" % D.EVENTS[t][0], func(): _mj("mj_edit", ["event", [t]]), "", "Prévu au tour %d ; il n'aura pas lieu une seconde fois." % t))
+			row.add_child(_btn("Déclencher : %s" % GameData.EVENTS[t][0], func(): _mj("mj_edit", ["event", [t]]), "", "Prévu au tour %d ; il n'aura pas lieu une seconde fois." % t))
 	mj_box.add_child(row)
 
 	_section(mj_box, "Maisons")
 	mj_box.add_child(_label("Clic sur un nom : voir la partie comme cette maison. IA / Joueur / MJ : qui la joue.", "MutedLabel"))
 	for pid in g.order:
 		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", UI.SP_1)
+		r.add_theme_constant_override("separation", UITheme.SP_1)
 		var nb := _btn(("▶ " if pid == me else "") + g.fname(pid) + (" (vous)" if pid == home else ""), func(): me = pid; _refresh(), "", "Voir la partie comme cette maison", "FlatButton")
 		nb.add_theme_color_override("font_color", _fc(pid))
 		nb.custom_minimum_size = Vector2(140, 0)
@@ -7934,13 +7909,13 @@ func _fill_mj() -> void:
 		mj_box.add_child(_label("Cliquez sur une province de la carte.", "MutedLabel"))
 		return
 	var pr: Dictionary = g.provinces[sel_prov]
-	var facs: Array = D.FACTIONS.keys()
+	var facs: Array = GameData.FACTIONS.keys()
 	mj_box.add_child(_label("%s · à %s" % [pr.name, g.fname(pr.owner)], "BodyLabel", _fc(pr.owner)))
 	var orow := HBoxContainer.new()
 	orow.add_child(_nowrap(_label("Donner à", "MutedLabel")))
 	var ob := OptionButton.new()
 	for f in facs:
-		ob.add_item(D.FACTIONS[f].n)
+		ob.add_item(GameData.FACTIONS[f].n)
 	ob.select(facs.find(pr.owner))
 	ob.item_selected.connect(func(i): _mj("mj_edit", ["owner", [sel_prov, facs[i]]]))
 	orow.add_child(ob)
@@ -7949,17 +7924,17 @@ func _fill_mj() -> void:
 	arow.add_child(_nowrap(_label("Ajouter pour", "MutedLabel")))
 	var fb := OptionButton.new()
 	for f in facs:
-		fb.add_item(D.FACTIONS[f].n)
+		fb.add_item(GameData.FACTIONS[f].n)
 	var fac: String = mj_fac if mj_fac != "" else pr.owner
 	fb.select(facs.find(fac))
 	fb.item_selected.connect(func(i): mj_fac = facs[i])
 	arow.add_child(fb)
-	for t in D.UNITS:
-		arow.add_child(_btn(D.UNITS[t].s, func(): _mj("mj_edit", ["add_unit", [t, mj_fac if mj_fac != "" else pr.owner, sel_prov]]), "", D.UNITS[t].n))
+	for t in GameData.UNITS:
+		arow.add_child(_btn(GameData.UNITS[t].s, func(): _mj("mj_edit", ["add_unit", [t, mj_fac if mj_fac != "" else pr.owner, sel_prov]]), "", GameData.UNITS[t].n))
 	mj_box.add_child(arow)
 	for u in g.units_in(sel_prov):
 		var ur := HBoxContainer.new()
-		var ul := _label("%s · %s%s" % [D.UNITS[u.type].s, g.fname(u.fac), " · désorganisée" if u.dis else ""], "BodyLabel", _fc(u.fac))
+		var ul := _label("%s · %s%s" % [GameData.UNITS[u.type].s, g.fname(u.fac), " · désorganisée" if u.dis else ""], "BodyLabel", _fc(u.fac))
 		ul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ur.add_child(ul)
 		ur.add_child(_btn("Placer ailleurs", func(): _mj_place("unit", u.id)))

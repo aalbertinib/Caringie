@@ -1,10 +1,6 @@
 extends SceneTree
 ## Mesure du coût d'un _refresh() de main.gd et du dessin de la carte, partie en cours.
 ## godot --headless --path . --script res://tools/bench_ui.gd   (ou sans --headless)
-
-const AI = preload("res://scripts/ai.gd")
-
-
 func _init() -> void:
 	_run.call_deferred()
 

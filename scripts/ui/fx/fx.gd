@@ -1,3 +1,4 @@
+class_name Fx
 extends Node
 ## Retours visuels et sonores de l'interface : survol, appui et refus des boutons
 ## (accrochés d'eux-mêmes à chaque bouton créé), apparitions, disparitions, entrées
@@ -7,13 +8,10 @@ extends Node
 ## Chaque effet range son tween dans une méta du nœud (`_tw`) : un nouvel effet du
 ## même genre tue le précédent au lieu de se battre avec lui (survols rapides,
 ## refus répétés, pulsations en rafale).
-
-const UI = preload("res://scripts/ui_theme.gd")
-
 ## Clic sur un bouton grisé : raison du refus (meta « reason », sinon son infobulle).
 signal denied(button: BaseButton, reason: String)
 
-var sfx                  # Node (scripts/sfx.gd)
+var sfx                  # Node (scripts/ui/fx/sfx.gd)
 var layer: Control       # où poser les chiffres flottants (racine du calque de main.gd)
 var anim := true
 
@@ -220,17 +218,17 @@ func shake(c: Control) -> void:
 
 
 ## Texte qui monte et s'efface au-dessus d'un point (coordonnées du canevas).
-func float_text(at: Vector2, text: String, col: Color, size := UI.FS_H3, icon: Texture2D = null) -> void:
+func float_text(at: Vector2, text: String, col: Color, size := UITheme.FS_H3, icon: Texture2D = null) -> void:
 	if layer == null or not anim:
 		return
 	var t := Label.new()
 	t.text = text
 	t.add_theme_font_size_override("font_size", size)
 	t.add_theme_color_override("font_color", col)
-	t.add_theme_color_override("font_outline_color", Color(UI.BG, 0.9))
+	t.add_theme_color_override("font_outline_color", Color(UITheme.BG, 0.9))
 	t.add_theme_constant_override("outline_size", 5)
-	if UI.serif_bold:
-		t.add_theme_font_override("font", UI.serif_bold)
+	if UITheme.serif_bold:
+		t.add_theme_font_override("font", UITheme.serif_bold)
 	var l := HBoxContainer.new()   # icône (facultative) devant le texte
 	l.add_theme_constant_override("separation", 4)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
