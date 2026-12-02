@@ -8,6 +8,13 @@ extends Control
 ## au centre. Les panneaux se déplacent (barre de titre), se replient, se ferment
 ## et se redimensionnent (scripts/ui/components/hud_panel.gd). Réglages : SETTINGS_FILE.
 ## Couleurs, tailles et styles : scripts/ui/theme/ui_theme.gd (posé sur la fenêtre racine).
+##
+## Racine de composition : garde la partie (g), le réseau (net) et l'enchaînement des
+## tours, et délègue chaque fenêtre à un composant qui la bâtit, la remplit et garde son
+## état (setup, lobby_card, rules_win, settings_win, keys_win, journal_panel, mj_panel,
+## todo_menu, players_table), les sauvegardes à save_store, le retour en ligne à
+## reconnect, les modes d'essai à dev. Chaque composant reçoit main et lit par lui ce
+## qu'il affiche ; main appelle ses fonctions publiques (build, fill, open…).
 var g: Game
 # calque permanent (gardé d'un écran à l'autre) : sons, effets, bandeau, menu Échap, tutoriel
 var overlay: CanvasLayer
@@ -605,7 +612,7 @@ func _do_quit() -> void:
 		save_store.resume(pl.d, pl.how)
 
 
-# --- Tutoriel -----------------------------------------------------------------
+# --- Tutoriel et table des dés du début de partie ------------------------------------------
 
 ## Début de partie : proposer le tutoriel (sauf si le joueur a dit « ne plus demander »).
 func _offer_tutorial() -> void:
@@ -1069,7 +1076,7 @@ func _sync_view_offset() -> void:
 	map.view_offset = s.get_center() - get_viewport_rect().size / 2.0
 
 
-# --- Briques d'interface --------------------------------------------------------
+# --- Briques d'interface liées à la partie, infobulles des termes (le reste : Widgets) -----
 
 func _clear(n: Node) -> void:
 	for c in n.get_children():
@@ -1207,7 +1214,7 @@ func _on_rule_meta(meta) -> void:
 			rules_win.open(sec, _tip_name(m.substr(6)))
 
 
-# --- Règles -------------------------------------------------------------------
+# --- Réglages : palette, settings.cfg, taille de l'interface, son et musique ---------------
 
 ## Icône de chaque section des règles (titre exact), et des sous-titres qui nomment une action.
 const RULE_ICONS := {
@@ -1524,7 +1531,7 @@ func _fc(f: String) -> Color:
 	return UITheme.fac_text(Look.col(f))
 
 
-# --- Mise en place -----------------------------------------------------------
+# --- Lancement d'une partie (nouvelle ou reprise) ------------------------------------------
 
 ## Seul ou hôte : met la partie en place (nouvelle ou reprise) avec les choix du salon.
 ## Client : le même bouton dit « je suis prêt ».
@@ -2709,7 +2716,7 @@ Reste : " + " · ".join(left) if not left.is_empty() else "") + "".join(poss.map
 
 ## Bandeau d'alertes, au centre sous la barre du haut : une pastille par chose encore
 ## possible ce tour (recruter, marcher, bataille, quête, Influence) ; un clic y mène.
-# --- Table des joueurs : sous la barre du haut, une puce par maison, dans l'ordre du tour ---
+# --- Places des maisons, alertes et bandeaux -----------------------------------------------
 
 ## Nom du joueur d'une maison ("" : aucun joueur humain nommé).
 func _seat_name(pid: String) -> String:
@@ -2813,7 +2820,7 @@ func _place_toasts() -> void:
 		toasts.visible = open_pop == ""
 
 
-# --- Menu « Actions possibles » (clic sur « Reste », sur Actions, ou sa touche) ----
+# --- Province, héros, Influence, fin de partie ; ordres à la souris et au clavier ----------
 
 var _acts_meta := false   # le clic sur « Actions » (barre du haut) visait un lien de règle
 
@@ -3774,7 +3781,7 @@ func _fill_info() -> void:
 	info_box.add_child(Widgets.label("Molette ou %s / %s : zoom · glisser : déplacer la carte · %s : défiler · %s : votre capitale · %s ou double-clic dans le vide : vue d'ensemble · %s : province choisie · %s : compagnies qui peuvent encore marcher (pastille verte) · %s / %s : votre province suivante / précédente (%s / %s : toutes les provinces) · %s : annuler la dernière action (seul) · %s : Influence · %s : Partie · %s : Statistiques · %s : journal · %s : masquer les panneaux · Tab : bouton suivant · Échap / clic droit : fermer, annuler · %s : fin du tour. Tout se change dans les Paramètres." % [Keybinds.first_label("zoom_in"), Keybinds.first_label("zoom_out"), " ".join(["pan_up", "pan_left", "pan_down", "pan_right"].map(func(i): return Keybinds.first_label(i))), Keybinds.first_label("home"), Keybinds.first_label("view_all"), Keybinds.first_label("recenter"), Keybinds.first_label("next_ready"), Keybinds.first_label("next_prov"), Keybinds.first_label("prev_prov"), Keybinds.first_label("next_prov_all"), Keybinds.first_label("prev_prov_all"), Keybinds.first_label("undo"), Keybinds.first_label("p_inf"), Keybinds.first_label("p_info"), Keybinds.first_label("p_stats"), Keybinds.first_label("p_journal"), Keybinds.first_label("hide"), Keybinds.first_label("end_turn")], "MutedLabel"))
 
 
-# --- Journal ------------------------------------------------------------------
+# --- Tours : fin du tour, ordinateur, notifications ----------------------------------------
 
 func _on_turn_btn() -> void:
 	if g.over:
@@ -4187,7 +4194,7 @@ func _next_popup() -> void:
 	_show_popups.call_deferred()
 
 
-# --- Partie en ligne (scripts/net/net.gd) -----------------------------------------
+# --- Partie en ligne : ordres (_act), annulation, envoi à l'hôte ---------------------------
 
 func _my_turn() -> bool:
 	if g.over or _halted() or g.cur_pid() != me:
@@ -4361,7 +4368,7 @@ func _save_houses(d: Dictionary) -> Array:
 	return hs if not hs.is_empty() else Array(d.state.order).duplicate()
 
 
-# --- Salon : cadre de droite de la mise en place --------------------------------
+# --- Salon : héberger, rejoindre, reprendre, lien caringie:// ------------------------------
 
 ## Versions incompatibles (net.gd). Celui qui a le jeu le plus ancien se met à jour :
 ## vers la version de l'autre au moins, jamais vers une plus ancienne.
@@ -4451,7 +4458,7 @@ func _register_link() -> void:
 			m.store_string(cmd)
 
 
-# --- Sauvegardes ----------------------------------------------------------------
+# --- Hôte : état envoyé aux clients, ordres reçus, joueurs partis --------------------------
 
 
 
@@ -4767,8 +4774,3 @@ func _on_net_closed(reason: String) -> void:
 		reconnect.retry()   # essai raté : le suivant
 	else:
 		reconnect.tries_left = 0
-
-
-# --- Maître du jeu ----------------------------------------------------------------
-
-# --- Essais réseau sans écran -------------------------------------------------------
