@@ -71,10 +71,6 @@ var ctx_kind := "prov"         # "prov" ou "hero"
 var ctx_hero := -1
 var pops := {}                 # "inf" / "info" -> HudPanel au centre
 var open_pop := ""
-var inf_box: VBoxContainer
-var end_box: VBoxContainer      # écran de fin de partie (fenêtre centrale « end »)
-var end_text := ""              # raison de la victoire, gardée pour l'écran de fin
-var info_box: VBoxContainer
 var stats_box: VBoxContainer    # fenêtre centrale « stats » (scripts/ui/windows/stats_view.gd)
 var notif_log: Array = []       # notifications montrées, la plus récente d'abord : {t, title, text, kind, prov}
 var notif_seen := 0             # combien en avaient été vues à la dernière ouverture
@@ -110,6 +106,12 @@ var players_table := PlayersTable.new(self)
 var setup := SetupScreen.new(self)
 ## TodoMenu (scripts/ui/windows/todo_menu.gd).
 var todo_menu := TodoMenu.new(self)
+## InfluenceWindow (scripts/ui/windows/influence_window.gd).
+var influence_win := InfluenceWindow.new(self)
+## EndScreen (scripts/ui/windows/end_screen.gd).
+var end_screen := EndScreen.new(self)
+## GameInfoWindow (scripts/ui/windows/game_info_window.gd).
+var info_win := GameInfoWindow.new(self)
 ## Modes d'essai et de capture (--autotest, --shot…), voir scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
@@ -1694,15 +1696,15 @@ func _build_game_ui() -> void:
 	toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_place_toasts()
-	inf_box = _build_pop(layer, "inf", "Influence")
-	info_box = _build_pop(layer, "info", "Partie")
+	influence_win.box = _build_pop(layer, "inf", "Influence")
+	info_win.box = _build_pop(layer, "info", "Partie")
 	stats_box = _build_pop(layer, "stats", "Statistiques")
 	if _notif_open():   # liste d'une partie précédente
 		_notif_menu.queue_free()
 	_notif_menu = null
 	notif_log = []
 	notif_seen = 0
-	end_box = _build_pop(layer, "end", "Fin de partie")
+	end_screen.box = _build_pop(layer, "end", "Fin de partie")
 	away_panel = Widgets.float_panel(hud)
 	away_panel.custom_minimum_size = Vector2(560, 0)
 	away_box = VBoxContainer.new()
@@ -2424,13 +2426,13 @@ func _refresh() -> void:
 	map.queue_redraw()
 	_fill_ctx()
 	if open_pop == "inf":
-		_fill_influence()
+		influence_win.fill()
 	elif open_pop == "info":
-		_fill_info()
+		info_win.fill()
 	elif open_pop == "stats":
 		StatsView.fill(self, stats_box, g, me)
 	elif open_pop == "end":
-		_fill_end_screen()
+		end_screen.fill()
 	elif open_pop == "mj":
 		mj_panel.fill()
 	journal_panel.fill()
@@ -3504,202 +3506,6 @@ func _fill_hero(h: Dictionary) -> void:
 	box.add_child(_wrap_btn(Widgets.btn("Voir la province (%s)" % g.provinces[h.prov].name, _select_prov.bind(h.prov, true), "", "", "FlatButton")))
 
 
-func _fill_influence() -> void:
-	_clear(inf_box)
-	inf_box.add_child(_rich("[color=%s]%s[/color]" % [_hex(UITheme.MUTED), Icons.rich("Palier : 2 R (1–5), 3 R (6–10), −1 R avec votre Diplomate dans leur capitale. Neutres : 3 = compagnie offerte, 5 = alliance (+3 Prestige), 10 = intégration. Curie : 3 = passage, 5+ = Dhuir de la Curie, 10 = alliance sacrée.")]))
-	var P: Dictionary = g.players[me]
-	var grid := GridContainer.new()
-	grid.columns = 2
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	inf_box.add_child(grid)
-	var fallen := []
-	for f in g.alive:
-		if not g.alive[f]:
-			fallen.append(f)
-			continue
-		var n: int = P.inf[f]
-		var ally: String = g.allies[f]
-		var st := "votre alliée" if ally == me else ("alliée à %s" % g.fname(ally) if ally != "" else "indépendante")
-		var card := Widgets.card(grid, Look.col(f))
-		card.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var top := HBoxContainer.new()
-		card.add_child(top)
-		var nm := Widgets.nowrap(Widgets.label(g.fname(f), "HeadingLabel", _fc(f)))
-		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top.add_child(nm)
-		top.add_child(Widgets.nowrap(Widgets.label(st, "MutedLabel", UITheme.SUCCESS if ally == me else null)))
-		# barre : ton palier, crans 3 · 5 · 10, et les autres maisons (triangles)
-		var rivals := []
-		for pid in g.order:
-			if pid != me and g.players[pid].inf.get(f, 0) > 0:
-				rivals.append([g.players[pid].inf[f], Look.col(pid), g.fname(pid)])
-		var bar := InfluenceBar.new()
-		bar.n = n
-		bar.fill = Look.col(f)
-		bar.rivals = rivals
-		bar.custom_minimum_size = Vector2(0, 22)
-		bar.tooltip_text = "Votre palier : %d / 10" % n + "".join(rivals.map(func(r): return "
-%s : %d" % [r[2], r[0]]))
-		card.add_child(bar)
-		var txt := "%d / 10" % n
-		var star := TextureRect.new()   # palier : l'étoile de l'Influence, comme dans le journal
-		star.texture = Icons.tex("influence_fill", 16, Icons.res_col("palier"))
-		star.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		if not rivals.is_empty():
-			rivals.sort_custom(func(x, y): return x[0] > y[0])
-			txt += "  ·  " + ", ".join(rivals.map(func(r): return "%s %d" % [r[2], r[0]]))
-		var lead: bool = not rivals.is_empty() and rivals[0][0] > n
-		var tr := HBoxContainer.new()
-		tr.add_theme_constant_override("separation", UITheme.SP_1)
-		card.add_child(tr)
-		star.size_flags_vertical = Control.SIZE_SHRINK_BEGIN   # en face de la première ligne
-		tr.add_child(star)
-		var pl := Widgets.label(txt, "MutedLabel", UITheme.DANGER if lead and rivals[0][0] >= 4 else null)
-		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # sans largeur, le texte se coupait lettre par lettre
-		pl.custom_minimum_size.x = 120
-		tr.add_child(_hintify(pl, "palier"))
-		if not _my_turn():
-			continue
-		var row := _flow()
-		card.add_child(row)
-		row.add_child(Widgets.btn("+1 palier (%d R)" % g.infl_cost(me, f), func(): _act("influence", [f]); _refresh(), g.influence_reason(me, f)))
-		if ally == me and g.kind(f) == "neutral":
-			row.add_child(Widgets.btn("Lever", func(): _act("levy", [f]); _refresh(), g.levy_reason(me, f), "1 action + 1 palier : la maison recrute 1 Clan Dhuir dans sa capitale."))
-		if f == "curie" and n >= 5:
-			row.add_child(Widgets.btn("Dhuir Curie", func(): _act("curie_dhuir"); _refresh(), g.curie_reason(me), "1 action + 3 paliers : un Dhuir de la Curie dans votre capitale, qui vous appartient."))
-		Widgets.why(card, row.get_children())
-	if not fallen.is_empty():
-		inf_box.add_child(Widgets.label("Tombées : " + ", ".join(fallen.map(func(f): return g.fname(f))), "MutedLabel"))
-	inf_box.add_child(Widgets.label("Crans : 3 · 5 · 10. Triangles : paliers des autres maisons ; en rouge, une rivale vous devance.", "MutedLabel"))
-
-
-## Fin de partie : vainqueur et raison, classement, moments clés, nouvelle partie.
-func _fill_end_screen() -> void:
-	_clear(end_box)
-	var won: bool = g.winner == me
-	var head := Widgets.card(end_box, UITheme.GOLD)
-	head.add_child(Widgets.label(("Victoire ! " if won else "") + "%s monte sur le trône d'Almyr." % g.fname(g.winner), "TitleLabel", UITheme.GOLD_HI if won else _fc(g.winner)))
-	if end_text != "":
-		head.add_child(Widgets.label(end_text, "BodyLabel"))
-	Widgets.section(end_box, "Classement")
-	_house_table(end_box)
-	if not g.pr_hist.is_empty():
-		Widgets.section(end_box, "Prestige tour par tour")
-		var ch := PrestigeChart.new()
-		ch.series = []
-		for pid in g.order:
-			ch.series.append([g.pr_hist.get(pid, []), Look.col(pid), pid == me, g.fname(pid)])
-		ch.custom_minimum_size = Vector2(0, 200)
-		ch.tooltip_text = "
-".join(g.order.map(func(pid): return "%s : %s" % [g.fname(pid), " · ".join(g.pr_hist.get(pid, []).map(func(x): return str(x)))]))
-		end_box.add_child(ch)
-	Widgets.section(end_box, "Moments clés")
-	var keys: Array = g.logs.filter(func(l): return l.k in ["conquest", "end"] or (l.k in ["battle", "duel"] and g.fname(me) in l.m))
-	keys = keys.slice(0, 14)
-	keys.reverse()
-	if keys.is_empty():
-		end_box.add_child(Widgets.label("Aucune conquête.", "MutedLabel"))
-	for l in keys:
-		var b := Widgets.btn("T%d  %s" % [l.t, l.m], _recap_go.bind(int(l.p)), "", "Clic : la province sur la carte" if l.p >= 0 else "", "FlatButton")
-		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		b.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
-		if l.f != "":
-			b.add_theme_color_override("font_color", _fc(l.f))
-		end_box.add_child(b)
-	var row := _flow()
-	end_box.add_child(row)
-	row.add_child(Widgets.btn("Nouvelle partie", _on_turn_btn, "", "", "PrimaryButton"))
-	row.add_child(Widgets.btn("Statistiques", _open_pop.bind("stats"), "", "Courbes de chaque statistique, comparaison, bilan des combats" + Keybinds.hint("p_stats"), "FlatButton"))
-	row.add_child(Widgets.btn("Voir la carte", _close_pop, "", "Rouvrir : bouton « Nouvelle partie » en bas à droite, ou P pour la Partie", "FlatButton"))
-
-
-## Tableau des maisons (Partie, fin de partie) : rang au Prestige, toi en or.
-func _house_table(box: Node) -> void:
-	var grid := GridContainer.new()
-	grid.columns = 6
-	grid.add_theme_constant_override("h_separation", 18)
-	grid.add_theme_constant_override("v_separation", 4)
-	box.add_child(grid)
-	for h in [["Maison", ""], ["Prestige", "pr"], ["Capitales", "cap"], ["Pour gagner", "cap"], ["Compagnies", ""], ["Richesses", "r"]]:
-		var hl := Widgets.nowrap(Widgets.label(h[0], "SectionLabel"))
-		grid.add_child(_hintify(hl, h[1]) if h[1] != "" else hl)
-	var ranked: Array = g.order.duplicate()
-	ranked.sort_custom(func(a, b): return g.players[a].pr > g.players[b].pr)
-	var top_pr: int = g.players[ranked[0]].pr if not ranked.is_empty() else 0
-	for pid in ranked:
-		var Q: Dictionary = g.players[pid]
-		var you: bool = pid == me
-		var first: bool = Q.pr == top_pr
-		var nm := Widgets.nowrap(Widgets.label(("▶ " if you else "") + g.fname(pid) + (" (vous)" if you else "") + ("  ★" if first else ""), "HeadingLabel" if you else "BodyLabel", _fc(pid)))
-		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		if first:
-			nm.tooltip_text = "En tête au Prestige"
-		grid.add_child(nm)
-		var need: int = maxi(0, GameData.CAPITAL_MAJORITY - g.capitals_for_victory(pid))
-		var vals := [Q.pr, g.capitals_for_victory(pid), "%d capitale(s)" % need, g.own_units(pid).size(), "%d R" % Q.r]
-		for i in vals.size():
-			var col = UITheme.GOLD_HI if you else null
-			if i == 2 and need <= 2 and not you:
-				col = UITheme.DANGER   # proche de la victoire militaire
-			elif i == 0:
-				col = Icons.res_col("Prestige")
-			elif i == 4:
-				col = Icons.res_col("R")
-			grid.add_child(Widgets.nowrap(Widgets.label(str(vals[i]), "BodyLabel", col)))
-
-
-func _fill_info() -> void:
-	_clear(info_box)
-	Widgets.section(info_box, "Sauvegarde")
-	if net.role == "client":
-		info_box.add_child(Widgets.label("L'hôte enregistre la partie à chaque tour ; vous en recevez une copie pour pouvoir la reprendre vous-même.", "MutedLabel"))
-	else:
-		var sv := Widgets.btn("Sauvegarder maintenant", func():
-			var err := save_store.save_game()
-			_toast({"title": "Sauvegarde", "text": err if err != "" else "Partie enregistrée%s." % (" ; chaque joueur en a reçu une copie" if net.in_game else ""), "kind": "info", "prov": -1}),
-			"", "La partie s'enregistre aussi d'elle-même à chaque tour.")
-		info_box.add_child(sv)
-	Widgets.section(info_box, "Maisons")
-	_house_table(info_box)
-
-	Widgets.section(info_box, "Quêtes")
-	if g.quests.filter(func(q): return not q.closed).is_empty():
-		info_box.add_child(Widgets.label("Aucune quête en cours. Une nouvelle tous les 3 tours.", "MutedLabel"))
-	for q in g.quests:
-		if q.closed:
-			continue
-		if q.kind == "prov":
-			var b := Widgets.btn("%s · pour un %s · retirée T%d · réussie par : %s" % [g.provinces[q.prov].name, GameData.HERO_TYPES[q.req].n, q.ann + 4, ", ".join(q.done.map(func(x): return g.fname(x))) if not q.done.is_empty() else "personne"],
-				func(): _close_pop(); _select_prov(q.prov, true), "", "Voir sur la carte", "FlatButton")
-			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-			b.add_theme_color_override("font_color", UITheme.GOLD_HI)
-			info_box.add_child(b)
-		else:
-			info_box.add_child(Widgets.label("Duel : le premier héros qui gagne un duel prend +2 Prestige (retirée T%d)." % (q.ann + 4), "BodyLabel", UITheme.GOLD_HI))
-
-	Widgets.section(info_box, "Événements")
-	for t in GameData.EVENTS:
-		var e: Array = GameData.EVENTS[t]
-		var past: bool = g.turn > t
-		info_box.add_child(Widgets.label("Tour %d · %s%s" % [t, e[0], " (passé)" if past else ""], "MutedLabel" if past else "BodyLabel"))
-
-	Widgets.section(info_box, "Bataille")
-	info_box.add_child(Widgets.label("D10 + (Attaque − Défense). 2 : l'attaquant perd 1 compagnie et recule · 3–4 : il recule · 5–6 : statu quo · 7–8 : le défenseur recule · 9 : repli imposé · 10 : le défenseur perd 1 compagnie et recule. Héros présent +2 (Stratège +3). Toutes les compagnies engagées sont désorganisées ; désorganisée + défaite = détruite.", "MutedLabel"))
-	Widgets.section(info_box, "Carte")
-	var legend := []
-	for f in g.order + ["danebois", "hautecime", "lanceau", "carmes", "lucerne", "seurin", "curie"]:
-		legend.append("%s : %s" % [g.fname(f), Look.EMBLEM_NAMES[Look.EMBLEM[f]]])
-	info_box.add_child(Widgets.label("Repères : " + " · ".join(legend), "MutedLabel"))
-	info_box.add_child(Widgets.label("Hachures = province disputée (des ennemis du propriétaire y sont). Grand disque = capitale. Pastille colorée = compagnies (* = désorganisées ; point vert = peut encore marcher). Figurine sur disque = héros. Anneau doré = quête, violet = Éther. Montagnes : pas de passage. La carte est provisoire : l'aide de jeu ne contient pas le plateau.", "MutedLabel"))
-	Widgets.section(info_box, "Commandes")
-	info_box.add_child(Widgets.label("Molette ou %s / %s : zoom · glisser : déplacer la carte · %s : défiler · %s : votre capitale · %s ou double-clic dans le vide : vue d'ensemble · %s : province choisie · %s : compagnies qui peuvent encore marcher (pastille verte) · %s / %s : votre province suivante / précédente (%s / %s : toutes les provinces) · %s : annuler la dernière action (seul) · %s : Influence · %s : Partie · %s : Statistiques · %s : journal · %s : masquer les panneaux · Tab : bouton suivant · Échap / clic droit : fermer, annuler · %s : fin du tour. Tout se change dans les Paramètres." % [Keybinds.first_label("zoom_in"), Keybinds.first_label("zoom_out"), " ".join(["pan_up", "pan_left", "pan_down", "pan_right"].map(func(i): return Keybinds.first_label(i))), Keybinds.first_label("home"), Keybinds.first_label("view_all"), Keybinds.first_label("recenter"), Keybinds.first_label("next_ready"), Keybinds.first_label("next_prov"), Keybinds.first_label("prev_prov"), Keybinds.first_label("next_prov_all"), Keybinds.first_label("prev_prov_all"), Keybinds.first_label("undo"), Keybinds.first_label("p_inf"), Keybinds.first_label("p_info"), Keybinds.first_label("p_stats"), Keybinds.first_label("p_journal"), Keybinds.first_label("hide"), Keybinds.first_label("end_turn")], "MutedLabel"))
-
-
-# --- Tours : fin du tour, ordinateur, notifications ----------------------------------------
-
 func _on_turn_btn() -> void:
 	if g.over:
 		net.leave()
@@ -3872,7 +3678,7 @@ func _show_popups() -> void:
 		return
 	var p: Dictionary = g.popups.pop_front()
 	if p.kind == "end":
-		end_text = p.text
+		end_screen.reason = p.text
 		_open_pop("end")
 		var won: bool = g.winner == me
 		_banner("Victoire !" if won else "Fin de la partie", "%s monte sur le trône d'Almyr." % g.fname(g.winner), UITheme.GOLD_HI if won else _fc(g.winner), "victory" if won else "defeat")
