@@ -1,3 +1,4 @@
+class_name Version
 extends RefCounted
 ## Version du jeu et compatibilité en ligne.
 ## Version : application/config/version (project.godot). La version publiée l'écrase avec
@@ -81,7 +82,7 @@ static func _compare_pre(a: String, b: String) -> int:
 ## les RPC dans l'ordre de leurs noms : en ajouter, en ôter ou en changer une décale
 ## toutes les autres, donc toute différence ici est cassante.
 static func protocol() -> String:
-	var s: Script = load("res://scripts/net.gd")
+	var s: Script = Net
 	var args := {}
 	for m in s.get_script_method_list():
 		args[m.name] = ",".join(m.args.map(func(a): return str(a.type)))

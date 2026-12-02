@@ -1,11 +1,8 @@
+class_name StatsView
 extends RefCounted
 ## Fenêtre Statistiques : évolution tour par tour (game.hist), comparaison du moment,
 ## bilan des combats (game.tally), partage du territoire. Affichage seulement :
 ## main.gd la remplit par fill() dans sa fenêtre centrale « stats ».
-
-const UI = preload("res://scripts/ui_theme.gd")
-const Look = preload("res://scripts/look.gd")
-
 ## [clé de Game.STATS, nom, explication]
 const STATS := [
 	["pr", "Prestige", "Points de Prestige : à la fin du tour 20, le plus haut monte sur le trône."],
@@ -41,8 +38,8 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 
 	m._section(box, "Évolution tour par tour")
 	var chips := HFlowContainer.new()
-	chips.add_theme_constant_override("h_separation", UI.SP_1)
-	chips.add_theme_constant_override("v_separation", UI.SP_1)
+	chips.add_theme_constant_override("h_separation", UITheme.SP_1)
+	chips.add_theme_constant_override("v_separation", UITheme.SP_1)
 	box.add_child(chips)
 	for s in STATS:
 		var b := Button.new()
@@ -64,7 +61,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 	ch.name_of = _stat_name(stat)
 	box.add_child(ch)
 	var legend := HFlowContainer.new()
-	legend.add_theme_constant_override("h_separation", UI.SP_2)
+	legend.add_theme_constant_override("h_separation", UITheme.SP_2)
 	box.add_child(legend)
 	for pid in g.order:
 		var b := Button.new()
@@ -72,7 +69,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 		b.theme_type_variation = "FlatButton"
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = "Clic : montrer ou masquer sa courbe"
-		b.add_theme_color_override("font_color", m._fc(pid) if not hidden.has(pid) else UI.FAINT)
+		b.add_theme_color_override("font_color", m._fc(pid) if not hidden.has(pid) else UITheme.FAINT)
 		b.pressed.connect(func():
 			if hidden.has(pid): hidden.erase(pid)
 			else: hidden[pid] = true
@@ -83,8 +80,8 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 	m._section(box, "Comparaison, maintenant")
 	var grid := GridContainer.new()
 	grid.columns = 3
-	grid.add_theme_constant_override("h_separation", UI.SP_3)
-	grid.add_theme_constant_override("v_separation", UI.SP_3)
+	grid.add_theme_constant_override("h_separation", UITheme.SP_3)
+	grid.add_theme_constant_override("v_separation", UITheme.SP_3)
 	box.add_child(grid)
 	for s in STATS:
 		var card := PanelContainer.new()
@@ -93,7 +90,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 		card.tooltip_text = s[2]
 		grid.add_child(card)
 		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", UI.SP_1)
+		v.add_theme_constant_override("separation", UITheme.SP_1)
 		card.add_child(v)
 		v.add_child(m._nowrap(m._label(s[1], "HeadingLabel")))
 		var bars := BarChart.new()
@@ -123,7 +120,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 		tb.add_child(nm)
 		for c in TALLY_COLS:
 			var txt := " / ".join(c[0].map(func(k): return str(int(t.get(k, 0)))))
-			var l: Label = m._nowrap(m._label(txt, "BodyLabel", UI.GOLD_HI if you else null))
+			var l: Label = m._nowrap(m._label(txt, "BodyLabel", UITheme.GOLD_HI if you else null))
 			l.tooltip_text = c[2]
 			l.mouse_filter = Control.MOUSE_FILTER_PASS
 			tb.add_child(l)
@@ -138,7 +135,7 @@ static func fill(m: Node, box: VBoxContainer, g, me: String) -> void:
 	for p in g.provinces:
 		if not g.order.has(p.owner):
 			other += 1
-	share.parts.append({"n": other, "col": UI.RAISED, "name": "Neutres et Curie"})
+	share.parts.append({"n": other, "col": UITheme.RAISED, "name": "Neutres et Curie"})
 	share.custom_minimum_size = Vector2(0, 28)
 	share.tooltip_text = "\n".join(share.parts.map(func(q): return "%s : %d province(s)" % [q.name, q.n]))
 	box.add_child(share)
@@ -226,9 +223,9 @@ class LineChart extends Control:
 	func _draw() -> void:
 		var n := _n()
 		var font := get_theme_default_font()
-		var fs := UI.FS_SMALL
+		var fs := UITheme.FS_SMALL
 		var a := _area()
-		draw_rect(a, UI.SUNKEN)
+		draw_rect(a, UITheme.SUNKEN)
 		if n < 1:
 			return
 		var lo := 0
@@ -251,16 +248,16 @@ class LineChart extends Control:
 		var py := func(v: float) -> float: return a.end.y - a.size.y * (v - lo) / span
 		for val in range(lo, hi + 1, tick):
 			var y: float = py.call(val)
-			draw_line(Vector2(a.position.x, y), Vector2(a.end.x, y), Color(UI.BORDER, 0.6), 1.0)
-			draw_string(font, Vector2(0, y + 5), str(val), HORIZONTAL_ALIGNMENT_RIGHT, PAD.x - 6, fs, UI.FAINT)
+			draw_line(Vector2(a.position.x, y), Vector2(a.end.x, y), Color(UITheme.BORDER, 0.6), 1.0)
+			draw_string(font, Vector2(0, y + 5), str(val), HORIZONTAL_ALIGNMENT_RIGHT, PAD.x - 6, fs, UITheme.FAINT)
 		var step := maxi(1, ceili(n / 10.0))
 		for i in range(0, n):
 			if i % step != 0 and i != n - 1:
 				continue
-			draw_string(font, Vector2(px.call(i) - 20, a.end.y + 18), _label_at(i, n), HORIZONTAL_ALIGNMENT_CENTER, 40, fs, UI.FAINT)
+			draw_string(font, Vector2(px.call(i) - 20, a.end.y + 18), _label_at(i, n), HORIZONTAL_ALIGNMENT_CENTER, 40, fs, UITheme.FAINT)
 		if _hover >= 0:
 			var hx: float = px.call(_hover)
-			draw_line(Vector2(hx, a.position.y), Vector2(hx, a.end.y), UI.MUTED, 1.0)
+			draw_line(Vector2(hx, a.position.y), Vector2(hx, a.end.y), UITheme.MUTED, 1.0)
 		var order := series.duplicate()
 		order.sort_custom(func(x, y): return not x.me and y.me)   # la tienne par-dessus
 		for s in order:
@@ -280,7 +277,7 @@ class BarChart extends Control:
 
 	func _draw() -> void:
 		var font := get_theme_default_font()
-		var fs := UI.FS_SMALL
+		var fs := UITheme.FS_SMALL
 		var hi := 1
 		for r in rows:
 			hi = maxi(hi, absi(int(r.v)))
@@ -290,12 +287,12 @@ class BarChart extends Control:
 		for i in rows.size():
 			var r: Dictionary = rows[i]
 			var y := i * h + 3
-			draw_rect(Rect2(0, y, w, h - 6), UI.SUNKEN)
+			draw_rect(Rect2(0, y, w, h - 6), UITheme.SUNKEN)
 			var bw: float = w * maxf(0.0, float(r.v)) / hi
 			draw_rect(Rect2(0, y, bw, h - 6), r.col)
 			if r.me:
-				draw_rect(Rect2(0, y, w, h - 6), UI.GOLD, false, 2.0)
-			draw_string(font, Vector2(w + 4, y + h - 9), str(int(r.v)), HORIZONTAL_ALIGNMENT_LEFT, lab_w, fs, UI.GOLD_HI if r.me else UI.TEXT)
+				draw_rect(Rect2(0, y, w, h - 6), UITheme.GOLD, false, 2.0)
+			draw_string(font, Vector2(w + 4, y + h - 9), str(int(r.v)), HORIZONTAL_ALIGNMENT_LEFT, lab_w, fs, UITheme.GOLD_HI if r.me else UITheme.TEXT)
 
 
 ## Une barre partagée : part de chaque maison dans un total (provinces).
@@ -306,13 +303,13 @@ class ShareBar extends Control:
 		var total := 0
 		for q in parts:
 			total += int(q.n)
-		draw_rect(Rect2(Vector2.ZERO, size), UI.SUNKEN)
+		draw_rect(Rect2(Vector2.ZERO, size), UITheme.SUNKEN)
 		if total <= 0:
 			return
 		var x := 0.0
 		for q in parts:
 			var w: float = size.x * int(q.n) / float(total)
 			draw_rect(Rect2(x, 0, w, size.y), q.col)
-			draw_line(Vector2(x + w, 0), Vector2(x + w, size.y), UI.BG, 1.0)
+			draw_line(Vector2(x + w, 0), Vector2(x + w, size.y), UITheme.BG, 1.0)
 			x += w
-		draw_rect(Rect2(Vector2.ZERO, size), UI.BORDER, false, 1.0)
+		draw_rect(Rect2(Vector2.ZERO, size), UITheme.BORDER, false, 1.0)

@@ -1,3 +1,4 @@
+class_name Sfx
 extends Node
 ## Bruitages de l'interface, synthétisés ici à la première lecture (aucun fichier),
 ## et les voix enregistrées d'assets/sounds (play_voice). Affichage seulement :

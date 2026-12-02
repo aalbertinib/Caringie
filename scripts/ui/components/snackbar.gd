@@ -1,16 +1,13 @@
+class_name Snackbar
 extends Control
 ## Bandeau bref en bas au centre (« Lien copié », raison d'un refus, partie
 ## enregistrée…) : glisse vers le haut, reste quelques secondes, s'efface. Un
 ## nouveau message remplace le précédent. Affichage seulement ; la souris passe au travers.
-
-const UI = preload("res://scripts/ui_theme.gd")
-const Icons = preload("res://scripts/icons.gd")
-
 ## Sorte -> [icône, couleur du liseré].
 ## (lu à chaque message : suit la palette en cours)
 func _kinds() -> Dictionary:
-	return {"info": ["info", UI.MUTED], "ok": ["check", UI.SUCCESS], "warn": ["warn", UI.GOLD],
-		"error": ["warn", UI.DANGER], "copy": ["copy", UI.SUCCESS]}
+	return {"info": ["info", UITheme.MUTED], "ok": ["check", UITheme.SUCCESS], "warn": ["warn", UITheme.GOLD],
+		"error": ["warn", UITheme.DANGER], "copy": ["copy", UITheme.SUCCESS]}
 
 var bottom := 90.0       # distance au bas du canevas (au-dessus de la barre du bas)
 var anim := true
@@ -29,7 +26,7 @@ func _ready() -> void:
 	_pc.visible = false
 	add_child(_pc)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", UI.SP_3)
+	h.add_theme_constant_override("separation", UITheme.SP_3)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pc.add_child(h)
 	_icon = TextureRect.new()
@@ -37,7 +34,7 @@ func _ready() -> void:
 	_icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(_icon)
 	_lbl = Label.new()
-	_lbl.add_theme_font_size_override("font_size", UI.FS_BODY)
+	_lbl.add_theme_font_size_override("font_size", UITheme.FS_BODY)
 	h.add_child(_lbl)
 	resized.connect(_place)
 
@@ -54,7 +51,7 @@ func show_msg(text: String, kind := "info") -> void:
 	var k: Array = kinds.get(kind, kinds.info)
 	_icon.texture = Icons.tex(k[0], 20, k[1])
 	_lbl.text = text
-	var sb := UI.box(Color(UI.BG.darkened(0.3), 0.97), UI.R_CARD, Vector4(14, 10, 18, 10), UI.BORDER, 1)
+	var sb := UITheme.box(Color(UITheme.BG.darkened(0.3), 0.97), UITheme.R_CARD, Vector4(14, 10, 18, 10), UITheme.BORDER, 1)
 	sb.border_width_left = 4
 	sb.border_color = k[1]
 	sb.shadow_color = Color(0, 0, 0, 0.45)

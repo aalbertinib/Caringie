@@ -11,15 +11,15 @@ _Last verified: 2026-11-28._
 
 - **Godot 4.7, Compatibility renderer** (`gl_compatibility`), GDScript only, 1600×900 canvas-items stretch.
 - Player-facing text and code comments are French — keep them French. This includes the refusal strings `*_reason()` returns (`"Ce n'est pas votre tour."`). Address the player with **vous** (vouvoiement, imperatives in `-ez`), never `tu`; button tooltips may describe what the button does in the 3rd person (`"Recentre la carte…"`). The rules window text (`rules_data.gd`) is generated from the game aid: fix wording in `docs/Caringie, aide de jeu.html`, then rerun `python -I tools/extract_rules.py`.
-- **The rules engine holds no display code.** `scripts/game.gd` decides; the UI and the AI call it. `game.gd`, `ai.gd` and `data.gd` extend `RefCounted`; only `main.gd`, `map_view.gd` and `hud_panel.gd` (a `PanelContainer`) are nodes.
+- **The rules engine holds no display code.** `scripts/core/game.gd` decides; the UI and the AI call it. `game.gd`, `ai.gd` and `data.gd` extend `RefCounted`; only `main.gd`, `map_view.gd` and `hud_panel.gd` (a `PanelContainer`) are nodes.
 - Its `*_reason()` functions return `""` when an action is allowed, else the reason it is refused. Each action function calls its own `*_reason()` first and returns its failure value if it is not `""` (`false`, or `{}` for `battle` and `duel`) (`recruit` → `recruit_reason`). A new action gets both, and the UI and AI ask the `*_reason()`, never re-check the rule themselves.
-- Scripts share data through `const D = preload("res://scripts/data.gd")`; keep that form.
+- Every script has a `class_name` matching its file in PascalCase (`data.gd` → `GameData`, `ui_theme.gd` → `UITheme`); refer to scripts by class name, never `const X = preload("res://…gd")`. Layout: `scripts/data` (const data, generated), `core` (rules engine, AI), `net`, `app` (composition root, settings, updater), `ui/{theme,fx,components,map,windows}`, `dev` (test and screenshot modes).
 - `data.gd` is taken from the game aid (`docs/Caringie, aide de jeu.html`); the map is a placeholder because the aid has no board. A rule value that differs from the aid is a finding, not a fix.
 - `*.gd.uid` are Godot's: keep each beside its script, never hand-edit.
 - No unit tests. `godot --headless --path . -- --autotest` (`main.gd` `_autotest`; CI runs it: `.github/workflows/ci.yml`) plays 5 seeded AI-only games and prints stats; say whether a change was run that way or only reasoned about.
 - Saved files (constants at the top of `main.gd`): `user://settings.cfg` (shortcuts under `[keys]`), `user://interface.cfg` (panel layout), `user://engine.cfg` (tooltip delay, read only at launch via `application/config/project_settings_override`). The `--shot*`, `--autotest`, `--tutotest`, `--updatetest`, `--nettest*` and `--trailer` modes neither read nor write them (`main.gd` `settings_io`).
 
-## Design system (`scripts/ui_theme.gd`)
+## Design system (`scripts/ui/theme/ui_theme.gd`)
 
 - **Tokens only.** Colours by semantic name (`UI.SURFACE`, `UI.CARD`, `UI.TEXT`, `UI.MUTED`, `UI.GOLD`, `UI.DANGER`…), never a `Color("#…")` in UI code. The palette ones are `static var`s set by `UI.use_palette()` ("parchemin" by default, "sombre"); so no `const X := UI.SURFACE` in other scripts — use a `var`. Faction colours come from `look.gd` and go through `UI.readable()`.
 - **Scales.** Spacing `UI.SP_1`…`SP_6` (4, 8, 12, 16, 24, 32); radius `UI.R_CTRL` (4: buttons, fields) and `UI.R_CARD` (8: cards, panels); text `FS_SMALL` 14 (minimum) … `FS_HERO` 44.

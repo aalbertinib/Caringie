@@ -3,7 +3,7 @@
 Sorties :
   assets/map/carte.png      la carte sans ses noms (les noms deviennent des Label Godot)
   assets/map/provinces.png  carte d'index : canal R = indice de province + 1 (0 = hors province)
-  scripts/map_data.gd       noms, positions des étiquettes et des pions, adjacences
+  scripts/data/map_data.gd       noms, positions des étiquettes et des pions, adjacences
 
 Lancer depuis la racine du projet :
   uv run --no-project --with scipy --with pillow --with numpy python tools/extract_map.py
@@ -147,6 +147,7 @@ def _dist_to(mask: np.ndarray, x: int, y: int) -> float:
 
 def _write_gd(provs: list, adj: set, w: int, h: int) -> None:
     L = [
+        "class_name MapData",
         "extends RefCounted",
         "## Géométrie de la carte de Caringie. GÉNÉRÉ par tools/extract_map.py depuis",
         "## tools/map_source.png : ne pas éditer à la main, relancer le script.",
@@ -169,7 +170,7 @@ def _write_gd(provs: list, adj: set, w: int, h: int) -> None:
     for i, j in sorted(adj):
         L.append(f'\t["{provs[i]["name"]}", "{provs[j]["name"]}"],')
     L += ["]", ""]
-    (ROOT / "scripts" / "map_data.gd").write_text("\n".join(L), encoding="utf-8", newline="\n")
+    (ROOT / "scripts" / "data" / "map_data.gd").write_text("\n".join(L), encoding="utf-8", newline="\n")
 
 
 if __name__ == "__main__":

@@ -1,3 +1,4 @@
+class_name GameData
 extends RefCounted
 ## Données de Caringie, reprises de l'aide de jeu (Caringie, aide de jeu.html).
 ## La carte vient de la carte du plateau (tools/map_source.png) : provinces par

@@ -1,3 +1,4 @@
+class_name RulesData
 extends RefCounted
 ## GÉNÉRÉ par tools/extract_rules.py depuis docs/Caringie, aide de jeu.html.
 ## Ne pas modifier à la main : corriger l'aide ou l'extracteur, puis relancer.

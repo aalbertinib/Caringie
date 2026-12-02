@@ -1,11 +1,6 @@
 extends SceneTree
 ## Mesures de performance hors interface : tour d'IA, état réseau, boucles de dessin de la carte.
 ## godot --headless --path . --script res://tools/bench.gd
-
-const Game = preload("res://scripts/game.gd")
-const AI = preload("res://scripts/ai.gd")
-
-
 func _us(t0: int) -> float:
 	return (Time.get_ticks_usec() - t0) / 1000.0
 

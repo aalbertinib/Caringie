@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Bande-annonce et présentation de Caringie : enregistrement (Movie Maker de Godot, scripts/trailer.gd),
+# Bande-annonce et présentation de Caringie : enregistrement (Movie Maker de Godot, scripts/app/trailer.gd),
 # puis MP4 H.264 1080p avec la musique mêlée aux sons du jeu (ffmpeg).
 #   GODOT=/chemin/godot_console.exe FFMPEG=/chemin/ffmpeg.exe tools/trailer/make_videos.sh [bande|demo]...
 # Sorties : build/video/caringie-*.mp4 (qualité pleine) et caringie-*-20mo.mp4 (≤ 20 Mo, Discord / Facebook)

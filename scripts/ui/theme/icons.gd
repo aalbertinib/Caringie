@@ -1,11 +1,9 @@
+class_name Icons
 extends RefCounted
 ## Icônes de l'interface : petits dessins vectoriels (SVG écrits ici, propres au
 ## projet), rendus en texture à la demande et gardés en cache. Affichage seulement.
 ## La texture est rendue OVERSAMPLE fois plus grande que sa taille affichée
 ## (set_size_override) : elle reste nette quand l'interface est agrandie.
-
-const UI = preload("res://scripts/ui_theme.gd")
-
 ## Facteur de suréchantillonnage (main.gd le monte sur les grands écrans).
 static var oversample := 2.0
 static var _cache := {}
@@ -72,12 +70,12 @@ const SHAPES := {
 }
 
 ## Ressources du jeu dans un texte : icône et couleur de chacune (montants repérés par rich()).
-const RES := {"R": ["coin", UI.RICHES], "Prestige": ["prestige", UI.PRESTIGE], "palier": ["influence_fill", UI.INFLUENCE]}
+const RES := {"R": ["coin", UITheme.RICHES], "Prestige": ["prestige", UITheme.PRESTIGE], "palier": ["influence_fill", UITheme.INFLUENCE]}
 static var _res_re: RegEx
 
 
 ## Texture de l'icône `name`, carrée, `px` pixels affichés, dessinée en `col`.
-static func tex(name: String, px := 20, col := UI.TEXT) -> Texture2D:
+static func tex(name: String, px := 20, col := UITheme.TEXT) -> Texture2D:
 	var key := "%s|%d|%s|%.2f" % [name, px, col.to_html(), oversample]
 	if _cache.has(key):
 		return _cache[key]
@@ -96,7 +94,7 @@ static func tex(name: String, px := 20, col := UI.TEXT) -> Texture2D:
 
 ## L'icône en BBCode pour un RichTextLabel : la texture prend un chemin res:// fictif
 ## (take_over_path) que [img] retrouve dans le cache des ressources.
-static func img(name: String, px := 16, col := UI.TEXT) -> String:
+static func img(name: String, px := 16, col := UITheme.TEXT) -> String:
 	var t := tex(name, px, col)
 	var path := "res://__icones/%s.png" % ("%s|%d|%s|%.2f" % [name, px, col.to_html(), oversample]).md5_text()
 	if t.resource_path != path:

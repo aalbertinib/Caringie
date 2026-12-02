@@ -1,4 +1,4 @@
-"""Génère scripts/rules_data.gd depuis l'aide de jeu (docs/Caringie, aide de jeu.html).
+"""Génère scripts/data/rules_data.gd depuis l'aide de jeu (docs/Caringie, aide de jeu.html).
 
 - SECTIONS : d'abord « Déroulé du tour » et « Actions d'Autorité », lus dans les
   données JS de la checklist de l'aide (PH, ACTS) ; puis les blocs <details> de
@@ -18,7 +18,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "docs" / "Caringie, aide de jeu.html"
-OUT = ROOT / "scripts" / "rules_data.gd"
+OUT = ROOT / "scripts" / "data" / "rules_data.gd"
 
 # infobulles des outils de l'appli web, sans rapport avec les règles
 APP_TIPS = {
@@ -167,6 +167,7 @@ def main() -> None:
     for t, d in turn_tips.items():
         tips.setdefault(t, d)
     lines = [
+        "class_name RulesData",
         "extends RefCounted",
         "## GÉNÉRÉ par tools/extract_rules.py depuis docs/Caringie, aide de jeu.html.",
         "## Ne pas modifier à la main : corriger l'aide ou l'extracteur, puis relancer.",

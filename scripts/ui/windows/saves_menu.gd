@@ -1,19 +1,16 @@
+class_name SavesMenu
 extends Control
 ## Fenêtre des parties sauvegardées : toutes les sauvegardes de cet ordinateur (en
 ## cours, terminées, illisibles), filtre, reprise seul ou en ligne, et suppression
 ## d'une ou de plusieurs à la fois (cases à cocher, Maj+clic pour une plage, Ctrl+A,
 ## Suppr). « Détails » déplie sous une ligne les joueurs, les scores et la version. Affichage seulement : main.gd fournit les lignes (open, refresh), reçoit
 ## les choix (load_solo, load_host) et efface les fichiers (delete_files).
-
-const UI = preload("res://scripts/ui_theme.gd")
-const Icons = preload("res://scripts/icons.gd")
-
 signal load_solo(d: Dictionary)
 signal load_host(d: Dictionary)
 signal delete_files(files: Array)
 signal closed
 
-var fx                  # Node (scripts/fx.gd)
+var fx                  # Node (scripts/ui/fx/fx.gd)
 
 ## Lignes : {file, title, sub, over, bad, current, solo_reason, host_reason, d, details}
 ## (details : {facts: [[libellé, valeur]…], houses: [[maison, joué par, Prestige,
@@ -55,7 +52,7 @@ func _ready() -> void:
 	restyle()
 	center.add_child(_panel)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_2)
+	v.add_theme_constant_override("separation", UITheme.SP_2)
 	_panel.add_child(v)
 
 	var head := HBoxContainer.new()
@@ -71,7 +68,7 @@ func _ready() -> void:
 	hv.add_child(_sub)
 	head.add_child(hv)
 	var x := Button.new()
-	x.icon = Icons.tex("close", 20, UI.TEXT)
+	x.icon = Icons.tex("close", 20, UITheme.TEXT)
 	x.tooltip_text = "Fermer (Échap)"
 	x.theme_type_variation = "FlatButton"
 	x.focus_mode = Control.FOCUS_NONE
@@ -82,7 +79,7 @@ func _ready() -> void:
 
 	# filtre, tout cocher, supprimer la sélection
 	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", UI.SP_2)
+	bar.add_theme_constant_override("separation", UITheme.SP_2)
 	var grp := ButtonGroup.new()
 	for f in [["all", "Toutes"], ["live", "En cours"], ["over", "Terminées"]]:
 		var c := Button.new()
@@ -106,7 +103,7 @@ func _ready() -> void:
 	bar.add_child(_all)
 	_del = Button.new()
 	_del.theme_type_variation = "DangerButton"
-	_del.icon = Icons.tex("trash", 18, UI.DANGER)
+	_del.icon = Icons.tex("trash", 18, UITheme.DANGER)
 	_del.focus_mode = Control.FOCUS_NONE
 	_del.pressed.connect(_ask_delete)
 	bar.add_child(_del)
@@ -121,7 +118,7 @@ func _ready() -> void:
 	well.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_list.add_theme_constant_override("separation", UI.SP_1)
+	_list.add_theme_constant_override("separation", UITheme.SP_1)
 	_scroll.add_child(_list)
 	# libellés à retour à la ligne : leur hauteur n'est juste qu'une fois la largeur connue
 	_list.minimum_size_changed.connect(func(): if _open: _fit.call_deferred())
@@ -146,7 +143,7 @@ func _ready() -> void:
 
 ## Fond de la fenêtre, d'après la palette en cours (rappelé après un changement de thème).
 func restyle() -> void:
-	var sb := UI.box(Color(UI.SURFACE, 0.98), UI.R_CARD, Vector4(24, 18, 24, 18), UI.GOLD, 1)
+	var sb := UITheme.box(Color(UITheme.SURFACE, 0.98), UITheme.R_CARD, Vector4(24, 18, 24, 18), UITheme.GOLD, 1)
 	sb.shadow_color = Color(0, 0, 0, 0.5)
 	sb.shadow_size = 24
 	_panel.add_theme_stylebox_override("panel", sb)
@@ -266,11 +263,11 @@ func _row(r: Dictionary) -> Control:
 	pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	pc.set_meta("file", r.file)
 	var col := VBoxContainer.new()
-	col.add_theme_constant_override("separation", UI.SP_2)
+	col.add_theme_constant_override("separation", UITheme.SP_2)
 	col.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pc.add_child(col)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", UI.SP_3)
+	h.add_theme_constant_override("separation", UITheme.SP_3)
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	col.add_child(h)
 	var cb := CheckBox.new()
@@ -291,7 +288,7 @@ func _row(r: Dictionary) -> Control:
 	tl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	tl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if r.bad:
-		tl.add_theme_color_override("font_color", UI.DANGER)
+		tl.add_theme_color_override("font_color", UITheme.DANGER)
 	tv.add_child(tl)
 	var sl := Label.new()
 	sl.text = r.sub
@@ -299,12 +296,12 @@ func _row(r: Dictionary) -> Control:
 	sl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if r.current:
-		sl.add_theme_color_override("font_color", UI.GOLD_HI)
+		sl.add_theme_color_override("font_color", UITheme.GOLD_HI)
 	tv.add_child(sl)
 	h.add_child(tv)
 	if r.has("details"):
 		var info := Button.new()
-		info.icon = Icons.tex("info", 18, UI.TEXT)
+		info.icon = Icons.tex("info", 18, UITheme.TEXT)
 		info.text = "Détails"
 		info.theme_type_variation = "FlatButton"
 		info.toggle_mode = true
@@ -355,9 +352,9 @@ func _style_row(pc: Control, hover: bool) -> void:
 	if not is_instance_valid(pc):
 		return
 	var on := _sel.has(pc.get_meta("file"))
-	var bg := UI.CARD if on else (UI.RAISED if hover else Color(UI.CARD, 0.0))
-	var border := UI.GOLD if on else (UI.BORDER if hover else Color(UI.BORDER, 0.0))
-	pc.add_theme_stylebox_override("panel", UI.box(bg, UI.R_CTRL, Vector4(10, 6, 10, 6), border, 2 if on else 1))
+	var bg := UITheme.CARD if on else (UITheme.RAISED if hover else Color(UITheme.CARD, 0.0))
+	var border := UITheme.GOLD if on else (UITheme.BORDER if hover else Color(UITheme.BORDER, 0.0))
+	pc.add_theme_stylebox_override("panel", UITheme.box(bg, UITheme.R_CTRL, Vector4(10, 6, 10, 6), border, 2 if on else 1))
 
 
 ## Bloc déplié sous une ligne : faits (date, mode, MJ, résultat, version), puis une
@@ -367,13 +364,13 @@ func _details(det: Dictionary) -> Control:
 	well.theme_type_variation = "Sunken"
 	well.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UI.SP_2)
+	v.add_theme_constant_override("separation", UITheme.SP_2)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	well.add_child(v)
 	var facts := GridContainer.new()
 	facts.columns = 2
-	facts.add_theme_constant_override("h_separation", UI.SP_4)
-	facts.add_theme_constant_override("v_separation", UI.SP_1)
+	facts.add_theme_constant_override("h_separation", UITheme.SP_4)
+	facts.add_theme_constant_override("v_separation", UITheme.SP_1)
 	facts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	for f in det.get("facts", []):
 		facts.add_child(_cell(f[0], "MutedLabel"))
@@ -387,8 +384,8 @@ func _details(det: Dictionary) -> Control:
 	if not houses.is_empty():
 		var t := GridContainer.new()
 		t.columns = 5
-		t.add_theme_constant_override("h_separation", UI.SP_4)
-		t.add_theme_constant_override("v_separation", UI.SP_1)
+		t.add_theme_constant_override("h_separation", UITheme.SP_4)
+		t.add_theme_constant_override("v_separation", UITheme.SP_1)
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		for head in ["MAISON", "JOUÉE PAR", "PRESTIGE", "CAPITALES", "RICHESSES"]:
 			t.add_child(_cell(head, "SectionLabel"))
@@ -397,7 +394,7 @@ func _details(det: Dictionary) -> Control:
 			t.add_child(_cell(hr[0], "BodyLabel"))
 			var who := _cell(hr[1], "BodyLabel" if human else "MutedLabel")
 			if human:
-				who.add_theme_color_override("font_color", UI.GOLD_HI)
+				who.add_theme_color_override("font_color", UITheme.GOLD_HI)
 			t.add_child(who)
 			for k in [2, 3, 4]:
 				var n := _cell(hr[k], "BodyLabel")

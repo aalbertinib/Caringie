@@ -1,17 +1,9 @@
+class_name MapView
 extends Control
 ## Affiche la carte du plateau, les noms des provinces (un Label chacun), les
 ## compagnies et les héros, et renvoie les clics. Zoom (molette, +/−), glisser
 ## pour déplacer la carte, flèches/ZQSD, F ou double-clic dans le vide pour la
 ## vue d'ensemble, Origine pour la capitale du joueur, C pour la province choisie.
-
-const D = preload("res://scripts/data.gd")
-const M = preload("res://scripts/map_data.gd")
-const Look = preload("res://scripts/look.gd")
-const UI = preload("res://scripts/ui_theme.gd")
-const Game = preload("res://scripts/game.gd")
-const Keybinds = preload("res://scripts/keybinds.gd")
-const Icons = preload("res://scripts/icons.gd")
-
 signal province_clicked(id: int)
 signal hovered(id: int)            # province survolée (-1 : aucune)
 signal cancel_requested           # clic droit sans glisser
@@ -35,10 +27,10 @@ var _mark_wait := 0.0
 ## de gauche et de droite mangent une partie de la carte, main.gd le recalcule.
 var view_offset := Vector2.ZERO
 
-var BG: Color = UI.BG          # suit la palette (instance créée après use_palette)
-const INK := UI.INK
-const GOLD := UI.GOLD
-var ETHER: Color = UI.ETHER
+var BG: Color = UITheme.BG          # suit la palette (instance créée après use_palette)
+const INK := UITheme.INK
+const GOLD := UITheme.GOLD
+var ETHER: Color = UITheme.ETHER
 const SPRITE := 55.0   # taille des sprites, en pixels de la carte
 const BURST_QUEUE := 2.0   # attente maximale (s) d'un éclat derrière les précédents ; au-delà, rayons seuls
 const BOX_MIN_PX := 17.0   # hauteur minimale à l'écran (canevas) de la case du nombre de compagnies
@@ -49,7 +41,7 @@ const DRAG_PX := 6.0   # au-delà, un appui devient un glisser
 const KEY_PAN := 900.0 # pixels d'écran par seconde
 const SEL_ZOOM := 1.7  # zoom minimal quand on choisit une province ou un héros
 
-var board: Control      # repère de la carte source (M.SIZE), mis à l'échelle
+var board: Control      # repère de la carte source (MapData.SIZE), mis à l'échelle
 var marks: Control      # pions dessinés par-dessus les noms
 var idx_img: Image
 var pal_img: Image
@@ -63,7 +55,7 @@ var banner_label: Label
 var banner_y := 10.0     # hauteur du bandeau (sous la barre du haut de main.gd)
 
 var zoom := 1.0
-var center := M.SIZE / 2.0   # point de la carte au centre de la vue
+var center := MapData.SIZE / 2.0   # point de la carte au centre de la vue
 var _press_pos := Vector2.ZERO
 var _press_btn := 0
 var _dragging := false
@@ -86,12 +78,12 @@ func _ready() -> void:
 	clip_contents = true
 	focus_mode = Control.FOCUS_CLICK
 	board = Control.new()
-	board.size = M.SIZE
+	board.size = MapData.SIZE
 	board.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(board)
 	var tr := TextureRect.new()
 	tr.texture = load("res://assets/map/carte.png")
-	tr.size = M.SIZE
+	tr.size = MapData.SIZE
 	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var idx_tex: Texture2D = load("res://assets/map/provinces.png")
@@ -105,7 +97,7 @@ func _ready() -> void:
 	tr.material = mat
 	board.add_child(tr)
 	marks = Control.new()
-	marks.size = M.SIZE
+	marks.size = MapData.SIZE
 	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	marks.draw.connect(_draw_marks)
 	board.add_child(marks)
@@ -118,15 +110,15 @@ func _ready() -> void:
 ## Un Label par province, à la place du nom effacé de l'image.
 func _add_labels() -> void:
 	# polices vectorielles (MSDF) : les noms restent nets à tous les zooms
-	var serif := UI.map_font(false, true)
-	var bold := UI.map_font(true)
+	var serif := UITheme.map_font(false, true)
+	var bold := UITheme.map_font(true)
 	_mark_font = bold
 	var labels := Control.new()
 	labels.name = "Noms"
 	labels.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	board.add_child(labels)
 	for p in g.provinces:
-		var info: Dictionary = M.PROV[p.name]
+		var info: Dictionary = MapData.PROV[p.name]
 		by_idx[info.idx] = p.id
 		var l := Label.new()
 		l.name = p.name
@@ -165,8 +157,8 @@ func _update_label_colors() -> void:
 		if _label_owner.get(p.id, "") == p.owner:
 			continue
 		_label_owner[p.id] = p.owner
-		var fg := UI.ink_on(Look.col(p.owner))
-		var outline := Color(UI.IVORY, 0.55) if fg == UI.INK else Color(UI.INK, 0.7)
+		var fg := UITheme.ink_on(Look.col(p.owner))
+		var outline := Color(UITheme.IVORY, 0.55) if fg == UITheme.INK else Color(UITheme.INK, 0.7)
 		for l in name_labels[p.id]:
 			if l:
 				l.add_theme_color_override("font_color", fg)
@@ -180,7 +172,7 @@ func _add_overlay() -> void:
 	banner.theme_type_variation = "Overlay"
 	banner.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	banner_label = Label.new()
-	banner_label.add_theme_font_size_override("font_size", UI.FS_H3 - 1)
+	banner_label.add_theme_font_size_override("font_size", UITheme.FS_H3 - 1)
 	banner.add_child(banner_label)
 	banner.visible = false
 	add_child(banner)
@@ -196,7 +188,7 @@ func set_banner(t: String) -> void:
 # --- Vue : zoom et déplacement ------------------------------------------------
 
 func _fit() -> float:
-	return min(size.x / M.SIZE.x, size.y / M.SIZE.y)
+	return min(size.x / MapData.SIZE.x, size.y / MapData.SIZE.y)
 
 
 func _scale() -> float:
@@ -207,10 +199,10 @@ func _clamp_center() -> void:
 	var half := size / (2.0 * _scale())
 	for ax in 2:
 		var pad: float = half[ax] * PAN_PAD
-		if M.SIZE[ax] > 2.0 * half[ax]:
-			center[ax] = clampf(center[ax], half[ax] - pad, M.SIZE[ax] - half[ax] + pad)
+		if MapData.SIZE[ax] > 2.0 * half[ax]:
+			center[ax] = clampf(center[ax], half[ax] - pad, MapData.SIZE[ax] - half[ax] + pad)
 		else:
-			center[ax] = clampf(center[ax], M.SIZE[ax] / 2.0 - pad, M.SIZE[ax] / 2.0 + pad)
+			center[ax] = clampf(center[ax], MapData.SIZE[ax] / 2.0 - pad, MapData.SIZE[ax] / 2.0 + pad)
 
 
 func _layout() -> void:
@@ -238,7 +230,7 @@ func _zoom_at(screen: Vector2, z: float) -> void:
 func reset_view() -> void:
 	_stop_tween()
 	zoom = 1.0
-	center = M.SIZE / 2.0
+	center = MapData.SIZE / 2.0
 	_layout()
 
 
@@ -390,7 +382,7 @@ func _draw_fx() -> void:
 					var back: Vector2 = (e.a as Vector2).lerp(e.b, maxf(0.0, q - 0.06 * (j + 1)))
 					marks.draw_circle(back, 6.0 - j, Color(e.col, 0.45 - 0.1 * j))
 				var s: float = e.s
-				marks.draw_circle(pos + Vector2(0, s * 0.42), s * 0.28, Color(UI.BG, 0.35))
+				marks.draw_circle(pos + Vector2(0, s * 0.42), s * 0.28, Color(UITheme.BG, 0.35))
 				if e.tex:
 					marks.draw_texture_rect(e.tex, Rect2(pos - Vector2(s, s) / 2.0, Vector2(s, s)), false, Color(1, 1, 1, 0.95))
 
@@ -408,7 +400,7 @@ func _pick(pos: Vector2) -> int:
 	if g == null:
 		return -1
 	var m := _to_map(pos)
-	if m.x < 0 or m.y < 0 or m.x >= M.SIZE.x or m.y >= M.SIZE.y:
+	if m.x < 0 or m.y < 0 or m.x >= MapData.SIZE.x or m.y >= MapData.SIZE.y:
 		return -1
 	return by_idx.get(idx_img.get_pixel(int(m.x), int(m.y)).r8, -1)
 
@@ -419,7 +411,7 @@ func _process(delta: float) -> void:
 	_animate(delta)
 	if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META):
 		return  # Ctrl+Z (annuler) ne fait pas défiler la carte
-	var d := Vector2.ZERO   # touches réassignables (scripts/keybinds.gd)
+	var d := Vector2.ZERO   # touches réassignables (scripts/app/keybinds.gd)
 	if Keybinds.held("pan_left"):
 		d.x -= 1
 	if Keybinds.held("pan_right"):
@@ -483,7 +475,7 @@ func _gui_input(ev: InputEvent) -> void:
 			if ev.button_index == MOUSE_BUTTON_LEFT:
 				var id := _pick(ev.position)
 				if id >= 0:
-					ripple(_to_map(ev.position), UI.GOLD_HI)
+					ripple(_to_map(ev.position), UITheme.GOLD_HI)
 					province_clicked.emit(id)
 			elif ev.button_index == MOUSE_BUTTON_RIGHT:
 				cancel_requested.emit()
@@ -548,7 +540,7 @@ func _draw() -> void:
 	_update_label_colors()
 	# couleurs des provinces : propriétaire et surbrillance
 	for p in g.provinces:
-		var info: Dictionary = M.PROV[p.name]
+		var info: Dictionary = MapData.PROV[p.name]
 		var hi := Color(0, 0, 0, 0)
 		if flash.has(p.id):
 			hi = Color(flash[p.id], 0.55)
@@ -649,7 +641,7 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 			groups[k].go = true
 		if u.dis:
 			groups[k].dis += 1
-		if D.UNITS[u.type].a > D.UNITS[groups[k].best].a:
+		if GameData.UNITS[u.type].a > GameData.UNITS[groups[k].best].a:
 			groups[k].best = u.type
 	var n := groups.size()
 	var i := 0
@@ -666,14 +658,14 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 		var box := Rect2(c + Vector2(8, 10), Vector2(22, 17) * k)
 		marks.draw_rect(box, Look.col(f))
 		marks.draw_rect(box, BG, false, 1.5 * k)
-		var ink := UI.ink_on(Look.col(f))
+		var ink := UITheme.ink_on(Look.col(f))
 		marks.draw_string(font, box.position + Vector2(0, 14 * k), label, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(round(14 * k)), ink)
 		if emblems:  # forme de la maison, à gauche de la case
 			Look.draw_emblem(marks, f, box.position + Vector2(-7 * k, box.size.y / 2.0), 6.0 * k, Look.col(f), BG)
 		if groups[f].go:  # peut encore marcher ce tour : pastille verte au coin
 			var dot := box.position + Vector2(box.size.x, 0)
 			marks.draw_circle(dot, 6.5 * k, BG)
-			marks.draw_circle(dot, 5.0 * k, UI.SUCCESS)
+			marks.draw_circle(dot, 5.0 * k, UITheme.SUCCESS)
 		i += 1
 
 

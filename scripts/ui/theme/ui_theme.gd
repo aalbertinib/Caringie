@@ -1,3 +1,4 @@
+class_name UITheme
 extends RefCounted
 ## Thème de l'interface : jetons de couleur, tailles de texte, styles des contrôles.
 ## Affichage seulement. Contrastes visés (WCAG 2.x, repris par les guides

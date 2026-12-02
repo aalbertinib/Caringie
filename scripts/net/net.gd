@@ -1,3 +1,4 @@
+class_name Net
 extends Node
 ## Partie en réseau (ENet). L'hôte fait tourner la seule partie (game.gd) : les
 ## autres joueurs lui envoient leurs ordres et reçoivent l'état complet après
@@ -6,12 +7,6 @@ extends Node
 ## joueur (même réseau d'abord, puis IPv4 publique ouverte par UPnP, IPv6, adresse écrite
 ## par l'hôte) ; en dernier, le relais (relay.gd, adresse caringie/net/relay), joint vers
 ## l'extérieur par les deux côtés : il marche derrière n'importe quelle box ou CGNAT.
-
-const D = preload("res://scripts/data.gd")
-const Look = preload("res://scripts/look.gd")
-const Version = preload("res://scripts/version.gd")
-const Relay = preload("res://scripts/relay.gd")
-
 signal lobby_changed
 signal status_changed
 signal started(cfg: Dictionary)
@@ -1102,14 +1097,14 @@ static func _clean(p: Dictionary) -> Dictionary:
 	var heroes: Array = []
 	var hl = p.get("heroes", [])
 	for t in (hl if hl is Array and hl.size() <= MAX_LIST else []):
-		if D.HERO_TYPES.has(str(t)) and not heroes.has(str(t)) and heroes.size() < 2:
+		if GameData.HERO_TYPES.has(str(t)) and not heroes.has(str(t)) and heroes.size() < 2:
 			heroes.append(str(t))
 	var genders := {}
 	var gd = p.get("genders", {})
 	if gd is Dictionary:
-		for k in D.HERO_TYPES:
+		for k in GameData.HERO_TYPES:
 			genders[k] = "f" if str(gd.get(k, "m")) == "f" else "m"
-	return {"mj": p.get("mj", false) == true, "name": nm, "ready": ready, "house": house if house in D.PLAYERS else "", "heroes": heroes,
+	return {"mj": p.get("mj", false) == true, "name": nm, "ready": ready, "house": house if house in GameData.PLAYERS else "", "heroes": heroes,
 		"set": s if Look.SETS.has(s) else "", "genders": genders}
 
 
@@ -1156,11 +1151,11 @@ func problems() -> Array:
 			out.append("%s n'a pas fini ses choix" % who)
 			continue
 		if not resume.is_empty() and not p.house in resume.houses:
-			out.append("%s n'était pas jouée dans la partie sauvegardée" % D.FACTIONS[p.house].n)
+			out.append("%s n'était pas jouée dans la partie sauvegardée" % GameData.FACTIONS[p.house].n)
 		if p.house in houses:
-			out.append("deux joueurs ont pris %s" % D.FACTIONS[p.house].n)
+			out.append("deux joueurs ont pris %s" % GameData.FACTIONS[p.house].n)
 		if is_locked(p.house):
-			out.append("%s est réservée" % D.FACTIONS[p.house].n)
+			out.append("%s est réservée" % GameData.FACTIONS[p.house].n)
 		houses.append(p.house)
 		if p.set != "" and resume.is_empty():
 			if p.set in sets:
@@ -1218,7 +1213,7 @@ func seat(pid: String) -> String:
 
 ## Meneur : qui joue une maison libre. L'hôte applique et diffuse.
 func set_seat(pid: String, v: String) -> void:
-	if not pid in D.PLAYERS or not v in SEATS or in_game:
+	if not pid in GameData.PLAYERS or not v in SEATS or in_game:
 		return
 	if role == "host" and lead_peer() == 1:
 		seats[pid] = v
@@ -1234,7 +1229,7 @@ func is_locked(pid: String) -> bool:
 ## Meneur : réserve une maison libre (personne ne peut la prendre) ou la rouvre.
 ## Refusé si un joueur la tient déjà.
 func set_lock(pid: String, on: bool) -> void:
-	if not pid in D.PLAYERS or in_game or peer_of(pid) != 0:
+	if not pid in GameData.PLAYERS or in_game or peer_of(pid) != 0:
 		return
 	if role == "host" and lead_peer() == 1:
 		_apply_lock(pid, on)
@@ -1386,7 +1381,7 @@ func _s_key(key: String, game_id: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _c_seat(pid: String, v: String) -> void:
-	if role == "host" and not _flood(multiplayer.get_remote_sender_id()) and not in_game and multiplayer.get_remote_sender_id() == mj_peer() and pid in D.PLAYERS and v in SEATS:
+	if role == "host" and not _flood(multiplayer.get_remote_sender_id()) and not in_game and multiplayer.get_remote_sender_id() == mj_peer() and pid in GameData.PLAYERS and v in SEATS:
 		seats[pid] = v
 		_push_lobby()
 
@@ -1394,7 +1389,7 @@ func _c_seat(pid: String, v: String) -> void:
 @rpc("any_peer", "call_remote", "reliable")
 func _c_lock(pid: String, on: bool) -> void:
 	var id := multiplayer.get_remote_sender_id()
-	if role == "host" and not _flood(id) and not in_game and id == mj_peer() and pid in D.PLAYERS and peer_of(pid) == 0:
+	if role == "host" and not _flood(id) and not in_game and id == mj_peer() and pid in GameData.PLAYERS and peer_of(pid) == 0:
 		_apply_lock(pid, on)
 
 

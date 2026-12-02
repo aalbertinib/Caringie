@@ -12,13 +12,13 @@ Any machine with a public IP and one open UDP port: a small VPS is enough (the r
 forwards game messages; a game is a few MB per hour).
 
 ```sh
-godot --headless --path /path/to/caringie --script res://scripts/relay_server.gd -- --port=24681
+godot --headless --path /path/to/caringie --script res://scripts/net/relay_server.gd -- --port=24681
 ```
 
 - `godot` is the Godot 4.7 binary for that OS (on Linux: `Godot_v4.7.x-stable_linux.x86_64`).
 - The default port is 24681 (UDP). Open it in the server's firewall.
 - It must be the same relay protocol as the players' game (`RELAY_PROTOCOL` in
-  `scripts/relay.gd`): update the relay along with the game when that number changes.
+  `scripts/net/relay.gd`): update the relay along with the game when that number changes.
 - Limits per relay (in `relay.gd`, `Server`): 512 games, 8 players per game, rate limits per
   connection.
 
@@ -30,7 +30,7 @@ Description=Caringie relay
 After=network-online.target
 
 [Service]
-ExecStart=/opt/godot/godot --headless --path /opt/caringie --script res://scripts/relay_server.gd -- --port=24681
+ExecStart=/opt/godot/godot --headless --path /opt/caringie --script res://scripts/net/relay_server.gd -- --port=24681
 Restart=always
 User=caringie
 

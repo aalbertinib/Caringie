@@ -1,11 +1,7 @@
+class_name AI
 extends RefCounted
 ## IA simple pour les maisons non jouées : attaque si favorable, recrute,
 ## marche vers la capitale la plus accessible, achète de l'Influence.
-
-const D = preload("res://scripts/data.gd")
-const Game = preload("res://scripts/game.gd")
-
-
 static func play_turn(g: Game, pid: String) -> void:
 	var P: Dictionary = g.players[pid]
 	var guard := 0

@@ -1,15 +1,11 @@
+class_name PauseMenu
 extends Control
 ## Menu d'Échap : voile sur l'écran, colonne de boutons au centre (reprendre,
 ## règles, paramètres, tutoriel, sauvegarder, menu principal, quitter). main.gd
 ## donne les entrées (open) et reçoit le choix (chosen). Affichage seulement.
-
-const UI = preload("res://scripts/ui_theme.gd")
-const Icons = preload("res://scripts/icons.gd")
-const Version = preload("res://scripts/version.gd")
-
 signal chosen(id: String)
 
-var fx                  # Node (scripts/fx.gd), pour l'apparition
+var fx                  # Node (scripts/ui/fx/fx.gd), pour l'apparition
 var _panel: PanelContainer
 var _box: VBoxContainer
 var _sub: Label
@@ -61,14 +57,14 @@ func _ready() -> void:
 	ver.text = "Version %s" % Version.current()
 	ver.theme_type_variation = "MutedLabel"
 	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	ver.add_theme_font_size_override("font_size", UI.FS_SMALL)
+	ver.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 	v.add_child(ver)
 
 
 ## items : [[id, libellé, icône, infobulle, variation ("" : bouton standard)], …] ; "-" : séparateur.
 ## Fond du menu, d'après la palette en cours (rappelé après un changement de thème).
 func restyle() -> void:
-	var sb := UI.box(Color(UI.SURFACE, 0.98), UI.R_CARD, Vector4(28, 22, 28, 24), UI.GOLD, 1)
+	var sb := UITheme.box(Color(UITheme.SURFACE, 0.98), UITheme.R_CARD, Vector4(28, 22, 28, 24), UITheme.GOLD, 1)
 	sb.shadow_color = Color(0, 0, 0, 0.5)
 	sb.shadow_size = 24
 	_panel.add_theme_stylebox_override("panel", sb)
@@ -90,7 +86,7 @@ func open(subtitle: String, items: Array) -> void:
 			continue
 		var b := Button.new()
 		b.text = "  " + it[1]
-		b.icon = Icons.tex(it[2], 20, UI.GOLD_INK if it[4] == "PrimaryButton" else (UI.DANGER if it[4] == "DangerButton" else UI.TEXT))
+		b.icon = Icons.tex(it[2], 20, UITheme.GOLD_INK if it[4] == "PrimaryButton" else (UITheme.DANGER if it[4] == "DangerButton" else UITheme.TEXT))
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.tooltip_text = it[3]
 		b.custom_minimum_size = Vector2(0, 44)

@@ -1,3 +1,4 @@
+class_name Relay
 extends RefCounted
 ## Relais en ligne. Quand la connexion directe à l'hôte échoue (box fermée, CGNAT, pare-feu),
 ## l'hôte et les joueurs se connectent tous, vers l'extérieur, à un serveur relais qui fait
@@ -482,7 +483,7 @@ class HostPeer extends MultiplayerPeerExtension:
 		open = false
 
 
-# --- Le serveur relais (scripts/relay_server.gd le fait tourner) ----------------
+# --- Le serveur relais (scripts/net/relay_server.gd le fait tourner) ----------------
 
 class Server extends RefCounted:
 	const MAX_PEERS := 2048

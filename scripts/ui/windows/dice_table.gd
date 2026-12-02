@@ -1,3 +1,4 @@
+class_name DiceTable
 extends Control
 ## Table des dés du début de partie : les maisons, assises autour de la table dans
 ## l'ordre des places (D.PLAYERS), lancent un dé pour l'ordre du tour ; les maisons à
@@ -10,10 +11,6 @@ extends Control
 ## Seul : Échap ou « Passer » tire tous les dés restants (« skip_requested ») et montre
 ## le résultat ; en ligne, pas de « Passer ». Vit sur le CanvasLayer permanent de
 ## main.gd ; « closed » part quand le joueur commence la partie.
-
-const UI = preload("res://scripts/ui_theme.gd")
-const Look = preload("res://scripts/look.gd")
-
 signal closed(completed: bool)
 signal roll_requested(pid: String)   # le joueur de cet écran lance son dé
 signal skip_requested                # seul : « Passer », tous les dés restants tirés d'un coup
@@ -22,7 +19,6 @@ signal skip_requested                # seul : « Passer », tous les dés restan
 ## Un dé : faces à points, point d'interrogation avant le lancer, halo doré quand il
 ## attend le clic du joueur (hot) ou qu'il doit relancer (mark).
 class Die extends Control:
-	const UI = preload("res://scripts/ui_theme.gd")
 	const PIPS := {1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]],
 		4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
 		6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]}
@@ -55,9 +51,9 @@ class Die extends Control:
 		var r := Rect2(Vector2.ZERO, size)
 		var a := 0.45 if dim else 1.0
 		var sb := StyleBoxFlat.new()
-		sb.bg_color = Color(UI.IVORY, a)
+		sb.bg_color = Color(UITheme.IVORY, a)
 		sb.set_corner_radius_all(12)
-		sb.border_color = Color(UI.PARCHMENT_INK, a)
+		sb.border_color = Color(UITheme.PARCHMENT_INK, a)
 		sb.set_border_width_all(2)
 		sb.shadow_color = Color(0, 0, 0, 0.0 if dim else 0.45)
 		sb.shadow_size = 8
@@ -65,10 +61,10 @@ class Die extends Control:
 		draw_style_box(sb, r)
 		if hot or mark:
 			var p := 0.5 + 0.5 * sin(_t * 5.0)
-			draw_rect(r.grow(5.0 + 2.0 * p), Color(UI.GOLD_HI, 0.55 + 0.45 * p), false, 3.0)
-		var ink := Color(UI.INK, a)
+			draw_rect(r.grow(5.0 + 2.0 * p), Color(UITheme.GOLD_HI, 0.55 + 0.45 * p), false, 3.0)
+		var ink := Color(UITheme.INK, a)
 		if face <= 0:
-			var f: Font = UI.serif_bold if UI.serif_bold != null else get_theme_default_font()
+			var f: Font = UITheme.serif_bold if UITheme.serif_bold != null else get_theme_default_font()
 			draw_string(f, Vector2(0, size.y * 0.7), "?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 36, ink)
 			return
 		var c := size / 2.0
@@ -77,8 +73,8 @@ class Die extends Control:
 			draw_circle(c + Vector2(q[0], q[1]) * step, size.x * 0.085, ink)
 
 
-var fx                         # Node (scripts/fx.gd)
-var sfx                        # Node (scripts/sfx.gd)
+var fx                         # Node (scripts/ui/fx/fx.gd)
+var sfx                        # Node (scripts/ui/fx/sfx.gd)
 var _houses: Array = []        # places autour de la table, dans le sens des aiguilles d'une montre
 var _src: Callable             # -> {rounds: Game.start_rolls, wait: Game.dice_wait, order: Game.order}
 var _mine := ""                # maison du joueur de cet écran ("" : aucune)
@@ -117,31 +113,31 @@ func _ready() -> void:
 	_rng.randomize()
 	var veil := ColorRect.new()   # cache entièrement la carte et les panneaux derrière la table
 	_veil = veil
-	veil.color = UI.BG
+	veil.color = UITheme.BG
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	veil.show_behind_parent = true
 	add_child(veil)
 	_title = Label.new()
 	_title.theme_type_variation = "TitleLabel"
-	_title.add_theme_font_size_override("font_size", UI.FS_HERO)
+	_title.add_theme_font_size_override("font_size", UITheme.FS_HERO)
 	_title.text = "Qui commence ?"
 	_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_title)
 	_foot = VBoxContainer.new()
-	_foot.add_theme_constant_override("separation", UI.SP_3)
+	_foot.add_theme_constant_override("separation", UITheme.SP_3)
 	_foot.alignment = BoxContainer.ALIGNMENT_CENTER
 	add_child(_foot)
 	_status = Label.new()
 	_status.theme_type_variation = "BodyLabel"
-	_status.add_theme_color_override("font_color", UI.IVORY)
+	_status.add_theme_color_override("font_color", UITheme.IVORY)
 	_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_status.custom_minimum_size = Vector2(620, 0)
 	_foot.add_child(_status)
 	var row := HBoxContainer.new()
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", UI.SP_4)
+	row.add_theme_constant_override("separation", UITheme.SP_4)
 	_foot.add_child(row)
 	_throw = _button("Lancer mon dé", "PrimaryButton", "Lance votre dé (Entrée, ou clic sur le dé)", _throw_mine)
 	row.add_child(_throw)
@@ -175,7 +171,7 @@ func open(houses: Array, src: Callable, mine: String, manual: bool, fname: Calla
 	_dice = {}
 	_names = {}
 	_ranks = {}
-	_veil.color = UI.BG   # la palette a pu changer depuis _ready
+	_veil.color = UITheme.BG   # la palette a pu changer depuis _ready
 	_houses = houses
 	_src = src
 	_mine = mine if mine in houses else ""
@@ -195,7 +191,7 @@ func open(houses: Array, src: Callable, mine: String, manual: bool, fname: Calla
 		var l := Label.new()
 		l.theme_type_variation = "HeadingLabel"
 		l.text = fname.call(pid) + (" (vous)" if pid == _mine else "")
-		l.add_theme_color_override("font_color", UI.readable(Look.col(pid), UI.BG))
+		l.add_theme_color_override("font_color", UITheme.readable(Look.col(pid), UITheme.BG))
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(l)
 		_names[pid] = l
@@ -302,14 +298,14 @@ func _draw() -> void:
 	if _houses.is_empty():
 		return
 	draw_colored_polygon(_ellipse(_c + Vector2(0, 10), _rx + 26.0, _ry + 26.0), Color(0, 0, 0, 0.35))   # ombre
-	draw_colored_polygon(_ellipse(_c, _rx + 22.0, _ry + 22.0), UI.PARCHMENT_INK)                    # plateau
-	draw_colored_polygon(_ellipse(_c, _rx, _ry), UI.SUNKEN)                                          # tapis
+	draw_colored_polygon(_ellipse(_c, _rx + 22.0, _ry + 22.0), UITheme.PARCHMENT_INK)                    # plateau
+	draw_colored_polygon(_ellipse(_c, _rx, _ry), UITheme.SUNKEN)                                          # tapis
 	var rim := _ellipse(_c, _rx, _ry)
 	rim.append(rim[0])
-	draw_polyline(rim, UI.GOLD, 2.0, true)
+	draw_polyline(rim, UITheme.GOLD, 2.0, true)
 	for pid in _houses:
 		if _seat.has(pid):
-			Look.draw_emblem(self, pid, _seat[pid], 20.0, Look.col(pid), UI.BG)
+			Look.draw_emblem(self, pid, _seat[pid], 20.0, Look.col(pid), UITheme.BG)
 
 
 func _ellipse(c: Vector2, rx: float, ry: float) -> PackedVector2Array:

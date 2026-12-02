@@ -1,3 +1,4 @@
+class_name Licenses
 extends RefCounted
 ## Mentions de licence montrées dans la fenêtre « Licences » (menu Échap) : la police
 ## Alegreya (SIL OFL 1.1, texte complet tiré d'assets/fonts/OFL.txt, exporté avec le jeu
