@@ -1,37 +1,37 @@
 class_name Main
 extends Control
-## Écran de mise en place, interface de jeu et enchaînement des tours.
-## Disposition « carte pleine » : la carte occupe tout l'écran ; par-dessus,
-## barre du haut (ressources), portraits des héros à gauche, sélection en bas à
-## gauche, journal en haut à droite, fin du tour en bas à droite, barre du bas
-## au centre (vues, panneaux) ; Influence, Partie, Règles et Paramètres s'ouvrent
-## au centre. Les panneaux se déplacent (barre de titre), se replient, se ferment
-## et se redimensionnent (scripts/ui/components/hud_panel.gd). Réglages : SETTINGS_FILE.
-## Couleurs, tailles et styles : scripts/ui/theme/ui_theme.gd (posé sur la fenêtre racine).
+## Setup screen, game UI and turn sequencing.
+## "Full map" layout: the map fills the whole screen; on top of it,
+## the top bar (resources), hero portraits on the left, selection at the bottom
+## left, journal at the top right, end of turn at the bottom right, bottom bar
+## in the centre (views, panels); Influence, « Partie », Rules and Settings open
+## in the centre. Panels move (title bar), fold, close
+## and resize (scripts/ui/components/hud_panel.gd). Settings: SETTINGS_FILE.
+## Colours, sizes and styles: scripts/ui/theme/ui_theme.gd (set on the root window).
 ##
-## Racine de composition : garde la partie (g), le réseau (net) et l'enchaînement des
-## tours, et délègue chaque fenêtre à un composant qui la bâtit, la remplit et garde son
-## état (setup, lobby_card, top_bar, hero_bar, sel_card, influence_win, end_screen,
+## Composition root: holds the game (g), the network (net) and the turn
+## sequencing, and delegates each window to a component that builds it, fills it and keeps its
+## state (setup, lobby_card, top_bar, hero_bar, sel_card, influence_win, end_screen,
 ## info_win, rules_win, settings_win, keys_win, journal_panel, mj_panel, todo_menu,
-## players_table), les sauvegardes à save_store, le retour en ligne à
-## reconnect, les modes d'essai à dev. Chaque composant reçoit main et lit par lui ce
-## qu'il affiche ; main appelle ses fonctions publiques (build, fill, open…).
+## players_table), saves to save_store, going back online to
+## reconnect, test modes to dev. Each component receives main and reads through it what
+## it shows; main calls its public functions (build, fill, open…).
 var game: Game
-# calque permanent (gardé d'un écran à l'autre) : sons, effets, bandeau, menu Échap, tutoriel
+# permanent layer (kept from one screen to the next): sounds, effects, banner, Escape menu, tutorial
 var overlay: CanvasLayer
-var overlay_root: Control       # racine du calque, porte le thème
+var overlay_root: Control       # layer root, carries the theme
 var sfx
 var fx
 var snackbar
 var menu
 var saves_menu   # Control (scripts/ui/windows/saves_menu.gd)
-var _pending_load := {}   # {d, how} : partie à reprendre après avoir quitté celle en cours
+var _pending_load := {}   # {d, how}: game to resume after leaving the current one
 var tutorial
-var dice_table                 # table des dés du début de partie (scripts/ui/windows/dice_table.gd)
-var dice_test := false         # --tutotest : la table des dés joue aussi pendant l'essai
+var dice_table                 # game-start dice table (scripts/ui/windows/dice_table.gd)
+var dice_test := false         # --tutotest: the dice table also plays during the test
 var quit_dlg: ConfirmationDialog
-var _quit_action := ""     # "main", "quit" ou "load" (voir _pending_load) : ce que quit_dlg confirme
-var _seen := {}            # dernier état vu par _feedback : positions, propriétaires, ressources
+var _quit_action := ""     # "main", "quit" or "load" (see _pending_load): what quit_dlg confirms
+var _seen := {}            # last state seen by _feedback: positions, owners, resources
 var turn_banner: PanelContainer
 var acting_house := ""
 var map
@@ -40,31 +40,31 @@ var sel_units := {}
 var mode := ""          # "", "move", "hero_move"
 var mode_hero := -1
 
-# barre du haut
-# panneaux flottants (scripts/ui/components/hud_panel.gd)
-var hud_layer: Control             # tout ce que H masque d'un coup
-var _ctx_by_pop := false       # carte de la sélection masquée le temps d'une fenêtre centrale
-var _hid_by_pop: Array = []    # panneaux de côté que la fenêtre centrale couvrait : masqués, puis rendus
-var _recap_flash_on := false   # la carte teinte les provinces du résumé
-var center_windows := {}                 # "inf" / "info" -> HudPanel au centre
+# top bar
+# floating panels (scripts/ui/components/hud_panel.gd)
+var hud_layer: Control             # everything H hides at once
+var _ctx_by_pop := false       # selection card hidden while a central window is open
+var _hid_by_pop: Array = []    # side panels the central window covered: hidden, then given back
+var _recap_flash_on := false   # the map tints the provinces of the recap
+var center_windows := {}                 # "inf" / "info" -> HudPanel in the centre
 var open_center_window := ""
-var stats_box: VBoxContainer    # fenêtre centrale « stats » (scripts/ui/windows/stats_view.gd)
-var notif_log: Array = []       # notifications montrées, la plus récente d'abord : {t, title, text, kind, prov}
-var notif_seen := 0             # combien en avaient été vues à la dernière ouverture
-var dock_btns := {}            # clé -> bouton à bascule de la barre du bas
-var layout_io := true          # lire et écrire LAYOUT_FILE (pas pendant --shot)
-# règles (mise en place et jeu)
-## Réglages du joueur (SETTINGS_FILE) ; valeurs par défaut ici.
+var stats_box: VBoxContainer    # central « stats » window (scripts/ui/windows/stats_view.gd)
+var notif_log: Array = []       # notifications shown, most recent first: {t, title, text, kind, prov}
+var notif_seen := 0             # how many had been seen at the last opening
+var dock_btns := {}            # key -> toggle button of the bottom bar
+var layout_io := true          # read and write LAYOUT_FILE (not during --shot)
+# rules (setup and game)
+## Player settings (SETTINGS_FILE); default values here.
 var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
 	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.7, "mute_music": false,
 	"anim": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true}
 const MUSIC := "res://assets/musics/kiravale-medieval-music-593694-free-of-rights-pixabay.mp3"
-## Fenêtres « Paramètres » et « Licences » (scripts/ui/windows/settings_window.gd).
+## « Paramètres » and « Licences » windows (scripts/ui/windows/settings_window.gd).
 var settings_win := SettingsWindow.new(self)
-## Fenêtre « Raccourcis » (scripts/ui/windows/keybinds_window.gd).
+## « Raccourcis » window (scripts/ui/windows/keybinds_window.gd).
 var keys_win := KeybindsWindow.new(self)
-## Fenêtre des règles (scripts/ui/windows/rules_window.gd).
+## Rules window (scripts/ui/windows/rules_window.gd).
 var rules_win := RulesWindow.new(self)
 ## LobbyCard (scripts/ui/windows/lobby_card.gd).
 var lobby_card := LobbyCard.new(self)
@@ -96,85 +96,85 @@ var top_bar := TopBar.new(self)
 var hero_bar := HeroBar.new(self)
 ## NetSync (scripts/net/net_sync.gd).
 var net_sync := NetSync.new(self)
-## Modes d'essai et de capture (--autotest, --shot…), voir scripts/dev/dev_modes.gd.
+## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
-var settings_io := true        # lire et écrire SETTINGS_FILE (pas pendant les essais)
-# fin du tour, fenêtres
+var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
+# end of turn, windows
 var turn_btn: Button
-var turn_badge: Label          # pastille « reste N Actions » sur le bouton de fin du tour
+var turn_badge: Label          # badge « reste N Actions » (N Actions left) on the end-of-turn button
 var turn_hint: Label
 var popup_dlg: AcceptDialog
 var end_dlg: ConfirmationDialog
 var end_msg: Label
-var end_ask := true       # demander confirmation si des actions restent
-var _enter_at := -10000   # ms du dernier appui sur Entrée resté sans effet (voir _enter_end_turn)
-var undo_stack: Array = []   # seul : [{s: Game.to_state(), what}] avant chaque action annulable
-var _undo_open_move := false # le dernier état gardé est celui d'avant l'ordre de marche en cours
+var end_ask := true       # ask for confirmation if Actions remain
+var _enter_at := -10000   # ms of the last Enter press that had no effect (see _enter_end_turn)
+var undo_stack: Array = []   # solo: [{s: Game.to_state(), what}] before each undoable action
+var _undo_open_move := false # the last kept state is the one from before the move order in progress
 var undo_btn: Button
-var end_v: VBoxContainer       # coin bas droit : annuler, encart « Reste / possibles », fin du tour
+var end_v: VBoxContainer       # bottom right corner: undo, « Reste / possibles » box, end of turn
 var todo_pc: PanelContainer
 var todo_box: VBoxContainer
-var todo_list: VBoxContainer   # actions possibles (clic : la province ou la fenêtre)
-var todo_btn: Button           # à gauche de la fin du tour : ouvre « Actions possibles », avec leur nombre
-## Actions sans dé qu'on peut annuler (seul) -> ce qu'affiche le bouton.
+var todo_list: VBoxContainer   # possible actions (click: the province or the window)
+var todo_btn: Button           # left of the end of turn: opens « Actions possibles », with their count
+## Dice-free actions that can be undone (solo) -> what the button shows.
 const UNDO_WHAT := {"start_move": "déplacement", "move_units": "déplacement", "recruit": "recrutement",
 	"resupply": "ravitaillement", "influence": "Influence", "levy": "levée", "curie_dhuir": "Dhuir de la Curie",
 	"hero_move": "déplacement du héros", "do_quest": "quête", "ether": "Éther"}
 const UNDO_MAX := 30
 var toasts: VBoxContainer
 
-var hero_cbs := {}        # mise en place : case de chaque profil de héros
+var hero_cbs := {}        # setup: checkbox for each hero profile
 
 var ai_running := false
-var ai_fast := false      # Échap pendant le tour de l'ordinateur : plus de pause
-var net                   # Node (scripts/net/net.gd) : partie en réseau, garde ses liens d'un écran à l'autre
-var net_msg := ""         # dernière raison de déconnexion, montrée à la mise en place
-var updater               # Node (scripts/app/updater.gd) : versions publiées sur GitHub
-var player_name := ""     # nom montré au salon
+var ai_fast := false      # Escape during the computer's turn: no more pauses
+var net                   # Node (scripts/net/net.gd): online game, keeps its links from one screen to the next
+var net_msg := ""         # last disconnection reason, shown at setup
+var updater               # Node (scripts/app/updater.gd): versions published on GitHub
+var player_name := ""     # name shown in the lobby
 var is_mj := false
-var player_house := ""            # maison du joueur ("" : maître du jeu sans maison)
-var lead_peer := 1        # meneur : joue les maisons à "mj" (le MJ, sinon l'hôte)
-var _last_cur := ""       # maison dont c'était le tour au dernier rafraîchissement
-var house_control := {}            # maison -> "ai", "player" ou "mj" : qui la joue
-var seat_names := {}      # maison -> nom de son joueur (au lancement) ; "" : sans nom donné
-var mj_name := ""         # nom du maître du jeu ("" : aucun)
-var paused := false       # MJ : partie en pause
-var waiting := {}         # maison -> nom de son joueur déconnecté : partie suspendue tant que le meneur attend
-var away_panel: PanelContainer   # bandeau « partie suspendue » (choix du meneur)
+var player_house := ""            # the player's house ("": game master without a house)
+var lead_peer := 1        # lead: plays the houses set to "mj" (the game master, otherwise the host)
+var _last_cur := ""       # house whose turn it was at the last refresh
+var house_control := {}            # house -> "ai", "player" or "mj": who plays it
+var seat_names := {}      # house -> name of its player (at launch); "": no name given
+var mj_name := ""         # name of the game master ("": none)
+var paused := false       # game master: game paused
+var waiting := {}         # house -> name of its disconnected player: game suspended while the lead waits
+var away_panel: PanelContainer   # « game suspended » banner (lead's choice)
 var away_box: VBoxContainer
-var game_id := ""         # nom du fichier de sauvegarde
-var resume_data := {}     # sauvegarde à reprendre ({} : nouvelle partie)
-var away := {}            # hôte : maisons reprises par l'ordinateur au départ de leur joueur
-const MODAL_KINDS := ["event", "end"]   # les autres messages vont en notification
+var game_id := ""         # name of the save file
+var resume_data := {}     # save to resume ({}: new game)
+var away := {}            # host: houses taken over by the computer when their player left
+const MODAL_KINDS := ["event", "end"]   # the other messages go to notifications
 const WAR_KINDS := ["battle", "conquest", "duel"]
 var KIND_COL := {"battle": UITheme.DANGER, "conquest": UITheme.GOLD, "duel": UITheme.GOLD,
 	"quest": UITheme.GOLD, "influence": UITheme.ETHER, "event": UITheme.ETHER}
-const TOP_H := 84.0       # hauteur réservée à la barre du haut (marge comprise)
-const DOCK_H := 66.0      # hauteur réservée à la barre du bas (marge comprise) : la sélection s'ouvre au-dessus
-const END_W := 284.0      # largeur du bouton de fin du tour (marges comprises) : la barre du bas s'en écarte
-## Plus petit canevas pour lequel l'interface est dessinée : « Taille de l'interface » ne
-## l'agrandit pas au point de passer dessous (à 100 %, le canevas fait au moins 1600×900).
+const TOP_H := 84.0       # height reserved for the top bar (margin included)
+const DOCK_H := 66.0      # height reserved for the bottom bar (margin included): the selection opens above it
+const END_W := 284.0      # width of the end-of-turn button (margins included): the bottom bar keeps clear of it
+## Smallest canvas the interface is drawn for: « Taille de l'interface » does not
+## enlarge it past that (at 100 %, the canvas is at least 1600×900).
 const MIN_CANVAS := Vector2(1280, 720)
-## Plus petite fenêtre (pixels) : en dessous, le texte devient trop petit pour être lu.
+## Smallest window (pixels): below that, the text becomes too small to read.
 const MIN_WINDOW := Vector2i(1280, 720)
-const SETUP_W := 1340.0   # largeur de canevas sous laquelle les cadres de la mise en place s'empilent
-const SMALL_H := 800.0     # hauteur de canevas sous laquelle le journal démarre replié (sans disposition gardée)
+const SETUP_W := 1340.0   # canvas width below which the setup frames stack
+const SMALL_H := 800.0     # canvas height below which the journal starts folded (without a saved layout)
 const CTX_W := 480.0
 const CTX_H := 410.0
 const JOURNAL_W := 410.0
 const JOURNAL_H := 300.0
-const ORD_W := 330.0      # colonne de droite (sélection et ordres) : place laissée aux notifications
+const ORD_W := 330.0      # right column (selection and orders): room left for notifications
 const ORD_H := 270.0
-const RAIL_W := 320.0     # largeur voulue de la colonne de sélection…
-const RAIL_FRAC := 0.2    # … au plus 20 % de la vue (mesuré : carte couverte sous 25 % à 100 % et 150 %)
-const LAYOUT_VERSION := 2 # 2 : Province et Ordres réunis à droite ; une disposition plus ancienne ne reprend pas ctx ni journal
-const END_RESERVE := 82.0  # bouton de fin du tour (58) + marge du bas (12) + écart : le panneau Ordres s'arrête au-dessus
-const LAYOUT_FILE := "user://interface.cfg"   # panneaux ouverts, repliés, tailles, places
+const RAIL_W := 320.0     # wanted width of the selection column…
+const RAIL_FRAC := 0.2    # … at most 20 % of the view (measured: map covered below 25 % at 100 % and 150 %)
+const LAYOUT_VERSION := 2 # 2: Province and Orders joined on the right; an older layout does not restore ctx or journal
+const END_RESERVE := 82.0  # end-of-turn button (58) + bottom margin (12) + gap: the Orders panel stops above it
+const LAYOUT_FILE := "user://interface.cfg"   # open, folded panels, sizes, places
 const SETTINGS_FILE := "user://settings.cfg"
-## Choix proposés par les Paramètres : [valeur, libellé].
+## Choices offered by Settings: [value, label].
 const OPT := {
-	# « Suit la fenêtre » : 125 % donne le canevas 1280×720 (MIN_CANVAS), au-delà la fenêtre doit
-	# être plus grande ; « Pixels de l'écran » : jusqu'à 300 % sur un grand écran
+	# « Suit la fenêtre »: 125 % gives the 1280×720 canvas (MIN_CANVAS), beyond that the window must
+	# be larger; « Pixels de l'écran »: up to 300 % on a large screen
 	"scale": [[0.5, "50 %"], [0.6, "60 %"], [0.7, "70 %"], [0.8, "80 %"], [0.9, "90 %"], [1.0, "100 %"], [1.1, "110 %"], [1.25, "125 %"],
 		[1.5, "150 %"], [1.75, "175 %"], [2.0, "200 %"], [2.5, "250 %"], [3.0, "300 %"]],
 	"scale_mode": [["fit", "Suit la fenêtre"], ["native", "Pixels de l'écran (le plus net)"]],
@@ -190,9 +190,9 @@ const OPT := {
 	"toast": [[5.0, "5 s"], [9.0, "9 s"], [15.0, "15 s"], [30.0, "30 s"]],
 }
 
-## Termes expliqués au survol : clé -> [entrée de l'index, section des règles].
-## Les textes viennent de l'aide de jeu (rules_data.gd) : infobulles de l'aide,
-## puis lignes « [b]Terme[/b] : … » de ses tableaux.
+## Terms explained on hover: key -> [index entry, rules section].
+## The texts come from the game aid (rules_data.gd): the aid's tooltips,
+## then the « [b]Terme[/b] : … » lines of its tables.
 const HINTS := {
 	"turn": ["Début de tour", "Déroulé du tour"],
 	"r": ["Richesses (R)", "Déroulé du tour"],
@@ -214,9 +214,9 @@ const HINTS := {
 	"routiers": ["Routiers", "Événements"],
 }
 const UNIT_TIP := {"arch": "Compagnie-libre d'Archers", "curie": "Dhuirs de la Curie", "rout": "Routiers"}
-## Lectures du prototype, là où l'aide ne tranche pas (à garder conformes au code).
+## Readings of the prototype, where the aid does not decide (keep in line with the code).
 const PROTO := {"t": "Dans ce prototype", "sub": "lectures retenues", "body": "• [b]Victoire militaire[/b] : 7 capitales sur 12 (data.gd, CAPITAL_MAJORITY) ; l'aide ne chiffre pas ce seuil.\n• [b]Jet de bataille hors table[/b] : un résultat inférieur à 2 compte comme 2 ; supérieur à 10, comme 10.\n• [b]Héros à 0 PV[/b] : il rentre à sa capitale avec ses PV remis au maximum.\n• [b]Activation de héros[/b] : 1 gratuite par tour, +1 contre une Action d'Autorité. Pas d'étape « Activer » : la première action d'un héros l'active automatiquement.\n• [b]Actions de héros[/b] : chaque héros fait chaque action (Influence, duel, quête, Éther) au plus 1 fois par tour, jamais 2 fois dans la même activation ; seuls les déplacements se répètent. L'Influence « 1 fois par tour » se compte par héros : deux héros peuvent chacun gagner un palier. Le Défi du Champion compte comme son duel du tour.\n• Les maisons sans joueur humain sont jouées par l'ordinateur (en solo, les quatre autres ; en ligne, celles que personne n'a prises)."}
-var _terms := {}   # terme -> [description, section] (index construit à la demande)
+var _terms := {}   # term -> [description, section] (index built on demand)
 
 
 func _ready() -> void:
@@ -252,10 +252,10 @@ func _ready() -> void:
 	add_child(updater)
 	updater.changed.connect(func(): if game == null: lobby_card.fill())
 	if settings_io:
-		updater.check_latest()   # pas pendant les essais (--autotest, --nettest-*, --shot)
+		updater.check_latest()   # not during the tests (--autotest, --nettest-*, --shot)
 	var args := OS.get_cmdline_user_args()
-	## Lancé par un lien caringie:// : son texte arrive dans les arguments ; un lien piégé
-	## ne doit pas pouvoir y glisser d'autres options (ouvrir une partie, tests…).
+	## Launched by a caringie:// link: its text arrives in the arguments; a booby-trapped link
+	## must not be able to slip other options in there (open a game, tests…).
 	var link: Array = Array(args).filter(func(a: String): return a.begins_with("--join="))
 	if not link.is_empty():
 		setup.build()
@@ -279,8 +279,8 @@ func _ready() -> void:
 	if "--updatetest" in args:
 		dev.updatetest()
 	for arg in args:
-		if arg.begins_with("--trailer"):   # vidéos de présentation (scripts/app/trailer.gd)
-			# sous la racine : l'écran de jeu, bâti plus tard, vide les enfants de main
+		if arg.begins_with("--trailer"):   # presentation videos (scripts/app/trailer.gd)
+			# under the root: the game screen, built later, clears main's children
 			var trailer := Trailer.new(self)
 			get_tree().root.add_child.call_deferred(trailer)
 			trailer.run.call_deferred(arg.get_slice("=", 1) if arg.contains("=") else "bande")
@@ -293,8 +293,8 @@ func _ready() -> void:
 		elif arg.begins_with("--nettest-join=") or arg.begins_with("--nettest-mj=") or arg.begins_with("--nettest-rejoin="):
 			test = true
 			dev.nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
-	# aucun mode de capture (--shot, --shot-sizes, --shot-panels…) : ni lien enregistré ni
-	# retour automatique dans une partie en ligne laissée par un autre essai
+	# no capture mode (--shot, --shot-sizes, --shot-panels…): neither a registered link nor an
+	# automatic return to an online game left by another test
 	if not test and not "--tutotest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
 		_register_link()
 		reconnect.try_at_launch()
@@ -305,14 +305,14 @@ func _build_overlay() -> void:
 	overlay.name = "Overlay"
 	overlay.layer = 10
 	add_child(overlay)
-	# le thème de la fenêtre ne traverse pas un CanvasLayer : une racine qui le porte
+	# the window theme does not cross a CanvasLayer: a root that carries it
 	overlay_root = Control.new()
 	overlay_root.name = "Racine"
 	overlay_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	overlay_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	overlay_root.theme = get_window().theme
 	overlay.add_child(overlay_root)
-	# icônes rendues assez fines pour l'écran (2× au moins, 3× sur un écran 4K)
+	# icons rendered fine enough for the screen (2× at least, 3× on a 4K screen)
 	if DisplayServer.get_name() != "headless":
 		var sh := DisplayServer.screen_get_size(get_window().current_screen).y
 		Icons.oversample = clampf(ceilf(sh / 900.0 * 1.25 * 2.0) / 2.0, 2.0, 4.0)
@@ -355,7 +355,7 @@ func _build_overlay() -> void:
 	overlay_root.add_child(quit_dlg)
 
 
-## Bandeau bref en bas au centre (voir scripts/ui/components/snackbar.gd).
+## Short banner at the bottom centre (see scripts/ui/components/snackbar.gd).
 func _snack(text: String, kind := "info") -> void:
 	if snackbar == null:
 		return
@@ -365,7 +365,7 @@ func _snack(text: String, kind := "info") -> void:
 		sfx.play("copy" if kind == "copy" else "confirm")
 
 
-## Copie dans le presse-papiers, avec un retour visible et sonore.
+## Copy to the clipboard, with visible and audible feedback.
 func _copy(text: String, what: String) -> void:
 	if text == "":
 		_snack("Rien à copier pour l'instant.", "warn")
@@ -374,8 +374,8 @@ func _copy(text: String, what: String) -> void:
 	_snack(what, "copy")
 
 
-## Infobulles épinglées : un clic milieu sur ce qui a une infobulle la garde ouverte
-## dans une petite carte (3 au plus), fermée par sa croix ou Échap.
+## Pinned tooltips: a middle click on anything with a tooltip keeps it open
+## in a small card (3 at most), closed by its cross or Escape.
 const PIN_MAX := 3
 var pinned: Array = []
 func _input(ev: InputEvent) -> void:
@@ -385,7 +385,7 @@ func _input(ev: InputEvent) -> void:
 	var mb := ev as InputEventMouseButton
 	if mb == null or not mb.pressed:
 		return
-	# raccourci lié à un bouton de souris autre que gauche / droit (molette, milieu, 4, 5)
+	# shortcut bound to a mouse button other than left / right (wheel, middle, 4, 5)
 	if mb.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and _run_action(Keybinds.find(mb)):
 		get_viewport().set_input_as_handled()
 		return
@@ -427,8 +427,8 @@ func _pin_tip(text: String, at: Vector2) -> void:
 	sfx.play("open")
 
 
-## Échap : ferme ce qui est ouvert (menu, fenêtre, mode), accélère l'ordinateur,
-## sinon ouvre le menu.
+## Escape: closes whatever is open (menu, window, mode), speeds up the computer,
+## otherwise opens the menu.
 func _escape() -> void:
 	if _notif_open():
 		_notif_close()
@@ -437,7 +437,7 @@ func _escape() -> void:
 		todo_menu.close()
 		return
 	pinned = pinned.filter(func(p): return is_instance_valid(p))
-	if not pinned.is_empty():   # infobulles épinglées d'abord, la plus récente
+	if not pinned.is_empty():   # pinned tooltips first, the most recent
 		pinned.pop_back().queue_free()
 		return
 	if saves_menu.is_open():
@@ -540,7 +540,7 @@ func _on_menu(id: String) -> void:
 			_ask_quit(id)
 
 
-## Menu principal ou quitter : demande confirmation (sauf à la mise en place).
+## Main menu or quit: asks for confirmation (except at setup).
 func _ask_quit(what: String) -> void:
 	_quit_action = what
 	if what != "load":
@@ -580,9 +580,9 @@ func _do_quit() -> void:
 		save_store.resume(pl.d, pl.how)
 
 
-# --- Tutoriel et table des dés du début de partie ------------------------------------------
+# --- Tutorial and game-start dice table ----------------------------------------------------
 
-## Début de partie : proposer le tutoriel (sauf si le joueur a dit « ne plus demander »).
+## Game start: offer the tutorial (unless the player said « ne plus demander »).
 func _offer_tutorial() -> void:
 	if not settings.tutorial_ask or not settings_io or tutorial.running():
 		return
@@ -611,7 +611,7 @@ func _offer_tutorial() -> void:
 	d.popup_centered(Vector2i(500, 0))
 
 
-## Mise en place → partie seul guidée : une maison et deux héros d'office si rien n'est choisi.
+## Setup → guided solo game: one house and two heroes by default if nothing is chosen.
 func _learning_game() -> void:
 	if net.is_online():
 		_snack("Quittez d'abord le salon en ligne pour lancer une partie d'apprentissage.", "warn")
@@ -624,8 +624,8 @@ func _learning_game() -> void:
 	_start_game()
 
 
-## Nouvelle partie : la table des dés rejoue le tirage de l'ordre du tour (Game.start_rolls).
-## Faux si la partie a été quittée entre-temps : l'appelant s'arrête là.
+## New game: the dice table replays the turn-order draw (Game.start_rolls).
+## False if the game was left in the meantime: the caller stops there.
 func _show_dice() -> bool:
 	if game == null or game.start_rolls.is_empty() or (not settings_io and not dice_test):
 		_dice_finish()
@@ -633,37 +633,37 @@ func _show_dice() -> bool:
 	var seats: Array = GameData.PLAYERS.filter(func(p): return game.order.has(p))
 	var mine := player_house if house_control.get(player_house, "") == "player" else ""
 	var online: bool = net.is_online()
-	# la même table partout : chaque joueur lance son dé sur son écran, les autres le voient rouler
+	# same table everywhere: each player rolls their die on their screen, the others see it roll
 	dice_table.open(seats, _dice_src, mine, online or settings.dice == "manual", game.fname, online)
 	if net.role != "client":
-		_dice_drive()   # l'ordinateur lance ses dés ; pas attendu : la table vit sa vie
+		_dice_drive()   # the computer rolls its dice; not awaited: the table lives its own life
 	var done: bool = await dice_table.closed
 	return done and game != null
 
 
-## Ce que la table des dés lit à chaque image (l'état de g, remplacé en ligne à chaque envoi).
+## What the dice table reads every frame (the state of g, replaced online at each push).
 func _dice_src() -> Dictionary:
 	if game == null:
 		return {"rounds": [], "wait": false, "order": []}
 	return {"rounds": game.start_rolls, "wait": game.dice_wait, "order": game.order}
 
 
-## Ordre encore à tirer sans table (pas d'affichage, partie reprise) : tous les dés d'ici.
+## Order still to draw without a table (no display, resumed game): all the dice from here.
 func _dice_finish() -> void:
 	if game != null and game.dice_wait and net.role != "client":
 		game.order_roll_all()
 		net_sync.push(true)
 
 
-## Un dé que lance son joueur, sur son écran (personne d'autre, sans limite de temps) :
-## une maison jouée par un joueur, en ligne, ou la sienne en mode « Je lance mon dé ».
+## A die rolled by its player, on their screen (nobody else, no time limit):
+## a house played by a player, online, or their own in « Je lance mon dé » mode.
 func _dice_clicker(pid: String) -> bool:
 	if house_control.get(pid, "") != "player":
 		return false
 	return net.is_online() or (pid == player_house and settings.dice == "manual")
 
 
-## Hôte (ou seul), table ouverte : les dés des maisons sans joueur roulent dès leur lancer.
+## Host (or solo), table open: the dice of houses without a player roll as soon as they are thrown.
 func _dice_drive() -> void:
 	while game != null and game.dice_wait and dice_table.is_open():
 		var rolled := false
@@ -676,7 +676,7 @@ func _dice_drive() -> void:
 		await get_tree().process_frame
 
 
-## Le joueur de cet écran lance son dé : tiré ici (hôte, seul), sinon demandé à l'hôte.
+## This screen's player rolls their die: drawn here (host, solo), otherwise requested from the host.
 func _on_dice_roll(pid: String) -> void:
 	if net.role == "client":
 		net.send_act("dice", [pid])
@@ -686,10 +686,10 @@ func _on_dice_roll(pid: String) -> void:
 		net_sync.push()
 
 
-## Hôte, après la table des dés : la partie (l'ordinateur) ne commence que quand chaque
-## joueur a fermé sa table, ou après DICE_WAIT secondes. Le tutoriel attend aussi.
+## Host, after the dice table: the game (the computer) only starts once every
+## player has closed their table, or after DICE_WAIT seconds. The tutorial waits too.
 const DICE_WAIT := 45.0
-var _dice_done := {}   # hôte : pair -> table des dés fermée
+var _dice_done := {}   # host: peer -> dice table closed
 func _wait_dice_all() -> void:
 	var t0 := Time.get_ticks_msec()
 	var told := false
@@ -733,7 +733,7 @@ func _dock_rect(k: String) -> Rect2:
 	return _rect(dock_btns.get(k))
 
 
-## Deux boutons de la barre du bas ensemble ; un seul s'il manque l'autre (Rect2 vide : pas de fusion avec l'origine).
+## Two bottom-bar buttons together; just one if the other is missing (empty Rect2: no merge with the origin).
 func _dock_pair(a: String, b: String) -> Rect2:
 	var ra := _dock_rect(a)
 	var rb := _dock_rect(b)
@@ -742,14 +742,14 @@ func _dock_pair(a: String, b: String) -> Rect2:
 	return ra.merge(rb) if rb.has_area() else ra
 
 
-## Étapes sur la carte de province : si un héros est affiché, revenir à la province (la capitale à défaut).
+## Steps on the province card: if a hero is shown, go back to the province (the capital by default).
 func _tuto_prov_card() -> void:
 	if sel_card.kind != "prov" or sel_prov < 0:
 		_select_prov(sel_prov if sel_prov >= 0 else _my_capital(), true)
 
 
-## Chaque étape du tutoriel : l'interface visible (H l'a peut-être masquée), la fenêtre
-## centrale fermée si l'étape montre quelque chose, et le panneau montré ouvert.
+## Each tutorial step: the interface visible (H may have hidden it), the central window
+## closed if the step shows something, and the panel shown open.
 func _on_tuto_step(i: int) -> void:
 	if game == null or i < 0 or i >= tutorial.steps.size():
 		return
@@ -763,7 +763,7 @@ func _on_tuto_step(i: int) -> void:
 	_sync_dock()
 
 
-## Les étapes du tutoriel : texte, élément montré, geste attendu (facultatif).
+## The tutorial steps: text, element shown, expected gesture (optional).
 func _tutorial_steps() -> Array:
 	var cap := _my_capital()
 	var pend0: int = game.players[acting_house].pending.size()
@@ -793,11 +793,11 @@ func _tutorial_steps() -> Array:
 	return st
 
 
-# --- Retours visuels ------------------------------------------------------------
+# --- Visual feedback ------------------------------------------------------------
 
-## Compare la partie à ce qui était affiché au dernier rafraîchissement : figurines
-## qui marchent, éclats des conquêtes et des pertes, chiffres flottants des ressources.
-## Marche pour tout ce qui change la partie (ses ordres, l'ordinateur, l'hôte en ligne).
+## Compares the game with what was shown at the last refresh: marching figures,
+## bursts for conquests and losses, floating resource numbers.
+## Works for everything that changes the game (its orders, the computer, the online host).
 func _feedback() -> void:
 	var P: Dictionary = game.players[acting_house]
 	var now := {"u": {}, "h": {}, "own": [], "r": P.r, "pr": P.pr, "me": acting_house}
@@ -837,9 +837,9 @@ func _feedback() -> void:
 	_stat_delta("pr", now.pr - old.pr, " Prestige")
 
 
-## Combats nouveaux du journal (le même sur chaque écran : l'hôte l'envoie à tous) : son
-## et éclat sur la carte pour tout le monde, pas seulement pour les maisons engagées.
-var _cue_top = null   # entrée du journal la plus récente déjà traitée
+## New combats in the journal (the same on every screen: the host sends it to all): sound
+## and burst on the map for everyone, not only the houses involved.
+var _cue_top = null   # most recent journal entry already handled
 func _log_cues() -> void:
 	var top = game.logs[0] if not game.logs.is_empty() else null
 	var old = _cue_top
@@ -852,7 +852,7 @@ func _log_cues() -> void:
 			break
 		fresh.append(l)
 		if fresh.size() > 40:
-			return   # journal renvoyé en entier (reprise) : rien à rejouer
+			return   # journal sent back in full (resume): nothing to replay
 	var loud := false
 	for l in fresh:
 		if l.k in ["battle", "duel"] and l.p >= 0:
@@ -867,9 +867,9 @@ func _stat_delta(key: String, d: int, suffix: String) -> void:
 		return
 	var l: Label = top_bar.stat_vals[key][0]
 	if l.size.x < 2.0:
-		return   # barre du haut pas encore mise en page (premières images)
+		return   # top bar not laid out yet (first frames)
 	var col := UITheme.SUCCESS if d > 0 else UITheme.DANGER
-	var at := l.get_global_position() + l.size / 2.0 + Vector2(0, 34)   # avant la pulsation (échelle)
+	var at := l.get_global_position() + l.size / 2.0 + Vector2(0, 34)   # before the pulse (scale)
 	fx.pulse(l, 1.3, col)
 	var rk := "R" if key == "r" else "Prestige"
 	fx.float_text(at, "%+d%s" % [d, suffix], col, UITheme.FS_H3, Icons.tex(Icons.RES[rk][0], 20, Icons.res_col(rk)))
@@ -877,16 +877,16 @@ func _stat_delta(key: String, d: int, suffix: String) -> void:
 		sfx.play("coin", 1.0 if d < 0 else 1.12)
 
 
-## « À toi de jouer » : dans la barre du haut seulement (son + pulsation du nom de
-## la maison et de la ligne d'état), sans bandeau qui couvre la carte.
-## Voix (assets/sounds) au début du tour d'une maison : une au hasard, ou aucune ; jamais
-## la même deux fois de suite, au plus une tous les VOICE_GAP tours de maison (toutes
-## maisons confondues). Tirage déduit de l'identifiant de la partie et du rang du tour :
-## en ligne, chaque écran entend la même voix au même moment, sans message réseau.
+## « À toi de jouer »: in the top bar only (sound + pulse of the house name and
+## the status line), with no banner covering the map.
+## Voice (assets/sounds) at the start of a house's turn: one at random, or none; never
+## the same twice in a row, at most one every VOICE_GAP house turns (all houses
+## together). Draw derived from the game id and the turn rank:
+## online, every screen hears the same voice at the same moment, with no network message.
 const VOICE_FILES := ["res://assets/sounds/voix_1.wav", "res://assets/sounds/voix_2.wav", "res://assets/sounds/voix_3.wav"]
 const VOICE_GAP := 2
 var _voices: Array = []
-var _voice_n := -1             # dernier tour de maison déjà traité
+var _voice_n := -1             # last house turn already handled
 
 
 func _voice_at(n: int) -> int:
@@ -925,8 +925,8 @@ func _maybe_voice() -> void:
 	sfx.play_voice(_voices[v])
 
 
-## Joueurs (hors cet écran) qui n'ont pas encore fini leur tour dans ce tour de table :
-## la maison qui joue et celles d'après, quand un humain les tient. Hors ligne : aucun.
+## Players (other than this screen) who have not finished their turn yet in this round:
+## the house playing and those after it, when a human holds them. Offline: none.
 func _still_to_play() -> Array:
 	var out := []
 	if game == null or game.over or not net.is_online():
@@ -938,7 +938,7 @@ func _still_to_play() -> Array:
 	return out
 
 
-## « Bérénice (Contus) » : le joueur d'une maison, sinon la maison seule.
+## « Bérénice (Contus) »: a house's player, otherwise the house alone.
 func _player_label(pid: String) -> String:
 	var nm := ""
 	if house_control.get(pid, "") == "mj":
@@ -958,7 +958,7 @@ func _turn_cue() -> void:
 	fx.pulse(top_bar.whose_lbl, 1.4, UITheme.SUCCESS)
 
 
-## Grand bandeau au centre, en haut : victoire, défaite…
+## Large banner at the top centre: victory, defeat…
 func _banner(text: String, sub: String, col: Color, sound := "turn") -> void:
 	if is_instance_valid(turn_banner):
 		turn_banner.queue_free()
@@ -980,7 +980,7 @@ func _banner(text: String, sub: String, col: Color, sound := "turn") -> void:
 		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(s)
 	overlay_root.add_child(pc)
-	overlay_root.move_child(pc, 0)   # sous le menu, le tutoriel et le bandeau bref
+	overlay_root.move_child(pc, 0)   # under the menu, the tutorial and the short banner
 	pc.reset_size()
 	var vp := get_viewport_rect().size
 	pc.position = Vector2(roundf((vp.x - pc.size.x) / 2.0), TOP_H + 40.0)
@@ -1001,7 +1001,7 @@ func _banner(text: String, sub: String, col: Color, sound := "turn") -> void:
 	tw.chain().tween_callback(pc.queue_free)
 
 
-## Le bouton de fin du tour respire quand il ne reste rien à jouer.
+## The end-of-turn button breathes when nothing is left to play.
 var _glow: Tween
 func _turn_glow(on: bool) -> void:
 	if on and settings.anim:
@@ -1018,8 +1018,8 @@ func _turn_glow(on: bool) -> void:
 			turn_btn.self_modulate = Color.WHITE
 
 
-## Zone de la carte que les panneaux ne couvrent pas : la province choisie y est
-## centrée (map.view_offset) et un clic la ramène dedans si elle en sort.
+## Area of the map the panels do not cover: the chosen province is centred in it
+## (map.view_offset) and a click brings it back inside if it leaves.
 func _map_safe() -> Rect2:
 	var vp := get_viewport_rect().size
 	var l := 0.0
@@ -1031,7 +1031,7 @@ func _map_safe() -> Rect2:
 		for p in [sel_card.panel, hero_bar.panel, journal_panel.panel]:
 			if p.visible and p.position.x + p.size.x > vp.x * 0.7:
 				r = minf(r, p.position.x)
-	if r - l < vp.x * 0.35:   # panneaux trop larges : toute la vue
+	if r - l < vp.x * 0.35:   # panels too wide: the whole view
 		l = 0.0
 		r = vp.x
 	return Rect2(l, TOP_H, r - l, vp.y - TOP_H - DOCK_H)
@@ -1044,7 +1044,7 @@ func _sync_view_offset() -> void:
 	map.view_offset = s.get_center() - get_viewport_rect().size / 2.0
 
 
-# --- Briques d'interface liées à la partie, infobulles des termes (le reste : Widgets) -----
+# --- Game-related UI bricks, term tooltips (the rest: Widgets) ---------------------------
 
 func _clear(n: Node) -> void:
 	for c in n.get_children():
@@ -1054,8 +1054,8 @@ func _clear(n: Node) -> void:
 		c.queue_free()
 
 
-## En-tête de maison : l'emblème de la maison (forme, couleur) devant le titre ;
-## sans maison (province neutre), le titre seul.
+## House header: the house emblem (shape, colour) before the title;
+## without a house (neutral province), the title alone.
 func _faction_title(parent: Node, fid: String, text: String) -> void:
 	var h := HBoxContainer.new()
 	parent.add_child(h)
@@ -1071,13 +1071,13 @@ func _faction_title(parent: Node, fid: String, text: String) -> void:
 	h.add_child(t)
 
 
-## Texte riche d'une ligne ou plus (couleurs en BBCode, [hint] au survol), hauteur ajustée.
+## Rich text of one or more lines (colours in BBCode, [hint] on hover), height adjusted.
 func _rich(t: String) -> RichTextLabel:
 	var r := RichTextLabel.new()
 	r.bbcode_enabled = true
 	r.fit_content = true
 	r.scroll_active = false
-	r.mouse_filter = Control.MOUSE_FILTER_PASS  # la molette fait défiler le panneau
+	r.mouse_filter = Control.MOUSE_FILTER_PASS  # the wheel scrolls the panel
 	r.text = t
 	r.theme_type_variation = "NoteRich"
 	r.meta_underlined = false
@@ -1104,7 +1104,7 @@ func _term_index() -> Dictionary:
 	return _terms
 
 
-## Infobulle d'un terme : clé de HINTS, nom d'unité ou terme de l'aide.
+## Tooltip of a term: key of HINTS, unit name or term from the aid.
 func _tip(key: String) -> String:
 	var idx := _term_index()
 	var term_name := key
@@ -1130,7 +1130,7 @@ func _tip(key: String) -> String:
 	return Widgets.wrap_tip("%s\n%s%s" % [title, txt, ("\n\nClic : règle « %s »" % sec) if sec != "" else ""])
 
 
-## Le terme tel que l'écrit la règle (pour retrouver son passage) : « Richesses (R) »…
+## The term as the rule writes it (to find its passage): « Richesses (R) »…
 func _tip_name(key: String) -> String:
 	if HINTS.has(key):
 		return HINTS[key][0]
@@ -1147,7 +1147,7 @@ func _tip_sec(key: String) -> String:
 	return _term_index().get(key, ["", ""])[1]
 
 
-## Rend un contrôle explicatif : infobulle du terme, curseur d'aide, clic = sa règle.
+## Makes an explanatory control: tooltip of the term, help cursor, click = its rule.
 func _hintify(c: Control, key: String) -> Control:
 	var t := _tip(key)
 	if t == "":
@@ -1162,7 +1162,7 @@ func _hintify(c: Control, key: String) -> Control:
 	return c
 
 
-## Terme souligné en pointillé dans un texte riche, avec son infobulle.
+## Term underlined with dots in rich text, with its tooltip.
 func _bbh(text: String, key: String) -> String:
 	var t := _tip(key).replace("\"", "'").replace("]", ")").replace("[", "(")
 	if t == "":
@@ -1173,7 +1173,7 @@ func _bbh(text: String, key: String) -> String:
 	return "[hint=\"%s\"][u]%s[/u][/hint]" % [t, text]
 
 
-## Clic sur un terme souligné d'un texte riche (_bbh) : la section de la règle.
+## Click on an underlined term of a rich text (_bbh): the rule section.
 func _on_rule_meta(meta) -> void:
 	var m := str(meta)
 	if m.begins_with("regle:"):
@@ -1182,9 +1182,9 @@ func _on_rule_meta(meta) -> void:
 			rules_win.open(sec, _tip_name(m.substr(6)))
 
 
-# --- Réglages : palette, settings.cfg, taille de l'interface, son et musique ---------------
+# --- Settings: palette, settings.cfg, interface size, sound and music ---------------------
 
-## Icône de chaque section des règles (titre exact), et des sous-titres qui nomment une action.
+## Icon of each rules section (exact title), and of the subtitles that name an action.
 const RULE_ICONS := {
 	"Déroulé du tour": "hourglass", "Actions d'Autorité": "orders", "Bataille": "attack",
 	"Provinces et conquête": "map", "Troupes": "recruit", "Héros": "heroes", "Quêtes": "quest",
@@ -1196,8 +1196,8 @@ const RULE_ICONS := {
 }
 
 
-## Palette à poser avant de construire le thème : celle des réglages, ou --palette=nom
-## (captures), sinon le parchemin.
+## Palette to set before building the theme: the settings one, or --palette=name
+## (captures), otherwise parchment.
 func _peek_palette(targs: PackedStringArray) -> String:
 	for a in targs:
 		if a.begins_with("--palette="):
@@ -1208,18 +1208,18 @@ func _peek_palette(targs: PackedStringArray) -> String:
 	return settings.palette
 
 
-## Change de thème en jeu : nouveau thème, puis l'écran en cours reconstruit
-## (Paramètres rouverts) pour que chaque contrôle reprenne les couleurs.
+## Changes the theme in game: new theme, then the current screen rebuilt
+## (Settings reopened) so that every control takes the colours again.
 func _apply_palette() -> void:
 	UITheme.use_palette(settings.palette)
 	var th := UITheme.build()
 	get_window().theme = th
 	if overlay_root:
 		overlay_root.theme = th
-	menu.restyle()   # menu Échap et bulle du tutoriel : fonds posés à leur création
+	menu.restyle()   # Escape menu and tutorial bubble: backgrounds set at their creation
 	tutorial.restyle()
 	var tuto_at: int = tutorial.idx if tutorial.running() else -1
-	tutorial.stop(false, true)   # l'interface est reconstruite : le tutoriel reprend à la même étape
+	tutorial.stop(false, true)   # the interface is rebuilt: the tutorial resumes at the same step
 	if game == null:
 		setup.build()
 		if settings_win.panel:
@@ -1241,8 +1241,8 @@ func _load_settings() -> void:
 			if typeof(v) == typeof(settings[k]) or (v is float and settings[k] is int) or (v is int and settings[k] is float):
 				settings[k] = type_convert(v, typeof(settings[k]))
 		if not cf.has_section_key("ui", "sound_volume") and cf.has_section_key("ui", "volume"):
-			settings.sound_volume = float(cf.get_value("ui", "volume", settings.sound_volume))   # réglage d'avant la musique
-	var keys := {}   # raccourcis changés par le joueur : action -> [liaisons]
+			settings.sound_volume = float(cf.get_value("ui", "volume", settings.sound_volume))   # setting from before the music
+	var keys := {}   # shortcuts changed by the player: action -> [bindings]
 	if settings_io and cf.has_section("keys"):
 		for id in cf.get_section_keys("keys"):
 			keys[id] = cf.get_value("keys", id, [])
@@ -1262,7 +1262,7 @@ func _save_settings() -> void:
 	cf.save(SETTINGS_FILE)
 
 
-## Applique les réglages d'affichage (fenêtre, panneaux, portraits).
+## Applies the display settings (window, panels, portraits).
 func _apply_settings() -> void:
 	var w := get_window()
 	_fit_scale()
@@ -1271,16 +1271,16 @@ func _apply_settings() -> void:
 		if settings.fullscreen != fs:
 			w.mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 	HudPanel.opacity = settings.opacity
-	HudPanel.animate = settings.anim and settings_io   # essais (--shot…) : tailles posées d'un coup
+	HudPanel.animate = settings.anim and settings_io   # tests (--shot…): sizes set at once
 	if UITheme.text_mode != settings.text:
 		UITheme.apply_text(settings.text)
 		var th := w.theme
-		w.theme = null   # les contrôles reprennent leurs polices (re-mise en forme du texte)
+		w.theme = null   # controls take their fonts again (text re-layout)
 		w.theme = th
 		if overlay_root:
 			overlay_root.theme = null
 			overlay_root.theme = th
-	ProjectSettings.set_setting("gui/timers/tooltip_delay_sec", settings.tip_delay)   # fenêtres créées ensuite
+	ProjectSettings.set_setting("gui/timers/tooltip_delay_sec", settings.tip_delay)   # windows created afterwards
 	if sfx:
 		sfx.sound_volume = 0.0 if settings.mute else settings.sound_volume
 		sfx.music_volume = 0.0 if settings.mute_music else settings.music_volume
@@ -1293,7 +1293,7 @@ func _apply_settings() -> void:
 	if game != null and sel_card.panel != null:
 		for p in _panels():
 			p.restyle()
-		hero_bar._shown_count = -1   # la taille des portraits a pu changer
+		hero_bar._shown_count = -1   # the portrait size may have changed
 		hero_bar.fill()
 	elif settings_win.panel:
 		settings_win.panel.restyle()
@@ -1305,11 +1305,11 @@ func _apply_settings() -> void:
 			rules_win.panel.restyle()
 
 
-## Applique « Taille de l'interface », réduite s'il le faut pour que le canevas reste
-## au moins MIN_CANVAS dans cette fenêtre. Rappelé à chaque changement de taille.
-## « Mise à l'échelle » : fit, le canevas de base 1600×900 suit la taille de la fenêtre ;
-## native, un pixel du canevas est un pixel de l'écran (× DPI de l'écran / 96), le
-## plus net, et la taille de l'interface peut monter jusqu'à 300 % sur un grand écran.
+## Applies « Taille de l'interface », reduced if needed so that the canvas stays
+## at least MIN_CANVAS in this window. Called again on every size change.
+## « Mise à l'échelle »: fit, the 1600×900 base canvas follows the window size;
+## native, one canvas pixel is one screen pixel (× screen DPI / 96), the
+## sharpest, and the interface size can go up to 300 % on a large screen.
 func _fit_scale() -> void:
 	var w := get_window()
 	var base := Vector2i(1600, 900)
@@ -1319,7 +1319,7 @@ func _fit_scale() -> void:
 		k = maxf(1.0, DisplayServer.screen_get_dpi(w.current_screen) / 96.0)
 	if w.content_scale_size != base:
 		w.content_scale_size = base
-	var c1 := get_viewport_rect().size * w.content_scale_factor   # canevas à 100 %
+	var c1 := get_viewport_rect().size * w.content_scale_factor   # canvas at 100 %
 	var cap := minf(c1.x / MIN_CANVAS.x, c1.y / MIN_CANVAS.y)
 	var f := minf(settings.scale * k, maxf(cap, 0.5))
 	if absf(w.content_scale_factor - f) > 0.005:
@@ -1329,7 +1329,7 @@ func _fit_scale() -> void:
 		settings_win.scale_note.text = "Fenêtre trop petite pour %d %% : %d %% appliqués. Agrandissez-la (ou choisissez « Pixels de l'écran ») pour aller plus loin." % [roundi(settings.scale * k * 100), roundi(f * 100)]
 
 
-## Mise en place : cadres côte à côte, ou l'un sous l'autre si le canevas est trop étroit.
+## Setup: frames side by side, or one under the other if the canvas is too narrow.
 func _stack_setup() -> void:
 	if setup.columns != null and is_instance_valid(setup.columns):
 		setup.columns.vertical = get_viewport_rect().size.x < SETUP_W
@@ -1342,9 +1342,9 @@ func _set_cfg(k: String, v) -> void:
 		_apply_palette.call_deferred()
 		return
 	if k == "sound_volume":
-		settings.mute = false   # choisir un volume rétablit les sons
+		settings.mute = false   # choosing a volume restores the sounds
 	if k == "music_volume":
-		settings.mute_music = false   # de même pour la musique
+		settings.mute_music = false   # likewise for the music
 	if k == "confirm_end":
 		end_ask = v
 	if k == "tip_delay":
@@ -1355,15 +1355,15 @@ func _set_cfg(k: String, v) -> void:
 		sfx.play("confirm")
 
 
-## Sons et musique coupés chacun à part : boutons de la barre du bas (et de la mise
-## en place), touches M et Maj+M. Rétablir rend le volume choisi (70 % s'il était à 0).
-var mute_btns: Array = []   # [bouton, "sound" | "music"]
+## Sounds and music muted separately: bottom-bar buttons (and setup),
+## M and Shift+M keys. Restoring gives back the chosen volume (70 % if it was 0).
+var mute_btns: Array = []   # [button, "sound" | "music"]
 func _silent() -> bool:
 	return settings.mute or settings.sound_volume <= 0.001
 
 
-## Musique de fond d'une partie (neuve, reprise ou en ligne) ; continue si elle joue
-## déjà. Pas dans les vidéos (--trailer) : leur musique est ajoutée au montage.
+## Background music of a game (new, resumed or online); keeps going if it is already
+## playing. Not in the videos (--trailer): their music is added at editing.
 func _play_music() -> void:
 	if not Array(OS.get_cmdline_user_args()).any(func(x): return x.begins_with("--trailer")):
 		sfx.play_music(MUSIC)
@@ -1408,7 +1408,7 @@ func _mute_icon(kind: String) -> String:
 
 
 func _sync_mute_btns() -> void:
-	mute_btns = mute_btns.filter(func(e): return is_instance_valid(e[0]))   # écrans reconstruits
+	mute_btns = mute_btns.filter(func(e): return is_instance_valid(e[0]))   # screens rebuilt
 	for e in mute_btns:
 		e[0].icon = Icons.tex(_mute_icon(e[1]), 22, Color.WHITE)
 		e[0].set_pressed_no_signal(_music_silent() if e[1] == "music" else _silent())
@@ -1432,7 +1432,7 @@ func _music_btn() -> Button:
 	return b
 
 
-## Réglages que Godot ne lit qu'au lancement (délai des infobulles) : fichier lu par
+## Settings that Godot only reads at launch (tooltip delay): file read by
 ## project.godot (application/config/project_settings_override).
 const ENGINE_FILE := "user://engine.cfg"
 func _write_engine_cfg() -> void:
@@ -1494,15 +1494,15 @@ func _hex(c: Color) -> String:
 	return "#" + c.to_html(false)
 
 
-## Couleur d'une maison, lisible sur les panneaux.
+## Colour of a house, readable on the panels.
 func _fc(f: String) -> Color:
 	return UITheme.fac_text(Look.col(f))
 
 
-# --- Lancement d'une partie (nouvelle ou reprise) ------------------------------------------
+# --- Starting a game (new or resumed) ------------------------------------------------------
 
-## Seul ou hôte : met la partie en place (nouvelle ou reprise) avec les choix du salon.
-## Client : le même bouton dit « je suis prêt ».
+## Solo or host: sets the game up (new or resumed) with the lobby's choices.
+## Client: the same button says "I'm ready".
 func _start_game() -> void:
 	if net.role == "client":
 		setup.pick_ready = not setup.pick_ready
@@ -1516,7 +1516,7 @@ func _start_game() -> void:
 			claimed[picks[id].house] = id
 	is_mj = picks[1].get("mj", false)
 	paused = false
-	# noms des joueurs, pour les sauvegardes ; une reprise garde ceux des maisons non reprises
+	# player names, for the saves; a resume keeps those of the houses not taken over
 	seat_names = Dictionary(resume_data.get("names", {})).duplicate() if not resume_data.is_empty() else {}
 	mj_name = ""
 	for id in picks:
@@ -1537,7 +1537,7 @@ func _start_game() -> void:
 		for pid in sets:
 			Look.assign(pid, sets[pid])
 		game = Game.new()
-		game.setup(hh, 0, true)   # l'ordre du tour : dé par dé, à la table des dés (_show_dice)
+		game.setup(hh, 0, true)   # turn order: die by die, at the dice table (_show_dice)
 		for h in game.heroes:
 			if claimed.has(h.fac):
 				Look.genders[h.id] = picks[claimed[h.fac]].genders.get(h.type, "m")
@@ -1586,9 +1586,9 @@ func _start_game() -> void:
 	var guided: bool = get_meta("tuto_pending", false)
 	set_meta("tuto_pending", false)
 	_dice_done = {}
-	var shown: bool = fresh and not game.start_rolls.is_empty() and (settings_io or dice_test)   # comme _show_dice
+	var shown: bool = fresh and not game.start_rolls.is_empty() and (settings_io or dice_test)   # as _show_dice
 	if not fresh:
-		_dice_finish()   # partie reprise en plein tirage : les dés restants tirés d'ici
+		_dice_finish()   # game resumed mid-draw: the remaining dice drawn from here
 	if fresh and not await _show_dice():
 		return
 	if net.role == "host" and shown:
@@ -1597,7 +1597,7 @@ func _start_game() -> void:
 			return
 	await _run_ai()
 	_refresh()
-	while is_inside_tree() and is_instance_valid(popup_dlg) and popup_dlg.visible:  # tirage de l'ordre du tour lu d'abord
+	while is_inside_tree() and is_instance_valid(popup_dlg) and popup_dlg.visible:  # turn-order draw read first
 		await get_tree().process_frame
 	if game != null and not game.over:
 		if guided:
@@ -1606,7 +1606,7 @@ func _start_game() -> void:
 			_offer_tutorial()
 
 
-# --- Interface de jeu --------------------------------------------------------
+# --- Game UI -----------------------------------------------------------------
 
 func _build_game_ui() -> void:
 	_clear(self)
@@ -1654,7 +1654,7 @@ func _build_game_ui() -> void:
 	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toasts.custom_minimum_size = Vector2(JOURNAL_W, 0)
 	hud.add_child(toasts)
-	hud.move_child(toasts, 0)   # dessinées d'abord : règles, fenêtres et panneaux passent dessus
+	hud.move_child(toasts, 0)   # drawn first: rules, windows and panels go over them
 	toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 12)
 	toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -1662,7 +1662,7 @@ func _build_game_ui() -> void:
 	influence_win.box = _build_pop(hud_layer, "inf", "Influence")
 	info_win.box = _build_pop(hud_layer, "info", "Partie")
 	stats_box = _build_pop(hud_layer, "stats", "Statistiques")
-	if _notif_open():   # liste d'une partie précédente
+	if _notif_open():   # list from a previous game
 		_notif_menu.queue_free()
 	_notif_menu = null
 	notif_log = []
@@ -1689,12 +1689,12 @@ func _build_game_ui() -> void:
 		p.top_min = TOP_H
 		_pop_on_show(p)
 	for p in [sel_card.panel, hero_bar.panel, journal_panel.panel]:
-		p.max_frac.x = 0.4   # panneaux de côté : la carte reste visible
+		p.max_frac.x = 0.4   # side panels: the map stays visible
 		p.changed.connect(_sync_view_offset.call_deferred)
 	sel_card.panel.max_frac.x = RAIL_FRAC
-	sel_card.panel.bottom_min = END_RESERVE   # le bouton de fin du tour ne couvre pas les ordres
+	sel_card.panel.bottom_min = END_RESERVE   # the end-of-turn button does not cover the orders
 	for p in center_windows.values():
-		p.bottom_min = DOCK_H   # fenêtres centrales : la barre du bas ne couvre pas leurs dernières lignes
+		p.bottom_min = DOCK_H   # central windows: the bottom bar does not cover their last lines
 	_build_dock(hud)
 	_load_layout()
 	_build_dialogs()
@@ -1704,15 +1704,15 @@ func _build_game_ui() -> void:
 	_sync_view_offset.call_deferred()
 
 
-## Un panneau qui s'ouvre apparaît en fondu (et le son d'ouverture).
+## A panel that opens fades in (and plays the opening sound).
 func _pop_on_show(p: Control) -> void:
 	p.visibility_changed.connect(func():
 		if p.visible and fx:
 			fx.pop_in(p, 0.97, 0.14))
 
 
-## Cadre du tutoriel sur les ordres : la colonne défile jusqu'à eux, puis leur partie
-## visible ; la colonne entière s'ils sont hors de vue.
+## Tutorial frame on the orders: the column scrolls to them, then their visible
+## part; the whole column if they are out of view.
 func _ord_rect() -> Rect2:
 	var sc := sel_card.orders_box.get_parent().get_parent() as ScrollContainer
 	if sc:
@@ -1721,7 +1721,7 @@ func _ord_rect() -> Rect2:
 	return r if r.has_area() else _rect(sel_card.panel)
 
 
-## Recentre la carte sur la sélection (province, ou celle du héros), zoom de sélection.
+## Recentres the map on the selection (province, or the hero's), selection zoom.
 func _focus_sel() -> void:
 	if game == null:
 		return
@@ -1737,15 +1737,15 @@ func _focus_sel() -> void:
 	map.ripple(game.provinces[p].pos, UITheme.GOLD_HI)
 
 
-## Bouton ou case dont le texte passe à la ligne : il ne force pas la largeur de la
-## colonne de sélection (bornée à RAIL_FRAC de la vue).
+## Button or checkbox whose text wraps: it does not force the width of the
+## selection column (bounded to RAIL_FRAC of the view).
 func _wrap_btn(b: Button) -> Button:
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	return b
 
 
-## Bouton d'ordre : pleine largeur, icône à gauche ; grisé avec sa raison (_btn).
+## Order button: full width, icon on the left; greyed out with its reason (_btn).
 func _obtn(t: String, icon: String, cb: Callable, reason := "", tip := "", variation := "") -> Button:
 	var b := Widgets.btn(t, cb, reason, tip, variation)
 	var col := UITheme.GOLD_INK if variation == "PrimaryButton" else (Color("#ffd9d1") if variation == "DangerButton" else UITheme.GOLD_HI)
@@ -1758,19 +1758,19 @@ func _obtn(t: String, icon: String, cb: Callable, reason := "", tip := "", varia
 	return b
 
 
-## Bouton de fin du tour, en bas à droite, avec ce qui reste à jouer.
+## End-of-turn button, bottom right, with what is left to play.
 func _build_end(hud: Control) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", UITheme.SP_1)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.alignment = BoxContainer.ALIGNMENT_END   # la boîte garde sa plus grande hauteur : le bouton reste collé en bas
+	v.alignment = BoxContainer.ALIGNMENT_END   # the box keeps its tallest height: the button stays glued to the bottom
 	hud.add_child(v)
 	undo_btn = Widgets.btn("", _undo, "", "Revient à l'état d'avant la dernière action (en solo, pendant votre tour, tant qu'aucun dé n'a été lancé) · Ctrl+Z")
 	undo_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	undo_btn.focus_mode = Control.FOCUS_NONE
 	undo_btn.visible = false
 	v.add_child(undo_btn)
-	# « Reste » et « Actions possibles » : un seul encart au-dessus du bouton
+	# « Reste » and « Actions possibles »: a single box above the button
 	todo_pc = PanelContainer.new()
 	todo_pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.94), 6, Vector4(10, 4, 10, 4)))
 	todo_pc.size_flags_horizontal = Control.SIZE_SHRINK_END
@@ -1792,7 +1792,7 @@ func _build_end(hud: Control) -> void:
 	todo_list.add_theme_constant_override("separation", 0)
 	todo_box.add_child(todo_list)
 	end_v = v
-	# ce qui reste, en mots, puis la flèche : « 2 Actions · Fin du tour → » (_fill_end)
+	# what is left, in words, then the arrow: « 2 Actions · Fin du tour → » (_fill_end)
 	turn_btn = Widgets.btn("Fin du tour", _on_turn_btn, "", "Fin du tour", "PrimaryIconButton")
 	turn_btn.icon = Icons.tex("end_arrow", 26, Color.WHITE)
 	turn_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1800,7 +1800,7 @@ func _build_end(hud: Control) -> void:
 	turn_btn.custom_minimum_size = Vector2(96, 58)
 	turn_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	turn_btn.add_theme_font_size_override("font_size", UITheme.FS_H3)
-	# à gauche du bouton : la liste de ce qui reste possible (un clic le joue ou y mène)
+	# left of the button: the list of what is still possible (a click plays it or leads to it)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", UITheme.SP_2)
 	row.alignment = BoxContainer.ALIGNMENT_END
@@ -1808,7 +1808,7 @@ func _build_end(hud: Control) -> void:
 	v.add_child(row)
 	todo_btn = _icon_btn("orders", "Actions possibles", "Tout ce qui reste possible ce tour : un clic le joue ou vous y amène.", "@todo")
 	todo_btn.custom_minimum_size = Vector2(64, 58)
-	todo_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT   # l'icône puis le nombre
+	todo_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT   # the icon, then the number
 	todo_btn.add_theme_font_size_override("font_size", UITheme.FS_H3)
 	todo_btn.add_theme_constant_override("h_separation", UITheme.SP_1)
 	todo_btn.pressed.connect(todo_menu.toggle)
@@ -1819,7 +1819,7 @@ func _build_end(hud: Control) -> void:
 	turn_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	turn_badge.visible = false
 	turn_btn.add_child(turn_badge)
-	# coin haut droit du bouton, à cheval sur son bord
+	# top right corner of the button, straddling its edge
 	turn_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
 	turn_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	turn_badge.offset_right = -8.0
@@ -1829,8 +1829,8 @@ func _build_end(hud: Control) -> void:
 	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
-## Fenêtre centrale (Influence, Partie) : une seule ouverte à la fois, Échap ferme,
-## redimensionnable par son coin bas droit.
+## Central window (Influence, « Partie »): only one open at a time, Escape closes,
+## resizable by its bottom right corner.
 func _build_pop(parent: Control, key: String, title: String) -> VBoxContainer:
 	var p = HudPanel.new()
 	p.opaque = true
@@ -1843,8 +1843,8 @@ func _build_pop(parent: Control, key: String, title: String) -> VBoxContainer:
 	return _fit_scroll(p)
 
 
-## Contenu défilant d'une fenêtre centrale, qui prend sa hauteur à la première ouverture
-## (HudPanel.grow_fit) : rien de caché tant que l'écran le permet.
+## Scrolling content of a central window, which takes its height at first opening
+## (HudPanel.grow_fit): nothing hidden as long as the screen allows it.
 func _fit_scroll(p) -> VBoxContainer:
 	var v := _scroll(p.body)
 	p.grow_fit = true
@@ -1856,12 +1856,12 @@ func _fit_scroll(p) -> VBoxContainer:
 	return v
 
 
-## Panneaux flottants de l'interface de jeu.
+## Floating panels of the game UI.
 func _panels() -> Array:
 	return [sel_card.panel, hero_bar.panel, journal_panel.panel] + center_windows.values()
 
 
-## Barre du bas, au centre : vues de la carte, panneaux à ouvrir ou fermer.
+## Bottom bar, in the centre: map views, panels to open or close.
 func _build_dock(hud: Control) -> void:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.96), 10, Vector4(8, 6, 8, 6), UITheme.BORDER, 1))
@@ -1877,7 +1877,7 @@ func _build_dock(hud: Control) -> void:
 	h.add_child(VSeparator.new())
 	for spec in DOCK + mj_panel.dock():
 		if spec[0] in DOCK_MENU_ONLY:
-			continue   # paramètres et raccourcis : touches et menu (Échap), la barre reste courte
+			continue   # settings and shortcuts: keys and menu (Escape), the bar stays short
 		var b := _icon_btn(spec[1], spec[2], spec[3], spec[4])
 		b.toggle_mode = true
 		b.toggled.connect(func(on): _set_panel(spec[0], on))
@@ -1895,15 +1895,15 @@ func _build_dock(hud: Control) -> void:
 	mb.pressed.connect(_open_menu)
 	menu_btn = mb
 	h.add_child(mb)
-	# toujours au centre de l'écran : ancrée au milieu, elle grandit des deux côtés
+	# always at the centre of the screen: anchored in the middle, it grows on both sides
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 10)
 	pc.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
-## Panneaux sans bouton dans la barre du bas (F1, F10, menu Échap) : barre plus courte.
+## Panels without a bottom-bar button (F1, F10, Escape menu): shorter bar.
 const DOCK_MENU_ONLY := ["settings", "keys"]
-## Barre du bas : [clé, icône, nom, description, raccourci].
+## Bottom bar: [key, icon, name, description, shortcut].
 const DOCK := [
 	["ctx", "target", "Sélection", "La province ou le héros choisi, et les ordres possibles : déplacer, attaquer, recruter, actions des héros.", "@p_ctx"],
 	["heroes", "heroes", "Héros", "Portraits de vos héros ; un clic ouvre la fiche du héros.", "@p_heroes"],
@@ -1918,11 +1918,11 @@ const DOCK := [
 ]
 
 
-## Bouton à icône (barre du bas, mise en place) : nom, description et raccourci au survol.
-## key « @id » : les touches de l'action id (scripts/app/keybinds.gd), suivies à chaque changement.
+## Icon button (bottom bar, setup): name, description and shortcut on hover.
+## key « @id »: the keys of action id (scripts/app/keybinds.gd), followed on every change.
 func _icon_btn(icon: String, title: String, desc: String, key := "") -> Button:
 	var b := Button.new()
-	b.icon = Icons.tex(icon, 22, Color.WHITE)   # blanche : teintée par icon_*_color
+	b.icon = Icons.tex(icon, 22, Color.WHITE)   # white: tinted by icon_*_color
 	if key.begins_with("@"):
 		b.set_meta("kb", [title, desc, key.substr(1)])
 		keys_win.tip_btns.append(b)
@@ -1935,14 +1935,14 @@ func _icon_btn(icon: String, title: String, desc: String, key := "") -> Button:
 	return b
 
 
-## Ouvre ou ferme un panneau ; en ouvrir un réaffiche les panneaux masqués (H).
+## Opens or closes a panel; opening one shows the hidden panels again (H).
 func _set_panel(k: String, on: bool) -> void:
 	if on and not hud_layer.visible:
 		hud_layer.visible = true
 	match k:
 		"ctx":
 			if on and open_center_window != "":
-				_close_pop()   # la fenêtre centrale rend sa place
+				_close_pop()   # the central window gives its place back
 			sel_card.panel.set_open(on)
 			if on:
 				_refresh()
@@ -1989,16 +1989,16 @@ func _on_panel_changed() -> void:
 		if center_windows[k].visible:
 			open_center_window = k
 	if open_center_window == "":
-		_restore_ctx()   # fenêtre centrale fermée par sa croix
+		_restore_ctx()   # central window closed by its cross
 	_sync_scrim()
 	_sync_dock()
 	_save_layout()
 	if game != null and is_instance_valid(turn_btn):
-		_fill_end()   # le panneau Ordres a pu bouger : l'encart de fin du tour se réajuste
+		_fill_end()   # the Orders panel may have moved: the end-of-turn box readjusts
 
 
-## Disposition des panneaux (ouverts, repliés, tailles) dans user:// ; les
-## fenêtres centrales gardent leur taille mais rouvrent fermées.
+## Panel layout (open, folded, sizes) in user://; central
+## windows keep their size but reopen closed.
 func _save_layout() -> void:
 	if not layout_io or sel_card.panel == null:
 		return
@@ -2006,7 +2006,7 @@ func _save_layout() -> void:
 	for p in _panels():
 		var st: Dictionary = p.save_state()
 		if (p == sel_card.panel and _ctx_by_pop) or p in _hid_by_pop:
-			st.open = true   # seulement masqué par une fenêtre centrale
+			st.open = true   # only hidden by a central window
 		cf.set_value("panels", p.key, st)
 	cf.set_value("meta", "version", LAYOUT_VERSION)
 	cf.save(LAYOUT_FILE)
@@ -2015,8 +2015,8 @@ func _save_layout() -> void:
 func _load_layout() -> void:
 	var cf := ConfigFile.new()
 	if layout_io and cf.load(LAYOUT_FILE) == OK:
-		# disposition d'avant la colonne de sélection (v1) : la sélection était en bas à
-		# gauche et le journal en haut à droite ; ils reprennent leur place d'origine
+		# layout from before the selection column (v1): the selection was at the bottom
+		# left and the journal at the top right; they go back to their original place
 		var old: bool = int(cf.get_value("meta", "version", 1)) < LAYOUT_VERSION
 		for p in _panels():
 			if old and p in [sel_card.panel, journal_panel.panel]:
@@ -2024,10 +2024,10 @@ func _load_layout() -> void:
 			var d = cf.get_value("panels", p.key, {})
 			if d is Dictionary and not d.is_empty():
 				p.load_state(d)
-			elif d is bool:   # ancien format : la barre des héros ne gardait que « ouverte »
+			elif d is bool:   # old format: the hero bar only kept "open"
 				p.visible = d
 	elif get_viewport_rect().size.y < SMALL_H:
-		journal_panel.panel.set_collapsed(true)   # petit écran, première partie : la carte d'abord
+		journal_panel.panel.set_collapsed(true)   # small screen, first game: the map first
 	for p in center_windows.values():
 		p.visible = false
 	_sync_dock()
@@ -2056,7 +2056,7 @@ func _build_dialogs() -> void:
 		if ask.button_pressed: end_ask = false
 		_end_turn())
 	add_child(end_dlg)
-	# voile sur la carte tant qu'une fenêtre attend une réponse
+	# veil over the map while a window waits for an answer
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.45)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2069,8 +2069,8 @@ func _build_dialogs() -> void:
 	end_dlg.visibility_changed.connect(sync)
 
 
-## Une fenêtre centrale prend la place de la carte de la sélection (masquée, pas
-## fermée) : elles ne s'empilent plus ; la carte revient quand la fenêtre se ferme.
+## A central window takes the place of the selection card (hidden, not
+## closed): they no longer stack; the card comes back when the window closes.
 func _open_pop(key: String) -> void:
 	open_center_window = key
 	if sel_card.panel.visible:
@@ -2084,8 +2084,8 @@ func _open_pop(key: String) -> void:
 	_hide_covered.call_deferred(key)
 
 
-## Une fenêtre centrale ne se pose pas sur les panneaux de côté : ceux qu'elle couvre
-## se masquent le temps qu'elle reste ouverte (une seule grande chose à la fois).
+## A central window does not sit on top of the side panels: those it covers
+## are hidden while it stays open (one big thing at a time).
 func _hide_covered(key: String) -> void:
 	if open_center_window != key or not center_windows.has(key):
 		return
@@ -2106,8 +2106,8 @@ func _close_pop() -> void:
 	_sync_dock()
 
 
-## Voile sous la fenêtre centrale : la carte s'assombrit derrière (texte lisible, une
-## seule chose à lire) ; un clic dessus ferme la fenêtre, sauf l'écran de fin.
+## Veil under the central window: the map darkens behind it (readable text, one
+## thing to read); a click on it closes the window, except the end screen.
 var scrim: ColorRect
 func _build_scrim(parent: Control) -> void:
 	scrim = ColorRect.new()
@@ -2144,7 +2144,7 @@ func _toggle_pop(key: String) -> void:
 	_set_panel(key, open_center_window != key)
 
 
-## Capitale à recentrer : celle de départ si on la tient, sinon la première tenue.
+## Capital to recentre on: the starting one if held, otherwise the first held.
 func _my_capital() -> int:
 	var capital: int = game.capital_of(acting_house)
 	if capital >= 0 and game.provinces[capital].owner == acting_house:
@@ -2161,7 +2161,7 @@ func _go_capital() -> void:
 		_select_prov(c, true)
 
 
-## Choisit une province : carte de la sélection sur elle, carte centrée si focus.
+## Chooses a province: selection card on it, map centred if focus.
 func _select_prov(p: int, focus: bool) -> void:
 	_cancel_mode()
 	if p != sel_prov:
@@ -2205,7 +2205,7 @@ func _refresh() -> void:
 		return
 	if not game.over and game.cur_pid() != _last_cur:
 		_last_cur = game.cur_pid()
-		undo_stack.clear()   # on n'annule que dans son propre tour
+		undo_stack.clear()   # one can only undo within one's own turn
 		_undo_open_move = false
 		if house_control.get(_last_cur, "") == "mj" and _is_lead():
 			acting_house = _last_cur
@@ -2231,7 +2231,7 @@ func _refresh() -> void:
 	players_table.fill()
 	_fill_end()
 	if todo_menu.menu and is_instance_valid(todo_menu.menu):
-		todo_menu.open()   # menu « Actions possibles » ouvert : à jour (fermé si ce n'est plus ton tour)
+		todo_menu.open()   # « Actions possibles » menu open: updated (closed if it is no longer your turn)
 	map.selected = sel_prov
 	map.ready_pid = acting_house if _my_turn() and not ai_running else ""
 	map.emblems = settings.emblems
@@ -2277,7 +2277,7 @@ func _refresh() -> void:
 	_queue_fit()
 
 
-## Un seul réajustement par image, quel que soit le nombre de changements.
+## One readjustment per frame, however many changes there are.
 var _fit_queued := false
 func _queue_fit() -> void:
 	if not _fit_queued:
@@ -2285,9 +2285,9 @@ func _queue_fit() -> void:
 		_fit_panels.call_deferred()
 
 
-## Province et Journal prennent la hauteur de leur contenu (jusqu'à la taille choisie).
+## Province and Journal take the height of their content (up to the chosen size).
 func _fit_panels() -> void:
-	await get_tree().process_frame   # tailles du nouveau contenu (texte replié) calculées
+	await get_tree().process_frame   # sizes of the new content (wrapped text) computed
 	_fit_queued = false
 	for p in [sel_card.panel, journal_panel.panel] + center_windows.values():
 		if is_instance_valid(p) and p.visible:
@@ -2304,10 +2304,10 @@ func _fill_end() -> void:
 			left.append("%d Action%s" % [P.acts, "s" if P.acts > 1 else ""])
 		if P.activ > 0 and game.heroes.any(func(h): return h.fac == acting_house):
 			left.append("%d activation" % P.activ)
-	# un seul compteur : les points de la barre du haut ; le bouton dit ce qui reste en mots
-	# (« 2 Actions · Fin du tour »), l'encart du dessus ne sert plus qu'aux messages passagers
+	# a single counter: the top bar's points; the button says what is left in words
+	# (« 2 Actions · Fin du tour »), the box above only serves for passing messages now
 	turn_btn.text = "Nouvelle partie" if game.over else (("%s · Fin du tour" % left[0]) if not left.is_empty() else "Fin du tour")
-	if turn_btn.disabled:   # grisé : qui joue en ce moment, à la place de « Fin du tour »
+	if turn_btn.disabled:   # greyed out: who is playing right now, in place of « Fin du tour »
 		var cur: String = game.cur_pid()
 		var who := _player_label(cur)
 		turn_btn.text = "Partie suspendue" if _halted() else "%s joue…" % (who if who.length() <= 28 else game.fname(cur))
@@ -2323,7 +2323,7 @@ func _fill_end() -> void:
 	_clear(todo_list)
 	var poss: Array = todo_menu.possible() if not left.is_empty() else []
 	var n_todo: int = todo_menu.items().size() if not left.is_empty() else 0
-	# toujours là, pour chaque joueur : grisé hors de son tour ou quand plus rien n'est possible
+	# always there, for every player: greyed out outside their turn or when nothing is possible any more
 	todo_btn.visible = not game.over
 	todo_btn.text = str(n_todo)
 	todo_btn.disabled = n_todo == 0
@@ -2334,7 +2334,7 @@ func _fill_end() -> void:
 	else:
 		todo_btn.tooltip_text = "Actions possibles (%d) : tout ce qui reste possible ce tour ; un clic le joue ou vous y amène%s" % [n_todo, Keybinds.hint("todo")]
 	var head := "Nouvelle partie" if game.over else ("Fin du tour · l'ordinateur joue…" if ai_running else "Fin du tour")
-	if not turn_btn.disabled:   # grisé : l'infobulle « qui joue » posée plus haut reste
+	if not turn_btn.disabled:   # greyed out: the « who is playing » tooltip set above stays
 		turn_btn.tooltip_text = head + Keybinds.hint("end_turn") + ("
 Reste : " + " · ".join(left) if not left.is_empty() else "") + "".join(poss.map(func(it): return "
 • " + it[0]))
@@ -2350,11 +2350,11 @@ Reste : " + " · ".join(left) if not left.is_empty() else "") + "".join(poss.map
 		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
 
 
-## Bandeau d'alertes, au centre sous la barre du haut : une pastille par chose encore
-## possible ce tour (recruter, marcher, bataille, quête, Influence) ; un clic y mène.
-# --- Places des maisons, alertes et bandeaux -----------------------------------------------
+## Alert banner, at the centre under the top bar: one chip per thing still
+## possible this turn (recruit, march, battle, quest, Influence); a click leads there.
+# --- House seats, alerts and banners -------------------------------------------------------
 
-## Nom du joueur d'une maison ("" : aucun joueur humain nommé).
+## Name of a house's player ("": no named human player).
 func _seat_name(pid: String) -> String:
 	for id in net.lobby:
 		if net.lobby[id].get("house", "") == pid:
@@ -2365,7 +2365,7 @@ func _seat_name(pid: String) -> String:
 	return nm
 
 
-## Qui joue la maison, en clair : [texte, icône, couleur].
+## Who plays the house, in plain words: [text, icon, colour].
 func _seat_who(pid: String) -> Array:
 	if waiting.has(pid):
 		return ["%s · déconnecté" % waiting[pid], "warn", UITheme.DANGER]
@@ -2382,8 +2382,8 @@ func _seat_who(pid: String) -> Array:
 	return ["Ordinateur" + (" (absent)" if away.has(pid) else ""), "bot", UITheme.MUTED]
 
 
-## Qui tient la maison f, pour la fiche d'une province (BBCode) : le joueur (nom, « vous »),
-## l'ordinateur, le MJ ; une maison neutre : neutre, ou l'allié qui la commande et qui le joue.
+## Who holds house f, for a province's card (BBCode): the player (name, « vous »),
+## the computer, the game master; a neutral house: neutral, or the ally who commands it and who plays it.
 func _owner_who(f: String) -> String:
 	var who: Array
 	var pre := "Jouée par"
@@ -2398,7 +2398,7 @@ func _owner_who(f: String) -> String:
 	return "%s %s [color=%s][b]%s[/b][/color]" % [Icons.img(who[1], 16, who[2]), pre, _hex(who[2]), who[0]]
 
 
-var menu_btn: Button   # barre du bas : ouvre le menu d'Échap (le tutoriel le montre)
+var menu_btn: Button   # bottom bar: opens the Escape menu (the tutorial shows it)
 var alerts: HBoxContainer
 func _build_alerts(hud: Control) -> void:
 	alerts = HBoxContainer.new()
@@ -2424,7 +2424,7 @@ func _fill_alerts(poss: Array) -> void:
 Clic : y aller" % it[0]
 		b.pressed.connect(it[1])
 		alerts.add_child(b)
-	# pas pendant un ordre en cours (bandeau de la carte au même endroit) ni sous une fenêtre centrale
+	# not during an order in progress (map banner in the same place) nor under a central window
 	alerts.visible = not poss.is_empty() and mode == "" and open_center_window == ""
 	alerts.offset_top = players_table.bottom()
 	alerts.reset_size()
@@ -2432,8 +2432,8 @@ Clic : y aller" % it[0]
 	alerts.offset_right = alerts.size.x / 2.0
 
 
-## L'encart au-dessus du bouton de fin du tour ne montre plus que les messages passagers
-## (« Entrée à nouveau… ») ; ce qui reste est écrit sur le bouton.
+## The box above the end-of-turn button now only shows passing messages
+## (« Entrée à nouveau… »); what is left is written on the button.
 func _fit_todo() -> void:
 	if not is_instance_valid(todo_pc) or game == null:
 		return
@@ -2446,8 +2446,8 @@ func _on_view_resized() -> void:
 		_fit_todo.call_deferred()
 
 
-## Les notifications s'empilent au centre, juste au-dessus de la barre du bas ; une
-## fenêtre centrale ouverte (règles, Influence…) les cache le temps qu'elle reste ouverte.
+## Notifications stack at the centre, just above the bottom bar; an open
+## central window (rules, Influence…) hides them while it stays open.
 func _place_toasts() -> void:
 	if is_instance_valid(toasts):
 		toasts.offset_left = -JOURNAL_W / 2.0
@@ -2456,7 +2456,7 @@ func _place_toasts() -> void:
 		toasts.visible = open_center_window == ""
 
 
-# --- Ordres à la souris et au clavier : attaque, marche, choix de province -------------------
+# --- Mouse and keyboard orders: attack, march, province choice -------------------------------
 
 
 
@@ -2467,9 +2467,9 @@ func _begin_move() -> void:
 	_refresh()
 
 
-## Attaquer : on choisit d'abord les compagnies engagées (cochées d'office : celles déjà
-## cochées dans la province, sinon toutes), avec les chances recalculées à chaque case.
-## Une seule compagnie sur place : pas de question.
+## Attack: first choose the companies involved (ticked by default: those already
+## ticked in the province, otherwise all), with the odds recomputed at each checkbox.
+## Only one company there: no question.
 func _attack(t: String) -> void:
 	var p := sel_prov
 	var own: Array = game.units_in(p).filter(func(u): return game.ctrl(u.fac) == acting_house)
@@ -2522,7 +2522,7 @@ func _attack(t: String) -> void:
 			_do_attack(p, picked.keys(), t))
 	d.canceled.connect(d.queue_free)
 	d.popup_centered(Vector2i(580, 0))
-	# hauteur juste : le texte riche ne la connaît qu'après une mise en page
+	# exact height: rich text only knows it after a layout pass
 	(func(): if is_instance_valid(d): d.reset_size(); d.move_to_center()).call_deferred()
 
 
@@ -2534,7 +2534,7 @@ func _do_attack(p: int, ids: Array, t: String) -> void:
 
 func _on_province(id: int) -> void:
 	if net_sync.waiting_host:
-		return  # client : l'état de l'hôte n'est pas encore revenu
+		return  # client: the host's state has not come back yet
 	if mode == "mj_place":
 		mode = ""
 		sel_prov = id
@@ -2555,10 +2555,10 @@ func _on_province(id: int) -> void:
 		_act("hero_move", [mode_hero, id])
 		mode = ""
 		sel_prov = id
-		_refresh()  # la fiche du héros reste ouverte : il lui reste peut-être une action
+		_refresh()  # the hero's card stays open: they may have an action left
 		return
 	if mode in ["move", "hero_move"] and id != sel_prov and id >= 0:
-		# hors de portée : on le dit, l'ordre reste ouvert
+		# out of range: we say so, the order stays open
 		sfx.play("error")
 		_snack("%s est hors de portée : seules les provinces en surbrillance sont atteignables. Clic droit ou Échap : annuler." % game.provinces[id].name, "warn")
 		return
@@ -2566,15 +2566,15 @@ func _on_province(id: int) -> void:
 	_select_prov(id, false)
 
 
-## Survol d'une province : chances de bataille si tes compagnies y côtoient
-## l'ennemi (les cochées si c'est la province choisie, sinon toutes).
+## Hovering a province: battle odds if your companies stand alongside
+## the enemy (the ticked ones if it is the chosen province, otherwise all).
 func _on_map_hover(id: int) -> void:
 	if game == null or id < 0 or mode != "":
 		map.tooltip_text = ""
 		return
 	var p: Dictionary = game.provinces[id]
 	var lines := [p.name]
-	for q in game.quests:   # le cercle doré de la carte : ce qu'il demande
+	for q in game.quests:   # the map's golden circle: what it asks for
 		if q.kind == "prov" and not q.closed and q.prov == id:
 			var by: Array = q.done.map(func(f): return game.fname(f))
 			lines.append("Quête (cercle doré) : un %s doit venir ici et y faire 2 actions de héros. 1er : +3 Prestige, 2e : +2.%s" % [
@@ -2589,15 +2589,15 @@ func _on_map_hover(id: int) -> void:
 ".join(lines) if lines.size() > 1 else ""
 
 
-## Quitte le mode déplacement (l'Action est rendue si rien n'a bougé).
+## Leaves move mode (the Action is given back if nothing moved).
 func _cancel_mode() -> void:
 	if mode == "move":
 		_act("close_orders")
 	mode = ""
 
 
-## Échap / clic droit : ferme la fenêtre centrale, sinon accélère l'ordinateur,
-## sinon annule le déplacement en cours.
+## Escape / right click: closes the central window, otherwise speeds up the computer,
+## otherwise cancels the move in progress.
 func _cancel() -> void:
 	if open_center_window != "":
 		_close_pop()
@@ -2614,21 +2614,21 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 	var k := ev as InputEventKey
 	if k == null or not k.pressed or k.echo:
 		return
-	if k.keycode == KEY_ESCAPE:   # menu, ou fermer ce qui est ouvert (voir _escape)
+	if k.keycode == KEY_ESCAPE:   # menu, or close whatever is open (see _escape)
 		_escape()
 		get_viewport().set_input_as_handled()
 		return
 	if keys_win.capturing != "":
-		return   # Échap seul annule la capture (traitée dans _input)
+		return   # Escape alone cancels the capture (handled in _input)
 	var f := get_viewport().gui_get_focus_owner()
 	if f is LineEdit or f is TextEdit:
-		return   # on écrit : pas de raccourci
+		return   # typing: no shortcut
 	if _run_action(Keybinds.find(k)):
 		get_viewport().set_input_as_handled()
 
 
-## Raccourcis liés à un bouton de souris : clic gauche et droit seulement là où
-## l'interface ne les a pas pris (les autres boutons dans _input, avant elle).
+## Shortcuts bound to a mouse button: left and right click only where
+## the interface did not take them (the other buttons in _input, before it).
 func _unhandled_input(ev: InputEvent) -> void:
 	var mb := ev as InputEventMouseButton
 	if mb == null or keys_win.capturing != "" or mb.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
@@ -2637,11 +2637,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
-## Joue l'action id (scripts/app/keybinds.gd) ; faux si elle ne fait rien ici.
+## Plays action id (scripts/app/keybinds.gd); false if it does nothing here.
 func _run_action(id: String) -> bool:
 	if id == "" or menu.is_open() or saves_menu.is_open():
 		return false
-	if game == null:   # mise en place : règles, paramètres, sons
+	if game == null:   # setup: rules, settings, sounds
 		match id:
 			"p_rules":
 				if rules_win.panel:
@@ -2704,9 +2704,9 @@ func _run_action(id: String) -> bool:
 	return true
 
 
-## Page suivante / précédente : choisit la province suivante où tu as quelque chose
-## (tes provinces et celles où sont tes compagnies ou héros) ; Maj : toutes les provinces.
-## La carte se centre dessus : on joue la carte au clavier.
+## Page down / up: chooses the next / previous province where you have something
+## (your provinces and those where your companies or heroes are); Shift: all provinces.
+## The map centres on it: the map is played with the keyboard.
 func _step_prov(dir: int, everything: bool) -> void:
 	if game == null or mode != "":
 		return
@@ -2724,7 +2724,7 @@ func _step_prov(dir: int, everything: bool) -> void:
 	_select_prov(nxt, true)
 
 
-## N : province suivante (après celle choisie) où une de mes compagnies peut encore marcher.
+## N: next province (after the chosen one) where one of my companies can still march.
 func _next_ready() -> void:
 	if not _my_turn() or ai_running or mode != "":
 		return
@@ -2746,7 +2746,7 @@ func _next_ready() -> void:
 	_select_prov(nxt, true)
 
 
-# --- Tours : fin du tour, ordinateur, notifications ----------------------------------------
+# --- Turns: end of turn, computer, notifications ----------------------------------------
 
 func _on_turn_btn() -> void:
 	if game.over:
@@ -2765,7 +2765,7 @@ Terminer le tour quand même ?" % [" et ".join(left), ("
 	_end_turn()
 
 
-## Ce qu'il resterait concrètement à faire : compagnies qui peuvent marcher, héros prêts.
+## What would concretely be left to do: companies that can march, heroes ready.
 func _turn_left_detail() -> Array:
 	var out := []
 	var ready_units: Array = game.units.filter(func(u): return game.ctrl(u.fac) == acting_house and game.move_reason(acting_house, [u.id], -1) == "")
@@ -2780,7 +2780,7 @@ func _turn_left_detail() -> Array:
 	return out
 
 
-## Ce qui reste à jouer ce tour (vide : rien).
+## What is left to play this turn (empty: nothing).
 func _turn_left() -> Array:
 	var P: Dictionary = game.players[acting_house]
 	var left := []
@@ -2791,8 +2791,8 @@ func _turn_left() -> Array:
 	return left
 
 
-## Entrée : fin du tour. Sans fenêtre de confirmation et s'il reste à jouer, un
-## second appui dans les 2 s est demandé (évite de finir le tour par mégarde).
+## Enter: end of turn. Without a confirmation window and if something is left to play, a
+## second press within 2 s is asked for (avoids ending the turn by mistake).
 func _enter_end_turn() -> void:
 	if end_ask or _turn_left().is_empty() or Time.get_ticks_msec() - _enter_at < 2000:
 		_enter_at = -10000
@@ -2809,7 +2809,7 @@ func _enter_end_turn() -> void:
 func _end_turn(fast := false) -> void:
 	_cancel_mode()
 	sel_units.clear()
-	# repère du journal : le résumé du prochain tour partira d'ici
+	# log marker: the next turn's recap will start from here
 	sel_card.recap_since = game.logs[0].duplicate() if not game.logs.is_empty() else null
 	sel_card.recap = []
 	if sel_card.kind == "recap":
@@ -2825,8 +2825,8 @@ func _end_turn(fast := false) -> void:
 	_refresh()
 
 
-## En ligne, à la fin de son tour : les autres joueurs qui doivent encore jouer avant
-## que le tour de table se termine (et que le compteur des tours avance).
+## Online, at the end of one's turn: the other players who still have to play before
+## the round ends (and the turn counter advances).
 func _say_waiting() -> void:
 	if game == null or game.over or not net.is_online():
 		return
@@ -2840,15 +2840,15 @@ func _say_waiting() -> void:
 	_snack("Tour fini. Encore %d joueur%s avant le tour %d : %s." % [after.size(), "s" if after.size() > 1 else "", game.turn + 1, ", ".join(after.map(_player_label))], "info")
 
 
-## Les maisons de l'ordinateur jouent l'une après l'autre, avec une courte pause :
-## bandeau « Maison X joue », provinces touchées teintées à sa couleur.
+## The computer's houses play one after the other, with a short pause:
+## « Maison X joue » banner, touched provinces tinted in its colour.
 func _run_ai() -> void:
 	var guard := 0
 	ai_running = true
 	while not game.over and not game.is_human_turn() and guard < 50:
 		guard += 1
 		while is_inside_tree() and (_halted() or (not ai_fast and is_instance_valid(popup_dlg) and popup_dlg.visible)):
-			await get_tree().process_frame  # en pause, ou une fenêtre (tirage de l'ordre, événement) attend une réponse
+			await get_tree().process_frame  # paused, or a window (order draw, event) waits for an answer
 		if game.over or game.is_human_turn():
 			break
 		var pid: String = game.cur_pid()
@@ -2870,7 +2870,7 @@ func _run_ai() -> void:
 			await get_tree().create_timer(settings.ai_pause).timeout
 		else:
 			await get_tree().process_frame
-		while is_instance_valid(popup_dlg) and popup_dlg.visible:  # un événement ou la fin de partie attend une réponse (dlg refait si l'écran est reconstruit)
+		while is_instance_valid(popup_dlg) and popup_dlg.visible:  # an event or the end of the game waits for an answer (dlg redone if the screen is rebuilt)
 			await get_tree().process_frame
 	ai_running = false
 	ai_fast = false
@@ -2878,7 +2878,7 @@ func _run_ai() -> void:
 		map.flash = {}
 
 
-## Propriétaires et positions des compagnies et héros, pour voir ce qui a changé.
+## Owners and positions of companies and heroes, to see what changed.
 func _snapshot() -> Dictionary:
 	var s := {"own": [], "u": {}, "h": {}}
 	for p in game.provinces:
@@ -2904,14 +2904,14 @@ func _touched(s: Dictionary) -> Dictionary:
 				out[s.u[u.id]] = true
 	for id in s.u:
 		if not now.has(id):
-			out[s.u[id]] = true  # compagnie détruite
+			out[s.u[id]] = true  # company destroyed
 	for h in game.heroes:
 		if s.h.get(h.id, -1) != h.prov:
 			out[h.prov] = true
 	return out
 
 
-## Événements et fin de partie : fenêtre à valider. Le reste : notification.
+## Events and end of game: window to confirm. The rest: notification.
 func _show_popups() -> void:
 	game.popups = game.popups.filter(_popup_mine)
 	while not game.popups.is_empty() and not MODAL_KINDS.has(game.popups[0].kind):
@@ -2947,7 +2947,7 @@ func _toast(p: Dictionary) -> void:
 		var old := toasts.get_child(0)
 		toasts.remove_child(old)
 		old.queue_free()
-	# carte cliquable (pas un Button : le texte riche montre les ressources en couleur, avec icône)
+	# clickable card (not a Button: the rich text shows the resources in colour, with an icon)
 	var b := PanelContainer.new()
 	b.custom_minimum_size = Vector2(JOURNAL_W, 0)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -2970,7 +2970,7 @@ func _toast(p: Dictionary) -> void:
 	rt.fit_content = true
 	rt.scroll_active = false
 	rt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rt.custom_minimum_size = Vector2(JOURNAL_W - 62, 0)   # largeur connue : hauteur juste dès la première mise en page
+	rt.custom_minimum_size = Vector2(JOURNAL_W - 62, 0)   # known width: right height from the first layout
 	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rt.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
@@ -2982,7 +2982,7 @@ func _toast(p: Dictionary) -> void:
 	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	row.add_child(x)
 	b.tooltip_text = ("Clic : voir la province · clic droit : fermer" if p.prov >= 0 else "Clic : fermer") + "\nToutes les notifications restent dans « Notifications » (barre du bas, la cloche)."
-	var wb: WeakRef = weakref(b)  # la notification peut être libérée avant la fin du minuteur
+	var wb: WeakRef = weakref(b)  # the notification may be freed before the timer ends
 	var close := func():
 		var n = wb.get_ref()
 		if n != null and not n.is_queued_for_deletion():
@@ -2997,12 +2997,12 @@ func _toast(p: Dictionary) -> void:
 			close.call())
 	toasts.add_child(b)
 	_place_toasts()
-	(func():   # par wb : en jeu rapide, la notification peut être libérée avant l'appel différé
+	(func():   # via wb: in fast play, the notification may be freed before the deferred call
 		var n = wb.get_ref()
 		if n != null and not n.is_queued_for_deletion():
 			fx.pop_in(n, 0.9, 0.22, Vector2(n.size.x, n.size.y / 2.0))).call_deferred()
-	# combats et conquêtes : leur son et leur éclat viennent du journal (_log_cues, _feedback),
-	# les mêmes sur chaque écran en ligne ; ici, seulement les autres messages
+	# combats and conquests: their sound and burst come from the journal (_log_cues, _feedback),
+	# the same on every screen online; here, only the other messages
 	if not p.kind in ["battle", "duel", "conquest"]:
 		sfx.play("notify")
 	var mine: bool = p.kind in ["battle", "duel"] and game.fname(acting_house) in (String(p.title) + " " + String(p.text))
@@ -3010,7 +3010,7 @@ func _toast(p: Dictionary) -> void:
 		b.tooltip_text += "
 Votre combat : reste affiché jusqu'au clic."
 	else:
-		var tm := Timer.new()   # en pause tant que la souris est dessus
+		var tm := Timer.new()   # paused while the mouse is over it
 		tm.one_shot = true
 		tm.wait_time = settings.toast
 		tm.timeout.connect(close)
@@ -3022,23 +3022,23 @@ Votre combat : reste affiché jusqu'au clic."
 		map.focus(p.prov)
 
 
-## Pastille de la barre du bas : notifications pas encore vues dans la fenêtre.
+## Bottom-bar chip: notifications not yet seen in the window.
 func _notif_badge() -> void:
 	var b: Button = dock_btns.get("notifs")
 	if not is_instance_valid(b):
 		return
 	var n := notif_log.size() - notif_seen
 	b.text = str(mini(n, 99)) if n > 0 else ""
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if n > 0 else HORIZONTAL_ALIGNMENT_CENTER   # la cloche, puis le nombre
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if n > 0 else HORIZONTAL_ALIGNMENT_CENTER   # the bell, then the number
 	b.add_theme_color_override("font_color", UITheme.GOLD_HI)
 
 
-## « Notifications » : petite liste au-dessus de la cloche de la barre du bas (comme
-## « Actions possibles » : rien n'est voilé, un clic à côté ou Échap la ferme). Toutes,
-## regroupées par tour (le plus récent en haut), à la couleur de leur sorte ; un clic
-## montre la province.
+## « Notifications »: small list above the bottom bar's bell (like
+## « Actions possibles »: nothing is veiled, a click elsewhere or Escape closes it). All of them,
+## grouped by turn (most recent on top), in the colour of their kind; a click
+## shows the province.
 const NOTIF_W := 460.0
-var _notif_menu: Control   # voile transparent (clic à côté : fermer) et sa carte ; null si fermé
+var _notif_menu: Control   # transparent veil (click elsewhere: close) and its card; null if closed
 
 
 func _notif_open() -> bool:
@@ -3126,7 +3126,7 @@ func _fill_notifs() -> void:
 		nc.add_theme_stylebox_override("panel", sb)
 		notif_box.add_child(nc)
 		var rt := _rich("[b]%s[/b]  %s" % [n.title.replace("[", "[lb]"), Icons.rich(n.text.replace("[", "[lb]").replace("\n", " · "), 15)])
-		rt.custom_minimum_size = Vector2(NOTIF_W - 92, 0)   # largeur connue : hauteur juste
+		rt.custom_minimum_size = Vector2(NOTIF_W - 92, 0)   # known width: right height
 		rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var nr := HBoxContainer.new()
@@ -3159,7 +3159,7 @@ func _next_popup() -> void:
 	_show_popups.call_deferred()
 
 
-# --- Partie en ligne : ordres (_act), annulation, envoi à l'hôte ---------------------------
+# --- Online game: orders (_act), undo, sending to the host ---------------------------------
 
 func _my_turn() -> bool:
 	if game.over or _halted() or game.cur_pid() != acting_house:
@@ -3168,11 +3168,11 @@ func _my_turn() -> bool:
 	return (c == "player" and acting_house == player_house) or (c == "mj" and _is_lead())
 
 
-## Ordre du joueur : appliqué ici (seul ou hôte), sinon envoyé à l'hôte.
-## Côté client, renvoie vrai si l'ordre semble permis : l'hôte tranche.
+## Player's order: applied here (solo or host), otherwise sent to the host.
+## On the client, returns true if the order seems allowed: the host decides.
 func _act(method: String, args: Array = []):
 	var why := _refusal(method, args)
-	if why != "":   # refusé : on dit pourquoi (son d'erreur et bandeau), rien n'est joué ni envoyé
+	if why != "":   # refused: we say why (error sound and banner), nothing is played or sent
 		sfx.play("error")
 		_snack(why, "warn")
 		return false
@@ -3182,7 +3182,7 @@ func _act(method: String, args: Array = []):
 	if method == "close_orders":
 		game.close_orders()
 		if _undo_open_move and game.move_order.is_empty() and not undo_stack.is_empty():
-			undo_stack.pop_back()   # ordre de marche refermé sans rien bouger : l'Action est rendue
+			undo_stack.pop_back()   # move order closed without moving anything: the Action is given back
 		_undo_open_move = false
 		return true
 	var snap := _undo_snap(method)
@@ -3193,9 +3193,9 @@ func _act(method: String, args: Array = []):
 	return ok
 
 
-## Pourquoi un ordre serait refusé ("" : permis), d'après le *_reason() du moteur. Chaque
-## écran le sait avant de jouer ou d'envoyer l'ordre : le joueur lit la raison au lieu d'un
-## clic sans effet.
+## Why an order would be refused ("": allowed), from the engine's *_reason(). Each
+## screen knows it before playing or sending the order: the player reads the reason instead of a
+## click with no effect.
 func _refusal(method: String, a: Array) -> String:
 	if game == null:
 		return ""
@@ -3229,8 +3229,8 @@ func _refusal(method: String, a: Array) -> String:
 	return ""
 
 
-## Seul : garde l'état avant une action sans dé pour pouvoir l'annuler (Ctrl+Z).
-## Une bataille ou un duel (jets de dés) vide la pile. Vrai si un état a été gardé.
+## Solo: keeps the state before a dice-free action so it can be undone (Ctrl+Z).
+## A battle or a duel (dice rolls) empties the stack. True if a state was kept.
 func _undo_snap(method: String) -> bool:
 	if net.role != "":
 		return false
@@ -3245,7 +3245,7 @@ func _undo_snap(method: String) -> bool:
 			return false
 		_undo_open_move = true
 	elif method == "move_units" and _undo_open_move:
-		_undo_open_move = false   # l'état d'avant l'ordre de marche est déjà gardé
+		_undo_open_move = false   # the state from before the move order is already kept
 		return false
 	undo_stack.append({"s": game.to_state(), "what": UNDO_WHAT[method]})
 	if undo_stack.size() > UNDO_MAX:
@@ -3257,10 +3257,10 @@ func _can_undo() -> bool:
 	return net.role == "" and not undo_stack.is_empty() and not game.over and _my_turn() and not ai_running
 
 
-## Ctrl+Z : revient à l'état d'avant la dernière action annulable.
+## Ctrl+Z: goes back to the state before the last undoable action.
 func _undo() -> void:
 	if mode == "move":
-		_cancel_mode()   # rend l'Action si rien n'a bougé (et retire son état gardé)
+		_cancel_mode()   # gives the Action back if nothing moved (and removes its kept state)
 	if not _can_undo():
 		_refresh()
 		return
@@ -3280,7 +3280,7 @@ func _is_lead() -> bool:
 	return net.role == "" or lead_peer == net.my_id()
 
 
-## Le message p est-il pour moi ? MJ : tous ; meneur : aussi ceux des maisons qu'il joue.
+## Is message p for me? Game master: all; lead: also those of the houses they play.
 func _popup_mine(p: Dictionary) -> bool:
 	return is_mj or Game.popup_for(p, player_house if player_house != "" else acting_house) or (_is_lead() and _to_mj(p))
 
@@ -3295,14 +3295,14 @@ func _to_mj(p: Dictionary) -> bool:
 
 
 
-## Maisons qu'on peut prendre dans une partie reprise ([] : nouvelle partie).
+## Houses that can be taken in a resumed game ([]: new game).
 func _resume_houses() -> Array:
 	if net.role == "client":
 		return net.resume.get("houses", [])
 	return _save_houses(resume_data) if not resume_data.is_empty() else []
 
 
-## Réglage des maisons sans joueur d'une sauvegarde (maître du jeu, inactive).
+## Setting for the houses without a player in a save (game master, inactive).
 func _save_seats(d: Dictionary) -> Dictionary:
 	var out := {}
 	var c: Dictionary = d.get("ctrl", {})
@@ -3312,17 +3312,17 @@ func _save_seats(d: Dictionary) -> Dictionary:
 	return out
 
 
-## Maisons jouées par des joueurs dans une sauvegarde ; toutes si aucune.
+## Houses played by players in a save; all of them if none.
 func _save_houses(d: Dictionary) -> Array:
 	var c: Dictionary = d.get("ctrl", {})
 	var hs: Array = c.keys().filter(func(k): return c[k] == "player")
 	return hs if not hs.is_empty() else Array(d.state.order).duplicate()
 
 
-# --- Salon : héberger, rejoindre, reprendre, lien caringie:// ------------------------------
+# --- Lobby: host, join, resume, caringie:// link ---------------------------------------------
 
-## Versions incompatibles (net.gd). Celui qui a le jeu le plus ancien se met à jour :
-## vers la version de l'autre au moins, jamais vers une plus ancienne.
+## Incompatible versions (net.gd). Whoever has the oldest game updates:
+## to the other's version at least, never to an older one.
 func _on_version_refused(upgrade: String, v: String) -> void:
 	match upgrade:
 		"me":
@@ -3347,7 +3347,7 @@ func _net_join() -> void:
 	reconnect.stop()
 	var rc := ConfigFile.new()
 	if rc.load(reconnect.file) == OK and rc.get_value("last", "key", "") != "" and Net.parse_link(lobby_card.ui.addr.text) == rc.get_value("last", "addr", ""):
-		reconnect.reconnect()   # même partie : on reprend sa place au lieu d'entrer comme nouveau venu
+		reconnect.reconnect()   # same game: we take our place back instead of joining as a newcomer
 		return
 	net_msg = net.join(lobby_card.ui.addr.text)
 	net_sync._pick_sent = {}
@@ -3355,11 +3355,11 @@ func _net_join() -> void:
 	setup.check()
 
 
-## Lien caringie://join/… reçu au lancement (voir _register_link).
+## caringie://join/… link received at launch (see _register_link).
 func _join_link(arg: String) -> void:
 	if lobby_card.ui.is_empty():
 		return
-	lobby_card.ui.addr.text = arg   # tel quel : le code décodé (adresse en clair) ne s'affiche pas
+	lobby_card.ui.addr.text = arg   # as is: the decoded code (plain address) is not displayed
 	_net_join()
 
 
@@ -3383,8 +3383,8 @@ func _resume_host(d: Dictionary) -> void:
 	setup.check()
 
 
-## Windows : associe les liens caringie:// à ce jeu, pour l'utilisateur courant
-## (HKCU, sans droits d'administrateur). Refait seulement si la commande change.
+## Windows: associates caringie:// links with this game, for the current user
+## (HKCU, no administrator rights). Redone only if the command changes.
 func _register_link() -> void:
 	if OS.get_name() != "Windows" or DisplayServer.get_name() == "headless":
 		return
@@ -3409,7 +3409,7 @@ func _register_link() -> void:
 			m.store_string(cmd)
 
 
-# --- Hôte : état envoyé aux clients, ordres reçus, joueurs partis --------------------------
+# --- Host: state sent to the clients, orders received, players gone ----------------------------
 
 
 
@@ -3430,8 +3430,8 @@ func _halted() -> bool:
 	return paused or not waiting.is_empty()
 
 
-## Meneur : ne plus attendre le joueur de pid ; c : "ai", "idle" ou "mj" (le meneur la joue).
-## S'il revient plus tard, il retrouve sa maison.
+## Lead: stop waiting for the player of pid; c: "ai", "idle" or "mj" (the lead plays it).
+## If they come back later, they get their house back.
 func _lead_decide(pid: String, c: String) -> void:
 	if net.role == "client":
 		net_sync.send("lead_away", [pid, c])
@@ -3456,7 +3456,7 @@ func _lead_away(args: Array) -> void:
 		await _run_ai()
 
 
-## Bandeau du haut pendant une attente : tout le monde le voit ; le meneur y choisit.
+## Top banner during a wait: everyone sees it; the lead chooses there.
 func _fill_away() -> void:
 	if away_panel == null:
 		return
@@ -3487,6 +3487,6 @@ func _on_net_closed(reason: String) -> void:
 	if can_back and playing:
 		reconnect.start(AutoReconnect.AUTO_TRIES)
 	elif can_back and reconnect.tries_left > 0:
-		reconnect.retry()   # essai raté : le suivant
+		reconnect.retry()   # attempt failed: the next one
 	else:
 		reconnect.tries_left = 0

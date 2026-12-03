@@ -1,11 +1,11 @@
 class_name PauseMenu
 extends Control
-## Menu d'Échap : voile sur l'écran, colonne de boutons au centre (reprendre,
-## règles, paramètres, tutoriel, sauvegarder, menu principal, quitter). main.gd
-## donne les entrées (open) et reçoit le choix (chosen). Affichage seulement.
+## Escape menu: veil over the screen, column of buttons in the centre (resume,
+## rules, settings, tutorial, save, main menu, quit). main.gd
+## supplies the entries (open) and receives the choice (chosen). Display only.
 signal chosen(id: String)
 
-var fx                  # Node (scripts/ui/fx/fx.gd), pour l'apparition
+var fx                  # Node (scripts/ui/fx/fx.gd), for the fade-in
 var _panel: PanelContainer
 var _box: VBoxContainer
 var _sub: Label
@@ -14,7 +14,7 @@ var _open := false
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # dans l'arbre : sans les marges, la taille resterait nulle
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # in the tree: without the margins, the size would stay zero
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	var dim := ColorRect.new()
@@ -61,8 +61,8 @@ func _ready() -> void:
 	v.add_child(ver)
 
 
-## items : [[id, libellé, icône, infobulle, variation ("" : bouton standard)], …] ; "-" : séparateur.
-## Fond du menu, d'après la palette en cours (rappelé après un changement de thème).
+## items: [[id, label, icon, tooltip, variation ("": standard button)], …]; "-": separator.
+## Menu background, from the current palette (called again after a theme change).
 func restyle() -> void:
 	var sb := UITheme.box(Color(UITheme.SURFACE, 0.98), UITheme.R_CARD, Vector4(28, 22, 28, 24), UITheme.GOLD, 1)
 	sb.shadow_color = Color(0, 0, 0, 0.5)
@@ -104,25 +104,25 @@ func open(subtitle: String, items: Array) -> void:
 	move_to_front()
 	if fx:
 		_panel.reset_size()
-		fx.pop_in(self, 1.0, 0.16)          # voile en fondu (annule une fermeture en cours)
+		fx.pop_in(self, 1.0, 0.16)          # veil fades in (cancels a closing in progress)
 		fx.pop_in(_panel, 0.92, 0.2)
-		fx.stagger(rows, 0.018, 0.14, 8)   # tout est là en moins de 0,3 s
+		fx.stagger(rows, 0.018, 0.14, 8)   # everything is there in under 0.3 s
 	if first:
 		first.grab_focus.call_deferred()
 
 
-## Ouvert pour le joueur (vrai dès open, faux dès close, même pendant le fondu de sortie).
+## Open for the player (true from open, false from close, even during the fade-out).
 func is_open() -> bool:
 	return _open
 
 
-## Fermeture en fondu ; les clics passent au travers dès maintenant.
+## Fade-out closing; clicks pass through right away.
 func close() -> void:
 	if not _open:
 		return
 	_open = false
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if fx:
-		fx.fade_hide(self, 0.12, Callable(), false)   # plein écran : fondu seul
+		fx.fade_hide(self, 0.12, Callable(), false)   # full screen: fade only
 	else:
 		visible = false

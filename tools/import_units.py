@@ -1,10 +1,10 @@
-"""Copie les sprites d'unités (archive « GdG units » décompressée) dans assets/units/.
+"""Copy the unit sprites (unpacked « GdG units » archive) into assets/units/.
 
-  uv run --no-project --with pillow --with numpy python tools/import_units.py "<dossier GdG units>"
+  uv run --no-project --with pillow --with numpy python tools/import_units.py "<GdG units folder>"
 
-Sortie : assets/units/<couleur>/<clé>.png (RGBA 55×55) et assets/units/pnj/<clé>.png.
-La couleur « olive » (Lucerne) n'existe pas dans l'archive : elle est dérivée de
-« yellow » en recolorant les pixels qui diffèrent entre les jeux jaune et rouge.
+Output: assets/units/<colour>/<key>.png (RGBA 55×55) and assets/units/pnj/<key>.png.
+The « olive » colour (Lucerne) does not exist in the archive: it is derived from
+« yellow » by recolouring the pixels that differ between the yellow and red sets.
 """
 import sys
 from pathlib import Path
@@ -23,7 +23,7 @@ KEYS = {
     "cha_m": "ChampionM", "cha_f": "ChampionF",
 }
 PNJ = {"rout": "Routiers 00", "freohild": "Freohild Hautecime", "reynalt": "Reynalt Carmes", "veinhild": "Veinhild Lucerne"}
-OLIVE_FACTOR = np.array([152 / 247, 136 / 218, 1.0])  # jaune de la carte -> olive de la carte
+OLIVE_FACTOR = np.array([152 / 247, 136 / 218, 1.0])  # map yellow -> map olive
 
 
 def find(folder: Path, base: str) -> Path:

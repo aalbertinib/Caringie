@@ -1,9 +1,9 @@
 class_name InfluenceWindow
 extends RefCounted
-## Fenêtre centrale « Influence » : pour chaque maison neutre et la Curie, votre palier
-## (InfluenceBar, rivaux compris), ce qu'il rapporte et les boutons pour l'acheter.
+## « Influence » centre window: for each neutral house and the Curie, your tier
+## (InfluenceBar, rivals included), what it yields and the buttons to buy it.
 
-## L'écran principal.
+## The main screen.
 var main: Main
 var box: VBoxContainer
 
@@ -37,7 +37,7 @@ func fill() -> void:
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nm)
 		top.add_child(Widgets.nowrap(Widgets.label(st, "MutedLabel", Widgets.color_if(ally == main.acting_house, UITheme.SUCCESS))))
-		# barre : ton palier, crans 3 · 5 · 10, et les autres maisons (triangles)
+		# bar: your tier, notches 3 · 5 · 10, and the other houses (triangles)
 		var rivals := []
 		for pid in main.game.order:
 			if pid != main.acting_house and main.game.players[pid].inf.get(f, 0) > 0:
@@ -51,7 +51,7 @@ func fill() -> void:
 %s : %d" % [r[2], r[0]]))
 		card.add_child(bar)
 		var txt := "%d / 10" % n
-		var star := TextureRect.new()   # palier : l'étoile de l'Influence, comme dans le journal
+		var star := TextureRect.new()   # tier: the Influence star, as in the journal
 		star.texture = Icons.tex("influence_fill", 16, Icons.res_col("palier"))
 		star.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		if not rivals.is_empty():
@@ -61,10 +61,10 @@ func fill() -> void:
 		var rival_row := HBoxContainer.new()
 		rival_row.add_theme_constant_override("separation", UITheme.SP_1)
 		card.add_child(rival_row)
-		star.size_flags_vertical = Control.SIZE_SHRINK_BEGIN   # en face de la première ligne
+		star.size_flags_vertical = Control.SIZE_SHRINK_BEGIN   # level with the first line
 		rival_row.add_child(star)
 		var pl := Widgets.label(txt, "MutedLabel", Widgets.color_if(lead and rivals[0][0] >= 4, UITheme.DANGER))
-		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # sans largeur, le texte se coupait lettre par lettre
+		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # without a width, the text broke letter by letter
 		pl.custom_minimum_size.x = 120
 		rival_row.add_child(main._hintify(pl, "palier"))
 		if not main._my_turn():

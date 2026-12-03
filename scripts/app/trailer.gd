@@ -1,28 +1,28 @@
 class_name Trailer
 extends Node
-## Vidéos de présentation, enregistrées par le Movie Maker de Godot (images à pas fixe :
-## le rendu ne dépend pas de la vitesse de la machine) :
+## Presentation videos, recorded by Godot's Movie Maker (fixed-step frames:
+## the rendering does not depend on the machine's speed):
 ##   godot --path . --write-movie build/video/rec-bande.avi --fixed-fps 30 -- --trailer=bande
 ##   godot --path . --write-movie build/video/rec-demo.avi --fixed-fps 30 -- --trailer=demo
-## « bande » : bande-annonce (plans courts, carte sans interface, quelques plans de l'interface) ;
-## « demo » : présentation légendée d'un tour de jeu. Musique et montage final :
-## tools/trailer/make_videos.sh. Affichage seulement : pilote main.gd comme --shot ;
-## rien n'est lu ni écrit dans user://.
+## « bande »: trailer (short shots, map without interface, a few shots of the interface);
+## « demo »: captioned presentation of a game turn. Music and final editing:
+## tools/trailer/make_videos.sh. Display only: drives main.gd like --shot;
+## nothing is read or written in user://.
 ##
-## Les maisons jouent par l'IA, qui tire ses hasards de game.rng : un tour peut être joué
-## hors champ, repris (état et rng remis), puis rejoué devant la caméra déjà en place.
+## The houses are played by the AI, which draws its randomness from game.rng: a turn can be played
+## off screen, resumed (state and rng restored), then replayed in front of the camera already in place.
 const SEED := 4242
 const HOUSE := "ceste"
 
-var m: Main   # écran principal piloté
+var m: Main   # main screen being driven
 var layer: CanvasLayer
-var snap: TextureRect      # image figée du plan précédent (fondu enchaîné)
+var snap: TextureRect      # frozen image of the previous shot (cross-fade)
 var veil: ColorRect
 var card_box: Control
 var title_lbl: Label
 var sub_lbl: Label
 var small_lbl: Label
-var lt_box: VBoxContainer  # légende du bas
+var lt_box: VBoxContainer  # bottom caption
 var lt_lbl: Label
 var _lt_tw: Tween
 var _drift_tw: Tween
@@ -44,7 +44,7 @@ func run(kind: String) -> void:
 	m.settings.confirm_end = false
 	m.settings.follow_sel = true
 	m.settings.toast = 4.0
-	m._set_cfg("scale_mode", "fit")   # canevas 1600×900 agrandi à la taille de la vidéo
+	m._set_cfg("scale_mode", "fit")   # 1600×900 canvas enlarged to the size of the video
 	_build_overlay()
 	await _frames(2)
 	if kind == "demo":
@@ -55,10 +55,10 @@ func run(kind: String) -> void:
 	get_tree().quit()
 
 
-# --- Bande-annonce ------------------------------------------------------------
+# --- Trailer ------------------------------------------------------------------
 
 func _bande() -> void:
-	veil.color.a = 1.0   # la mise en place reste cachée ; coupée au montage (TRIM)
+	veil.color.a = 1.0   # the setup stays hidden; cut at the editing stage (TRIM)
 	m.setup.pick_house = HOUSE
 	m.setup.pick_heroes = {"str": true, "cha": true}
 	m.setup.house_btns[HOUSE].button_pressed = true
@@ -66,28 +66,28 @@ func _bande() -> void:
 	m.ai_fast = true
 	m._start_game()
 	await _until(func(): return m.game != null and m.game.is_human_turn() and not m.ai_running)
-	m.game.humans[m.acting_house] = false   # toutes les maisons jouées par l'ordinateur
+	m.game.humans[m.acting_house] = false   # all the houses played by the computer
 	_fast_turns(4)
 	_ui(false)
 	await _frames(2)
 	print("TRIM %.3f" % _now())
 	veil.color.a = 0.0
 
-	# 1 · ouverture : une bataille, en gros plan, sans interface
+	# 1 · opening: a battle, in close-up, without interface
 	await _film(["battle"], 2.8, 3.4, "Le trône d'Almyr est vacant.")
-	# 2 · une marche, une conquête
+	# 2 · a march, a conquest
 	await _film(["conquest"], 2.3, 3.0, "Cinq maisons le réclament.")
 	await _film(["battle", "conquest"], 2.6, 2.4)
-	# 3 · l'interface : ordres et portée d'un déplacement
+	# 3 · the interface: orders and range of a move
 	_fast_turns(1)
 	_to_me()
 	_cut()
 	_ui(true)
 	await _move_preview(3.4, "Recrutez. Marchez. Conquérez.")
-	# 4 · bataille : choix des compagnies
+	# 4 · battle: choice of the companies
 	_cut()
 	await _battle_pick(3.0, "Une bataille, un D10.")
-	# 5 · la carte entière, qui dérive
+	# 5 · the whole map, drifting
 	_fast_turns(3)
 	_cut()
 	_ui(false)
@@ -95,7 +95,7 @@ func _bande() -> void:
 	_drift(1.12, Vector2(-60, 20), 4.2)
 	_lower("Douze capitales à prendre.", 3.4)
 	await _wait(4.0)
-	# 6 · héros, Influence
+	# 6 · heroes, Influence
 	_cut()
 	_ui(true)
 	m._show_hero(_my_hero())
@@ -107,19 +107,19 @@ func _bande() -> void:
 	await _wait(3.0)
 	m._close_pop()
 	m._cancel_mode()
-	# 7 · montée : plans courts, coupés net
+	# 7 · build-up: short shots, cut sharp
 	_fast_turns(3)
 	_ui(false)
 	for z in [3.0, 2.2, 2.7, 3.3]:
 		await _film(["battle", "conquest"], z, 1.5, "", false)
-	# 8 · statistiques
+	# 8 · statistics
 	_cut()
 	_ui(true)
 	m._open_pop("stats")
 	_lower("Seul contre l'ordinateur, ou en ligne.", 2.4)
 	await _wait(2.8)
 	m._close_pop()
-	# 9 · apogée : une dernière conquête, puis la victoire
+	# 9 · climax: one last conquest, then the victory
 	_ui(false)
 	await _film(["conquest"], 3.2, 2.0, "", false)
 	_cut()
@@ -128,7 +128,7 @@ func _bande() -> void:
 	m.game._win(m.acting_house, "%s monte sur le trône d'Almyr." % m.game.fname(m.acting_house))
 	m._refresh()
 	await _wait(3.2)
-	# 10 · titre, court, sur la carte
+	# 10 · title, short, on the map
 	_cut(0.5)
 	m._close_pop()
 	_ui(false)
@@ -140,7 +140,7 @@ func _bande() -> void:
 	print("FIN %.3f" % _now())
 
 
-# --- Présentation -------------------------------------------------------------
+# --- Presentation -------------------------------------------------------------
 
 func _demo() -> void:
 	m.settings.ai_pause = 0.6
@@ -158,7 +158,7 @@ func _demo() -> void:
 	await _wait(0.8)
 	m.hero_cbs["cha"].button_pressed = true
 	await _wait(1.8)
-	# dés de l'ordre du tour
+	# dice for the turn order
 	_cut()
 	m.dice_test = true
 	m.settings.dice = "auto"
@@ -174,7 +174,7 @@ func _demo() -> void:
 	m.popup_dlg.hide()
 	m.game.popups.clear()
 	m._refresh()
-	# la carte, sans interface
+	# the map, without interface
 	_cut()
 	_ui(false)
 	_chapter("La carte d'Almyr")
@@ -188,7 +188,7 @@ func _demo() -> void:
 	_drift(1.05, Vector2(-20, 0), 3.5)
 	_lower("Vos compagnies et vos héros, dans votre capitale.", 3.2)
 	await _wait(3.5)
-	# l'interface
+	# the interface
 	_cut()
 	_ui(true)
 	_chapter("Votre tour")
@@ -239,7 +239,7 @@ func _demo() -> void:
 	m._close_pop()
 	m._cancel_mode()
 	m.sel_units.clear()
-	# fin du tour : les autres maisons jouent, la caméra les suit
+	# end of the turn: the other houses play, the camera follows them
 	_cut()
 	_ui(false)
 	_chapter("Les autres maisons jouent")
@@ -248,7 +248,7 @@ func _demo() -> void:
 	_sync()
 	for i in 4:
 		await _film(["battle", "conquest", "move"], [2.2, 2.6, 2.0, 2.8][i], 2.4, "", false, 6)
-	# plus tard
+	# later
 	_fast_turns(6)
 	_cut()
 	_ui(true)
@@ -284,10 +284,10 @@ func _demo() -> void:
 	print("FIN %.3f" % _now())
 
 
-# --- Plans --------------------------------------------------------------------
+# --- Shots --------------------------------------------------------------------
 
-## Cherche (hors champ) le prochain tour de maison où se passe l'un de `kinds`, coupe
-## sur la province, puis le rejoue à l'écran.
+## Looks (off screen) for the next house turn where one of `kinds` happens, cuts
+## to the province, then replays it on screen.
 func _film(kinds: Array, z: float, hold: float, label := "", soft := true, limit := 80) -> void:
 	var p := _next(kinds, limit)
 	if p < 0:
@@ -306,7 +306,7 @@ func _film_at(p: int, z: float, hold: float) -> void:
 	await _wait(hold - 0.45)
 
 
-## Joue la maison courante à l'écran (marches, éclats, secousses de main.gd).
+## Plays the current house on screen (marches, bursts, shakes of main.gd).
 func _play_house() -> void:
 	var game = m.game
 	var pid: String = game.cur_pid()
@@ -321,8 +321,8 @@ func _play_house() -> void:
 	m._refresh()
 
 
-## Joue hors champ jusqu'au tour de maison où l'un de `kinds` arrive ; remet l'état au
-## début de ce tour (rng compris) et rend la province, ou -1.
+## Plays off screen up to the house turn where one of `kinds` arrives; restores the state to the
+## start of that turn (rng included) and returns the province, or -1.
 func _next(kinds: Array, limit := 80) -> int:
 	var game = m.game
 	for i in limit:
@@ -348,7 +348,7 @@ func _next(kinds: Array, limit := 80) -> int:
 	return -1
 
 
-## Hors champ, jusqu'au tour de votre maison (ses ordres deviennent possibles).
+## Off screen, up to the turn of your house (its orders become possible).
 func _to_me() -> void:
 	var game = m.game
 	var guard := 0
@@ -359,7 +359,7 @@ func _to_me() -> void:
 	_sync()
 
 
-## Tours de table joués hors champ.
+## Rounds of the table played off screen.
 func _fast_turns(n: int) -> void:
 	var game = m.game
 	var stop: int = game.turn + n
@@ -371,7 +371,7 @@ func _fast_turns(n: int) -> void:
 	_sync()
 
 
-## L'affichage remis à l'état présent sans rien rejouer (ni marche ni éclat).
+## The display put back to the present state without replaying anything (no march or burst).
 func _sync() -> void:
 	m.game.popups.clear()
 	m.popup_dlg.hide()
@@ -382,8 +382,8 @@ func _sync() -> void:
 	m._refresh()
 
 
-## Aperçu d'un déplacement depuis une province à moi : portée et chemin ; rend une
-## province libre atteignable (ou -1), le mode déplacement laissé ouvert.
+## Preview of a move from a province of mine: range and path; returns a
+## free reachable province (or -1), the move mode left open.
 func _move_preview(hold: float, label: String) -> int:
 	var game = m.game
 	var from := -1
@@ -416,8 +416,8 @@ func _move_preview(hold: float, label: String) -> int:
 	return -1
 
 
-## Fenêtre de bataille (choix des compagnies) sur une province à moi, contre une
-## compagnie d'essai retirée ensuite.
+## Battle window (choice of the companies) on a province of mine, against a
+## trial company removed afterwards.
 func _battle_pick(hold: float, label: String) -> void:
 	var game = m.game
 	var bp := -1
@@ -452,9 +452,9 @@ func _my_hero() -> int:
 	return -1
 
 
-# --- Caméra -------------------------------------------------------------------
+# --- Camera -------------------------------------------------------------------
 
-## Interface du jeu montrée ou masquée (la carte seule reste).
+## Game interface shown or hidden (only the map remains).
 func _ui(on: bool) -> void:
 	_ui_on = on
 	for c in m.get_children():
@@ -482,7 +482,7 @@ func _at_point(c: Vector2, z: float) -> void:
 	map._layout()
 
 
-## Lente dérive de la caméra pendant un plan (zoom × dz, centre + dc).
+## Slow drift of the camera during a shot (zoom × dz, centre + dc).
 func _drift(dz: float, dc: Vector2, dur: float) -> void:
 	var map = m.map
 	if _drift_tw:
@@ -496,7 +496,7 @@ func _drift(dz: float, dc: Vector2, dur: float) -> void:
 		map._layout(), 0.0, 1.0, dur)
 
 
-## Coupe : dur = 0, coupe franche ; sinon fondu enchaîné depuis l'image présente.
+## Cut: hard = 0, a straight cut; otherwise a cross-fade from the present image.
 func _cut(dur := 0.0) -> void:
 	if dur <= 0.0:
 		return
@@ -509,7 +509,7 @@ func _cut(dur := 0.0) -> void:
 	tw.tween_callback(func(): snap.visible = false)
 
 
-# --- Textes ---------------------------------------------------------------------
+# --- Texts ---------------------------------------------------------------------
 
 func _build_overlay() -> void:
 	layer = CanvasLayer.new()
@@ -532,7 +532,7 @@ func _build_overlay() -> void:
 	veil.color = Color(0.02, 0.02, 0.035, 0.0)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	root.add_child(veil)
-	# titre de fin
+	# end title
 	card_box = Control.new()
 	card_box.set_anchors_preset(Control.PRESET_FULL_RECT)
 	card_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -556,7 +556,7 @@ func _build_overlay() -> void:
 	for l in [title_lbl, sub_lbl, small_lbl]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		v.add_child(l)
-	# légende du bas : texte sur un filet d'or, sans cadre
+	# bottom caption: text on a gold rule, no frame
 	lt_box = VBoxContainer.new()
 	lt_box.add_theme_constant_override("separation", 4)
 	lt_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -573,7 +573,7 @@ func _build_overlay() -> void:
 func _text(font: Font, fs: int, col: Color, outline: int) -> Label:
 	var l := Label.new()
 	if font:
-		# chiffres alignés : en chiffres elzéviriens, « D10 » se lit « Dio »
+		# aligned digits: in old-style figures, « D10 » reads as « Dio »
 		var fv := FontVariation.new()
 		fv.base_font = font
 		fv.opentype_features = {TextServerManager.get_primary_interface().name_to_tag("lnum"): 1}
@@ -588,7 +588,7 @@ func _text(font: Font, fs: int, col: Color, outline: int) -> Label:
 	return l
 
 
-## Légende courte en bas à gauche : glisse, reste `hold` s, s'efface.
+## Short caption at the bottom left: slides in, stays `hold` s, fades out.
 func _lower(text: String, hold: float) -> void:
 	if _lt_tw:
 		_lt_tw.kill()
@@ -606,7 +606,7 @@ func _lower(text: String, hold: float) -> void:
 	_lt_tw.chain().tween_property(lt_box, "modulate:a", 0.0, 0.3)
 
 
-## Nom de la partie montrée, petit, en haut à gauche, le temps d'une séquence.
+## Name of the game shown, small, at the top left, for the length of a sequence.
 func _chapter(text: String) -> void:
 	print("trailer %6.1f s · %s" % [_now(), text])
 
@@ -642,6 +642,6 @@ func _until(cond: Callable, limit := 60.0) -> void:
 		push_warning("trailer : attente trop longue")
 
 
-## Temps de la vidéo (Movie Maker : 30 images par seconde fixes).
+## Video time (Movie Maker: a fixed 30 frames per second).
 func _now() -> float:
 	return Engine.get_frames_drawn() / 30.0

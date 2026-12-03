@@ -1,9 +1,9 @@
 class_name GameInfoWindow
 extends RefCounted
-## Fenêtre centrale « Partie » : sauvegarde, joueurs et maisons, tableau des maisons,
-## rappel des commandes.
+## « Partie » centre window: save, players and houses, table of the houses,
+## reminder of the commands.
 
-## L'écran principal.
+## The main screen.
 var main: Main
 var box: VBoxContainer
 
@@ -60,4 +60,4 @@ func fill() -> void:
 	box.add_child(Widgets.label("Molette ou %s / %s : zoom · glisser : déplacer la carte · %s : défiler · %s : votre capitale · %s ou double-clic dans le vide : vue d'ensemble · %s : province choisie · %s : compagnies qui peuvent encore marcher (pastille verte) · %s / %s : votre province suivante / précédente (%s / %s : toutes les provinces) · %s : annuler la dernière action (seul) · %s : Influence · %s : Partie · %s : Statistiques · %s : journal · %s : masquer les panneaux · Tab : bouton suivant · Échap / clic droit : fermer, annuler · %s : fin du tour. Tout se change dans les Paramètres." % [Keybinds.first_label("zoom_in"), Keybinds.first_label("zoom_out"), " ".join(["pan_up", "pan_left", "pan_down", "pan_right"].map(func(i): return Keybinds.first_label(i))), Keybinds.first_label("home"), Keybinds.first_label("view_all"), Keybinds.first_label("recenter"), Keybinds.first_label("next_ready"), Keybinds.first_label("next_prov"), Keybinds.first_label("prev_prov"), Keybinds.first_label("next_prov_all"), Keybinds.first_label("prev_prov_all"), Keybinds.first_label("undo"), Keybinds.first_label("p_inf"), Keybinds.first_label("p_info"), Keybinds.first_label("p_stats"), Keybinds.first_label("p_journal"), Keybinds.first_label("hide"), Keybinds.first_label("end_turn")], "MutedLabel"))
 
 
-# --- Tours : fin du tour, ordinateur, notifications ----------------------------------------
+# --- Turns: end of turn, computer, notifications ----------------------------------------

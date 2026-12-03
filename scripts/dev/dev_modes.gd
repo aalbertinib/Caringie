@@ -1,12 +1,12 @@
 class_name DevModes
 extends RefCounted
-## Modes d'essai et de capture lancés en ligne de commande (godot -- --x) : captures
-## (--shot, --shot-sizes, --shot-panels, --shot-catalog), parties d'ordinateurs
-## (--autotest), tutoriel (--tutotest), mise à jour (--updatetest), réseau sans écran
-## (--nettest-*). Rien ici ne sert au joueur : ces modes pilotent l'écran principal
-## (`main`) de l'extérieur, comme le ferait un joueur, et impriment ce qu'ils voient.
+## Trial and screenshot modes launched from the command line (godot -- --x): screenshots
+## (--shot, --shot-sizes, --shot-panels, --shot-catalog), computer-only games
+## (--autotest), tutorial (--tutotest), update (--updatetest), headless network
+## (--nettest-*). Nothing here serves the player: these modes drive the main screen
+## (`main`) from outside, as a player would, and print what they see.
 
-## L'écran principal piloté.
+## The main screen being driven.
 var main: Main
 
 
@@ -14,13 +14,13 @@ func _init(m: Main) -> void:
 	main = m
 
 
-## Capture d'écran de contrôle (godot -- --shot) : une partie jouée quelques tours.
+## Control screenshot (godot -- --shot): a game played a few turns.
 func shot() -> void:
 	main.layout_io = false
 	var dir := OS.get_user_data_dir()
 	await main.get_tree().process_frame
 	await main.get_tree().process_frame
-	# contrôle : une couleur choisie puis un changement de maison ne laisse qu'un jeu enfoncé
+	# check: a colour chosen then a change of house leaves a single pressed set
 	main.setup.set_btns["red"].button_pressed = true
 	main.setup.house_btns["contus"].button_pressed = true
 	print("setup: jeux enfoncés ", main.setup.set_btns.keys().filter(func(k): return main.setup.set_btns[k].button_pressed))
@@ -31,7 +31,7 @@ func shot() -> void:
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_setup.png")
 	main.rules_win.panel.visible = false
-	# fenêtre des sauvegardes, avec des lignes d'essai (aucun fichier touché) : deux cochées
+	# saved games window, with trial rows (no file touched): two ticked
 	var demo := []
 	for i in 7:
 		var pid: String = GameData.PLAYERS[i % GameData.PLAYERS.size()]
@@ -43,7 +43,7 @@ func shot() -> void:
 	demo[6].title = "Fichier illisible · demo6.save"
 	demo[6].erase("details")
 	main.saves_menu.open(demo)
-	main.saves_menu._expanded["demo1.save"] = true   # détails dépliés sur une ligne
+	main.saves_menu._expanded["demo1.save"] = true   # details unfolded on a row
 	main.saves_menu._fill(false)
 	main.saves_menu._click("demo1.save", false)
 	main.saves_menu._click("demo3.save", true)
@@ -57,8 +57,8 @@ func shot() -> void:
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true
 	await main._start_game()
-	# table des dés (lancers d'essai, avec une égalité) : en cours, égalité, résultat
-	# les faces n'arrivent qu'au clic de votre dé, comme Game.order_roll les tirerait
+	# dice table (trial rolls, with a tie): in progress, tie, result
+	# the faces only arrive when your die is clicked, as Game.order_roll would draw them
 	var rival: String = GameData.PLAYERS.filter(func(p): return p != main.acting_house)[0]
 	var first_rolls := {}
 	for p in GameData.PLAYERS:
@@ -75,12 +75,12 @@ func shot() -> void:
 	dsrc.rounds.append({"group": [main.acting_house, rival], "rolls": {rival: 5}})
 	await _wait_s(2.2)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_tie.png")
-	var rival_waited: bool = main.dice_table._waiting   # le rival a relancé, votre dé attend encore votre clic
+	var rival_waited: bool = main.dice_table._waiting   # the rival rerolled, your die still waits for your click
 	var rest: Array = GameData.PLAYERS.filter(func(p): return p != main.acting_house and p != rival)
 	for k in 600:
 		if main.dice_table._done:
 			break
-		if main.dice_table._waiting:   # égalité : votre dé relance aussi
+		if main.dice_table._waiting:   # tie: your die rerolls too
 			main.dice_table._throw_mine()
 			dsrc.rounds[1].rolls[main.acting_house] = 2
 			dsrc.wait = false
@@ -107,7 +107,7 @@ func shot() -> void:
 	main.map._zoom_at(main.map.size / 2.0, 1.8)
 	main.map.center = main.game.provinces[main.sel_prov].pos
 	main.map._layout()
-	# aperçu d'un déplacement : portée, teintes et chemin vers une province
+	# preview of a move: range, tints and path to a province
 	for u in main.game.units_in(main.sel_prov):
 		if main.game.ctrl(u.fac) == main.acting_house and main.sel_units.size() < 3:
 			main.sel_units[u.id] = true
@@ -122,7 +122,7 @@ func shot() -> void:
 		main.map.queue_redraw()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game.png")
-	# annuler : le déplacement montré, puis Ctrl+Z rend les positions et l'Action
+	# undo: the move shown, then Ctrl+Z restores the positions and the Action
 	main._cancel_mode()
 	var ids0: Array = []
 	for u in main.game.units:
@@ -143,7 +143,7 @@ func shot() -> void:
 	main._undo()
 	print("annuler : déplacé %s (%s) ; après Ctrl+Z Actions %d (avant %d), positions %s (avant %s), pile %d" % [moved, mid, main.game.players[main.acting_house].acts, acts0, ids0.map(func(id): return main.game.unit(id).prov), pos0, main.undo_stack.size()])
 	main._cancel_mode()
-	# journal : la première bataille, choisie comme d'un clic ; fiche d'un héros non activé
+	# journal: the first battle, chosen as by a click; sheet of a hero not activated
 	for i in main.journal_panel.shown.size():
 		if main.journal_panel.shown[i].k == "battle":
 			main.journal_panel._on_meta(str(i))
@@ -156,7 +156,7 @@ func shot() -> void:
 	main._show_hero(hid)
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_hero.png")
-	# objectifs sur la carte : une quête de province ouverte là où est le héros, l'Éther à côté
+	# objectives on the map: a province quest open where the hero is, the Ether next to it
 	var qp: int = main.game.hero(hid).prov
 	if main.game.provinces[qp].capital:
 		qp = main.game._quest_pool()[0]
@@ -172,17 +172,17 @@ func shot() -> void:
 	print("objectif : survol de %s :\n%s" % [main.game.provinces[qp].name, main.map.tooltip_text])
 	main._on_map_hover(ep)
 	print("objectif : survol de %s :\n%s" % [main.game.provinces[ep].name, main.map.tooltip_text])
-	await main.get_tree().create_timer(0.6).timeout   # le cercle a tourné, le médaillon flotte
+	await main.get_tree().create_timer(0.6).timeout   # the circle has turned, the medallion floats
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_quest.png")
 	main.game.quests = quests0
 	main.game.ether_prov = ether0
 	main.map.tooltip_text = ""
 	main.map.queue_redraw()
-	# auto-activation : un déplacement du héros doit l'activer et lui laisser 1 action
+	# auto-activation: a hero move must activate it and leave it 1 action
 	var before: int = main.game.players[main.acting_house].activ
 	var dest: int = main.game.hero_reach(main.game.hero(hid)).keys()[0]
 	print("héros : avant activ=%d actif=%d ; déplacement %s ; après activ=%d actif=%d hap=%d" % [before, main.game.active_hero, main.game.hero_move(main.acting_house, hid, dest), main.game.players[main.acting_house].activ, main.game.active_hero, main.game.hap])
-	# panneaux : journal replié, sélection agrandie, barre des héros fermée
+	# panels: journal folded, selection enlarged, hero bar closed
 	main.journal_panel.panel.set_collapsed(true)
 	main.sel_card.panel.psize = Vector2(560, 520)
 	main.sel_card.panel.place()
@@ -193,7 +193,7 @@ func shot() -> void:
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panels.png")
 	main.journal_panel.panel.set_collapsed(false)
 	main._set_panel("heroes", true)
-	# déplacement : le journal glissé par sa barre de titre vers le bas, au centre
+	# move: the journal dragged by its title bar down to the centre
 	var from: Vector2 = main.journal_panel.panel.title_lbl.get_global_rect().get_center()
 	var to := Vector2(800, 600)
 	for e in [[true, from], [null, from.lerp(to, 0.5)], [null, to], [false, to]]:
@@ -207,11 +207,11 @@ func shot() -> void:
 			ev.pressed = e[0]
 		ev.position = e[1]
 		ev.global_position = e[1]
-		Input.warp_mouse(e[1])   # le vrai pointeur, s'il est sur la fenêtre, ne doit pas tirer ailleurs
+		Input.warp_mouse(e[1])   # the real pointer, if it is over the window, must not draw elsewhere
 		main.get_viewport().push_input(ev, true)
 		await main.get_tree().process_frame
 	print("journal déplacé : %s (attendu près de %s) ; état %s" % [main.journal_panel.panel.get_global_rect().get_center().round(), to, main.journal_panel.panel.save_state()])
-	# beaucoup de héros : la grille passe à la ligne et défile
+	# many heroes: the grid wraps and scrolls
 	for i in 7:
 		main.game._spawn_hero("Héros d'essai %d" % (i + 1), ["dip", "str", "cha"][i % 3], main.acting_house, main._my_capital())
 	main._refresh()
@@ -225,7 +225,7 @@ func shot() -> void:
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_keys.png")
 	main._open_pop("settings")
 	await _frames(3)
-	# rendu du texte vectoriel et mise à l'échelle « pixels de l'écran », puis retour
+	# vector text rendering and « screen pixels » scaling, then back
 	main._set_cfg("text", "msdf")
 	main._set_cfg("scale_mode", "native")
 	await _frames(4)
@@ -237,30 +237,30 @@ func shot() -> void:
 	main.journal_panel.panel.reset()
 	for k in ["inf", "info"]:
 		main._open_pop(k)
-		await _wait_s(0.5)   # après l'apparition en fondu
+		await _wait_s(0.5)   # after the fade-in
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_%s.png" % k)
 	main.rules_win.open()
 	main.rules_win.search.text = "ravitaill"
 	main.rules_win.fill()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_search.png")
-	main.rules_win.section_btns[2].pressed.emit()   # une section choisie pendant la recherche : le texte et le surlignage restent
+	main.rules_win.section_btns[2].pressed.emit()   # a section chosen during the search: the text and the highlighting stay
 	print("règles : section %d choisie, recherche « %s », surlignage %s" % [main.rules_win.selected, main.rules_win.search.text, main.rules_win.view.text.contains("[bgcolor=")])
 	main._close_pop()
-	# clic sur un terme (comme _hintify) : la section, son passage marqué ▶ et pulsant
+	# click on a term (as _hintify): the section, its passage marked ▶ and pulsing
 	main.rules_win.open(main._tip_sec("palier"), main._tip_name("palier"))
 	await _frames(4)
 	print("règles : terme « %s » marqué %s" % [main.rules_win.focus_term, main.rules_win.view.text.contains("[pulse")])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_focus.png")
 	main._close_pop()
-	# bataille : choix des compagnies engagées (une province à moi, 2 compagnies au moins, un ennemi)
+	# battle: choice of the engaged companies (a province of mine, at least 2 companies, an enemy)
 	var bp := -1
 	for pr in main.game.provinces:
 		if main.game.units_in(pr.id).filter(func(u): return main.game.ctrl(u.fac) == main.acting_house).size() >= 2:
 			bp = pr.id
 			break
 	var tmp_own := {}
-	if bp < 0:   # pas de province à 2 compagnies : une d'essai de plus à côté d'une des miennes
+	if bp < 0:   # no province with 2 companies: one more trial one next to one of mine
 		for u in main.game.units:
 			if main.game.ctrl(u.fac) == main.acting_house:
 				bp = u.prov
@@ -272,7 +272,7 @@ func shot() -> void:
 			if f != main.acting_house:
 				foe = f
 				break
-		var tmp: Dictionary = main.game._spawn("garde", foe, bp)   # compagnie d'essai, retirée après la capture
+		var tmp: Dictionary = main.game._spawn("garde", foe, bp)   # trial company, removed after the screenshot
 		main._select_prov(bp, false)
 		main._attack(foe)
 		await _frames(4)
@@ -286,7 +286,7 @@ func shot() -> void:
 		main._refresh()
 	else:
 		print("bataille : aucune province avec 2 compagnies, capture sautée")
-	# tutoriel : chaque étape s'affiche, son élément est trouvé ; menu Échap ; bandeau bref
+	# tutorial: each step is displayed, its element is found; Escape menu; short banner
 	main._start_tutorial()
 	var found := []
 	for i in main.tutorial.steps.size():
@@ -301,7 +301,7 @@ func shot() -> void:
 	print("tutoriel : %d étapes · %s" % [main.tutorial.steps.size(), " ".join(found)])
 	main.tutorial.stop(false)
 	main._open_menu()
-	await main.get_tree().create_timer(0.5).timeout   # animations d'ouverture finies
+	await main.get_tree().create_timer(0.5).timeout   # opening animations finished
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_menu.png")
 	main.menu.close()
 	main._snack("Lien d'invitation copié : envoyez-le aux autres joueurs.", "copy")
@@ -313,7 +313,7 @@ func shot() -> void:
 	main._on_turn_btn()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toast.png")
-	# fin de partie forcée : l'écran de résultats remplace la fenêtre
+	# forced end of game: the results screen replaces the window
 	main.end_dlg.hide()
 	main.game._win(main.acting_house, "Victoire d'essai (--shot).")
 	main._refresh()
@@ -324,8 +324,8 @@ func shot() -> void:
 	main.get_tree().quit()
 
 
-## Contrôle des tailles de fenêtre (godot -- --shot-sizes) : canevas obtenu, place
-## de la barre du bas et des panneaux, captures shot_size_*.png.
+## Check of the window sizes (godot -- --shot-sizes): canvas obtained, room
+## of the bottom bar and of the panels, screenshots shot_size_*.png.
 func shot_sizes() -> void:
 	main.layout_io = false
 	var dir := OS.get_user_data_dir()
@@ -362,7 +362,7 @@ func shot_sizes() -> void:
 				bad.append("Fin du tour sur la Sélection (%s · %s)" % [main.sel_card.panel.get_global_rect(), main.turn_btn.get_global_rect()])
 			print("partie ×%.2f (effectif ×%.2f), fenêtre %s : canevas %s · barre du bas %s · %s" % [f, w.content_scale_factor, w.size, main.get_viewport_rect().size.round(), dock.size.round(), ", ".join(bad) if not bad.is_empty() else "rien ne déborde"])
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_size_game_%d_%dx%d.png" % [int(f * 100), sz.x, sz.y])
-	main.setup.build()   # mise en place au plus petit canevas : elle défile
+	main.setup.build()   # setup at the smallest canvas: it scrolls
 	w.size = Vector2i(1280, 720)
 	await _frames(5)
 	print("mise en place ×%.2f : canevas %s" % [w.content_scale_factor, main.get_viewport_rect().size.round()])
@@ -370,8 +370,8 @@ func shot_sizes() -> void:
 	main.get_tree().quit()
 
 
-## Molette simulée en `at` (5 crans de chaque sens) : la carte ne doit pas zoomer et
-## `still_open` doit rester vrai. Renvoie "ok" ou ce qui a cloché.
+## Simulated wheel at `at` (5 notches each way): the map must not zoom and
+## `still_open` must stay true. Returns "ok" or what went wrong.
 func _wheel_check(at: Vector2, still_open: Callable) -> String:
 	var z0: float = main.map.zoom
 	var c0: Vector2 = main.map.center
@@ -394,9 +394,9 @@ func _wheel_check(at: Vector2, still_open: Callable) -> String:
 	return ", ".join(bad) if not bad.is_empty() else "ok"
 
 
-## Contrôle des fenêtres (godot -- --shot-panels) : chaque panneau et chaque fenêtre
-## centrale ouverts tour à tour, à deux tailles d'interface ; signale ceux qui sortent
-## de l'écran ou dépassent la taille voulue (contenu plus grand que le panneau).
+## Check of the windows (godot -- --shot-panels): each panel and each
+## centre window opened in turn, at two interface sizes; reports those that go
+## off screen or exceed the wanted size (content larger than the panel).
 func shot_panels() -> void:
 	main.layout_io = false
 	var dir := OS.get_user_data_dir()
@@ -432,14 +432,14 @@ func shot_panels() -> void:
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_%d_%s.png" % [int(f * 100), vw[0]])
 			if main.open_center_window != "":
 				main._close_pop()
-	# Statistiques en milieu de partie : l'ordinateur joue jusqu'au tour 9, courbes remplies
+	# Statistics mid-game: the computer plays to turn 9, curves filled
 	while not main.game.over and main.game.turn < 9:
 		AI.play_turn(main.game, main.game.cur_pid())
 		main.game.end_turn()
-	main.game.popups.clear()   # messages des tours joués d'office : rien par-dessus la fenêtre
+	main.game.popups.clear()   # messages of the turns played automatically: nothing over the window
 	main._clear(main.toasts)
 	main.popup_dlg.hide()
-	# par un appui simulé : vérifie la chaîne des raccourcis (scripts/app/keybinds.gd)
+	# by a simulated press: checks the shortcut chain (scripts/app/keybinds.gd)
 	var kev := InputEventKey.new()
 	kev.keycode = KEY_G
 	kev.pressed = true
@@ -457,15 +457,15 @@ func shot_panels() -> void:
 		await _frames(4)
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_stats_t9_bas.png")
 	main._close_pop()
-	# molette sur une fenêtre : ni zoom de la carte, ni fenêtre fermée
+	# wheel on a window: neither map zoom nor window closed
 	for k in main.center_windows:
 		if k == "end" and not main.game.over:
-			continue   # fenêtre de fin : seulement une partie finie
+			continue   # end window: only a finished game
 		main._open_pop(k)
 		await _frames(4)
 		var r: Rect2 = main.center_windows[k].get_global_rect()
 		var res := []
-		for at in [r.get_center(), r.position + Vector2(r.size.x / 2.0, 20), r.end - Vector2(20, 20)]:   # corps, titre, coin
+		for at in [r.get_center(), r.position + Vector2(r.size.x / 2.0, 20), r.end - Vector2(20, 20)]:   # body, title, corner
 			res.append(await _wheel_check(at, func(): return main.open_center_window == k))
 		print("molette sur %s : %s" % [k, ", ".join(res)])
 		main._close_pop()
@@ -473,12 +473,12 @@ func shot_panels() -> void:
 		p.visible = true
 		await _frames(2)
 		print("molette sur %s : %s" % [p.key, await _wheel_check(p.get_global_rect().get_center(), func(): return p.visible)])
-	# menu « Actions possibles » par sa touche (A)
+	# « Actions possibles » menu by its key (A)
 	var aev := InputEventKey.new()
 	aev.keycode = KEY_A
 	aev.pressed = true
 	Input.parse_input_event(aev)
-	await main.get_tree().create_timer(0.5).timeout   # apparition finie
+	await main.get_tree().create_timer(0.5).timeout   # fade-in finished
 	if main.todo_menu.menu and is_instance_valid(main.todo_menu.menu):
 		var tc: Control = main.todo_menu.menu.get_child(0)
 		var issue := UITheme.fit_issue(tc, main.get_viewport_rect())
@@ -492,7 +492,7 @@ func shot_panels() -> void:
 		main.todo_menu.close()
 	else:
 		print("actions possibles : le menu ne s'est pas ouvert (tour %d, à moi : %s)" % [main.game.turn, main._my_turn()])
-	# Notifications : liste au-dessus de la cloche, sans voile (quelques messages d'essai)
+	# Notifications: list above the bell, no veil (a few trial messages)
 	for i in 6:
 		@warning_ignore("integer_division")
 		main.notif_log.push_front({"t": 1 + i / 3, "title": ["Bataille", "Influence", "Quête accomplie"][i % 3], "text": ["Ceste attaque Contus à Bassane : victoire mineure (+2 Prestige).", "Ceste gagne un palier d'Influence auprès de Lanceau (3/10, 2 R).", "Héros d'essai accomplit la quête (+3 Prestige), +1 PV."][i % 3], "kind": ["battle", "influence", "quest"][i % 3], "prov": 0})
@@ -506,7 +506,7 @@ func shot_panels() -> void:
 	main.notif_log.clear()
 	main.notif_seen = 0
 	main._notif_badge()
-	# Paramètres, liste des raccourcis
+	# Settings, list of shortcuts
 	main._set_panel("settings", true)
 	await _frames(4)
 	var ks := main.keys_win.box.get_parent().get_parent() as ScrollContainer if main.keys_win.box else null
@@ -515,7 +515,7 @@ func shot_panels() -> void:
 		await _frames(4)
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_keybinds.png")
 	main._close_pop()
-	# changement de thème en pleine partie : tout se reconstruit, Paramètres rouverts
+	# theme change mid-game: everything rebuilds, Settings reopened
 	main._set_cfg("palette", "sombre")
 	await _frames(8)
 	print("thème sombre en jeu : %s, Paramètres %s" % [UITheme.palette, "ouverts" if main.open_center_window == "settings" else "fermés"])
@@ -527,8 +527,8 @@ func shot_panels() -> void:
 	main.get_tree().quit()
 
 
-## Catalogue du système de design (godot -- --shot-catalog) : jetons de couleur, tailles
-## de texte, composants, dans les deux palettes ; shot_catalog_<palette>.png.
+## Design system catalogue (godot -- --shot-catalog): colour tokens, text sizes,
+## components, in both palettes; shot_catalog_<palette>.png.
 func shot_catalog() -> void:
 	var dir := OS.get_user_data_dir()
 	main.get_window().size = Vector2i(1600, 900)
@@ -536,7 +536,7 @@ func shot_catalog() -> void:
 		UITheme.use_palette(pal)
 		var th := UITheme.build()
 		main.get_window().theme = th
-		main.overlay_root.theme = th   # le thème de la fenêtre ne traverse pas le CanvasLayer
+		main.overlay_root.theme = th   # the window theme does not cross the CanvasLayer
 		var root := PanelContainer.new()
 		root.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG, 0, Vector4(24, 20, 24, 20)))
 		main.overlay_root.add_child(root)
@@ -624,9 +624,9 @@ func _frames(n: int) -> void:
 		await main.get_tree().process_frame
 
 
-## Essai de la mise à jour (jeu exporté : godot -- --updatetest) : cherche la dernière version
-## publiée, l'installe si elle est plus récente (comme le bouton « Mettre à jour »), le jeu
-## redémarre. Sans version plus récente, ou hors d'un jeu exporté, dit pourquoi et s'arrête.
+## Update trial (exported game: godot -- --updatetest): looks for the latest published version,
+## installs it if it is newer (like the « Mettre à jour » button), the game
+## restarts. Without a newer version, or outside an exported game, says why and stops.
 func updatetest() -> void:
 	print("updatetest : version %s, dépôt « %s », actif %s" % [Version.current(), main.updater.repo(), main.updater.enabled()])
 	await main.updater.check_latest()
@@ -645,10 +645,10 @@ func _wait_s(s: float) -> void:
 	await main.get_tree().create_timer(s).timeout
 
 
-## Essai du tutoriel (godot --headless -- --tutotest) : une partie d'apprentissage, chaque
-## étape soumise à ce qui pourrait la casser (menu Échap, fenêtres centrales, règles,
-## tout masquer, changement de thème, Précédent / Suivant), les gestes faits, Entrée sur
-## un bouton qui a le focus, puis un tour fini en plein tutoriel. Imprime les échecs.
+## Tutorial trial (godot --headless -- --tutotest): a learning game, each
+## step subjected to what could break it (Escape menu, centre windows, rules,
+## hide all, theme change, Previous / Next), the gestures made, Enter on
+## a button that has focus, then a turn ended mid-tutorial. Prints the failures.
 func tutotest() -> void:
 	main.layout_io = false
 	var bad := []
@@ -698,7 +698,7 @@ func tutotest() -> void:
 		var misfit := UITheme.fit_issue(main.tutorial._card, main.get_viewport_rect())
 		if misfit != "":
 			bad.append("%s : fiche %s" % [tag, misfit])
-		# ce qui pourrait casser l'étape : menu, fenêtres centrales, tout masquer
+		# what could break the step: menu, centre windows, hide all
 		main._open_menu()
 		await _frames(2)
 		if main.menu.get_index() < main.tutorial.get_index():
@@ -717,7 +717,7 @@ func tutotest() -> void:
 			break
 		if s.has("target") and not main.tutorial._hole.has_area():
 			bad.append("%s : élément perdu après menus / fenêtres" % tag)
-		if i == 2:   # thème changé en pleine étape
+		if i == 2:   # theme changed mid-step
 			main._set_cfg("palette", "sombre")
 			await _frames(6)
 			if not main.tutorial.running() or main.tutorial.idx != i:
@@ -725,7 +725,7 @@ func tutotest() -> void:
 				break
 			main._set_cfg("palette", "parchemin")
 			await _frames(6)
-		# le geste attendu
+		# the expected gesture
 		if s.has("wait"):
 			var hs: Array = main.game.heroes.filter(func(hh): return hh.fac == main.acting_house)
 			if s.t == "Choisir une province":
@@ -745,13 +745,13 @@ func tutotest() -> void:
 			if main.tutorial.idx != i + 1:
 				bad.append("%s : le geste fait ne fait pas avancer (étape %d)" % [tag, main.tutorial.idx + 1])
 				main.tutorial.go(i + 1)
-			# revenir sur une étape déjà faite : elle doit attendre « Suivant », pas repartir seule
+			# going back to a step already done: it must wait for « Suivant », not restart by itself
 			main.tutorial.go(i)
 			await _wait_s(1.6)
 			if main.tutorial.idx != i:
 				bad.append("%s : Précédent puis repart seule à l'étape %d" % [tag, main.tutorial.idx + 1])
 		i += 1
-	# Entrée quand un bouton d'ordre a le focus (après un clic) : pas de deuxième ordre
+	# Enter when an order button has focus (after a click): no second order
 	if main.tutorial.running():
 		main._select_prov(cap, true)
 		await _frames(3)
@@ -780,7 +780,7 @@ func tutotest() -> void:
 				print("tutotest : Entrée avec le focus sur « %s » : bouton non rejoué ; Entrée reçue par le jeu : %s" % [btn.text, main.turn_hint.visible or main.end_dlg.visible or main.game.cur_pid() != main.acting_house])
 		else:
 			bad.append("essai Entrée : aucun bouton d'ordre prenant le focus dans la Sélection")
-	# fin du tour en plein tutoriel, puis Terminer
+	# end of the turn mid-tutorial, then Finish
 	if main.tutorial.running():
 		var turn0: int = main.game.turn
 		await main._end_turn(true)
@@ -795,7 +795,7 @@ func tutotest() -> void:
 		main.tutorial.go(main.tutorial.steps.size())
 		if main.tutorial.running():
 			bad.append("Terminer ne ferme pas le tutoriel")
-	# voix entre les tours : 100 tours de maison, règles tenues, les trois entendues
+	# voices between turns: 100 house turns, rules kept, all three heard
 	var seq := []
 	for t in 100:
 		seq.append(main._voice_at(t))
@@ -821,7 +821,7 @@ func tutotest() -> void:
 	main.get_tree().quit(0 if bad.is_empty() else 1)
 
 
-# --- Test automatique (godot --headless -- --autotest) -----------------------
+# --- Automatic test (godot --headless -- --autotest) -----------------------
 
 func autotest() -> void:
 	for s in [11, 22, 33, 44, 55]:
@@ -844,14 +844,14 @@ func autotest() -> void:
 	main.get_tree().quit()
 
 
-# --- Calque permanent : sons, effets, bandeau, menu Échap, tutoriel -----------
+# --- Permanent layer: sounds, effects, banner, Escape menu, tutorial -----------
 
-## godot --headless --path . -- --nettest-host        hôte, joue Ceste
-##                          ... -- --nettest-join=ADR  client, joue Contus
-##                          ... -- --nettest-mj=ADR    client maître du jeu : retouches,
-##                                                     pause, prend Pertuisane et la joue
-##                          ... -- --nettest-resume    reprend seul la dernière sauvegarde
-## Chaque humain recrute un Dhuir à sa capitale puis termine son tour, jusqu'à la fin.
+## godot --headless --path . -- --nettest-host        host, plays Ceste
+##                          ... -- --nettest-join=ADR  client, plays Contus
+##                          ... -- --nettest-mj=ADR    game master client: tweaks,
+##                                                     pause, takes Pertuisane and plays it
+##                          ... -- --nettest-resume    resumes the last save alone
+## Each human recruits a Dhuir at their capital then ends their turn, until the end.
 func nettest(kind: String, addr: String) -> void:
 	main.layout_io = false
 	main.reconnect.file = "user://reconnect_%s.cfg" % kind
@@ -873,7 +873,7 @@ func nettest(kind: String, addr: String) -> void:
 		main.setup.pick_mj = kind == "mj"
 		main.setup.pick_house = {"host": "ceste", "join": "contus", "mj": "pertuisane", "rejoin": "contus"}[kind]
 		main.setup.pick_heroes = {"str": true, "cha": true}
-		# --nettest-port=N : un autre port, si le jeu tourne déjà sur celui par défaut
+		# --nettest-port=N: another port, if the game is already running on the default one
 		var tport := Net.PORT
 		for arg in OS.get_cmdline_user_args():
 			if arg.begins_with("--nettest-port="):
@@ -893,9 +893,9 @@ func nettest(kind: String, addr: String) -> void:
 				main.net.set_seat("bravecoeur", "idle")
 				main.net.set_lock("bravecoeur", true)
 			if kind == "host" and main.net.lobby.size() >= addr.get_slice(",", 0).to_int() and main.net.problems().is_empty():
-				await main.get_tree().create_timer(0.5).timeout  # laisse arriver la discussion
+				await main.get_tree().create_timer(0.5).timeout  # lets the chat arrive
 				print("nettest host : maisons réservées au lancement %s" % [main.net.locked.keys()])
-				if DisplayServer.get_name() != "headless":   # fenêtre : capture du salon
+				if DisplayServer.get_name() != "headless":   # window: screenshot of the lobby
 					main.get_viewport().get_texture().get_image().save_png(OS.get_user_data_dir() + "/shot_lobby.png")
 				main._start_game()
 			await main.get_tree().create_timer(0.2).timeout
@@ -932,7 +932,7 @@ func nettest(kind: String, addr: String) -> void:
 		if kind == "rejoin" and mine == 5 and not left_once:
 			left_once = true
 			print("nettest rejoin : je pars au tour %d" % main.game.turn)
-			main.net._fail("Coupure simulée (nettest).")   # comme une vraie coupure : reconnexion automatique
+			main.net._fail("Coupure simulée (nettest).")   # like a real cut: automatic reconnection
 			print("nettest rejoin : après la coupure, essais automatiques restants %d" % main.reconnect.tries_left)
 			while main.game == null and not waited.call(200.0):
 				await main.get_tree().create_timer(0.2).timeout
@@ -954,10 +954,10 @@ func nettest(kind: String, addr: String) -> void:
 	var idle: int = main.game.logs.filter(func(l): return str(l.m).contains("maison inactive")).size()
 	print("nettest %s : %d tours passés par une maison inactive, meneur %d" % [kind, idle, main.lead_peer])
 	print("nettest %s : tour %d, fini %s, %d tours joués, %d lignes MJ au journal, maisons %s, %d sauvegarde(s) · %s" % [kind, main.game.turn, main.game.over, mine, mj_logs, main.house_control, DirAccess.get_files_at(SaveStore.SAVE_DIR).size() if DirAccess.dir_exists_absolute(SaveStore.SAVE_DIR) else 0, main.game.win_reason.split("\n")[0]])
-	# même empreinte chez l'hôte et chaque client : journal et carte bien suivis (envois allégés)
+	# same fingerprint on the host and each client: journal and map well followed (lighter sends)
 	print("nettest %s : empreinte journal %s (%d entrées), carte %s" % [kind, var_to_bytes(main.game.logs).hex_encode().sha256_text().left(12), main.game.logs.size(),
 		var_to_bytes(main.game.provinces).hex_encode().sha256_text().left(12)])
 	var done: bool = main.game.over
-	await main.get_tree().create_timer(1.0).timeout  # l'hôte peut partir avant : g redevient null
+	await main.get_tree().create_timer(1.0).timeout  # the host may leave first: g becomes null again
 	main.net.leave()
 	main.get_tree().quit(0 if done else 1)

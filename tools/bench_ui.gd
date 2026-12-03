@@ -1,6 +1,6 @@
 extends SceneTree
-## Mesure du coût d'un _refresh() de main.gd et du dessin de la carte, partie en cours.
-## godot --headless --path . --script res://tools/bench_ui.gd   (ou sans --headless)
+## Measures the cost of a main.gd _refresh() and of drawing the map, game in progress.
+## godot --headless --path . --script res://tools/bench_ui.gd   (or without --headless)
 func _init() -> void:
 	_run.call_deferred()
 

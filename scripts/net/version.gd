@@ -1,16 +1,16 @@
 class_name Version
 extends RefCounted
-## Version du jeu et compatibilité en ligne.
-## Version : application/config/version (project.godot). La version publiée l'écrase avec
-## son étiquette (.github/workflows/release.yml) : l'étiquette « v1.2.3 » donne « 1.2.3 ».
-## Protocole : deux jeux ne jouent ensemble en ligne que si leurs protocoles sont égaux.
-## Sinon, le plus ancien doit se mettre à jour (jamais l'inverse : on ne redescend pas).
+## Game version and online compatibility.
+## Version: application/config/version (project.godot). The published build overrides it with
+## its tag (.github/workflows/release.yml): the tag "v1.2.3" gives "1.2.3".
+## Protocol: two games play together online only if their protocols are equal.
+## Otherwise the older one must update (never the reverse: no downgrading).
 
-## À augmenter à chaque changement cassant que l'empreinte des RPC ne voit pas : format de
-## Game.to_state ou de la sauvegarde envoyée, noms ou arguments des actions passées par
-## _c_act, contenu des fiches du salon, de la config de départ ou des messages du serveur.
-## Les RPC de net.gd (noms, arguments, modes) et la version de Godot comptent d'elles-mêmes.
-const NET_PROTOCOL := 4   # 2 : état allégé (owners, logs_add), action "resync" ; 3 : lien à plusieurs adresses, relais ; 4 : dés de l'ordre tirés au clic (action "dice" [maison], dice_wait dans l'état)
+## Bump on every breaking change the RPC fingerprint does not see: format of
+## Game.to_state or of the sent save, names or arguments of the actions passed through
+## _c_act, content of the lobby cards, of the start config or of the server messages.
+## The RPCs of net.gd (names, arguments, modes) and the Godot version count by themselves.
+const NET_PROTOCOL := 4   # 2: slimmed-down state (owners, logs_add), action "resync"; 3: multi-address link, relay; 4: turn-order dice rolled on click (action "dice" [house], dice_wait in the state)
 
 
 static func current() -> String:
@@ -18,15 +18,15 @@ static func current() -> String:
 	return v if v != "" else "0.0.0"
 
 
-## Étiquette ou numéro bien formé : 1.2.3, v1.2.3, 1.2.3-rc1.
-static var _re: RegEx   # compilée une fois (appelée à chaque poignée de main et réponse de GitHub)
+## A well-formed tag or number: 1.2.3, v1.2.3, 1.2.3-rc1.
+static var _re: RegEx   # compiled once (called on every handshake and every GitHub reply)
 static func valid(v: String) -> bool:
 	if _re == null:
 		_re = RegEx.create_from_string("^[vV]?\\d{1,9}\\.\\d{1,9}\\.\\d{1,9}(-[0-9A-Za-z.]{1,40})?(\\+[0-9A-Za-z.]{1,40})?$")
 	return v.length() <= 100 and _re.search(v.strip_edges()) != null
 
 
-## [majeur, mineur, correctif, pré-version ("" : version finale)].
+## [major, minor, patch, pre-release ("": final version)].
 static func parse(v: String) -> Array:
 	v = v.strip_edges().trim_prefix("v").trim_prefix("V")
 	var plus := v.find("+")
@@ -42,8 +42,8 @@ static func parse(v: String) -> Array:
 		n[2].to_int() if n.size() > 2 else 0, pre]
 
 
-## -1 si a est plus ancienne que b, 0 si égales, 1 si plus récente. Une pré-version
-## (1.2.0-rc1) passe avant la version finale (1.2.0).
+## -1 if a is older than b, 0 if equal, 1 if newer. A pre-release
+## (1.2.0-rc1) comes before the final version (1.2.0).
 static func compare(a: String, b: String) -> int:
 	var x := parse(a)
 	var y := parse(b)
@@ -59,8 +59,8 @@ static func compare(a: String, b: String) -> int:
 	return _compare_pre(x[3], y[3])
 
 
-## Pré-versions, comme semver : par morceaux séparés de points, les nombres comparés
-## comme nombres (rc.2 < rc.10) et avant les mots ; à égalité, la plus courte d'abord.
+## Pre-releases, like semver: dot-separated chunks, numbers compared as numbers
+## (rc.2 < rc.10) and before words; on a tie, the shorter one first.
 static func _compare_pre(a: String, b: String) -> int:
 	var pa := a.split(".")
 	var pb := b.split(".")
@@ -77,10 +77,10 @@ static func _compare_pre(a: String, b: String) -> int:
 	return signi(pa.size() - pb.size())
 
 
-## Empreinte de ce que deux jeux doivent partager pour jouer ensemble : NET_PROTOCOL,
-## la version de Godot (majeure.mineure) et la table des RPC de net.gd. Godot numérote
-## les RPC dans l'ordre de leurs noms : en ajouter, en ôter ou en changer une décale
-## toutes les autres, donc toute différence ici est cassante.
+## Fingerprint of what two games must share to play together: NET_PROTOCOL,
+## the Godot version (major.minor) and the RPC table of net.gd. Godot numbers the RPCs
+## in the order of their names: adding, removing or changing one shifts all the others,
+## so any difference here is breaking.
 static func protocol() -> String:
 	var s: Script = Net
 	var args := {}
@@ -96,9 +96,9 @@ static func protocol() -> String:
 	return "%d-%s" % [NET_PROTOCOL, "|".join(parts).sha256_text().left(12)]
 
 
-## Ce que deux jeux peuvent faire ensemble. mine, theirs : {"v": version, "p": protocole}.
-## {"ok": vrai s'ils jouent ensemble, "upgrade": "" | "me" | "them" | "both"} ;
-## "both" : même numéro mais protocoles différents (versions de développement).
+## What two games can do together. mine, theirs: {"v": version, "p": protocol}.
+## {"ok": true if they play together, "upgrade": "" | "me" | "them" | "both"};
+## "both": same number but different protocols (development versions).
 static func meet(mine: Dictionary, theirs: Dictionary) -> Dictionary:
 	if str(mine.get("p", "")) == str(theirs.get("p", "?")):
 		return {"ok": true, "upgrade": ""}

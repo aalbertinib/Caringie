@@ -1,11 +1,11 @@
 class_name InfluenceBar
 extends Control
-## Barre d'Influence d'une maison neutre (fenêtre Influence) : votre palier sur 10, les
-## seuils 3, 5 et 10, un triangle par maison rivale à son palier.
+## Influence bar of a neutral house (Influence window): your tier out of 10, the
+## thresholds 3, 5 and 10, one triangle per rival house at its tier.
 
 var n := 0
 var fill := Color.WHITE
-var rivals: Array = []   # [palier, couleur, nom]
+var rivals: Array = []   # [tier, colour, name]
 
 
 func _draw() -> void:

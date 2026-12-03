@@ -1,25 +1,25 @@
 class_name Snackbar
 extends Control
-## Bandeau bref en bas au centre (« Lien copié », raison d'un refus, partie
-## enregistrée…) : glisse vers le haut, reste quelques secondes, s'efface. Un
-## nouveau message remplace le précédent. Affichage seulement ; la souris passe au travers.
-## Sorte -> [icône, couleur du liseré].
-## (lu à chaque message : suit la palette en cours)
+## Brief banner at the bottom centre (« Lien copié », reason for a refusal, game
+## saved…): slides up, stays a few seconds, fades out. A
+## new message replaces the previous one. Display only; the mouse passes through.
+## Kind -> [icon, border colour].
+## (read at each message: follows the current palette)
 func _kinds() -> Dictionary:
 	return {"info": ["info", UITheme.MUTED], "ok": ["check", UITheme.SUCCESS], "warn": ["warn", UITheme.GOLD],
 		"error": ["warn", UITheme.DANGER], "copy": ["copy", UITheme.SUCCESS]}
 
-var bottom := 90.0       # distance au bas du canevas (au-dessus de la barre du bas)
+var bottom := 90.0       # distance from the canvas bottom (above the bottom bar)
 var anim := true
 var _pc: PanelContainer
 var _icon: TextureRect
 var _lbl: Label
 var _gen := 0
-var _tw: Tween   # apparition ou disparition en cours
+var _tw: Tween   # appearance or disappearance in progress
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # dans l'arbre : sans les marges, la taille resterait nulle
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # in the tree: without the margins, the size would stay zero
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_pc = PanelContainer.new()
 	_pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -39,13 +39,13 @@ func _ready() -> void:
 	resized.connect(_place)
 
 
-## Montre text ; kind : clé de _kinds(). Durée : selon la longueur du texte.
+## Shows text; kind: key of _kinds(). Duration: depends on the text length.
 func show_msg(text: String, kind := "info") -> void:
 	if text.strip_edges() == "":
 		return
 	_gen += 1
 	var gen := _gen
-	if _tw and _tw.is_valid():   # message précédent encore en fondu : ne pas le laisser éteindre celui-ci
+	if _tw and _tw.is_valid():   # previous message still fading: do not let it switch this one off
 		_tw.kill()
 	var kinds := _kinds()
 	var k: Array = kinds.get(kind, kinds.info)
@@ -57,7 +57,7 @@ func show_msg(text: String, kind := "info") -> void:
 	sb.shadow_color = Color(0, 0, 0, 0.45)
 	sb.shadow_size = 10
 	_pc.add_theme_stylebox_override("panel", sb)
-	# une ligne si elle tient, sinon coupé à 540 px (un Label à retour sans largeur s'écrase)
+	# one line if it fits, otherwise cut at 540 px (a wrapping Label with no width collapses)
 	_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_lbl.custom_minimum_size.x = 0
 	_pc.visible = true

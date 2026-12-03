@@ -1,32 +1,32 @@
 class_name Relay
 extends RefCounted
-## Relais en ligne. Quand la connexion directe à l'hôte échoue (box fermée, CGNAT, pare-feu),
-## l'hôte et les joueurs se connectent tous, vers l'extérieur, à un serveur relais qui fait
-## suivre les paquets d'un salon. Le relais ne décide de rien : le jeton d'invitation et la
-## version restent vérifiés par l'hôte (net.gd). Rien n'est chiffré, pas plus qu'en direct.
+## Online relay. When the direct connection to the host fails (closed router, CGNAT, firewall),
+## the host and the players all connect outbound to a relay server that forwards the packets of
+## a lobby. The relay decides nothing: the invite token and the version are still checked by
+## the host (net.gd). Nothing is encrypted, no more than with a direct connection.
 ##
-## Fil (ENet, 2 canaux : 0 fiable et ordonné, 1 non fiable) :
-##   octet 0 = 0 : contrôle, du JSON (UTF-8) ensuite ;
-##   octet 0 = 1 : données ; octets 1-4 : pair (destinataire vers le relais, source depuis
-##   le relais ; l'hôte est 1), octet 5 : canal du jeu, octet 6 : mode, puis la charge.
-## Contrôle, joueur -> relais : {"op": "host", "rp", "room"?} | {"op": "join", "rp", "room", "id"}
-##   | {"op": "kick", "id"} (hôte) ;
-## relais -> joueur : {"op": "room", "room"} | {"op": "joined", "id"} | {"op": "in", "id"}
+## Wire (ENet, 2 channels: 0 reliable and ordered, 1 unreliable):
+##   byte 0 = 0: control, JSON (UTF-8) after it;
+##   byte 0 = 1: data; bytes 1-4: peer (recipient towards the relay, source from the
+##   relay; the host is 1), byte 5: game channel, byte 6: mode, then the payload.
+## Control, player -> relay: {"op": "host", "rp", "room"?} | {"op": "join", "rp", "room", "id"}
+##   | {"op": "kick", "id"} (host);
+## relay -> player: {"op": "room", "room"} | {"op": "joined", "id"} | {"op": "in", "id"}
 ##   | {"op": "out", "id"} | {"op": "error", "why"}.
-## HostPeer et ClientPeer sont des MultiplayerPeer : SceneMultiplayer ne voit pas la différence.
+## HostPeer and ClientPeer are MultiplayerPeers: SceneMultiplayer sees no difference.
 
 const RELAY_PROTOCOL := 1
 const DEFAULT_PORT := 24681
 const KIND_CTRL := 0
 const KIND_DATA := 1
-const MAX_PACKET := 24 << 20   # un état compressé (net.gd : MAX_STATE décompressé) y tient
+const MAX_PACKET := 24 << 20   # a compressed state (net.gd: MAX_STATE uncompressed) fits in it
 const MAX_CTRL := 1024
 const ROOM_CHARS := "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
 
-## Fonctions du fil, appelées aussi par les classes internes (Relay.Wire.parse_addr…).
+## Wire functions, also called by the inner classes (Relay.Wire.parse_addr…).
 class Wire:
-	## « hôte:port », « [ipv6]:port », « hôte » ou une IPv6 nue -> [hôte, port] ; [] si invalide.
+	## "host:port", "[ipv6]:port", "host" or a bare IPv6 -> [host, port]; [] if invalid.
 	static func parse_addr(addr: String, def_port: int) -> Array:
 		addr = addr.strip_edges()
 		var h := addr
@@ -50,7 +50,7 @@ class Wire:
 		return [h, p]
 
 
-	## [hôte, port] -> texte (crochets autour d'une IPv6).
+	## [host, port] -> text (brackets around an IPv6).
 	static func join_addr(h: String, p: int) -> String:
 		return ("[%s]:%d" if h.contains(":") else "%s:%d") % [h, p]
 
@@ -89,7 +89,7 @@ class Wire:
 		return b
 
 
-	## Paquet reçu -> ["ctrl", Dictionary] | ["data", pair, canal, mode, charge] | [].
+	## Received packet -> ["ctrl", Dictionary] | ["data", peer, channel, mode, payload] | [].
 	static func read(b: PackedByteArray) -> Array:
 		if b.is_empty():
 			return []
@@ -106,7 +106,7 @@ class Wire:
 		return []
 
 
-	## Envoie selon le mode du jeu : fiable sur le canal 0, le reste sur le canal 1.
+	## Send according to the game mode: reliable on channel 0, the rest on channel 1.
 	static func send(p: ENetPacketPeer, pkt: PackedByteArray, mode: int) -> void:
 		if mode == MultiplayerPeer.TRANSFER_MODE_RELIABLE:
 			p.send(0, pkt, ENetPacketPeer.FLAG_RELIABLE)
@@ -114,7 +114,7 @@ class Wire:
 			p.send(1, pkt, ENetPacketPeer.FLAG_UNSEQUENCED if mode == MultiplayerPeer.TRANSFER_MODE_UNRELIABLE else 0)
 
 
-# --- Côté joueur : la liaison vers le relais ------------------------------------
+# --- Player side: the link to the relay ------------------------------------
 
 class Link extends RefCounted:
 	var conn: ENetConnection
@@ -132,7 +132,7 @@ class Link extends RefCounted:
 			return false
 		return true
 
-	## Événements depuis le dernier appel : ["up"], ["down"], ["ctrl", d], ["data", pair, canal, mode, charge].
+	## Events since the last call: ["up"], ["down"], ["ctrl", d], ["data", peer, channel, mode, payload].
 	func poll() -> Array:
 		var out := []
 		while conn != null:
@@ -174,14 +174,14 @@ class Link extends RefCounted:
 		peer = null
 
 
-## Joueur : parle à l'hôte (pair 1) à travers le relais.
+## Player: talks to the host (peer 1) through the relay.
 class ClientPeer extends MultiplayerPeerExtension:
 	var link := Link.new()
 	var room := ""
 	var my := 0
 	var status := MultiplayerPeer.CONNECTION_DISCONNECTED
-	var why := ""            # refus du relais ("room" : salon inconnu, "full", "version"…)
-	var inbox: Array = []    # [charge, canal, mode]
+	var why := ""            # refusal from the relay ("room": unknown lobby, "full", "version"…)
+	var inbox: Array = []    # [payload, channel, mode]
 	var t_ch := 0
 	var t_mode := MultiplayerPeer.TRANSFER_MODE_RELIABLE
 	var refuse := false
@@ -258,7 +258,7 @@ class ClientPeer extends MultiplayerPeerExtension:
 		return t_mode
 
 	func _set_target_peer(_p: int) -> void:
-		pass   # un joueur ne parle qu'à l'hôte
+		pass   # a player talks only to the host
 
 	func _is_server() -> bool:
 		return false
@@ -290,10 +290,10 @@ class ClientPeer extends MultiplayerPeerExtension:
 		inbox.clear()
 
 
-## Hôte : un serveur ENet direct (comme avant) et, en plus, une place sur le relais.
-## Les deux sortes de joueurs sont mêlées sous un seul MultiplayerPeer.
+## Host: a direct ENet server (as before) and, in addition, a seat on the relay.
+## The two kinds of players are mixed under a single MultiplayerPeer.
 class HostPeer extends MultiplayerPeerExtension:
-	signal relay_changed(room: String, why: String)   # room "" : pas (ou plus) de relais
+	signal relay_changed(room: String, why: String)   # room "": no relay (any more)
 	var direct: ENetMultiplayerPeer
 	var link: Link
 	var max_clients := 4
@@ -301,7 +301,7 @@ class HostPeer extends MultiplayerPeerExtension:
 	var relay_ids := {}
 	var room := ""
 	var want_room := ""
-	var inbox: Array = []    # [charge, pair, canal, mode]
+	var inbox: Array = []    # [payload, peer, channel, mode]
 	var target := 0
 	var t_ch := 0
 	var t_mode := MultiplayerPeer.TRANSFER_MODE_RELIABLE
@@ -407,7 +407,7 @@ class HostPeer extends MultiplayerPeerExtension:
 			if direct_ids.has(target):
 				return _direct_put(target, buf)
 			return ERR_INVALID_PARAMETER
-		# 0 : tout le monde ; -n : tout le monde sauf n
+		# 0: everyone; -n: everyone except n
 		for id in relay_ids:
 			if id != -target:
 				link.data(id, t_ch, t_mode, buf)
@@ -483,18 +483,18 @@ class HostPeer extends MultiplayerPeerExtension:
 		open = false
 
 
-# --- Le serveur relais (scripts/net/relay_server.gd le fait tourner) ----------------
+# --- The relay server (scripts/net/relay_server.gd runs it) ----------------
 
 class Server extends RefCounted:
 	const MAX_PEERS := 2048
 	const MAX_ROOMS := 512
 	const MAX_IN_ROOM := 8
-	const BYTES_BURST := 64 << 20   # par pair : octets d'affilée…
-	const BYTES_PER_S := 8 << 20    # … rechargés à ce rythme
+	const BYTES_BURST := 64 << 20   # per peer: bytes in a row…
+	const BYTES_PER_S := 8 << 20    # … refilled at this rate
 	const PKTS_BURST := 600.0
 	const PKTS_PER_S := 300.0
 	var conn: ENetConnection
-	var rooms := {}   # salon -> {"host": ENetPacketPeer, "clients": {id: ENetPacketPeer}}
+	var rooms := {}   # room -> {"host": ENetPacketPeer, "clients": {id: ENetPacketPeer}}
 	var who := {}     # ENetPacketPeer -> {"room", "id", "b", "n", "at"}
 
 	func start(port: int) -> Error:

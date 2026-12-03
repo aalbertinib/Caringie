@@ -1,15 +1,15 @@
 class_name SaveStore
 extends RefCounted
-## Parties sauvegardées : user://saves/<id>.save (zstd, store_var) écrites seul ou par
-## l'hôte à chaque nouveau tour, lues pour la fenêtre des sauvegardes (SavesMenu) et
-## le cadre de la mise en place ; reprise et suppression depuis cette fenêtre.
+## Saved games: user://saves/<id>.save (zstd, store_var) written solo or by the
+## host at each new turn, read for the saves window (SavesMenu) and the setup
+## frame; resume and delete from that window.
 
-## Dossier des sauvegardes, un fichier par partie.
+## Saves folder, one file per game.
 const SAVE_DIR := "user://saves/"
 
-## L'écran principal.
+## The main screen.
 var main: Main
-var saved_turn := -1   # dernier tour enregistré (-1 : aucun) : une sauvegarde par tour
+var saved_turn := -1   # last turn saved (-1: none): one save per turn
 
 
 func _init(m: Main) -> void:
@@ -22,7 +22,7 @@ func open_window() -> void:
 	main.sfx.play("open")
 
 
-## Lignes de la fenêtre : toutes les sauvegardes, avec ce qui empêche de les reprendre.
+## Rows of the window: all the saves, with what prevents resuming them.
 func _rows() -> Array:
 	var out := []
 	for d in list_all(true):
@@ -50,7 +50,7 @@ func _rows() -> Array:
 	return out
 
 
-## Reprendre depuis la fenêtre : en pleine partie, on la quitte d'abord (enregistrée).
+## Resume from the window: mid-game, leave it first (saved).
 func load_from_menu(d: Dictionary, how: String) -> void:
 	main.saves_menu.close()
 	if main.game == null:
@@ -67,7 +67,7 @@ func resume(d: Dictionary, how: String) -> void:
 		main._resume_solo(d)
 
 
-## Efface des sauvegardes (noms de fichier de SAVE_DIR), puis met les listes à jour.
+## Delete saves (SAVE_DIR file names), then refresh the lists.
 func delete_files(files: Array) -> void:
 	var n := 0
 	var fail := 0
@@ -91,18 +91,18 @@ func delete_files(files: Array) -> void:
 		main.setup.check()
 
 
-## Seul ou hôte : à chaque nouveau tour.
+## Solo or host: at each new turn.
 func autosave() -> void:
 	if main.net.role == "client" or main.game == null or main.game.over or main.game.turn == saved_turn or main.game_id == "":
 		return
 	var targs := OS.get_cmdline_user_args()
-	if "--shot" in targs or "--shot-sizes" in targs:   # captures d'écran : pas de sauvegarde dans la liste du joueur
+	if "--shot" in targs or "--shot-sizes" in targs:   # screenshots: no save in the player's list
 		return
 	saved_turn = main.game.turn
 	save_game()
 
 
-## Enregistre la partie ; en ligne, chaque joueur en reçoit une copie.
+## Save the game; online, each player gets a copy.
 func save_game() -> String:
 	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
 	var st: Dictionary = main.game.to_state()
@@ -123,8 +123,8 @@ func save_game() -> String:
 	return ""
 
 
-## Résumé gardé dans la sauvegarde (la fenêtre des sauvegardes le montre sans recharger
-## la partie) : par maison, Prestige, Richesses, capitales et compagnies.
+## Summary kept in the save (the saves window shows it without reloading
+## the game): per house, Prestige, Richesses, capitals and companies.
 func summary() -> Dictionary:
 	var out := {}
 	for pid in main.game.order:
@@ -133,8 +133,8 @@ func summary() -> Dictionary:
 	return out
 
 
-## Client : seule la sauvegarde de la partie en cours est acceptée ; un hôte ne peut
-## pas écraser les autres parties de ce joueur.
+## Client: only the save of the current game is accepted; a host cannot
+## overwrite the other games of this player.
 func on_save_received(file: String, data: PackedByteArray) -> void:
 	if main.net.role != "client" or main.game_id == "" or file != main.game_id + ".save":
 		return
@@ -144,7 +144,7 @@ func on_save_received(file: String, data: PackedByteArray) -> void:
 		f.store_buffer(data)
 
 
-## Décalage de l'heure locale (s) : les dates de fichier sont en UTC.
+## Local time offset (s): file dates are in UTC.
 static func utc_offset() -> int:
 	return int(Time.get_time_zone_from_system().get("bias", 0)) * 60
 
@@ -154,7 +154,7 @@ func read_file(file: String) -> Dictionary:
 	if f == null:
 		return {}
 	var d = f.get_var()
-	# tout ce que la liste et la fenêtre des sauvegardes lisent sans vérifier ; sinon « illisible »
+	# everything the list and the saves window read unchecked; otherwise "illisible"
 	if not (d is Dictionary and d.get("state") is Dictionary and d.has("id") and d.get("turn") is int
 			and d.get("ctrl") is Dictionary and d.get("at") is String and d.state.get("order") is Array):
 		return {}
@@ -164,8 +164,8 @@ func read_file(file: String) -> Dictionary:
 	return d
 
 
-## Parties pas finies, la plus récente d'abord. every : aussi les terminées, et les
-## fichiers illisibles ({file, bad, at}) pour qu'on puisse les supprimer.
+## Unfinished games, most recent first. every: also the finished ones, and the
+## unreadable files ({file, bad, at}) so that they can be deleted.
 func list_all(every := false) -> Array:
 	var out := []
 	if not DirAccess.dir_exists_absolute(SAVE_DIR):

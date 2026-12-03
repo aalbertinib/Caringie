@@ -1,11 +1,11 @@
-"""Extrait la carte de Caringie depuis tools/map_source.png.
+"""Extract the Caringie map from tools/map_source.png.
 
-Sorties :
-  assets/map/carte.png      la carte sans ses noms (les noms deviennent des Label Godot)
-  assets/map/provinces.png  carte d'index : canal R = indice de province + 1 (0 = hors province)
-  scripts/data/map_data.gd       noms, positions des étiquettes et des pions, adjacences
+Outputs:
+  assets/map/carte.png      the map without its names (the names become Godot Labels)
+  assets/map/provinces.png  index map: R channel = province index + 1 (0 = outside any province)
+  scripts/data/map_data.gd       names, label and token positions, adjacencies
 
-Lancer depuis la racine du projet :
+Run from the project root:
   uv run --no-project --with scipy --with pillow --with numpy python tools/extract_map.py
 """
 from pathlib import Path
@@ -17,7 +17,7 @@ from scipy import ndimage as ndi
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "map_source.png"
 
-# Couleur de chaque région sur la carte source -> maison (data.gd).
+# Colour of each region on the source map -> house (data.gd).
 REGION_COLS = {
     "danebois": (193, 247, 48), "pertuisane": (57, 247, 238), "hautecime": (247, 218, 48),
     "lanceau": (152, 57, 89), "ceste": (150, 147, 132), "carmes": (57, 247, 73),
@@ -27,7 +27,7 @@ REGION_COLS = {
 MOUNTAIN = (119, 86, 63)
 MARKER = (53, 21, 0)
 
-# Nom -> (maison, point approximatif du nom sur la carte source). Capitales en premier.
+# Name -> (house, approximate point of the name on the source map). Capitals first.
 NAMES = {
     "danebois": [("Bruc", 193, 312), ("Langon", 333, 300), ("Beliet", 446, 348), ("Capèle", 425, 421)],
     "pertuisane": [("Barante", 571, 437), ("Clive", 528, 284), ("Caunelat", 666, 276), ("Mansle", 585, 356)],
@@ -52,7 +52,7 @@ def main() -> None:
     h, w, _ = a.shape
     out = img.copy()
 
-    # 1. Provinces : composantes connexes de chaque couleur de région.
+    # 1. Provinces: connected components of each region colour.
     provs = []
     for fac, col in REGION_COLS.items():
         m = np.all(a == col, axis=2)
@@ -67,7 +67,7 @@ def main() -> None:
             provs.append({"name": name, "fac": fac, "col": col, "capital": i == 0, "mask": best,
                           "px": px, "py": py})
 
-    # 2. Repères de capitale (losanges) : amas de la couleur MARKER.
+    # 2. Capital markers (diamonds): clusters of the MARKER colour.
     mk = np.all(np.abs(a - MARKER) <= 12, axis=2)
     lab, n = ndi.label(mk, EIGHT)
     markers = []
@@ -81,7 +81,7 @@ def main() -> None:
         keep |= (np.abs(xx - mx) + np.abs(yy - my)) <= 11
     print(f"{len(markers)} repères de capitale")
 
-    # 3. Effacer les noms : trous de chaque province, hors montagnes et repères.
+    # 3. Erase the names: holes of each province, apart from mountains and markers.
     for p in provs:
         filled = ndi.binary_fill_holes(p["mask"])
         holes = filled & ~p["mask"]
@@ -92,11 +92,11 @@ def main() -> None:
             if np.all(a[c] == MOUNTAIN, axis=1).sum() > 20:
                 continue
             ys, xs = np.nonzero(c)
-            # une lettre se trouve autour du point du nom ; tout autre trou reste tel quel
+            # a letter lies around the name point; any other hole is left as it is
             if abs(xs.mean() - p["px"]) > 90 or abs(ys.mean() - p["py"]) > 14:
                 continue
             text |= c & ~keep
-        # le reste d'un trou mêlé à un repère (lettre collée) reste dans le repère
+        # the rest of a hole mixed with a marker (letter stuck to it) stays in the marker
         ys, xs = np.nonzero(text)
         if len(xs) == 0:
             raise SystemExit(f"{p['name']}: aucun texte trouvé")
@@ -104,7 +104,7 @@ def main() -> None:
         p["filled"] = filled
         p["text_box"] = (xs.min(), ys.min(), xs.max(), ys.max())
 
-    # 4. Carte d'index (bordures attribuées à la province la plus proche, sur 4 px).
+    # 4. Index map (borders assigned to the nearest province, within 4 px).
     idx = np.zeros((h, w), np.uint8)
     for i, p in enumerate(provs):
         idx[p["filled"]] = i + 1
@@ -112,8 +112,8 @@ def main() -> None:
     near = (idx == 0) & (dist <= 4)
     idx[near] = idx[iy[near], ix[near]]
 
-    # 5. Adjacences : provinces séparées par une simple bordure (<= 8 px).
-    #    Un contact par un seul point (coin) compte aussi.
+    # 5. Adjacencies: provinces separated by a simple border (<= 8 px).
+    #    A contact through a single point (corner) counts too.
     adj = set()
     for i, p in enumerate(provs):
         grown = ndi.binary_dilation(p["filled"], EIGHT, iterations=4)
@@ -123,7 +123,7 @@ def main() -> None:
                 continue
             adj.add(tuple(sorted((i, int(j) - 1))))
 
-    # 6. Pion : le point le plus intérieur de la province, hors nom.
+    # 6. Token: the innermost point of the province, outside the name.
     for p in provs:
         x0, y0, x1, y1 = p["text_box"]
         free = p["filled"].copy()
@@ -149,9 +149,9 @@ def _write_gd(provs: list, adj: set, w: int, h: int) -> None:
     L = [
         "class_name MapData",
         "extends RefCounted",
-        "## Géométrie de la carte de Caringie. GÉNÉRÉ par tools/extract_map.py depuis",
-        "## tools/map_source.png : ne pas éditer à la main, relancer le script.",
-        "## \"idx\" = valeur du canal R dans assets/map/provinces.png (indice + 1).",
+        "## Caringie map geometry. GENERATED by tools/extract_map.py from",
+        "## tools/map_source.png: do not edit by hand, rerun the script.",
+        "## \"idx\" = value of the R channel in assets/map/provinces.png (index + 1).",
         "",
         f"const SIZE := Vector2({w}, {h})",
         "",

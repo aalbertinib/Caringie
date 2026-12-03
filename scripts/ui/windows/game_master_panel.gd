@@ -1,14 +1,14 @@
 class_name GameMasterPanel
 extends RefCounted
-## Panneau du maître du jeu (en ligne, une place sans maison) : ressources, Prestige,
-## Influence, ajout et retrait de compagnies et de héros, pause. Chaque modification
-## est un appel mj_* à Game, envoyé à l'hôte qui l'applique (send / apply).
+## Game master panel (online, a seat without a house): Resources, Prestige,
+## Influence, adding and removing companies and heroes, pause. Each change
+## is an mj_* call on Game, sent to the host who applies it (send / apply).
 
-## L'écran principal.
+## The main screen.
 var main: Main
 var box: VBoxContainer
-var placing := {}        # MJ : {"kind": "unit"/"hero", "id"} en attente d'une province
-var faction := ""   # MJ : faction des compagnies ajoutées ("" : celle de la province)
+var placing := {}        # GM: {"kind": "unit"/"hero", "id"} waiting for a province
+var faction := ""   # GM: faction of the added companies ("": that of the province)
 
 
 func _init(m: Main) -> void:
@@ -19,7 +19,7 @@ func dock() -> Array:
 	return [["mj", "crown", "Maître du jeu", "Maisons, retouches de la partie, pause.", "@p_mj"]] if main.is_mj else []
 
 
-## Commande du MJ : appliquée ici s'il est l'hôte, sinon envoyée à l'hôte.
+## GM command: applied here if this is the host, otherwise sent to the host.
 func send(method: String, args: Array = []) -> void:
 	if main.net.role == "client":
 		main.net_sync.send(method, args)
@@ -28,7 +28,7 @@ func send(method: String, args: Array = []) -> void:
 	main._refresh()
 
 
-## Hôte : applique une commande du MJ. Les retouches de règles passent par game.mj_edit().
+## Host: applies a GM command. Rule tweaks go through game.mj_edit().
 func apply(method: String, args: Array) -> void:
 	match method:
 		"mj_edit":
@@ -148,7 +148,7 @@ func fill() -> void:
 		box.add_child(hr)
 
 
-## Le prochain clic sur la carte choisit où poser la compagnie ou le héros.
+## The next click on the map chooses where to put the company or the hero.
 func start_placing(kind: String, id: int) -> void:
 	placing = {"kind": kind, "id": id}
 	main._close_pop()

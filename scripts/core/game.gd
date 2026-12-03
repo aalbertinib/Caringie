@@ -1,8 +1,8 @@
 class_name Game
 extends RefCounted
-## Moteur de règles de Caringie. Aucun code d'affichage ici : l'UI et l'IA
-## appellent ces fonctions. Les fonctions *_reason() renvoient "" si l'action
-## est possible, sinon la raison du refus.
+## Caringie rules engine. No display code here: the UI and the AI
+## call these functions. The *_reason() functions return "" if the action
+## is possible, otherwise the reason it is refused.
 var rng := RandomNumberGenerator.new()
 var turn := 1
 var order: Array = []
@@ -13,42 +13,42 @@ var regions: Array = []
 var units: Array = []
 var heroes: Array = []
 var players := {}
-var allies := {}   # maison neutre / curie -> joueur allié ("" si aucun)
-var alive := {}    # maison neutre / curie -> encore indépendante
+var allies := {}   # neutral house / curie -> allied player ("" if none)
+var alive := {}    # neutral house / curie -> still independent
 var quests: Array = []
 var ether_prov := -1
 var logs: Array = []
-const LOG_MAX := 400    # entrées gardées au journal (les plus récentes d'abord)
-## Entrées ajoutées au journal par cette instance (pas dans l'état ni la sauvegarde) :
-## l'hôte en ligne n'envoie à chaque client que les entrées nouvelles (main.net_sync.push).
+const LOG_MAX := 400    # entries kept in the log (most recent first)
+## Entries added to the log by this instance (not in the state or the save):
+## the online host sends each client only the new entries (main.net_sync.push).
 var log_seq := 0
-var popups: Array = []  # {title, text, kind, prov} à montrer au joueur humain
+var popups: Array = []  # {title, text, kind, prov} to show to the human player
 var next_id := 1
 var over := false
 var winner := ""
 var win_reason := ""
 var move_order := {}    # {"budget": 3, "ids": {uid: true}}
 var active_hero := -1
-var hap := 0            # actions de héros restantes pour active_hero
-var fired := {}         # tour de GameData.EVENTS -> true quand l'événement a eu lieu
-var pr_hist := {}       # maison joueuse -> Prestige au début de chaque tour (indice = tour − 1), puis à la fin
-var hist := {}          # statistique (STATS) -> maison joueuse -> valeurs, mêmes indices que pr_hist
-var dice_wait := false      # ordre du tour en cours de tirage, dé par dé (order_roll) : la partie attend
-var dice_slots: Array = []   # pendant ce tirage : groupes de maisons dans l'ordre, à départager si > 1
-var start_rolls: Array = []  # tirage de l'ordre du tour : [{group: [maisons], rolls: {maison: 1..6}}], dans l'ordre des lancers
-var tally := {}         # maison joueuse -> {clé de TALLY: nombre} : batailles, duels, conquêtes…
-## Statistiques relevées à chaque tour (voir stat_now) ; l'affichage les nomme.
+var hap := 0            # hero actions left for active_hero
+var fired := {}         # turn of GameData.EVENTS -> true once the event has happened
+var pr_hist := {}       # player house -> Prestige at the start of each turn (index = turn − 1), then at the end
+var hist := {}          # statistic (STATS) -> player house -> values, same indices as pr_hist
+var dice_wait := false      # turn order being rolled, die by die (order_roll): the game waits
+var dice_slots: Array = []   # during that roll: groups of houses in order, to be separated if > 1
+var start_rolls: Array = []  # turn-order roll: [{group: [houses], rolls: {house: 1..6}}], in the order of the rolls
+var tally := {}         # player house -> {TALLY key: count}: battles, duels, conquests…
+## Statistics recorded every turn (see stat_now); the display names them.
 const STATS := ["pr", "r", "inc", "prov", "cap", "units", "force", "allies", "inf"]
-## Compteurs de la partie : batailles gagnées / nulles / perdues, duels gagnés / perdus,
-## régions conquises, recrutements, compagnies perdues et détruites chez l'adversaire.
+## Game counters: battles won / drawn / lost, duels won / lost,
+## regions conquered, recruitments, companies lost and destroyed on the enemy side.
 const TALLY := ["bw", "bd", "bl", "dw", "dl", "conq", "rec", "lost", "kill"]
 
 
-# --- Mise en place -----------------------------------------------------------
+# --- Setup -------------------------------------------------------------------
 
-## human_heroes : maison jouée par un humain -> ses 2 types de héros ({} : que l'ordinateur).
-## dice_live : l'ordre du tour n'est pas tiré ici ; chaque dé est tiré quand on le lance
-## (order_roll), et le dernier ouvre la partie (dice_wait faux). Sinon : tout de suite.
+## human_heroes: house played by a human -> its 2 hero types ({}: computer only).
+## dice_live: the turn order is not rolled here; each die is rolled when it is thrown
+## (order_roll), and the last one opens the game (dice_wait false). Otherwise: at once.
 func setup(human_heroes: Dictionary, seed_v: int = 0, dice_live := false) -> void:
 	if seed_v != 0:
 		rng.seed = seed_v
@@ -91,12 +91,12 @@ func setup(human_heroes: Dictionary, seed_v: int = 0, dice_live := false) -> voi
 	begin_turn()
 
 
-# --- Ordre du tour, dé par dé ---------------------------------------------------
-## Même règle que _roll_order, mais chaque dé n'est tiré qu'au moment où il est lancé :
-## le joueur d'une maison lance le sien (en ligne, sur son écran), personne d'autre.
-## dice_slots : l'ordre en construction, de la première place à la dernière ; chaque
-## case est un groupe de maisons encore à départager (une seule : sa place est fixée).
-## Le lancer en cours est start_rolls[-1] ; il départage la première case à plusieurs.
+# --- Turn order, die by die ---------------------------------------------------
+## Same rule as _roll_order, but each die is rolled only when it is thrown:
+## a house's player throws their own (online, on their own screen), nobody else.
+## dice_slots: the order under construction, from first place to last; each
+## slot is a group of houses still to be separated (a single one: its place is fixed).
+## The roll in progress is start_rolls[-1]; it separates the first slot with several houses.
 
 func order_dice_open() -> void:
 	dice_wait = true
@@ -104,7 +104,7 @@ func order_dice_open() -> void:
 	start_rolls = [{"group": order.duplicate(), "rolls": {}}]
 
 
-## Maisons du lancer en cours ([] : ordre fixé).
+## Houses of the roll in progress ([]: order fixed).
 func order_dice_group() -> Array:
 	return start_rolls[-1].group if dice_wait and not start_rolls.is_empty() else []
 
@@ -119,9 +119,9 @@ func order_roll_reason(pid: String) -> String:
 	return ""
 
 
-## Lance le dé de pid. Le dernier dé d'un lancer le départage : les égalités relancent
-## entre elles, ou, tout étant départagé, l'ordre est fixé et le tour 1 s'ouvre.
-## Rend la face tirée (0 : refusé).
+## Throws pid's die. The last die of a roll separates them: ties re-roll
+## among themselves, or, everything being separated, the order is fixed and turn 1 opens.
+## Returns the face rolled (0: refused).
 func order_roll(pid: String) -> int:
 	if order_roll_reason(pid) != "":
 		return 0
@@ -130,7 +130,7 @@ func order_roll(pid: String) -> int:
 	R.rolls[pid] = v
 	if R.rolls.size() < R.group.size():
 		return v
-	# lancer complet : sa case se scinde, de la face la plus haute à la plus basse
+	# roll complete: its slot splits, from the highest face to the lowest
 	var at := dice_slots.find(R.group)
 	var faces: Array = R.rolls.values()
 	faces.sort()
@@ -144,14 +144,14 @@ func order_roll(pid: String) -> int:
 	for i in parts.size():
 		dice_slots.insert(at + i, parts[i])
 	for slot in dice_slots:
-		if slot.size() > 1:   # prochaine égalité à relancer
+		if slot.size() > 1:   # next tie to re-roll
 			start_rolls.append({"group": slot.duplicate(), "rolls": {}})
 			return v
 	_order_fixed()
 	return v
 
 
-## Tous les dés restants, tirés d'ici (table des dés non montrée, partie reprise en plein tirage).
+## All the remaining dice, rolled from here (dice table not shown, game resumed mid-roll).
 func order_roll_all() -> void:
 	var guard := 0
 	while dice_wait and guard < 200:
@@ -175,10 +175,10 @@ func _order_fixed() -> void:
 	begin_turn()
 
 
-## Ordre du tour tiré au dé : chaque maison lance 1d6, de la plus haute à la plus
-## basse ; les maisons à égalité relancent entre elles pour se départager.
-## Range le résultat dans order, chaque lancer dans start_rolls (la table des dés de
-## main.gd les rejoue), et renvoie le détail des lancers (une ligne par lancer).
+## Turn order rolled with dice: each house throws 1d6, from the highest to the
+## lowest; houses tied re-roll among themselves to be separated.
+## Stores the result in order, each roll in start_rolls (main.gd's dice table
+## replays them), and returns the roll details (one line per roll).
 func _roll_order() -> Array:
 	var lines := []
 	start_rolls = []
@@ -252,7 +252,7 @@ func _spawn_hero(nm: String, t: String, f: String, p: int) -> Dictionary:
 	return h
 
 
-# --- Requêtes ----------------------------------------------------------------
+# --- Queries -----------------------------------------------------------------
 
 func fname(f: String) -> String:
 	return GameData.FACTIONS[f].n
@@ -270,7 +270,7 @@ func is_human_turn() -> bool:
 	return not over and humans.get(cur_pid(), false)
 
 
-## Qui commande les troupes de la faction f (un allié commande les neutres).
+## Who commands the troops of faction f (an ally commands the neutrals).
 func ctrl(f: String) -> String:
 	var a: String = allies.get(f, "")
 	return a if a != "" else f
@@ -371,8 +371,8 @@ func strength(list: Array, key: String) -> int:
 	return t
 
 
-## p : province concernée (-1 si aucune). k : nature ("battle", "move"…).
-## d : détail complet (plusieurs lignes) quand m est un résumé.
+## p: province concerned (-1 if none). k: kind ("battle", "move"…).
+## d: full detail (several lines) when m is a summary.
 func log_msg(m: String, who: String = "", p := -1, k := "", d := "") -> void:
 	logs.push_front({"t": turn, "m": m, "f": who, "p": p, "k": k, "d": d})
 	log_seq += 1
@@ -380,9 +380,9 @@ func log_msg(m: String, who: String = "", p := -1, k := "", d := "") -> void:
 		logs.resize(LOG_MAX)
 
 
-## kind : "event", "end", "quest", "conquest", "battle", "duel", "influence".
-## prov : province concernée (-1 si aucune).
-## to : maisons à qui le message s'adresse ([] : tous les joueurs humains).
+## kind: "event", "end", "quest", "conquest", "battle", "duel", "influence".
+## prov: province concerned (-1 if none).
+## to: houses the message is addressed to ([]: all human players).
 func popup(title: String, text: String, popup_kind := "info", prov := -1, to: Array = []) -> void:
 	popups.append({"title": title, "text": text, "kind": popup_kind, "prov": prov, "to": to})
 
@@ -391,25 +391,25 @@ func involves_human(a: String, b: String = "") -> bool:
 	return humans.get(a, false) or humans.get(b, false)
 
 
-## Maisons humaines parmi celles données (destinataires d'un message).
+## Human houses among those given (recipients of a message).
 func humans_among(list: Array) -> Array:
 	return list.filter(func(f): return humans.get(f, false))
 
 
-## Le message p s'adresse-t-il à la maison pid ?
+## Is message p addressed to house pid?
 static func popup_for(p: Dictionary, pid: String) -> bool:
 	var to: Array = p.get("to", [])
 	return to.is_empty() or to.has(pid)
 
 
-# --- État complet (partie en réseau) ------------------------------------------
+# --- Full state (network game) ------------------------------------------------
 
 const STATE_KEYS := ["turn", "order", "cur", "humans", "provinces", "regions", "units", "heroes",
 	"players", "allies", "alive", "quests", "ether_prov", "logs", "popups", "next_id", "over",
 	"winner", "win_reason", "move_order", "active_hero", "hap", "fired", "pr_hist", "hist", "tally", "start_rolls", "dice_wait", "dice_slots"]
 
 
-## Copie de tout l'état de jeu (types simples seulement : envoyable sur le réseau).
+## Copy of the whole game state (plain types only: sendable over the network).
 func to_state() -> Dictionary:
 	var s := {}
 	for k in STATE_KEYS:
@@ -418,15 +418,15 @@ func to_state() -> Dictionary:
 	return s
 
 
-## Remplace l'état par celui reçu de l'hôte. Le client n'y joue pas d'action :
-## il s'en sert pour afficher et pour demander les *_reason().
+## Replaces the state with the one received from the host. The client plays no action
+## on it: it uses it to display and to ask the *_reason() functions.
 func load_state(s: Dictionary) -> void:
 	for k in STATE_KEYS:
 		if s.has(k):
 			set(k, s[k])
 
 
-## Distances de graphe depuis `from`, sans tenir compte des troupes.
+## Graph distances from `from`, ignoring troops.
 func dist_map(from: int) -> Dictionary:
 	var d := {from: 0}
 	var q := [from]
@@ -439,7 +439,7 @@ func dist_map(from: int) -> Dictionary:
 	return d
 
 
-# --- Déroulé des tours -------------------------------------------------------
+# --- Turn sequence -----------------------------------------------------------
 
 func begin_round() -> void:
 	_note_prestige(turn - 1)
@@ -457,7 +457,7 @@ func begin_round() -> void:
 				log_msg("%s, sans troupe, lève un Clan Dhuir à %s." % [fname(f), provinces[cap].name], f, cap, "recruit")
 
 
-## Déclenche l'événement prévu au tour t (GameData.EVENTS), une seule fois par partie.
+## Triggers the event scheduled for turn t (GameData.EVENTS), once per game.
 func fire_event(t: int) -> void:
 	fired[t] = true
 	var e: Array = GameData.EVENTS[t]
@@ -517,10 +517,10 @@ func end_turn() -> void:
 	begin_turn()
 
 
-## Garde le Prestige de chaque maison à l'indice `at` de pr_hist (trous comblés
-## par la dernière valeur connue). Sert au graphique de fin de partie.
-## Relève aussi chaque statistique de STATS dans hist (fenêtre Statistiques) ; une
-## partie d'avant hist comble ses premiers tours par la valeur du moment.
+## Keeps each house's Prestige at index `at` of pr_hist (gaps filled
+## with the last known value). Feeds the end-of-game chart.
+## Also records each STATS statistic in hist (Statistics window); a
+## game from before hist fills its first turns with the current value.
 func _note_prestige(at: int) -> void:
 	for pid in order:
 		pr_hist[pid] = _put(pr_hist.get(pid, []), at, players[pid].pr, 0)
@@ -541,7 +541,7 @@ func _put(h: Array, at: int, v: int, first: int) -> Array:
 	return h
 
 
-## Valeur actuelle de la statistique k (STATS) pour la maison pid.
+## Current value of statistic k (STATS) for house pid.
 func stat_now(pid: String, k: String) -> int:
 	match k:
 		"pr": return players[pid].pr
@@ -562,7 +562,7 @@ func stat_now(pid: String, k: String) -> int:
 	return 0
 
 
-## Compteur de la partie (TALLY) pour une maison joueuse ; les autres ne comptent pas.
+## Game counter (TALLY) for a player house; the others do not count.
 func _count(pid: String, k: String, n := 1) -> void:
 	if not players.has(pid) or n == 0:
 		return
@@ -590,7 +590,7 @@ func _final_scoring() -> void:
 			return pa > pb
 		if allies_of(a) != allies_of(b):
 			return allies_of(a) > allies_of(b)
-		# Égalité non tranchée par les règles : capitales, provinces, Richesses, puis ordre du tour.
+		# Tie not settled by the rules: capitals, provinces, Resources, then turn order.
 		var ca := owned_capitals(a).size()
 		var cb := owned_capitals(b).size()
 		if ca != cb:
@@ -610,7 +610,7 @@ func _final_scoring() -> void:
 
 func close_orders() -> void:
 	if not move_order.is_empty() and move_order.ids.is_empty():
-		players[cur_pid()].acts += 1  # ordre de marche ouvert mais rien n'a bougé : rendu
+		players[cur_pid()].acts += 1  # march order opened but nothing moved: refunded
 	move_order = {}
 	active_hero = -1
 	hap = 0
@@ -641,7 +641,7 @@ func _deploy(pid: String) -> void:
 	P.pending = keep
 
 
-# --- Événements et quêtes ----------------------------------------------------
+# --- Events and quests -------------------------------------------------------
 
 func _quest_pool() -> Array:
 	return provinces.filter(func(p): return not p.capital).map(func(p): return p.id)
@@ -665,7 +665,7 @@ func _new_quest() -> void:
 
 
 func _event_routiers() -> void:
-	# Voisin de gauche autour de la table (GameData.PLAYERS), pas le suivant dans l'ordre du tour tiré aux dés.
+	# Left neighbour around the table (GameData.PLAYERS), not the next one in the dice-rolled turn order.
 	var seats: Array = GameData.PLAYERS
 	for i in seats.size():
 		var target: String = seats[(i + 1) % seats.size()]
@@ -683,7 +683,7 @@ func _event_ether() -> void:
 	ether_prov = pool[rng.randi_range(0, pool.size() - 1)]
 
 
-# --- Recrutement -------------------------------------------------------------
+# --- Recruitment -------------------------------------------------------------
 
 func type_limit(pid: String, t: String) -> int:
 	var caps := owned_capitals(pid).size()
@@ -738,13 +738,13 @@ func recruit(pid: String, p: int, t: String) -> bool:
 	return true
 
 
-# --- Déplacement -------------------------------------------------------------
+# --- Movement ----------------------------------------------------------------
 
 func blocks(p: int, c: String) -> bool:
 	for u in units:
 		if u.prov == p and ctrl(u.fac) != c:
 			if u.fac == "curie" and players.has(c) and players[c].inf.curie >= 3:
-				continue  # palier 3 de la Curie : on traverse ses troupes
+				continue  # Curie tier 3: its troops can be crossed
 			return true
 	return false
 
@@ -756,7 +756,7 @@ func reach_from(start: int, rng_: int, c: String, ignore_units: bool) -> Diction
 	while not q.is_empty():
 		var p: int = q.pop_front()
 		if p != start and not ignore_units and blocks(p, c):
-			continue  # entrer chez l'ennemi arrête le mouvement
+			continue  # entering enemy territory stops the movement
 		for n in provinces[p].adj:
 			if not dist.has(n) and dist[p] + 1 <= rng_:
 				dist[n] = dist[p] + 1
@@ -766,7 +766,7 @@ func reach_from(start: int, rng_: int, c: String, ignore_units: bool) -> Diction
 
 
 func unit_range(u: Dictionary) -> int:
-	return max(0, 2 - u.moves)  # 1er déplacement : 2 provinces, 2e : 1
+	return max(0, 2 - u.moves)  # 1st move: 2 provinces, 2nd: 1
 
 
 func unit_reach(c: String, ids: Array) -> Dictionary:
@@ -787,7 +787,7 @@ func move_budget_left() -> int:
 	return 3 - move_order.ids.size() if not move_order.is_empty() else 0
 
 
-## Ouvrir un ordre de marche (1 Action) ; "" aussi quand un ordre est déjà ouvert.
+## Open a march order (1 Action); "" also when an order is already open.
 func start_move_reason(pid: String) -> String:
 	if over or cur_pid() != pid:
 		return "Ce n'est pas votre tour."
@@ -806,9 +806,9 @@ func start_move(pid: String) -> bool:
 	return true
 
 
-## Vrai si déplacer `ids` demande un nouvel ordre de marche (donc 1 Action) :
-## aucun ordre ouvert, ou une de ces compagnies a déjà marché dans l'ordre ouvert
-## (son 2e déplacement du tour est une autre Action).
+## True if moving `ids` needs a new march order (hence 1 Action):
+## no order open, or one of these companies already marched in the open order
+## (its 2nd move of the turn is another Action).
 func move_needs_new_order(ids: Array) -> bool:
 	if move_order.is_empty():
 		return true
@@ -846,7 +846,7 @@ func move_units(pid: String, ids: Array, dest: int) -> bool:
 	if dest < 0 or dest >= provinces.size() or move_reason(pid, ids, dest) != "":
 		return false
 	if not move_order.is_empty() and move_needs_new_order(ids):
-		close_orders()  # 2e déplacement d'une compagnie de l'ordre : nouvelle Action
+		close_orders()  # 2nd move of a company in the order: new Action
 	if not start_move(pid):
 		return false
 	var from := -1
@@ -864,7 +864,7 @@ func move_units(pid: String, ids: Array, dest: int) -> bool:
 	return true
 
 
-# --- Conquête ----------------------------------------------------------------
+# --- Conquest ----------------------------------------------------------------
 
 func check_capture(p: int, c: String) -> void:
 	var pr: Dictionary = provinces[p]
@@ -904,7 +904,7 @@ func _conquer(ri: int, pid: String) -> void:
 		popup("Conquête", t, "conquest", cap, humans_among([pid, prev]))
 
 
-# --- Batailles ---------------------------------------------------------------
+# --- Battles -----------------------------------------------------------------
 
 func battle_targets(c: String, p: int) -> Array:
 	if units_in(p).filter(func(u): return ctrl(u.fac) == c).is_empty():
@@ -939,7 +939,7 @@ func battle_reason(pid: String, p: int, target: String) -> String:
 	return ""
 
 
-## Attaque `target` dans la province p. att_ids vide = toutes les compagnies.
+## Attacks `target` in province p. Empty att_ids = all companies.
 func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 	if battle_reason(pid, p, target) != "":
 		return {}
@@ -954,7 +954,7 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 	var Df: int = strength(dfn, "d") + hd.b
 	var roll := rng.randi_range(1, 10)
 	var total := roll + A - Df
-	var eff := clampi(total, 2, 10)  # hors table : compte comme 2 ou 10 (aide de jeu, « Choix de cette version »)
+	var eff := clampi(total, 2, 10)  # outside the table: counts as 2 or 10 (game aid, « Choix de cette version »)
 	var pre_dis := {}
 	for u in att + dfn:
 		if u.dis:
@@ -986,7 +986,7 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 			left.remove_at(0)
 		if not left.is_empty():
 			lines.append(_retreat(left, loser, p))
-		var gone: int = losers.filter(func(u): return not units.has(u)).size()   # sans repli possible aussi
+		var gone: int = losers.filter(func(u): return not units.has(u)).size()   # also without a possible retreat
 		_count(loser, "lost", gone)
 		_count(winner_c, "kill", gone)
 		_count(winner_c, "bw")
@@ -1009,8 +1009,8 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 	return {"roll": roll, "total": total, "eff": eff, "txt": txt}
 
 
-## Chances d'une bataille, sans rien jouer : mêmes compagnies et bonus que battle().
-## {A, Df, n: {résultat lu: jets sur 10}, lose, draw, win, att_dis, def_dis}
+## Odds of a battle, without playing anything: same companies and bonuses as battle().
+## {A, Df, n: {result read: rolls out of 10}, lose, draw, win, att_dis, def_dis}
 func battle_odds(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 	var att: Array = units_in(p).filter(func(u): return ctrl(u.fac) == pid and (att_ids.is_empty() or att_ids.has(u.id)))
 	if att.is_empty():
@@ -1022,7 +1022,7 @@ func battle_odds(pid: String, p: int, att_ids: Array, target: String) -> Diction
 	var Df: int = strength(dfn, "d") + hd.b
 	var n := {}
 	var out := {"A": A, "Df": Df, "n": n, "lose": 0, "draw": 0, "win": 0,
-		"att": att.map(func(u): return [u.type, GameData.UNITS[u.type].a]),   # détail du calcul (affichage)
+		"att": att.map(func(u): return [u.type, GameData.UNITS[u.type].a]),   # calculation detail (display)
 		"def": dfn.map(func(u): return [u.type, GameData.UNITS[u.type].d]),
 		"att_hero": [ha.h.get("name", ""), ha.h.get("type", ""), ha.b], "def_hero": [hd.h.get("name", ""), hd.h.get("type", ""), hd.b],
 		"rolls": {},
@@ -1039,7 +1039,7 @@ func battle_odds(pid: String, p: int, att_ids: Array, target: String) -> Diction
 	return out
 
 
-## Chances d'un duel, sans rien jouer : {both, win1, win2, lose1, lose2}, sur 36.
+## Odds of a duel, without playing anything: {both, win1, win2, lose1, lose2}, out of 36.
 func duel_odds(hid: int, tid: int) -> Dictionary:
 	var h := hero(hid)
 	var o := hero(tid)
@@ -1084,7 +1084,7 @@ func _retreat(list: Array, c: String, from: int) -> String:
 	return "%s se replie vers %s." % [fname(c), provinces[best].name]
 
 
-# --- Ravitaillement ----------------------------------------------------------
+# --- Resupply ----------------------------------------------------------------
 
 func resupply_targets(pid: String, p: int) -> Array:
 	if not _prov_ok(p) or not hostile_in(p, pid).is_empty():
@@ -1092,9 +1092,9 @@ func resupply_targets(pid: String, p: int) -> Array:
 	var dis: Array = units_in(p).filter(func(u): return ctrl(u.fac) == pid and u.dis)
 	var pr: Dictionary = provinces[p]
 	if pr.owner == pid and pr.capital:
-		return dis  # en cité : toute la capitale
+		return dis  # in a city: the whole capital
 	if pr.owner != pid:
-		dis = dis.filter(func(u): return not u.abroad)  # hors de tes provinces : une fois
+		dis = dis.filter(func(u): return not u.abroad)  # outside your provinces: once
 	return dis.slice(0, 3)
 
 
@@ -1231,7 +1231,7 @@ func _integrate(pid: String, f: String) -> void:
 	_note(pid, "%s est intégrée : ses provinces et ses revenus vous reviennent." % fname(f))
 
 
-## Allié : payer 1 palier = la maison lève 1 compagnie dans sa capitale.
+## Ally: paying 1 tier = the house levies 1 company in its capital.
 func levy_reason(pid: String, f: String) -> String:
 	if over or cur_pid() != pid:
 		return "Ce n'est pas votre tour."
@@ -1257,7 +1257,7 @@ func levy(pid: String, f: String) -> bool:
 	return true
 
 
-## Curie, paliers 5 à 9 : payer 3 paliers = 1 Dhuir de la Curie.
+## Curie, tiers 5 to 9: paying 3 tiers = 1 Dhuir of the Curie.
 func curie_reason(pid: String) -> String:
 	if over or cur_pid() != pid:
 		return "Ce n'est pas votre tour."
@@ -1288,7 +1288,7 @@ func curie_dhuir(pid: String) -> bool:
 	return true
 
 
-# --- Héros -------------------------------------------------------------------
+# --- Heroes ------------------------------------------------------------------
 
 func activate_reason(pid: String, hid: int) -> String:
 	if over or cur_pid() != pid:
@@ -1317,28 +1317,28 @@ func activate(pid: String, hid: int) -> bool:
 	return true
 
 
-## "" si le héros peut faire `need` actions maintenant : déjà activé avec assez
-## d'actions, ou activable (sa première action l'active alors d'elle-même).
-## Un héros activé qui n'a plus d'action peut être réactivé ; un héros activé à
-## qui il reste moins de `need` actions ne l'est pas.
+## "" if the hero can do `need` actions now: already activated with enough
+## actions, or activatable (its first action then activates it by itself).
+## An activated hero with no action left can be reactivated; an activated hero
+## with fewer than `need` actions left cannot.
 func hero_ready_reason(pid: String, hid: int, need := 1) -> String:
 	if active_hero == hid and hap > 0 and not over and cur_pid() == pid:
 		return "" if hap >= need else "Il faut %d actions de héros ; il en reste %d." % [need, hap]
 	return activate_reason(pid, hid)
 
 
-## Prix de la prochaine action du héros : "action" (déjà activé), "free"
-## (activation gratuite) ou "act" (activation contre 1 Action d'Autorité).
+## Price of the hero's next action: "action" (already activated), "free"
+## (free activation) or "act" (activation for 1 Authority Action).
 func hero_cost(pid: String, hid: int) -> String:
 	if active_hero == hid and hap > 0:
 		return "action"
 	return "free" if players[pid].activ > 0 else "act"
 
 
-## Chaque héros fait chaque sorte d'action une fois par tour (influence, duel, quête,
-## Éther), pas deux fois dans la même activation ; seuls les déplacements se répètent.
-## Règle donnée par l'auteur (l'aide dit « Influence : 1 fois par tour » sans préciser) :
-## l'Influence se compte donc par héros, non par maison.
+## Each hero does each kind of action once per turn (influence, duel, quest,
+## Ether), not twice in the same activation; only moves repeat.
+## Rule given by the author (the aid says « Influence : 1 fois par tour » without saying more):
+## Influence is therefore counted per hero, not per house.
 const HERO_ONCE := {"influence": "Influence", "duel": "duel", "quest": "quête", "ether": "Éther"}
 
 
@@ -1358,7 +1358,7 @@ func _hero_did(hid: int, once_kind: String) -> void:
 	h.did.append(once_kind)
 
 
-## Active le héros si sa prochaine action le demande (après son *_reason()).
+## Activates the hero if its next action requires it (after its *_reason()).
 func _ready_hero(pid: String, hid: int) -> void:
 	if active_hero != hid or hap < 1:
 		activate(pid, hid)
@@ -1368,7 +1368,7 @@ func hero_reach(h: Dictionary) -> Dictionary:
 	return reach_from(h.prov, 3 if h.moves == 0 else 2, h.fac, true)
 
 
-## dest < 0 : seulement savoir si le héros peut se déplacer.
+## dest < 0: only find out whether the hero can move.
 func hero_move_reason(pid: String, hid: int, dest: int) -> String:
 	if over or cur_pid() != pid:
 		return "Ce n'est pas votre tour."
@@ -1411,7 +1411,7 @@ func quest_reason(pid: String, hid: int) -> String:
 	return hero_ready_reason(pid, hid, 2)
 
 
-## bonus : "cb" (+1 Combativité) ou "pv" (+1 PV)
+## bonus: "cb" (+1 Combativity) or "pv" (+1 HP)
 func do_quest(pid: String, hid: int, bonus: String) -> bool:
 	if quest_reason(pid, hid) != "":
 		return false
@@ -1444,7 +1444,7 @@ func _hero_bonus_gain(h: Dictionary, bonus: String) -> String:
 	return ", +1 Combativité"
 
 
-## Héros d'un autre camp dans la même province (pas ceux d'un allié).
+## Heroes of another side in the same province (not an ally's).
 func duel_targets(h: Dictionary) -> Array:
 	return heroes_in(h.prov).filter(func(o): return ctrl(o.fac) != ctrl(h.fac))
 
@@ -1456,7 +1456,7 @@ func duel_reason(pid: String, hid: int, tid: int, free: bool) -> String:
 	var o := hero(tid)
 	if h.is_empty() or o.is_empty() or h.fac != pid or o.prov != h.prov or ctrl(o.fac) == pid:
 		return "Aucun adversaire ici."
-	var once := hero_once_reason(hid, "duel")   # le Défi du Champion compte comme son duel du tour
+	var once := hero_once_reason(hid, "duel")   # the Champion's Challenge counts as its duel of the turn
 	if once != "":
 		return once
 	if free:
@@ -1486,7 +1486,7 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 	var gap := absi(ta - tb)
 	var lines := ["Duel à %s : %s (%d + %d = %d) contre %s (%d + %d = %d)." % [provinces[h.prov].name, h.name, da, comb(h), ta, o.name, db, comb(o), tb]]
 	var won := false
-	var victor := ""   # maison joueuse qui commande le héros vainqueur ("" : nul, ou un neutre seul)
+	var victor := ""   # player house that commands the winning hero ("": draw, or a lone neutral)
 	if gap <= 3:
 		lines.append("Écart %d : les deux héros perdent 1 PV." % gap)
 		lines.append(_hurt_hero(h, 1))
@@ -1500,10 +1500,10 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 		_count(ctrl(l.fac), "dl")
 		var loss := 1 if gap <= 6 else 2
 		lines.append("Écart %d : %s l'emporte, %s perd %d PV." % [gap, w.name, l.name, loss])
-		var knocked_out: bool = l.pv <= loss  # à 0 PV, il rentre déjà à sa capitale
+		var knocked_out: bool = l.pv <= loss  # at 0 HP, it already goes back to its capital
 		lines.append(_hurt_hero(l, loss))
 		if loss == 2 and heroes.has(l) and not knocked_out:
-			# Recul imposé : vers une province sans ennemi, la sienne de préférence.
+			# Forced retreat: to a province without enemy, its own by preference.
 			var dest := -1
 			for n in provinces[l.prov].adj:
 				if not hostile_in(n, ctrl(l.fac)).is_empty():
@@ -1515,7 +1515,7 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 			if dest >= 0:
 				l.prov = dest
 				lines.append("%s doit reculer vers %s." % [l.name, provinces[dest].name])
-	if victor != "":   # quête de duel : au premier vainqueur, qu'il ait lancé le défi ou l'ait reçu
+	if victor != "":   # duel quest: to the first winner, whether they issued the challenge or received it
 		for q in quests:
 			if q.kind == "duel" and not q.closed:
 				q.closed = true
@@ -1539,11 +1539,11 @@ func _hurt_hero(h: Dictionary, n: int) -> String:
 		if not caps.is_empty():
 			home = caps[0]
 	h.prov = home
-	h.pv = max_pv(h)  # à 0 PV : retour à la capitale ; PV remis au max (lecture du prototype)
+	h.pv = max_pv(h)  # at 0 HP: back to the capital; HP restored to max (prototype reading)
 	return "%s tombe à 0 PV et rentre à %s." % [h.name, provinces[home].name]
 
 
-## choice : "r" (3 R) ou une maison neutre encore indépendante (+2 paliers).
+## choice: "r" (3 R) or a neutral house still independent (+2 tiers).
 func ether_reason(pid: String, hid: int, choice := "r") -> String:
 	if over or cur_pid() != pid:
 		return "Ce n'est pas votre tour."
@@ -1564,7 +1564,7 @@ func ether_reason(pid: String, hid: int, choice := "r") -> String:
 	return hero_ready_reason(pid, hid)
 
 
-## choice : "r" pour 3 R, sinon l'id d'une maison neutre (+2 paliers).
+## choice: "r" for 3 R, otherwise the id of a neutral house (+2 tiers).
 func ether(pid: String, hid: int, choice: String) -> bool:
 	if ether_reason(pid, hid, choice) != "":
 		return false
@@ -1580,16 +1580,16 @@ func ether(pid: String, hid: int, choice: String) -> bool:
 	return true
 
 
-# --- Maître du jeu -------------------------------------------------------------
-## Retouches hors règles, demandées par le maître du jeu ; chacune est notée au journal.
-##   "res"       [maison, "r" ou "pr", écart]     Richesses ou Prestige (jamais sous 0)
+# --- Game master ---------------------------------------------------------------
+## Off-rules adjustments, requested by the game master; each is noted in the log.
+##   "res"       [house, "r" or "pr", delta]     Resources or Prestige (never below 0)
 ##   "add_unit"  [type, faction, province]
 ##   "del_unit"  [id]
-##   "move_unit" [id, province]                   sans bataille ni prise
+##   "move_unit" [id, province]                   no battle or capture
 ##   "move_hero" [id, province]
-##   "hero_pv"   [id, écart]                      entre 1 et le maximum
+##   "hero_pv"   [id, delta]                      between 1 and the maximum
 ##   "owner"     [province, faction]
-##   "event"     [tour de GameData.EVENTS]               l'événement a lieu tout de suite
+##   "event"     [turn of GameData.EVENTS]               the event happens at once
 
 const MJ_ARGS := {"res": [TYPE_STRING, TYPE_STRING, TYPE_INT], "add_unit": [TYPE_STRING, TYPE_STRING, TYPE_INT],
 	"del_unit": [TYPE_INT], "move_unit": [TYPE_INT, TYPE_INT], "move_hero": [TYPE_INT, TYPE_INT],

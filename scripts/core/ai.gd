@@ -1,7 +1,7 @@
 class_name AI
 extends RefCounted
-## IA simple pour les maisons non jouées : attaque si favorable, recrute,
-## marche vers la capitale la plus accessible, achète de l'Influence.
+## Simple AI for the houses nobody plays: attacks when favourable, recruits,
+## marches on the most accessible capital, buys Influence.
 static func play_turn(game: Game, pid: String) -> void:
 	var P: Dictionary = game.players[pid]
 	var guard := 0
@@ -77,13 +77,13 @@ static func _try_move(game, pid: String) -> bool:
 	provs.sort_custom(func(a, b): return stacks[a].size() > stacks[b].size())
 	for p in provs:
 		if not game.battle_targets(pid, p).is_empty():
-			continue  # on reste pour se battre
+			continue  # stay put to fight
 		var movable: Array = stacks[p]
 		if game.provinces[p].capital and game.provinces[p].owner == pid:
 			var here: int = game.units_in(p).filter(func(x): return game.ctrl(x.fac) == pid).size()
 			if here <= 1:
 				continue
-			movable = movable.slice(0, mini(movable.size(), here - 1))  # laisse une garnison
+			movable = movable.slice(0, mini(movable.size(), here - 1))  # leave a garrison
 		movable = movable.slice(0, 3)
 		if movable.is_empty():
 			continue

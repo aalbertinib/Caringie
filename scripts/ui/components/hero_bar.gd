@@ -1,22 +1,22 @@
 class_name HeroBar
 extends RefCounted
-## Portraits des héros du joueur (panneau à gauche) : un clic choisit le héros, son
-## état (activé, en route, quête) en pastille ; la grille passe à la ligne et défile.
+## Portraits of the player's heroes (panel on the left): a click picks the hero, its
+## state (activated, on the way, quest) as a badge; the grid wraps and scrolls.
 
-## L'écran principal.
+## The main screen.
 var main: Main
-var panel: HudPanel        # portraits des héros du joueur
-var grid: HFlowContainer   # … leur grille (passe à la ligne, défile au-delà)
-var _shown_count := -1     # héros montrés au dernier remplissage
+var panel: HudPanel        # portraits of the player's heroes
+var grid: HFlowContainer   # … their grid (wraps, scrolls beyond)
+var _shown_count := -1     # heroes shown at the last fill
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-## Portraits des héros du joueur, en haut à gauche sous la barre du haut : une
-## grille qui passe à la ligne selon la largeur du panneau et défile au-delà de
-## sa hauteur (beaucoup de héros : agrandir le panneau ou choisir de petits portraits).
+## Portraits of the player's heroes, top left under the top bar: a
+## grid that wraps according to the panel width and scrolls beyond
+## its height (many heroes: enlarge the panel or choose small portraits).
 func build(parent: Control) -> void:
 	panel = HudPanel.new()
 	parent.add_child(panel)
@@ -64,9 +64,9 @@ func fill() -> void:
 		v.add_child(pv)
 
 
-## Le panneau des héros grandit pour montrer tous les portraits : d'abord en
-## largeur (4 colonnes au plus), puis en hauteur, sans descendre sur la carte de
-## la sélection quand elle est dessous ; au-delà, il défile. Il ne rapetisse pas tout seul.
+## The heroes panel grows to show every portrait: first in
+## width (4 columns at most), then in height, without going down onto the selection
+## card when it is below; beyond that, it scrolls. It does not shrink by itself.
 func fit() -> void:
 	var cell: float = main.settings.portrait + 8.0
 	var vp := main.get_viewport_rect().size
@@ -82,7 +82,7 @@ func fit() -> void:
 	var hp: Vector2 = panel.position
 	var cp: Vector2 = main.sel_card.panel.position
 	if main.sel_card.panel.visible and cp.y > hp.y and cp.x < hp.x + ch.x and hp.x < cp.x + main.sel_card.panel.size.x:
-		cap = minf(cap, maxf(cell + 18.0 + 58.0, cp.y - hp.y - 8.0))   # une rangée au moins
+		cap = minf(cap, maxf(cell + 18.0 + 58.0, cp.y - hp.y - 8.0))   # at least one row
 	if need > ch.y and ch.y < cap:
 		ch.y = minf(need, cap)
 	if ch != panel.chosen():

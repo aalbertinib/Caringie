@@ -1,15 +1,15 @@
 class_name Sfx
 extends Node
-## Bruitages de l'interface, synthétisés ici à la première lecture (aucun fichier),
-## et les voix enregistrées d'assets/sounds (play_voice). Affichage seulement :
-## game.gd n'en sait rien.
-## Réglage « Volume des sons » : `sound_volume` (0 : muet).
-## Réglage « Volume de la musique » : `music_volume` (0 : muet).
+## Interface sound effects, synthesised here at first play (no file),
+## and the recorded voices of assets/sounds (play_voice). Display only:
+## game.gd knows nothing about it.
+## Setting « Volume des sons »: `sound_volume` (0: muted).
+## Setting « Volume de la musique »: `music_volume` (0: muted).
 
 const RATE := 22050
 const VOICES := 10
 
-## Volume de la musique : appliqué tout de suite au morceau en cours (0 : en pause).
+## Music volume: applied at once to the current track (0: paused).
 var music_volume := 0.7:
 	set(v):
 		music_volume = v
@@ -17,11 +17,11 @@ var music_volume := 0.7:
 var sound_volume := 0.7
 var _streams := {}
 var _players: Array = []
-var _last := {}          # son -> ms de la dernière lecture (anti-rafale)
+var _last := {}          # sound -> ms of the last play (anti-burst)
 var _next := 0
-var _off := false        # sans écran : aucun son
+var _off := false        # no screen: no sound
 
-## Son -> [gain en dB, intervalle minimal en ms].
+## Sound -> [gain in dB, minimum interval in ms].
 const MIX := {
 	"hover": [-20.0, 45], "click": [-10.0, 30], "toggle": [-12.0, 30], "open": [-12.0, 60],
 	"close": [-14.0, 60], "select": [-11.0, 40], "confirm": [-8.0, 80], "error": [-9.0, 120],
@@ -31,28 +31,28 @@ const MIX := {
 	"dice": [-9.0, 40], "dice_land": [-7.0, 40],
 }
 
-## Musique en cours de lecture (AudioStreamPlayer)
+## Music currently playing (AudioStreamPlayer)
 var _music_player: AudioStreamPlayer
 
 func _ready() -> void:
-	# sans écran (essais --headless) : pas de son ; le pilote audio factice ne libère pas
-	# une lecture en cours à la fermeture (fuite signalée par Godot)
+	# no screen (--headless tests): no sound; the dummy audio driver does not free
+	# a playback in progress at shutdown (leak reported by Godot)
 	_off = DisplayServer.get_name() == "headless"
 	for i in VOICES:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
 
-## Joue la musique de fond (chemin res://, en boucle par son import). Le même morceau
-## déjà lancé continue sans reprendre au début. Volume à 0 : chargé mais en pause,
-## il reprend quand le volume remonte.
+## Plays the background music (res:// path, looped by its import). The same track
+## already started continues without restarting. Volume at 0: loaded but paused,
+## it resumes when the volume goes back up.
 func play_music(path: String) -> void:
 	if _off:
 		return
 	if _music_player == null:
 		_music_player = AudioStreamPlayer.new()
 		add_child(_music_player)
-		_players.append(_music_player)   # arrêté avec les autres à la fermeture
+		_players.append(_music_player)   # stopped with the others at shutdown
 	if _music_path == path and _music_player.stream != null:
 		_music_level()
 		return
@@ -66,7 +66,7 @@ func play_music(path: String) -> void:
 	_music_level()
 
 
-## Arrête la musique de fond.
+## Stops the background music.
 func stop_music() -> void:
 	_music_path = ""
 	if _music_player != null:
@@ -81,14 +81,14 @@ func _music_level() -> void:
 	_music_player.volume_db = linear_to_db(maxf(music_volume, 0.0001))
 	_music_player.stream_paused = music_volume <= 0.001
 
-## Un son encore en cours à la fermeture du jeu fuirait (lecture du serveur audio).
+## A sound still playing at game shutdown would leak (audio server playback).
 func _exit_tree() -> void:
 	for p in _players:
 		p.stop()
 		p.stream = null
 	_streams.clear()
 
-## Joue un son (nom de MIX). pitch : 1 = hauteur normale.
+## Plays a sound (name from MIX). pitch: 1 = normal pitch.
 func play(sound_name: String, pitch := 1.0) -> void:
 	if _off or sound_volume <= 0.001 or not MIX.has(sound_name):
 		return
@@ -105,8 +105,8 @@ func play(sound_name: String, pitch := 1.0) -> void:
 	p.volume_db = linear_to_db(sound_volume) + float(MIX[sound_name][0])
 	p.play()
 
-## Voix enregistrée (assets/sounds, les seuls sons en fichier) : son propre lecteur,
-## une voix à la fois, au volume des sons.
+## Recorded voice (assets/sounds, the only sounds from a file): its own player,
+## one voice at a time, at the sound volume.
 var _voice: AudioStreamPlayer
 func play_voice(stream: AudioStream) -> void:
 	if _off or sound_volume <= 0.001 or stream == null:
@@ -114,13 +114,13 @@ func play_voice(stream: AudioStream) -> void:
 	if _voice == null:
 		_voice = AudioStreamPlayer.new()
 		add_child(_voice)
-		_players.append(_voice)   # arrêté avec les autres à la fermeture
+		_players.append(_voice)   # stopped with the others at shutdown
 	_voice.stream = stream
 	_voice.volume_db = linear_to_db(sound_volume) - 4.0
 	_voice.play()
 
 
-# --- Synthèse ------------------------------------------------------------------
+# --- Synthesis ----------------------------------------------------------------
 
 func _buf(dur: float) -> PackedFloat32Array:
 	var b := PackedFloat32Array()
@@ -128,8 +128,8 @@ func _buf(dur: float) -> PackedFloat32Array:
 	return b
 
 
-## Note : fréquence f0 -> f1, enveloppe attaque linéaire puis décroissance
-## exponentielle (k par seconde) ; partials : [multiple, gain] ajoutés.
+## Note: frequency f0 -> f1, linear attack envelope then exponential
+## decay (k per second); partials: [multiple, gain] added.
 func _note(b: PackedFloat32Array, at: float, dur: float, f0: float, f1: float, amp: float, k: float,
 		partials := [[1.0, 1.0]], attack := 0.004, wave := "sine") -> void:
 	var start := int(at * RATE)
@@ -158,7 +158,7 @@ func _note(b: PackedFloat32Array, at: float, dur: float, f0: float, f1: float, a
 		b[j] += s * env
 
 
-## Bruit filtré (passe-bas à un pôle, coefficient lp0 -> lp1), décroissance k.
+## Filtered noise (one-pole low-pass, coefficient lp0 -> lp1), decay k.
 func _noise(b: PackedFloat32Array, at: float, dur: float, amp: float, k: float, lp0 := 0.3, lp1 := 0.3) -> void:
 	var start := int(at * RATE)
 	var n := int(dur * RATE)
@@ -254,7 +254,7 @@ func _make(sound_name: String) -> AudioStreamWAV:
 		"undo":
 			b = _buf(0.15)
 			_note(b, 0, 0.15, 900, 500, 0.4, 20, [[1.0, 1.0], [2.0, 0.2]])
-		"dice":   # dé qui roule : chocs de bois de plus en plus espacés
+		"dice":   # rolling die: wooden knocks more and more spaced out
 			b = _buf(0.62)
 			var t0 := 0.0
 			var gap := 0.045
@@ -263,7 +263,7 @@ func _make(sound_name: String) -> AudioStreamWAV:
 				_noise(b, t0, 0.025, 0.3 - i * 0.02, 900, 0.9, 0.6)
 				t0 += gap
 				gap *= 1.28
-		"dice_land":   # le dé se pose : un choc sourd, puis un petit claquement
+		"dice_land":   # the die lands: a dull knock, then a small clack
 			b = _buf(0.22)
 			_note(b, 0, 0.16, 260, 170, 0.7, 26)
 			_noise(b, 0, 0.03, 0.45, 600, 0.9, 0.5)
@@ -280,7 +280,7 @@ func _lowpass(b: PackedFloat32Array, a: float) -> void:
 		b[i] = y
 
 
-## Échantillons -> AudioStreamWAV 16 bits mono, avec un fondu de sortie de 5 ms.
+## Samples -> 16-bit mono AudioStreamWAV, with a 5 ms fade-out.
 func _wav(b: PackedFloat32Array) -> AudioStreamWAV:
 	var fade := mini(int(0.005 * RATE), b.size())
 	for i in fade:

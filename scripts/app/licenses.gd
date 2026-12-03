@@ -1,9 +1,9 @@
 class_name Licenses
 extends RefCounted
-## Mentions de licence montrées dans la fenêtre « Licences » (menu Échap) : la police
-## Alegreya (SIL OFL 1.1, texte complet tiré d'assets/fonts/OFL.txt, exporté avec le jeu
-## par l'include_filter des préréglages d'export), puis le moteur Godot (MIT) et ses
-## composants tiers, fournis par le moteur lui-même. Affichage seulement.
+## Licence notices shown in the « Licences » window (Escape menu): the Alegreya font
+## (SIL OFL 1.1, full text taken from assets/fonts/OFL.txt, exported with the game by the
+## export presets' include_filter), then the Godot engine (MIT) and its third-party
+## components, supplied by the engine itself. Display only.
 
 const OFL := "res://assets/fonts/OFL.txt"
 

@@ -1,14 +1,14 @@
 class_name UITheme
 extends RefCounted
-## Thème de l'interface : jetons de couleur, tailles de texte, styles des contrôles.
-## Affichage seulement. Contrastes visés (WCAG 2.x, repris par les guides
-## d'accessibilité des jeux) : 4,5:1 pour le texte, 3:1 pour le grand texte et
-## les éléments inactifs. `tools/` n'en dépend pas ; vérifié par main.gd --shot.
+## Interface theme: colour tokens, text sizes, control styles.
+## Display only. Target contrasts (WCAG 2.x, also used by game accessibility
+## guidelines): 4.5:1 for text, 3:1 for large text and
+## inactive elements. `tools/` does not depend on it; checked by main.gd --shot.
 
-# --- Jetons de couleur ---------------------------------------------------------
-# Deux palettes (réglage « Thème ») : « parchemin », chaude, cadre de bronze autour de la
-# carte (par défaut) ; « sombre », l'ancienne, neutre. use_palette() les pose avant
-# build(). Contrastes vérifiés pour les deux : texte ≥ 4,5:1 sur SURFACE, CARD, RAISED.
+# --- Colour tokens ---------------------------------------------------------
+# Two palettes (setting « Thème »): « parchemin », warm, bronze frame around the
+# map (default); « sombre », the old one, neutral. use_palette() sets them before
+# build(). Contrasts checked for both: text ≥ 4.5:1 on SURFACE, CARD, RAISED.
 const PALETTES := {
 	"parchemin": {"BG": "#14110d", "SURFACE": "#1d1a16", "CARD": "#27221b", "RAISED": "#352d23",
 		"RAISED_HI": "#463a2b", "SUNKEN": "#15120e", "BORDER": "#5e4d33", "TEXT": "#f3ead8",
@@ -21,35 +21,35 @@ const PALETTES := {
 }
 const PALETTE_NAMES := {"parchemin": "Parchemin (chaud)", "sombre": "Sombre neutre"}
 static var palette := "sombre"
-static var BG := Color("#0f1219")        # fond de l'application, écran de mise en place
-static var SURFACE := Color("#171b24")   # panneau latéral
-static var CARD := Color("#1f2430")      # cartes, onglets actifs
-static var RAISED := Color("#2a3040")    # boutons
-static var RAISED_HI := Color("#36405a") # boutons survolés
-static var SUNKEN := Color("#12151c")    # journal, barres vides
+static var BG := Color("#0f1219")        # application background, setup screen
+static var SURFACE := Color("#171b24")   # side panel
+static var CARD := Color("#1f2430")      # cards, active tabs
+static var RAISED := Color("#2a3040")    # buttons
+static var RAISED_HI := Color("#36405a") # hovered buttons
+static var SUNKEN := Color("#12151c")    # log, empty bars
 static var BORDER := Color("#3b4357")
 static var TEXT := Color("#eef0f4")
-static var MUTED := Color("#b3bbcb")     # texte secondaire
-static var FAINT := Color("#9aa3b5")     # texte tertiaire (jamais sous 4,5:1 sur CARD)
-static var DISABLED := Color("#8b93a5")  # texte des boutons inactifs (3:1 au moins)
+static var MUTED := Color("#b3bbcb")     # secondary text
+static var FAINT := Color("#9aa3b5")     # tertiary text (never under 4.5:1 on CARD)
+static var DISABLED := Color("#8b93a5")  # text of inactive buttons (3:1 at least)
 static var DANGER := Color("#ef7f6b")
 static var SUCCESS := Color("#7ad39b")
 static var ETHER := Color("#c09af2")
-# communs aux deux palettes
-const GOLD := Color("#e3ad4e")      # accent : titres, action principale
+# common to both palettes
+const GOLD := Color("#e3ad4e")      # accent: titles, main action
 const GOLD_HI := Color("#f0c26c")
-const GOLD_INK := Color("#1b1407")  # texte posé sur l'or
-const INK := Color("#1d1208")       # encre de la carte
-const IVORY := Color("#f7f0de")     # noms clairs sur les provinces sombres
-const PARCHMENT := Color("#e9dcc0") # cartes de lecture longue (événements, règles)
+const GOLD_INK := Color("#1b1407")  # text placed on gold
+const INK := Color("#1d1208")       # map ink
+const IVORY := Color("#f7f0de")     # light names on dark provinces
+const PARCHMENT := Color("#e9dcc0") # long-reading cards (events, rules)
 const PARCHMENT_INK := Color("#2a1d10")
-# ressources du jeu, reconnaissables partout (icônes et montants : icons.gd, rich())
-const RICHES := Color("#f5c84c")     # Richesses (R) : or des pièces
-const PRESTIGE := Color("#8ec5ff")   # Prestige : bleu des médailles
-const INFLUENCE := Color("#f29ccf")  # paliers d'Influence : rose de l'étoile
+# game resources, recognisable everywhere (icons and amounts: icons.gd, rich())
+const RICHES := Color("#f5c84c")     # Resources (R): gold of the coins
+const PRESTIGE := Color("#8ec5ff")   # Prestige: blue of the medals
+const INFLUENCE := Color("#f29ccf")  # Influence tiers: pink of the star
 
 
-## Pose une palette (PALETTES) ; à appeler avant build().
+## Sets a palette (PALETTES); call before build().
 static func use_palette(name: String) -> void:
 	if not PALETTES.has(name):
 		name = "parchemin"
@@ -71,18 +71,18 @@ static func use_palette(name: String) -> void:
 	ETHER = Color(p.ETHER)
 
 
-# --- Espacements et rayons (échelle unique) ------------------------------------
+# --- Spacing and radii (single scale) ------------------------------------------
 const SP_1 := 4
 const SP_2 := 8
 const SP_3 := 12
 const SP_4 := 16
 const SP_5 := 24
 const SP_6 := 32
-const R_CTRL := 4    # boutons, champs, puces
-const R_CARD := 8    # cartes, panneaux, fenêtres
+const R_CTRL := 4    # buttons, fields, chips
+const R_CARD := 8    # cards, panels, windows
 
-# --- Tailles de texte (canevas 1600×900) ----------------------------------------
-# rapport ~1,25 entre les niveaux ; 14 px reste la taille minimale du texte
+# --- Text sizes (1600×900 canvas) ----------------------------------------------
+# ratio ~1.25 between levels; 14 px stays the minimum text size
 const FS_SMALL := 14
 const FS_BODY := 16
 const FS_H3 := 18
@@ -92,24 +92,24 @@ const FS_HERO := 44
 
 static var serif: Font
 static var serif_bold: Font
-static var sans: Font          # police du texte courant (celle de Godot, réglée ici)
-## Rendu du texte (réglage « Rendu du texte ») : "net", "lisse", "lcd" ou "msdf".
+static var sans: Font          # font of regular text (Godot's own, set here)
+## Text rendering (setting « Rendu du texte »): "net", "lisse", "lcd" or "msdf".
 static var text_mode := "net"
 
 
-## Serif livrée avec le jeu (Alegreya, licence OFL : assets/fonts/OFL.txt) : même rendu
-## sur tous les systèmes ; à défaut, la serif du système.
+## Serif shipped with the game (Alegreya, OFL licence: assets/fonts/OFL.txt): same rendering
+## on every system; otherwise the system serif.
 const SERIF_FILE := "res://assets/fonts/Alegreya-Variable.ttf"
 const SERIF_ITALIC_FILE := "res://assets/fonts/Alegreya-Italic-Variable.ttf"
 
 
-## Fichier de police à part (ses réglages de rendu lui sont propres), ou null.
+## Separate font file (its rendering settings are its own), or null.
 static func _font_file(path: String) -> FontFile:
 	var f = load(path) if ResourceLoader.exists(path) else null
 	return (f as FontFile).duplicate() if f is FontFile else null
 
 
-## Graisse d'une police variable (axe « wght »), sur le même fichier.
+## Weight of a variable font (axis « wght »), on the same file.
 static func _weight(base: Font, w: int) -> FontVariation:
 	var v := FontVariation.new()
 	v.base_font = base
@@ -132,7 +132,7 @@ static func _fonts() -> void:
 	var file := _font_file(SERIF_FILE)
 	if file:
 		serif = file
-		serif_bold = _weight(file, 700)   # suit les réglages de rendu de serif
+		serif_bold = _weight(file, 700)   # follows the serif rendering settings
 	else:
 		serif = _system_serif(false)
 		serif_bold = _system_serif(true)
@@ -140,10 +140,10 @@ static func _fonts() -> void:
 	apply_text(text_mode)
 
 
-## Rendu du texte de toute l'interface, sur les polices elles-mêmes (le thème suit) :
-## net : contours calés sur les pixels, sans position sous-pixel (le plus net) ;
-## lisse : réglages d'origine de Godot ; lcd : lissage sous-pixel des écrans LCD ;
-## msdf : glyphes vectoriels, nets à toutes les tailles (un peu plus doux en petit).
+## Text rendering of the whole interface, on the fonts themselves (the theme follows):
+## net: outlines snapped to pixels, no sub-pixel position (the sharpest);
+## lisse: Godot's original settings; lcd: sub-pixel smoothing for LCD screens;
+## msdf: vector glyphs, sharp at every size (a bit softer when small).
 static func apply_text(mode: String) -> void:
 	text_mode = mode
 	if serif == null:
@@ -158,8 +158,8 @@ static func apply_text(mode: String) -> void:
 		f.set("force_autohinter", false)
 
 
-## Police vectorielle (MSDF) pour le texte posé sur la carte, qui est agrandie et
-## réduite par le zoom : un rendu en pixels y serait flou.
+## Vector font (MSDF) for text placed on the map, which is scaled up and
+## down by zoom: pixel rendering would look blurry there.
 static func map_font(bold: bool, italic := false) -> Font:
 	var f: Font = _font_file(SERIF_ITALIC_FILE if italic else SERIF_FILE)
 	if f == null:
@@ -173,7 +173,7 @@ static func map_font(bold: bool, italic := false) -> Font:
 	return f
 
 
-# --- Contraste -------------------------------------------------------------------
+# --- Contrast -------------------------------------------------------------------
 
 static func _lin(x: float) -> float:
 	return x / 12.92 if x <= 0.04045 else pow((x + 0.055) / 1.055, 2.4)
@@ -189,7 +189,7 @@ static func contrast(a: Color, b: Color) -> float:
 	return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
 
 
-## La couleur la plus proche de c qui se lit sur bg (éclaircie ou assombrie).
+## The colour closest to c that reads on bg (lightened or darkened).
 static func readable(c: Color, bg: Color, ratio := 4.5) -> Color:
 	var out := c
 	var lighten := luminance(bg) < 0.2
@@ -200,17 +200,17 @@ static func readable(c: Color, bg: Color, ratio := 4.5) -> Color:
 	return out
 
 
-## Couleur d'une maison pour du texte sur les panneaux (CARD, le plus clair).
+## Colour of a house for text on the panels (CARD, the lightest).
 static func fac_text(c: Color) -> Color:
 	return readable(c, CARD)
 
 
-## Encre lisible sur un aplat de couleur c (badge, bouton coloré).
+## Readable ink on a flat colour c (badge, coloured button).
 static func ink_on(c: Color) -> Color:
 	return INK if contrast(INK, c) >= contrast(IVORY, c) else IVORY
 
 
-# --- Boîtes ----------------------------------------------------------------------
+# --- Boxes ----------------------------------------------------------------------
 
 static func box(bg: Color, radius := 6, pad := Vector4(12, 8, 12, 8), border := Color(0, 0, 0, 0), bw := 0) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
@@ -226,11 +226,11 @@ static func box(bg: Color, radius := 6, pad := Vector4(12, 8, 12, 8), border := 
 	return sb
 
 
-## Garde une fiche flottante (un PanelContainer posé hors conteneur) à la taille de son
-## contenu. Hors conteneur, un Control grandit avec son minimum mais ne rétrécit jamais ;
-## et un Label à retour à la ligne ne connaît sa vraie hauteur qu'une fois sa largeur
-## donnée, au tri suivant (avant, un mot par ligne : très haut). Sans ce rappel, la fiche
-## garde la hauteur de ce premier calcul. `placed` est rappelé après chaque ajustement.
+## Keeps a floating sheet (a PanelContainer placed outside a container) at the size of its
+## content. Outside a container, a Control grows with its minimum but never shrinks;
+## and a wrapping Label only knows its real height once its width is
+## given, at the next sort (before that, one word per line: very tall). Without this callback, the sheet
+## keeps the height of that first computation. `placed` is called back after each adjustment.
 static func keep_fitted(c: Control, placed := Callable()) -> void:
 	var fit := func():
 		if not is_instance_valid(c):
@@ -241,11 +241,11 @@ static func keep_fitted(c: Control, placed := Callable()) -> void:
 	c.minimum_size_changed.connect(fit, CONNECT_DEFERRED)
 
 
-## Contrôle (modes --shot) : "" si la fiche flottante `c` a la taille de son contenu et
-## tient dans `vp`, sinon ce qui cloche.
+## Check (--shot modes): "" if floating sheet `c` has the size of its content and
+## fits in `vp`, otherwise what is wrong.
 static func fit_issue(c: Control, vp: Rect2) -> String:
 	var m := c.get_combined_minimum_size()
-	if absf(c.size.y - m.y) > 1.0 or c.size.x > m.x + 1.0:   # size : sans l'échelle d'une animation en cours
+	if absf(c.size.y - m.y) > 1.0 or c.size.x > m.x + 1.0:   # size: without the scale of an animation in progress
 		return "taille %s au lieu de %s" % [c.size.round(), m.round()]
 	var r := Rect2(c.global_position, c.size)
 	if not vp.encloses(r.grow(-1)):
@@ -271,7 +271,7 @@ static func _button(th: Theme, type: String, bg: Color, hi: Color, fg: Color, fg
 	th.set_color("font_disabled_color", type, DISABLED)
 
 
-## Le thème de toute l'application, posé sur la fenêtre racine.
+## The theme of the whole application, set on the root window.
 static func build() -> Theme:
 	_fonts()
 	var th := Theme.new()
@@ -282,14 +282,14 @@ static func build() -> Theme:
 	th.set_stylebox("panel", "PanelContainer", box(SURFACE, 0, Vector4(0, 0, 0, 0)))
 	th.set_stylebox("panel", "Panel", box(SURFACE, 0))
 
-	# boutons : standard, principal (or), danger (attaque), discret (liens)
+	# buttons: standard, primary (gold), danger (attack), discreet (links)
 	_button(th, "Button", RAISED, RAISED_HI, TEXT, Color.WHITE, BORDER)
 	th.set_type_variation("PrimaryButton", "Button")
 	_button(th, "PrimaryButton", GOLD, GOLD_HI, GOLD_INK, GOLD_INK, GOLD.darkened(0.25))
 	th.set_font("font", "PrimaryButton", serif_bold)
 	th.set_font_size("font_size", "PrimaryButton", FS_H3)
 	th.set_color("font_disabled_color", "PrimaryButton", DISABLED)
-	# bouton principal à icône seule (Fin du tour) : icône blanche teintée à l'encre du bouton
+	# icon-only primary button (End turn): white icon tinted to the button's ink
 	th.set_type_variation("PrimaryIconButton", "PrimaryButton")
 	for st in ["icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color"]:
 		th.set_color(st, "PrimaryIconButton", GOLD_INK)
@@ -310,7 +310,7 @@ static func build() -> Theme:
 	th.set_stylebox("pressed", "ChipButton", box(CARD, R_CTRL, Vector4(6, 4, 6, 4), GOLD, 3))
 	th.set_stylebox("hover_pressed", "ChipButton", box(CARD, R_CTRL, Vector4(6, 4, 6, 4), GOLD_HI, 3))
 
-	# cases à cocher : survol discret, texte clair
+	# checkboxes: discreet hover, light text
 	for t in ["CheckBox", "CheckButton"]:
 		var clear := box(Color(0, 0, 0, 0), 4, Vector4(4, 4, 4, 4))
 		th.set_stylebox("normal", t, clear)
@@ -323,13 +323,13 @@ static func build() -> Theme:
 		th.set_color("font_pressed_color", t, TEXT)
 		th.set_color("font_hover_pressed_color", t, Color.WHITE)
 		th.set_color("font_disabled_color", t, DISABLED)
-	# cases dessinées ici : celles du thème par défaut se perdent sur CARD
+	# checkboxes drawn here: those of the default theme get lost on CARD
 	th.set_icon("unchecked", "CheckBox", _check_icon(false, MUTED))
 	th.set_icon("checked", "CheckBox", _check_icon(true, GOLD))
 	th.set_icon("unchecked_disabled", "CheckBox", _check_icon(false, Color(DISABLED, 0.7)))
 	th.set_icon("checked_disabled", "CheckBox", _check_icon(true, Color(DISABLED, 0.8)))
 
-	# onglets
+	# tabs
 	th.set_stylebox("panel", "TabContainer", box(CARD, R_CARD, Vector4(12, 12, 12, 12)))
 	th.set_stylebox("tab_selected", "TabContainer", box(CARD, R_CTRL, Vector4(14, 7, 14, 7), GOLD, 0))
 	var sel: StyleBoxFlat = th.get_stylebox("tab_selected", "TabContainer")
@@ -346,19 +346,19 @@ static func build() -> Theme:
 	th.set_font("font", "TabContainer", serif_bold)
 	th.set_font_size("font_size", "TabContainer", FS_BODY)
 
-	# barres de défilement fines
+	# thin scrollbars
 	for t in ["VScrollBar", "HScrollBar"]:
 		th.set_stylebox("scroll", t, box(Color(0, 0, 0, 0), 4, Vector4(3, 3, 3, 3)))
 		th.set_stylebox("grabber", t, box(BORDER, R_CTRL, Vector4(3, 3, 3, 3)))
 		th.set_stylebox("grabber_highlight", t, box(BORDER.lightened(0.25), R_CTRL, Vector4(3, 3, 3, 3)))
 		th.set_stylebox("grabber_pressed", t, box(GOLD, R_CTRL, Vector4(3, 3, 3, 3)))
 
-	# texte riche (en-tête, journal)
+	# rich text (header, log)
 	th.set_color("default_color", "RichTextLabel", TEXT)
 	th.set_stylebox("normal", "RichTextLabel", box(Color(0, 0, 0, 0), 0, Vector4(0, 0, 0, 0)))
 	th.set_font("bold_font", "RichTextLabel", serif_bold)
 
-	# champ de saisie (recherche dans les règles)
+	# input field (search in the rules)
 	th.set_stylebox("normal", "LineEdit", box(SUNKEN, R_CTRL, Vector4(10, 6, 10, 6), BORDER, 1))
 	th.set_stylebox("focus", "LineEdit", box(Color(0, 0, 0, 0), 6, Vector4(10, 6, 10, 6), GOLD, 1))
 	th.set_color("font_color", "LineEdit", TEXT)
@@ -366,12 +366,12 @@ static func build() -> Theme:
 	th.set_color("caret_color", "LineEdit", GOLD_HI)
 	th.set_color("selection_color", "LineEdit", Color(GOLD, 0.35))
 
-	# jauges d'Influence
+	# Influence gauges
 	th.set_stylebox("background", "ProgressBar", box(SUNKEN, R_CTRL, Vector4(0, 0, 0, 0), BORDER, 1))
 	th.set_stylebox("fill", "ProgressBar", box(GOLD, R_CTRL, Vector4(0, 0, 0, 0)))
 	th.set_color("font_color", "ProgressBar", TEXT)
 
-	# fenêtres (dialogues intégrés) et infobulles
+	# windows (embedded dialogs) and tooltips
 	var win := box(CARD, R_CARD, Vector4(16, 36, 16, 16), GOLD, 1)
 	win.expand_margin_top = 30
 	th.set_stylebox("embedded_border", "Window", win)
@@ -384,29 +384,29 @@ static func build() -> Theme:
 	th.set_color("font_color", "TooltipLabel", TEXT)
 	th.set_font_size("font_size", "TooltipLabel", FS_SMALL)
 
-	# écart par défaut des boîtes : SP_2 (les autres écarts se disent à l'endroit)
+	# default box separation: SP_2 (other separations are stated in place)
 	for t in ["BoxContainer", "VBoxContainer", "HBoxContainer"]:
 		th.set_constant("separation", t, SP_2)
-	# texte riche des cartes : petit, secondaire (termes soulignés cliquables)
+	# rich text of the cards: small, secondary (underlined clickable terms)
 	th.set_type_variation("NoteRich", "RichTextLabel")
 	th.set_font_size("normal_font_size", "NoteRich", FS_SMALL)
 	th.set_color("default_color", "NoteRich", MUTED)
 
-	# variations de libellés
+	# label variations
 	_label_var(th, "TitleLabel", GOLD, FS_H1, serif_bold)
 	_label_var(th, "HeadingLabel", GOLD_HI, FS_H3, serif_bold)
-	_label_var(th, "SectionLabel", FAINT, FS_SMALL, null)  # petites capitales des sections (14 px : taille minimale du texte)
+	_label_var(th, "SectionLabel", FAINT, FS_SMALL, null)  # small caps of the sections (14 px: minimum text size)
 	_label_var(th, "MutedLabel", MUTED, FS_SMALL, null)
 	_label_var(th, "BodyLabel", TEXT, FS_BODY, null)
 
-	# cartes
+	# cards
 	th.set_type_variation("Card", "PanelContainer")
 	th.set_stylebox("panel", "Card", box(CARD, R_CARD, Vector4(14, 12, 14, 12), BORDER, 1))
 	th.set_type_variation("Sunken", "PanelContainer")
 	th.set_stylebox("panel", "Sunken", box(SUNKEN, R_CARD, Vector4(10, 8, 10, 8), BORDER, 1))
 	th.set_type_variation("Overlay", "PanelContainer")
 	th.set_stylebox("panel", "Overlay", box(Color(BG, 0.9), R_CARD, Vector4(14, 6, 14, 6), GOLD, 1))
-	# carte de lecture : parchemin clair, encre brune (Premiers pas, événements)
+	# reading card: light parchment, brown ink (Premiers pas, events)
 	th.set_type_variation("ParchmentCard", "PanelContainer")
 	th.set_stylebox("panel", "ParchmentCard", box(PARCHMENT, R_CARD, Vector4(16, 12, 16, 12), GOLD.darkened(0.35), 1))
 	_label_var(th, "ParchmentLabel", PARCHMENT_INK, FS_BODY, null)
@@ -414,13 +414,13 @@ static func build() -> Theme:
 	th.set_type_variation("ParchmentButton", "Button")
 	_button(th, "ParchmentButton", Color(0, 0, 0, 0), Color(PARCHMENT_INK, 0.1), PARCHMENT_INK, PARCHMENT_INK, Color(0, 0, 0, 0))
 
-	# composants
-	_label_var(th, "StatValue", TEXT, FS_H2, serif_bold)   # chiffre de la barre du haut
-	th.set_type_variation("Badge", "Label")                 # pastille : compteurs, « 1 act. »
+	# components
+	_label_var(th, "StatValue", TEXT, FS_H2, serif_bold)   # figure of the top bar
+	th.set_type_variation("Badge", "Label")                 # badge: counters, « 1 act. »
 	th.set_color("font_color", "Badge", GOLD_INK)
 	th.set_font_size("font_size", "Badge", FS_SMALL)
 	th.set_stylebox("normal", "Badge", box(GOLD, R_CTRL, Vector4(6, 0, 6, 0)))
-	# bouton à icône (barre du bas, mise en place, sons) : fond discret, icône teintée
+	# icon button (bottom bar, setup, sounds): discreet background, tinted icon
 	th.set_type_variation("IconButton", "Button")
 	_button(th, "IconButton", Color(RAISED, 0.55), RAISED_HI, TEXT, Color.WHITE, Color(BORDER, 0.6))
 	th.set_color("icon_normal_color", "IconButton", MUTED)
@@ -428,7 +428,7 @@ static func build() -> Theme:
 	th.set_color("icon_pressed_color", "IconButton", GOLD_HI)
 	th.set_color("icon_hover_pressed_color", "IconButton", GOLD_HI)
 	th.set_color("icon_focus_color", "IconButton", TEXT)
-	# pastille d'alerte (bandeau sous la barre du haut) : ronde, icône or
+	# alert badge (strip under the top bar): round, gold icon
 	th.set_type_variation("AlertButton", "Button")
 	_button(th, "AlertButton", Color(SURFACE, 0.94), RAISED_HI, TEXT, Color.WHITE, GOLD.darkened(0.2))
 	for st in ["normal", "hover", "pressed", "hover_pressed", "disabled", "focus"]:
@@ -445,14 +445,14 @@ static func build() -> Theme:
 	return th
 
 
-## Case à cocher 20×20 : cadre de 2 px, ou aplat avec une coche à l'encre.
+## 20×20 checkbox: 2 px frame, or a flat fill with an ink check mark.
 static func _check_icon(on: bool, col: Color) -> ImageTexture:
 	var n := 20
 	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	if on:
 		img.fill_rect(Rect2i(1, 1, n - 2, n - 2), col)
-		# coche : deux segments épais
+		# check mark: two thick segments
 		var pts := [Vector2(5, 10), Vector2(8.5, 13.5), Vector2(15, 6)]
 		for s in 2:
 			var a: Vector2 = pts[s]

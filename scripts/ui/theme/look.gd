@@ -1,8 +1,8 @@
 class_name Look
 extends RefCounted
-## Apparence des maisons : jeu de couleurs (sprites de assets/units/<jeu>/) et
-## allure des héros. Affichage seulement : le moteur de règles n'en dépend pas.
-## Jeux de couleurs disponibles et leur teinte (celle des régions de la carte).
+## Look of the houses: colour set (sprites of assets/units/<set>/) and
+## hero appearance. Display only: the rules engine does not depend on it.
+## Available colour sets and their hue (that of the map regions).
 const SETS := {
 	"gray": "#969384", "lblue": "#39f7ee", "pink": "#f774a3", "blue": "#39a7ee",
 	"orange": "#f78830", "lgreen": "#c1f730", "yellow": "#f7da30", "violet": "#983959",
@@ -18,8 +18,8 @@ const DEFAULT := {
 	"bravecoeur": "orange", "danebois": "lgreen", "hautecime": "yellow", "lanceau": "violet",
 	"carmes": "green", "lucerne": "olive", "seurin": "dgreen", "curie": "red",
 }
-## Repère de forme par maison, dessiné près de ses pions : distingue les maisons
-## sans compter sur la couleur (daltonisme).
+## Shape marker per house, drawn near its tokens: tells the houses apart
+## without relying on colour (colour blindness).
 const EMBLEM := {
 	"ceste": "circle", "pertuisane": "square", "contus": "triangle", "framee": "diamond",
 	"bravecoeur": "star", "danebois": "hexagon", "hautecime": "down", "lanceau": "cross",
@@ -32,7 +32,7 @@ const EMBLEM_NAMES := {
 }
 
 
-## Polygone régulier de n côtés autour de c (rayon r, premier sommet en haut).
+## Regular polygon with n sides around c (radius r, first vertex at the top).
 static func _ngon(c: Vector2, r: float, n: int, rot := 0.0) -> PackedVector2Array:
 	var pts := PackedVector2Array()
 	for i in n:
@@ -41,10 +41,10 @@ static func _ngon(c: Vector2, r: float, n: int, rot := 0.0) -> PackedVector2Arra
 	return pts
 
 
-## Dessine le repère de la maison f sur ci (CanvasItem), centré en c, rayon r.
+## Draws the marker of house f on ci (CanvasItem), centred on c, radius r.
 static func draw_emblem(ci: CanvasItem, f: String, c: Vector2, r: float, ink: Color, edge: Color) -> void:
 	var k: String = EMBLEM.get(f, "dot")
-	ci.draw_circle(c, r * 1.25, edge)   # pastille de fond, lisible sur toute couleur
+	ci.draw_circle(c, r * 1.25, edge)   # background disc, readable on any colour
 	match k:
 		"circle":
 			ci.draw_circle(c, r * 0.8, ink)
@@ -80,11 +80,11 @@ static func draw_emblem(ci: CanvasItem, f: String, c: Vector2, r: float, ink: Co
 			ci.draw_circle(c, r * 0.4, ink)
 
 
-## Héros nommés des maisons neutres : sprite dédié dans assets/units/pnj/.
+## Named heroes of the neutral houses: dedicated sprite in assets/units/pnj/.
 const NAMED := {"Freohild": "freohild", "Reynalt": "reynalt", "Veinhild": "veinhild"}
 
 static var sets := DEFAULT.duplicate()
-static var genders := {}   # id de héros -> "m" / "f"
+static var genders := {}   # hero id -> "m" / "f"
 static var _cache := {}
 
 
@@ -93,7 +93,7 @@ static func reset() -> void:
 	genders = {}
 
 
-## Donne le jeu s à la maison f ; la maison qui l'avait prend l'ancien jeu de f.
+## Gives set s to house f; the house that had it takes f's old set.
 static func assign(f: String, s: String) -> void:
 	var old: String = sets[f]
 	for k in sets:

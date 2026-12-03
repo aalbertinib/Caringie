@@ -1,9 +1,9 @@
 class_name StatsView
 extends RefCounted
-## Fenêtre Statistiques : évolution tour par tour (game.hist), comparaison du moment,
-## bilan des combats (game.tally), partage du territoire. Affichage seulement :
-## main.gd la remplit par fill() dans sa fenêtre centrale « stats ».
-## [clé de Game.STATS, nom, explication]
+## Statistics window: evolution turn by turn (game.hist), comparison of the moment,
+## combat summary (game.tally), share of territory. Display only:
+## main.gd fills it with fill() in its « stats » centre window.
+## [key of Game.STATS, name, explanation]
 const STATS := [
 	["pr", "Prestige", "Points de Prestige : à la fin du tour 20, le plus haut monte sur le trône."],
 	["r", "Richesses", "Richesses en caisse (R), au début de chaque tour."],
@@ -15,7 +15,7 @@ const STATS := [
 	["allies", "Alliés", "Maisons neutres et Curie alliées."],
 	["inf", "Influence", "Total des paliers d'Influence auprès des autres maisons."],
 ]
-## [clés de Game.TALLY, en-tête, explication] : une colonne du bilan des combats.
+## [keys of Game.TALLY, header, explanation]: a column of the combat summary.
 const TALLY_COLS := [
 	[["bw", "bd", "bl"], "Batailles", "Gagnées / nulles / perdues"],
 	[["dw", "dl"], "Duels", "Gagnés / perdus"],
@@ -25,11 +25,11 @@ const TALLY_COLS := [
 	[["lost"], "Perdues", "Compagnies perdues en bataille"],
 ]
 
-static var stat := "pr"     # statistique de la courbe
-static var hidden := {}     # maison -> true : courbe masquée
+static var stat := "pr"     # statistic of the curve
+static var hidden := {}     # house -> true: curve hidden
 
 
-## Remplit box. m : main.gd (ses aides _label, _section, _card…), g : la partie, me : ta maison.
+## Fills box. m: main.gd (its _label, _section, _card… helpers), g: the game, me: your house.
 static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 	m._clear(box)
 	if _stat_rows(game).is_empty():
@@ -149,14 +149,14 @@ static func _stat_name(k: String) -> String:
 	return k
 
 
-## Maisons qui ont au moins un relevé.
+## Houses that have at least one reading.
 static func _stat_rows(game) -> Array:
 	var by: Dictionary = game.hist.get("pr", {})
 	return game.order.filter(func(pid): return not by.get(pid, []).is_empty())
 
 
-## Relevés d'une statistique, plus la valeur du moment tant que la partie dure
-## (le relevé de fin est déjà le dernier point quand elle est finie).
+## Readings of a statistic, plus the current value while the game lasts
+## (the end reading is already the last point when it is over).
 static func _values(game, k: String, pid: String) -> Array:
 	var v: Array = Dictionary(game.hist.get(k, {})).get(pid, []).duplicate()
 	if not game.over:
@@ -164,10 +164,10 @@ static func _values(game, k: String, pid: String) -> Array:
 	return v
 
 
-## Courbes, une par maison ; la tienne plus épaisse, pointée à chaque tour.
-## Le survol trace le tour visé et l'infobulle donne ses valeurs.
+## Curves, one per house; yours thicker, dotted at each turn.
+## Hovering draws the targeted turn and the tooltip gives its values.
 class LineChart extends Control:
-	var series: Array = []   # {v: valeurs, col, me, name}
+	var series: Array = []   # {v: values, col, me, name}
 	var over := false
 	var first_turn := 1
 	var name_of := ""
@@ -234,7 +234,7 @@ class LineChart extends Control:
 			for x in s.v:
 				hi = maxi(hi, int(x))
 				lo = mini(lo, int(x))
-		# graduations rondes (pas de 1, 2 ou 5 × 10^k, 4 intervalles environ), bornes calées dessus
+		# round ticks (steps of 1, 2 or 5 × 10^k, about 4 intervals), bounds snapped to them
 		var tick := 1
 		var raw := (hi - lo) / 4.0
 		while tick * 5 <= raw:
@@ -259,7 +259,7 @@ class LineChart extends Control:
 			var hx: float = px.call(_hover)
 			draw_line(Vector2(hx, a.position.y), Vector2(hx, a.end.y), UITheme.MUTED, 1.0)
 		var order := series.duplicate()
-		order.sort_custom(func(x, y): return not x.me and y.me)   # la tienne par-dessus
+		order.sort_custom(func(x, y): return not x.me and y.me)   # yours on top
 		for s in order:
 			var pts := PackedVector2Array()
 			for i in s.v.size():
@@ -271,7 +271,7 @@ class LineChart extends Control:
 					draw_circle(pts[i], 4.0 if i == _hover else 3.0, s.col)
 
 
-## Barres horizontales, une par maison, valeur au bout ; la tienne cerclée d'or.
+## Horizontal bars, one per house, value at the end; yours circled in gold.
 class BarChart extends Control:
 	var rows: Array = []   # {v, col, me}
 
@@ -295,7 +295,7 @@ class BarChart extends Control:
 			draw_string(font, Vector2(w + 4, y + h - 9), str(int(r.v)), HORIZONTAL_ALIGNMENT_LEFT, lab_w, fs, UITheme.GOLD_HI if r.me else UITheme.TEXT)
 
 
-## Une barre partagée : part de chaque maison dans un total (provinces).
+## A shared bar: share of each house in a total (provinces).
 class ShareBar extends Control:
 	var parts: Array = []   # {n, col, name}
 

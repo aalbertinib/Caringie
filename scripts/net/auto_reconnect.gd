@@ -1,29 +1,29 @@
 class_name AutoReconnect
 extends RefCounted
-## Retour dans une partie en ligne après une coupure : la clé de retour que l'hôte
-## envoie est gardée dans le fichier `file` ; après une coupure en pleine partie, une série
-## d'essais espacés ; au lancement du jeu, un essai si la partie est récente.
+## Rejoining an online game after a drop: the return key the host sends is kept in the
+## `file` file; after a drop mid-game, a series of spaced-out tries; at game launch, one try
+## if the game is recent.
 
-## Retour automatique : après une coupure en pleine partie, AUTO_TRIES essais espacés
-## de AUTO_DELAY s ; au lancement du jeu, un essai si la partie date de moins de AUTO_MAX_AGE s.
+## Automatic return: after a drop mid-game, AUTO_TRIES tries spaced AUTO_DELAY s apart;
+## at game launch, one try if the game is less than AUTO_MAX_AGE s old.
 const AUTO_TRIES := 12
 const AUTO_DELAY := 5.0
 const AUTO_MAX_AGE := 6 * 3600
 
-## L'écran principal.
+## The main screen.
 var main: Main
-## Client : de quoi revenir dans la partie en cours (un fichier par rôle sous --nettest-* :
-## plusieurs clients d'essai sur une machine partagent user:// et se prendraient leurs clés)
+## Client: what it takes to return to the current game (one file per role under --nettest-*:
+## several test clients on one machine share user:// and would take each other's keys)
 var file := "user://reconnect.cfg"
-var tries_left := 0   # essais de reconnexion automatique restants (0 : aucun en cours)
-var _gen := 0         # numéro de la série d'essais (un minuteur d'une série annulée ne fait rien)
+var tries_left := 0   # automatic reconnection tries left (0: none in progress)
+var _gen := 0         # number of the series of tries (a timer from a cancelled series does nothing)
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-## Revenir dans la partie en cours (clé reçue au lancement, voir on_key_received).
+## Rejoin the current game (key received at launch, see on_key_received).
 func reconnect() -> void:
 	var rc := ConfigFile.new()
 	if rc.load(file) != OK:
@@ -42,9 +42,9 @@ func on_key_received(key: String, gid: String) -> void:
 	rc.save(file)
 
 
-## Coupure en pleine partie : on retente seul de revenir à sa place (même maison, même
-## état : l'hôte renvoie toute la partie). Arrêté par un refus de l'hôte, « Oublier »,
-## « Quitter le salon », ou après AUTO_TRIES essais.
+## Drop mid-game: try to get back to one's seat alone (same house, same
+## state: the host sends the whole game again). Stopped by a host refusal, « Oublier »,
+## « Quitter le salon », or after AUTO_TRIES tries.
 func start(tries: int) -> void:
 	_gen += 1
 	tries_left = tries
@@ -71,22 +71,22 @@ func _step(gen: int, delay: float) -> void:
 	reconnect()
 
 
-## Au lancement du jeu : si une partie en ligne n'a pas été finie, un essai pour y
-## retourner (s'il échoue, « Reconnecter » reste proposé).
+## At game launch: if an online game was not finished, one try to go back to it
+## (if it fails, « Reconnecter » is still offered).
 func try_at_launch() -> void:
 	var rc := ConfigFile.new()
 	if rc.load(file) != OK or rc.get_value("last", "key", "") == "":
 		return
 	var age: int = int(Time.get_unix_time_from_system()) - int(rc.get_value("last", "at", 0))
 	if age > AUTO_MAX_AGE or rc.get_value("last", "asked", false):
-		return   # trop ancienne, ou déjà proposée une fois (le bouton « Reconnecter » reste)
-	# jamais de reconnexion d'office : on demande, une seule fois par partie (la dernière
-	# rejointe, file), et seulement si son hôte répond encore
+		return   # too old, or already offered once (the « Reconnecter » button stays)
+	# never reconnect unprompted: ask, once per game (the last one joined, file), and only
+	# if its host still answers
 	if not await main.net.probe(str(rc.get_value("last", "addr", ""))):
-		return   # hôte parti : rien à proposer ; on redemandera s'il revient d'ici là
+		return   # host gone: nothing to offer; we will ask again if it comes back by then
 	if not main.is_inside_tree() or main.game != null or main.net.is_online() or not FileAccess.file_exists(file):
-		return   # entre-temps : une partie lancée, un salon rejoint, ou le lien oublié
-	rc.set_value("last", "asked", true)   # proposée : pas une deuxième fois au prochain lancement
+		return   # meanwhile: a game started, a lobby joined, or the link forgotten
+	rc.set_value("last", "asked", true)   # offered: not a second time at the next launch
 	rc.save(file)
 	var d := ConfirmationDialog.new()
 	d.title = "Partie en ligne en cours"
@@ -104,7 +104,7 @@ func try_at_launch() -> void:
 	d.popup_centered(Vector2i(500, 0))
 
 
-## « 5 min », « 2 h 10 » : durée écoulée, courte.
+## « 5 min », « 2 h 10 »: elapsed time, short.
 func _ago(s: int) -> String:
 	if s < 60:
 		return "moins d'une minute"
@@ -120,6 +120,6 @@ func forget() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(file))
 
 
-## Essai raté pendant une série : le suivant, dans AUTO_DELAY s.
+## Failed try during a series: the next one, in AUTO_DELAY s.
 func retry() -> void:
 	_step(_gen, AUTO_DELAY)

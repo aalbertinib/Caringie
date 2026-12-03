@@ -1,32 +1,32 @@
 class_name DiceTable
 extends Control
-## Table des dés du début de partie : les maisons, assises autour de la table dans
-## l'ordre des places (D.PLAYERS), lancent un dé pour l'ordre du tour ; les maisons à
-## égalité relancent entre elles. Affichage seulement : chaque dé est tiré par game.gd
-## (Game.order_roll) au moment où il est lancé, et la table montre les faces au fur et
-## à mesure qu'elles arrivent dans Game.start_rolls (lu par la source donnée à open()).
-## Le dé du joueur de cet écran attend son clic (ou Entrée), sans limite de temps :
-## « roll_requested » le demande à main.gd. Les autres dés roulent quand leur face
-## arrive : l'ordinateur tout de suite, un autre joueur quand il clique sur son écran.
-## Seul : Échap ou « Passer » tire tous les dés restants (« skip_requested ») et montre
-## le résultat ; en ligne, pas de « Passer ». Vit sur le CanvasLayer permanent de
-## main.gd ; « closed » part quand le joueur commence la partie.
+## Start-of-game dice table: the houses, seated around the table in
+## seat order (D.PLAYERS), roll a die for turn order; houses that
+## tie roll again among themselves. Display only: each die is drawn by game.gd
+## (Game.order_roll) when it is thrown, and the table shows the faces as
+## they arrive in Game.start_rolls (read through the source given to open()).
+## The die of this screen's player waits for their click (or Enter), with no time limit:
+## « roll_requested » asks main.gd for it. The other dice roll when their face
+## arrives: the computer's at once, another player's when they click on their screen.
+## Alone: Escape or « Passer » draws all the remaining dice (« skip_requested ») and shows
+## the result; online, no « Passer ». Lives on main.gd's permanent CanvasLayer;
+## « closed » is emitted when the player starts the game.
 signal closed(completed: bool)
-signal roll_requested(pid: String)   # le joueur de cet écran lance son dé
-signal skip_requested                # seul : « Passer », tous les dés restants tirés d'un coup
+signal roll_requested(pid: String)   # this screen's player rolls their die
+signal skip_requested                # alone: « Passer », all remaining dice drawn at once
 
 
-## Un dé : faces à points, point d'interrogation avant le lancer, halo doré quand il
-## attend le clic du joueur (hot) ou qu'il doit relancer (mark).
+## A die: faces with pips, a question mark before the throw, a golden halo while it
+## waits for the player's click (hot) or has to roll again (mark).
 class Die extends Control:
 	const PIPS := {1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]],
 		4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
 		6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]}
 	signal clicked
-	var face := 0          # 0 : pas encore lancé
-	var dim := false       # hors du lancer en cours
-	var hot := false       # attend le clic du joueur
-	var mark := false      # à égalité : va relancer
+	var face := 0          # 0: not thrown yet
+	var dim := false       # outside the current roll
+	var hot := false       # waits for the player's click
+	var mark := false      # tied: will roll again
 	var _t := 0.0
 
 	func _init() -> void:
@@ -75,21 +75,21 @@ class Die extends Control:
 
 var fx                         # Node (scripts/ui/fx/fx.gd)
 var sfx                        # Node (scripts/ui/fx/sfx.gd)
-var _houses: Array = []        # places autour de la table, dans le sens des aiguilles d'une montre
+var _houses: Array = []        # seats around the table, clockwise
 var _src: Callable             # -> {rounds: Game.start_rolls, wait: Game.dice_wait, order: Game.order}
-var _mine := ""                # maison du joueur de cet écran ("" : aucune)
-var _manual := false           # son dé attend son clic
-var _fname: Callable           # nom affiché d'une maison
-var _dice := {}                # maison -> Die
-var _names := {}               # maison -> Label
-var _ranks := {}               # maison -> Label (1er, 2e…)
-var _home := {}                # maison -> position de repos du dé
-var _seat := {}                # maison -> centre de la place (repère de la maison)
-var _left := 0                 # dés du lancer en cours pas encore posés
-var _waiting := false          # le dé du joueur attend son clic
-var _done := false             # résultat affiché
-var _run_id := 0               # lancer en cours ; Passer et fermer l'invalident
-var _rng := RandomNumberGenerator.new()   # rien que l'animation : faces qui défilent, rotations
+var _mine := ""                # house of this screen's player ("": none)
+var _manual := false           # their die waits for their click
+var _fname: Callable           # displayed name of a house
+var _dice := {}                # house -> Die
+var _names := {}               # house -> Label
+var _ranks := {}               # house -> Label (1st, 2nd…)
+var _home := {}                # house -> resting position of the die
+var _seat := {}                # house -> centre of the seat (the house's marker)
+var _left := 0                 # dice of the current roll not yet landed
+var _waiting := false          # the player's die waits for their click
+var _done := false             # result displayed
+var _run_id := 0               # current roll; Skip and close invalidate it
+var _rng := RandomNumberGenerator.new()   # animation only: tumbling faces, rotations
 var _title: Label
 var _foot: VBoxContainer
 var _status: Label
@@ -97,11 +97,11 @@ var _throw: Button
 var _pass: Button
 var _start: Button
 var _online := false
-var _round := -1               # lancer en cours (indice dans start_rolls)
-var _thrown := {}              # maison -> true : dé du lancer en cours déjà parti
-var _base := ""                # première ligne du texte sous la table
-var _veil: ColorRect           # fond opaque, à la couleur de la palette
-var _c := Vector2.ZERO         # centre de la table
+var _round := -1               # current roll (index in start_rolls)
+var _thrown := {}              # house -> true: die of the current roll already thrown
+var _base := ""                # first line of the text under the table
+var _veil: ColorRect           # opaque background, in the palette colour
+var _c := Vector2.ZERO         # centre of the table
 var _rx := 300.0
 var _ry := 200.0
 
@@ -111,7 +111,7 @@ func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	visible = false
 	_rng.randomize()
-	var veil := ColorRect.new()   # cache entièrement la carte et les panneaux derrière la table
+	var veil := ColorRect.new()   # fully hides the map and the panels behind the table
 	_veil = veil
 	veil.color = UITheme.BG
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -153,7 +153,7 @@ func _button(t: String, variation: String, tip: String, cb: Callable) -> Button:
 	b.text = t
 	b.theme_type_variation = variation
 	b.tooltip_text = tip
-	b.focus_mode = Control.FOCUS_NONE   # Entrée, Espace et Échap : _input, ci-dessous
+	b.focus_mode = Control.FOCUS_NONE   # Enter, Space and Escape: _input, below
 	b.custom_minimum_size = Vector2(0, 44)
 	b.pressed.connect(cb)
 	return b
@@ -163,15 +163,15 @@ func is_open() -> bool:
 	return visible
 
 
-## houses : les places, dans l'ordre de la table ; src : la source des lancers (voir _src),
-## relue à chaque image ; mine : la maison de cet écran ; manual : son dé attend le clic.
+## houses: the seats, in table order; src: the source of the rolls (see _src),
+## re-read every frame; mine: this screen's house; manual: its die waits for the click.
 func open(houses: Array, src: Callable, mine: String, manual: bool, fname: Callable, online := false) -> void:
 	for n in _dice.values() + _names.values() + _ranks.values():
 		n.queue_free()
 	_dice = {}
 	_names = {}
 	_ranks = {}
-	_veil.color = UITheme.BG   # la palette a pu changer depuis _ready
+	_veil.color = UITheme.BG   # the palette may have changed since _ready
 	_houses = houses
 	_src = src
 	_mine = mine if mine in houses else ""
@@ -212,8 +212,8 @@ func open(houses: Array, src: Callable, mine: String, manual: bool, fname: Calla
 	_run()
 
 
-## Échap ou « Passer » (seul) : les dés restants tirés d'un coup, chaque dé sur sa
-## dernière face, puis le résultat.
+## Escape or « Passer » (alone): the remaining dice drawn at once, each die on its
+## last face, then the result.
 func skip() -> void:
 	if not visible or _done or _online:
 		return
@@ -232,7 +232,7 @@ func skip() -> void:
 	_show_result()
 
 
-## completed faux : partie quittée pendant le tirage (main.gd n'enchaîne pas).
+## completed false: game left during the draw (main.gd does not chain on).
 func close(completed: bool) -> void:
 	if not visible:
 		return
@@ -247,7 +247,7 @@ func _input(ev: InputEvent) -> void:
 	var k := ev as InputEventKey
 	if k == null:
 		return
-	get_viewport().set_input_as_handled()   # aucun raccourci du jeu sous la table
+	get_viewport().set_input_as_handled()   # no game shortcut under the table
 	if not k.pressed or k.echo:
 		return
 	match k.keycode:
@@ -283,7 +283,7 @@ func _layout() -> void:
 		l.reset_size()
 		var below := dir.y > 0.3
 		l.position = (_seat[pid] + Vector2(-l.size.x / 2.0, 30.0 if below else -30.0 - l.size.y)).round()
-		var k: Label = _ranks[pid]   # rang : à gauche du nom, le repère reste visible
+		var k: Label = _ranks[pid]   # rank: left of the name, the marker stays visible
 		k.reset_size()
 		k.position = (l.position + Vector2(-k.size.x - 8.0, (l.size.y - k.size.y) / 2.0)).round()
 	_title.reset_size()
@@ -297,9 +297,9 @@ func _layout() -> void:
 func _draw() -> void:
 	if _houses.is_empty():
 		return
-	draw_colored_polygon(_ellipse(_c + Vector2(0, 10), _rx + 26.0, _ry + 26.0), Color(0, 0, 0, 0.35))   # ombre
-	draw_colored_polygon(_ellipse(_c, _rx + 22.0, _ry + 22.0), UITheme.PARCHMENT_INK)                    # plateau
-	draw_colored_polygon(_ellipse(_c, _rx, _ry), UITheme.SUNKEN)                                          # tapis
+	draw_colored_polygon(_ellipse(_c + Vector2(0, 10), _rx + 26.0, _ry + 26.0), Color(0, 0, 0, 0.35))   # shadow
+	draw_colored_polygon(_ellipse(_c, _rx + 22.0, _ry + 22.0), UITheme.PARCHMENT_INK)                    # board
+	draw_colored_polygon(_ellipse(_c, _rx, _ry), UITheme.SUNKEN)                                          # felt
 	var rim := _ellipse(_c, _rx, _ry)
 	rim.append(rim[0])
 	draw_polyline(rim, UITheme.GOLD, 2.0, true)
@@ -324,8 +324,8 @@ func _anim() -> bool:
 	return fx == null or fx.anim
 
 
-## Les lancers, l'un après l'autre : tout le monde, puis chaque groupe à égalité. Chaque
-## dé part quand sa face arrive dans la source (tirée par game.gd quand on le lance).
+## The rolls, one after the other: everyone, then each group of tied houses. Each
+## die is thrown when its face arrives in the source (drawn by game.gd when it is rolled).
 func _run() -> void:
 	_run_id += 1
 	var id := _run_id
@@ -336,8 +336,8 @@ func _run() -> void:
 		var rounds: Array = S.rounds
 		if rounds.size() <= r:
 			if not S.wait:
-				break   # ordre fixé : plus de relance
-			await get_tree().process_frame   # en ligne : la relance arrive avec l'état de l'hôte
+				break   # order settled: no more rerolls
+			await get_tree().process_frame   # online: the reroll arrives with the host's state
 			if id != _run_id or not is_inside_tree():
 				return
 			continue
@@ -376,7 +376,7 @@ func _run() -> void:
 				var k := 0
 				for pid in _houses:
 					if group.has(pid) and rolls.has(pid) and not _thrown.has(pid):
-						if pid == _mine and _waiting:   # tiré sans son clic (la maison a changé de mains)
+						if pid == _mine and _waiting:   # drawn without their click (the house changed hands)
 							_waiting = false
 							_dice[_mine].hot = false
 							_throw.visible = false
@@ -395,7 +395,7 @@ func _run() -> void:
 	_show_result()
 
 
-## Clic sur son dé (ou Entrée) : main.gd le fait tirer ; il roule quand sa face arrive.
+## Click on one's die (or Enter): main.gd has it drawn; it rolls when its face arrives.
 func _throw_mine() -> void:
 	if not _waiting:
 		return
@@ -406,7 +406,7 @@ func _throw_mine() -> void:
 	roll_requested.emit(_mine)
 
 
-## Sous la table : à qui de lancer (votre dé, puis les dés que d'autres doivent lancer).
+## Under the table: whose turn it is to roll (your die, then the dice others must roll).
 func _show_pending(group: Array, rolls: Dictionary) -> void:
 	if _done:
 		return
@@ -437,7 +437,7 @@ func _throw_die(pid: String, value: int, delay: float) -> void:
 	var dur := 0.95 if _anim() else 0.25
 	var spin := _rng.randf_range(1.5, 2.5) * TAU * (1.0 if _rng.randf() < 0.5 else -1.0)
 	var tilt := deg_to_rad(_rng.randf_range(-14.0, 14.0))
-	var back := (home + d.size / 2.0 - _c).normalized() * 70.0   # part de la place, vers le centre
+	var back := (home + d.size / 2.0 - _c).normalized() * 70.0   # leaves the seat, towards the centre
 	var last := [-1.0]
 	var tw := d.create_tween()
 	d.set_meta("tw", tw)
@@ -510,7 +510,7 @@ func _show_result() -> void:
 		sfx.play("confirm")
 
 
-## Dernière face tirée pour cette maison (son dernier lancer).
+## Last face drawn for this house (its last roll).
 func _last_face(pid: String) -> int:
 	var v := 0
 	for R in _src.call().rounds:

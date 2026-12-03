@@ -1,12 +1,12 @@
 class_name Net
 extends Node
-## Partie en réseau (ENet). L'hôte fait tourner la seule partie (game.gd) : les
-## autres joueurs lui envoient leurs ordres et reçoivent l'état complet après
-## chaque changement. Aucune règle ici : main.gd applique, game.gd décide.
-## Accès par Internet : le lien porte plusieurs adresses, essayées dans l'ordre par le
-## joueur (même réseau d'abord, puis IPv4 publique ouverte par UPnP, IPv6, adresse écrite
-## par l'hôte) ; en dernier, le relais (relay.gd, adresse caringie/net/relay), joint vers
-## l'extérieur par les deux côtés : il marche derrière n'importe quelle box ou CGNAT.
+## Networked game (ENet). The host runs the only game (game.gd): the
+## other players send it their orders and receive the full state after
+## each change. No rules here: main.gd applies, game.gd decides.
+## Internet access: the link carries several addresses, tried in order by the
+## player (same network first, then public IPv4 opened by UPnP, IPv6, address written
+## by the host); lastly the relay (relay.gd, address caringie/net/relay), reached
+## outbound by both sides: it works behind any router or CGNAT.
 signal lobby_changed
 signal status_changed
 signal started(cfg: Dictionary)
@@ -18,59 +18,59 @@ signal chat_changed
 signal peer_back(peer: int, entry: Dictionary)
 signal key_received(key: String, game_id: String)
 signal closed(reason: String)
-## Versions incompatibles. upgrade : "me" (ce jeu est le plus ancien), "them" (l'autre),
-## "both" (même numéro, protocoles différents) ; v : la version de l'autre.
+## Incompatible versions. upgrade: "me" (this game is the older one), "them" (the other),
+## "both" (same number, different protocols); v: the other's version.
 signal version_refused(upgrade: String, v: String)
 
 const PORT := 24680
-const MAX_CLIENTS := 4   # 5 maisons jouables, dont celle de l'hôte
-const DIRECT_WAIT := 4.0   # client : secondes pour un essai direct avant le suivant
-const RELAY_WAIT := 10.0   # client : secondes pour l'essai par le relais
+const MAX_CLIENTS := 4   # 5 playable houses, including the host's
+const DIRECT_WAIT := 4.0   # client: seconds for a direct try before the next one
+const RELAY_WAIT := 10.0   # client: seconds for the try through the relay
 
-var role := ""           # "" (seul), "host", "client"
-var lobby := {}          # id de pair -> choix : {"mj", "house", "heroes", "set", "genders"}
-var resume := {}         # partie reprise : {"houses": maisons humaines sauvegardées, "turn"} ({} : nouvelle)
+var role := ""           # "" (solo), "host", "client"
+var lobby := {}          # peer id -> choices: {"mj", "house", "heroes", "set", "genders"}
+var resume := {}         # resumed game: {"houses": saved human houses, "turn"} ({}: new game)
 var in_game := false
-## Maisons qu'aucun joueur n'a prises : "ai" (l'ordinateur), "mj" (le meneur : le maître
-## du jeu, ou l'hôte s'il n'y en a pas) ou "idle" (elle passe ses tours). Choisi par le meneur.
+## Houses no player has taken: "ai" (the computer), "mj" (the lead: the game
+## master, or the host if there is none) or "idle" (it skips its turns). Chosen by the lead.
 var seats := {}
 const SEATS := ["ai", "mj", "idle"]
-## Maisons réservées par le meneur : aucun joueur ne peut les prendre (maison -> true).
-## Libre et non réservée : n'importe quel joueur du salon peut la prendre.
+## Houses reserved by the lead: no player can take them (house -> true).
+## Free and not reserved: any player in the lobby can take it.
 var locked := {}
-var chat: Array = []     # salon : {"who": nom ("" : message du salon), "text"}
-var status := ""         # ligne d'état pour l'écran de mise en place
-var code := ""           # hôte : « adresse,adresse,~SALON@relais/jeton » à donner aux autres
-var last_addr := ""      # client : adresse jointe (pour se reconnecter)
-var refused := false     # client : l'hôte a refusé la dernière connexion (pas de nouvel essai automatique)
-## Retour en cours de partie : l'hôte donne à chaque joueur une clé secrète au lancement.
-var keys := {}           # hôte : clé -> fiche du salon de ce joueur (maison, MJ, nom)
-var rejoin_key := ""     # client : clé envoyée à la connexion pour reprendre sa place
-const REJOIN_WAIT := 10.0  # hôte : secondes laissées à un inconnu pour se présenter
-## Garde-fous contre un pair malveillant : débit des demandes, tailles reçues.
-const RATE_BURST := 60.0   # hôte : demandes d'un client d'affilée avant d'être coupé…
-const RATE_PER_S := 20.0   # … rechargées à ce rythme
-const MAX_STATE := 16 << 20  # client : octets d'un état décompressé ou d'une sauvegarde
-const MAX_LIST := 64       # hôte : éléments d'une liste reçue d'un client
-var _rate := {}            # hôte : id de pair -> {"t": jetons, "at": ms}
-## Jeton d'invitation : tiré par l'hôte, dans le code et le lien (adresse:port/jeton).
-## Sans lui, une connexion n'entre pas dans le salon et ne voit rien de la partie.
-var token := ""            # hôte : celui de la partie ; client : celui du lien suivi
-var _known := {}           # hôte : pairs qui ont donné le bon jeton
-const TEST_TOKEN := "nettest"  # jeton fixe des tests réseau (--nettest-*)
+var chat: Array = []     # lobby: {"who": name ("": lobby message), "text"}
+var status := ""         # status line for the setup screen
+var code := ""           # host: "address,address,~LOBBY@relay/token" to give to the others
+var last_addr := ""      # client: address joined (to reconnect)
+var refused := false     # client: the host refused the last connection (no automatic retry)
+## Return mid-game: the host gives each player a secret key at launch.
+var keys := {}           # host: key -> lobby card of this player (house, game master, name)
+var rejoin_key := ""     # client: key sent on connection to take one's seat back
+const REJOIN_WAIT := 10.0  # host: seconds given to a stranger to introduce themselves
+## Safeguards against a malicious peer: request rate, sizes received.
+const RATE_BURST := 60.0   # host: requests from a client in a row before being cut off…
+const RATE_PER_S := 20.0   # … refilled at this rate
+const MAX_STATE := 16 << 20  # client: bytes of a decompressed state or of a save
+const MAX_LIST := 64       # host: items of a list received from a client
+var _rate := {}            # host: peer id -> {"t": tokens, "at": ms}
+## Invite token: drawn by the host, in the code and the link (address:port/token).
+## Without it, a connection does not enter the lobby and sees nothing of the game.
+var token := ""            # host: the game's own; client: the one from the followed link
+var _known := {}           # host: peers that gave the right token
+const TEST_TOKEN := "nettest"  # fixed token of the network tests (--nettest-*)
 var _thread: Thread
 var _upnp: UPNP
 var _upnp_port := 0
-## Poignée de main des versions : avant toute RPC, pendant l'authentification de
-## SceneMultiplayer (send_auth, octets bruts : indépendante de la table des RPC).
-## Son format ne change JAMAIS : c'est lui qui permet à deux versions de se parler.
-## Client -> hôte : JSON {"caringie": "hello", "v": version, "p": protocole}.
-## Hôte -> client : JSON {"caringie": "welcome" | "refuse", "v", "p"}.
+## Version handshake: before any RPC, during the authentication of
+## SceneMultiplayer (send_auth, raw bytes: independent of the RPC table).
+## Its format NEVER changes: it is what lets two versions talk to each other.
+## Client -> host: JSON {"caringie": "hello", "v": version, "p": protocol}.
+## Host -> client: JSON {"caringie": "welcome" | "refuse", "v", "p"}.
 const AUTH_TIMEOUT := 10.0
 const MAX_AUTH := 512
-var _proto := ""           # Version.protocol(), calculé une fois
-## Hôte : de quoi faire le lien. _upnp_state : "wait", "ok", "cgnat" (la box répond mais
-## son adresse n'est pas publique), "fail" ; _relay_state : "" (pas de relais), "wait", "ok", "fail".
+var _proto := ""           # Version.protocol(), computed once
+## Host: what it takes to make the link. _upnp_state: "wait", "ok", "cgnat" (the router answers but
+## its address is not public), "fail"; _relay_state: "" (no relay), "wait", "ok", "fail".
 var _port := PORT
 var _manual := ""
 var _public := ""
@@ -79,7 +79,7 @@ var _relay_state := ""
 var _relay_at := ""
 var _relay_room := ""
 var _relay_wish := ""
-## Client : adresses du lien encore à essayer ; chaque essai a son numéro (les anciens s'annulent).
+## Client: link addresses still to try; each try has its number (old ones are cancelled).
 var _tries: Array = []
 var _try_total := 0
 var _try_gen := 0
@@ -107,9 +107,9 @@ func my_id() -> int:
 	return multiplayer.get_unique_id() if role != "" else 1
 
 
-# --- Ouvrir, rejoindre, quitter ----------------------------------------------
+# --- Open, join, leave ----------------------------------------------
 
-## Ouvre une partie ; "" si c'est fait, sinon la raison de l'échec.
+## Opens a game; "" if done, otherwise the reason for the failure.
 func host(port: int, resume_info := {}, fixed_token := "") -> String:
 	leave()
 	var peer := Relay.HostPeer.new()
@@ -135,8 +135,8 @@ func host(port: int, resume_info := {}, fixed_token := "") -> String:
 	return ""
 
 
-## Adresse du relais : --relay=hôte:port, sinon celle écrite par l'hôte (RELAY_FILE), sinon
-## caringie/net/relay (écrit à la publication, vide par défaut). "" : pas de relais.
+## Relay address: --relay=host:port, otherwise the one written by the host (RELAY_FILE), otherwise
+## caringie/net/relay (written at release, empty by default). "": no relay.
 const RELAY_FILE := "user://relay.cfg"
 
 
@@ -155,7 +155,7 @@ static func _testing() -> bool:
 	return Array(OS.get_cmdline_user_args()).any(func(x: String): return x.begins_with("--nettest") or x == "--autotest" or x.begins_with("--shot"))
 
 
-## Le relais écrit par l'hôte dans le salon ; "" : aucun.
+## The relay written by the host in the lobby; "": none.
 static func saved_relay() -> String:
 	var c := ConfigFile.new()
 	if c.load(RELAY_FILE) != OK:
@@ -163,8 +163,8 @@ static func saved_relay() -> String:
 	return str(c.get_value("relay", "addr", "")).strip_edges()
 
 
-## Hôte : choisit (ou retire, avec "") le relais, le garde pour les prochaines parties et
-## s'y connecte tout de suite. "" si c'est fait, sinon la raison.
+## Host: chooses (or removes, with "") the relay, keeps it for the next games and
+## connects to it right away. "" if done, otherwise the reason.
 func set_relay(addr: String) -> String:
 	addr = addr.strip_edges()
 	if addr != "" and Relay.Wire.parse_addr(addr, Relay.DEFAULT_PORT).is_empty():
@@ -175,7 +175,7 @@ func set_relay(addr: String) -> String:
 		c.save(RELAY_FILE)
 	var peer := multiplayer.multiplayer_peer as Relay.HostPeer
 	if role == "host" and peer != null:
-		_relay_room = ""   # vidé avant : _on_relay ne relance pas l'ancien relais
+		_relay_room = ""   # cleared first: _on_relay does not restart the old relay
 		if peer.link != null:
 			peer._relay_lost("replaced")
 		_relay_wish = _arg("--relay-room=")
@@ -192,7 +192,7 @@ static func _arg(prefix: String) -> String:
 	return ""
 
 
-## Hôte : prend une place sur le relais (s'il y en a un) ; le lien la gagne quand elle arrive.
+## Host: takes a seat on the relay (if there is one); the link gains it when it arrives.
 func _relay_connect() -> void:
 	var peer := multiplayer.multiplayer_peer as Relay.HostPeer
 	var ra := relay_host_port()
@@ -217,11 +217,11 @@ func _on_relay(room: String, _why: String) -> void:
 	if room != "":
 		_relay_state = "ok"
 		_relay_room = room
-		_relay_wish = room   # après une coupure, le même salon : le lien déjà donné reste bon
+		_relay_wish = room   # after a drop, the same lobby: the link already given stays good
 	else:
 		_relay_state = "fail"
 		var peer := multiplayer.multiplayer_peer as Relay.HostPeer
-		if had != "" and peer != null:   # relais perdu en route : nouvel essai, même salon
+		if had != "" and peer != null:   # relay lost along the way: new try, same lobby
 			get_tree().create_timer(5.0).timeout.connect(func():
 				if role == "host" and multiplayer.multiplayer_peer == peer and _relay_state == "fail":
 					_relay_connect()
@@ -230,18 +230,18 @@ func _on_relay(room: String, _why: String) -> void:
 	_refresh_status()
 
 
-## Lien d'invitation : caringie://join/<code codé>. Le code « adresse:port/jeton » y
-## est brouillé (octets mêlés à une clé fixe, puis base64 d'URL) : l'adresse IP ne se lit
-## pas en clair dans le lien partagé. Ce n'est pas un chiffrement : le jeton reste la
-## seule protection (sans lui, personne n'entre). Un code en clair reste accepté.
+## Invite link: caringie://join/<encoded code>. The "address:port/token" code is
+## scrambled in it (bytes mixed with a fixed key, then URL base64): the IP address is not
+## readable in the shared link. It is not encryption: the token remains the
+## only protection (without it, nobody gets in). A plain code is still accepted.
 const SCHEME := "caringie"
 const _MIX := "Almyr-trone-vacant"
 
 
-## Lien à partager : une page web (docs/join/, sur GitHub Pages) qui ouvre le jeu. Discord
-## et les autres messageries ne rendent cliquables que les liens http(s), pas caringie://.
-## Le code suit « # » : il n'est jamais envoyé au serveur de la page. Sans dépôt connu
-## (jeu lancé depuis l'éditeur), le lien caringie:// direct.
+## Link to share: a web page (docs/join/, on GitHub Pages) that opens the game. Discord
+## and other messengers make only http(s) links clickable, not caringie://.
+## The code follows "#": it is never sent to the page's server. Without a known repo
+## (game launched from the editor), the direct caringie:// link.
 func link() -> String:
 	if code == "":
 		return ""
@@ -249,12 +249,12 @@ func link() -> String:
 	return (page + "#" + encode_code(code)) if page != "" else app_link()
 
 
-## Lien que le jeu installé reçoit (enregistré par main.gd, _register_link).
+## Link the installed game receives (registered by main.gd, _register_link).
 func app_link() -> String:
 	return "%s://join/%s" % [SCHEME, encode_code(code)] if code != "" else ""
 
 
-## https://<compte>.github.io/<dépôt>/ d'après caringie/update/repo ("" : inconnu).
+## https://<account>.github.io/<repo>/ from caringie/update/repo ("": unknown).
 static func join_page() -> String:
 	var repo := str(ProjectSettings.get_setting("caringie/update/repo", "")).strip_edges()
 	var parts := repo.split("/")
@@ -263,8 +263,8 @@ static func join_page() -> String:
 	return "https://%s.github.io/%s/" % [parts[0].to_lower(), parts[1]]
 
 
-## Hôte : le code « adresse,adresse,…,~SALON@relais/jeton », refait à chaque nouvelle
-## adresse. Le joueur les essaie dans l'ordre qui lui convient (_order).
+## Host: the code "address,address,…,~LOBBY@relay/token", rebuilt at each new
+## address. The player tries them in the order that suits them (_order).
 func _rebuild_code() -> void:
 	if role != "host" or _upnp_state == "wait":
 		return
@@ -281,15 +281,15 @@ func _rebuild_code() -> void:
 	if c.is_empty():
 		c.append("127.0.0.1:%d" % _port)
 	if _relay_state == "ok":
-		if "--relay-only" in OS.get_cmdline_user_args():   # essais : le relais seul
+		if "--relay-only" in OS.get_cmdline_user_args():   # tests: the relay alone
 			c.clear()
 		c.append("~%s@%s" % [_relay_room, _relay_at])
 	code = "%s/%s" % [",".join(c), token]
 	lobby_changed.emit()
 
 
-## Hôte : une adresse de plus, mise en tête du lien (IP publique avec port ouvert à la
-## main, Tailscale, ZeroTier, nom de domaine…).
+## Host: one more address, put at the head of the link (public IP with a port opened by
+## hand, Tailscale, ZeroTier, domain name…).
 func set_public_addr(addr: String) -> String:
 	if role != "host":
 		return "Hébergez d'abord une partie."
@@ -311,9 +311,9 @@ static func _mix(b: PackedByteArray) -> PackedByteArray:
 	return out
 
 
-## « adresse,adresse,…/jeton » -> texte court pour le lien. Forme 2 (la plus courte) :
-## chaque adresse en quelques octets (_enc2) ; formes 1 et 0, plus anciennes, encore lues :
-## 1 = une IPv4 et un jeton hexadécimal, 0 = le code tel quel.
+## "address,address,…/token" -> short text for the link. Form 2 (the shortest):
+## each address in a few bytes (_enc2); forms 1 and 0, older, are still read:
+## 1 = an IPv4 and a hexadecimal token, 0 = the code as is.
 static func encode_code(raw: String) -> String:
 	if raw == "":
 		return ""
@@ -340,10 +340,10 @@ static func encode_code(raw: String) -> String:
 	return Marshalls.raw_to_base64(_mix(b)).replace("+", "-").replace("/", "_").replace("=", "")
 
 
-## Inverse de encode_code ; "" si le texte n'en vient pas.
+## Inverse of encode_code; "" if the text does not come from it.
 static func decode_code(s: String) -> String:
 	s = s.strip_edges().replace("-", "+").replace("_", "/")
-	if s == "" or s.length() > 900 or s.length() % 4 == 1:   # % 4 == 1 : jamais du base64
+	if s == "" or s.length() > 900 or s.length() % 4 == 1:   # % 4 == 1: never base64
 		return ""
 	for c in s:
 		if not (c >= "0" and c <= "9" or c >= "a" and c <= "z" or c >= "A" and c <= "Z" or c == "+" or c == "/"):
@@ -363,17 +363,17 @@ static func decode_code(s: String) -> String:
 	return ""
 
 
-# --- Forme 2 du code : octets ----------------------------------------------------
-# [2] puis une fiche par adresse, puis [0 ou 1] et le jeton. Fiche : un octet de sorte
-# (4 bits du haut) et de drapeaux (4 du bas), puis ses données. Drapeau 8 : port écrit
-# (2 octets) ; sans lui, le port par défaut (PORT, ou Relay.DEFAULT_PORT pour un relais).
-#   0x1_ IPv4 (4 octets) · 0x5_ 192.168.x.y (2 octets) · 0x2_ IPv6 (16 octets)
-#   0x4_ nom (longueur, UTF-8) · 0x3_ relais : salon de 10 lettres tassé en 7 octets
-#        (drapeau 1 : salon écrit en entier, longueur puis lettres), drapeau 2 : adresse du
-#        relais (une fiche) ; sans lui, le relais de ce jeu publié (caringie/net/relay).
-# Fin : 0 + jeton hexadécimal en octets, ou 1 + jeton tel quel.
+# --- Form 2 of the code: bytes ----------------------------------------------------
+# [2] then a card per address, then [0 or 1] and the token. Card: one byte of kind
+# (upper 4 bits) and flags (lower 4), then its data. Flag 8: port written
+# (2 bytes); without it, the default port (PORT, or Relay.DEFAULT_PORT for a relay).
+#   0x1_ IPv4 (4 bytes) · 0x5_ 192.168.x.y (2 bytes) · 0x2_ IPv6 (16 bytes)
+#   0x4_ name (length, UTF-8) · 0x3_ relay: 10-letter room packed into 7 bytes
+#        (flag 1: room written in full, length then letters), flag 2: relay
+#        address (a card); without it, this published game's relay (caringie/net/relay).
+# End: 0 + hexadecimal token as bytes, or 1 + token as is.
 
-## Fiche d'une adresse directe ; [] si elle ne s'écrit pas ainsi.
+## Card of a direct address; [] if it cannot be written that way.
 static func _host_rec(h: String, port: int, def_port: int) -> PackedByteArray:
 	var b := PackedByteArray()
 	var pf := 0 if port == def_port else 8
@@ -400,7 +400,7 @@ static func _host_rec(h: String, port: int, def_port: int) -> PackedByteArray:
 	return b
 
 
-## Le relais de ce jeu publié, normalisé (« hôte:port ») ; "" : aucun.
+## This published game's relay, normalized ("host:port"); "": none.
 static func _default_relay() -> String:
 	var r := str(ProjectSettings.get_setting("caringie/net/relay", "")).strip_edges()
 	var hp := Relay.Wire.parse_addr(r, Relay.DEFAULT_PORT) if r != "" else []
@@ -453,14 +453,14 @@ static func _enc2(raw: String) -> PackedByteArray:
 	return b
 
 
-## Inverse de _enc2 (sans l'octet de forme lu) ; "" si les octets n'en viennent pas.
+## Inverse of _enc2 (without the form byte read); "" if the bytes do not come from it.
 static func _dec2(b: PackedByteArray) -> String:
 	var i := 1
 	var out := []
 	while i < b.size():
 		var tag := b[i]
 		i += 1
-		if tag <= 1:   # fin : le jeton
+		if tag <= 1:   # end: the token
 			var rest := b.slice(i)
 			var tk := rest.hex_encode() if tag == 0 else rest.get_string_from_ascii()
 			return "%s/%s" % [",".join(out), tk] if _token_ok(tk) else ""
@@ -495,7 +495,7 @@ static func _dec2(b: PackedByteArray) -> String:
 	return ""
 
 
-## Lit une fiche d'adresse à l'indice i : [« hôte:port », indice suivant] ; [] si abîmée.
+## Reads an address card at index i: ["host:port", next index]; [] if damaged.
 static func _host_read(b: PackedByteArray, i: int, def_port: int) -> Array:
 	if i >= b.size():
 		return []
@@ -539,7 +539,7 @@ static func _host_read(b: PackedByteArray, i: int, def_port: int) -> Array:
 	return [Relay.Wire.join_addr(h, port), i]
 
 
-## IPv6 en 16 octets ; [] si ce n'en est pas une (sans zone « % », sans IPv4 incluse).
+## IPv6 in 16 bytes; [] if it is not one (no "%" zone, no embedded IPv4).
 static func _v6_bytes(s: String) -> PackedByteArray:
 	if not s.contains(":") or s.contains("%") or s.contains(".") or s.count("::") > 1:
 		return PackedByteArray()
@@ -558,7 +558,7 @@ static func _v6_bytes(s: String) -> PackedByteArray:
 	return out
 
 
-## Salon du relais (10 lettres de Relay.ROOM_CHARS) en 7 octets ; [] sinon.
+## Relay room (10 letters of Relay.ROOM_CHARS) in 7 bytes; [] otherwise.
 static func _room_pack(room: String) -> PackedByteArray:
 	var al: String = Relay.ROOM_CHARS
 	if room.length() != 10:
@@ -587,7 +587,7 @@ static func _room_unpack(b: PackedByteArray) -> String:
 	return s
 
 
-## Jeton bien formé : 1 à 64 lettres ou chiffres ASCII.
+## Well-formed token: 1 to 64 ASCII letters or digits.
 static func _token_ok(t: String) -> bool:
 	if t.is_empty() or t.length() > 64:
 		return false
@@ -597,15 +597,15 @@ static func _token_ok(t: String) -> bool:
 	return true
 
 
-## Code contenu dans un lien d'invitation (adresse:port/jeton), qu'il soit codé
-## (encode_code) ou en clair ; un code nu passe tel quel.
+## Code contained in an invite link (address:port/token), whether encoded
+## (encode_code) or plain; a bare code passes as is.
 static func parse_link(t: String) -> String:
-	t = t.strip_edges().trim_prefix("\"").trim_suffix("\"").trim_prefix("<").trim_suffix(">")   # <lien> : Discord sans aperçu
+	t = t.strip_edges().trim_prefix("\"").trim_suffix("\"").trim_prefix("<").trim_suffix(">")   # <link>: Discord without a preview
 	var pre := SCHEME + "://join/"
 	if t.to_lower().begins_with(pre):
 		t = t.substr(pre.length())
 	elif t.to_lower().begins_with("http") and t.contains("#"):
-		t = t.substr(t.find("#") + 1)   # lien de la page d'invitation : le code suit « # »
+		t = t.substr(t.find("#") + 1)   # invite page link: the code follows "#"
 	t = t.trim_suffix("/").uri_decode()
 	if not t.contains("/") and not t.contains(":"):
 		var d := decode_code(t)
@@ -614,10 +614,10 @@ static func parse_link(t: String) -> String:
 	return t
 
 
-## L'hôte de ce lien est-il encore en ligne ? Essaie ses adresses l'une après l'autre ;
-## une connexion qui aboutit (ou un relais qui connaît encore le salon) est refermée
-## aussitôt, avant toute présentation : l'hôte l'oublie sans rien noter. Ne change rien ici.
-const PROBE_WAIT := 2.5   # secondes par adresse directe (le relais : RELAY_WAIT)
+## Is this link's host still online? Tries its addresses one after the other;
+## a connection that succeeds (or a relay that still knows the room) is closed
+## right away, before any introduction: the host forgets it without noting anything. Changes nothing here.
+const PROBE_WAIT := 2.5   # seconds per direct address (the relay: RELAY_WAIT)
 func probe(addr: String) -> bool:
 	addr = parse_link(addr)
 	var slash := addr.rfind("/")
@@ -657,7 +657,7 @@ func probe(addr: String) -> bool:
 	return false
 
 
-## Se reconnecter à une partie en cours avec la clé reçue au lancement.
+## Reconnect to a game in progress with the key received at launch.
 func rejoin(addr: String, key: String) -> String:
 	var err := join(addr)
 	if err == "":
@@ -666,8 +666,8 @@ func rejoin(addr: String, key: String) -> String:
 	return err
 
 
-## addr : lien d'invitation ou code « adresse,adresse,…/jeton » (port par défaut si absent).
-## Les adresses sont essayées l'une après l'autre (_try_next) jusqu'à ce qu'une réponde.
+## addr: invite link or code "address,address,…/token" (default port if absent).
+## The addresses are tried one after the other (_try_next) until one answers.
 func join(addr: String) -> String:
 	leave()
 	refused = false
@@ -689,8 +689,8 @@ func join(addr: String) -> String:
 	return ""
 
 
-## Ordre des essais : adresses de mon réseau local, puis publiques (IPv4, IPv6, noms), puis
-## le relais ; les adresses privées d'un autre réseau, injoignables d'ici, en tout dernier.
+## Order of the tries: addresses of my local network, then public ones (IPv4, IPv6, names), then
+## the relay; private addresses of another network, unreachable from here, dead last.
 func _order(cands: Array) -> Array:
 	var mine := local_addresses()
 	var near := []
@@ -716,12 +716,12 @@ func _order(cands: Array) -> Array:
 				other.append(c)
 		else:
 			far.append(c)
-	if "--relay-only" in OS.get_cmdline_user_args() and not relay.is_empty():   # essais
+	if "--relay-only" in OS.get_cmdline_user_args() and not relay.is_empty():   # tests
 		return relay
 	return near + far + relay + other
 
 
-## Client : essaie l'adresse suivante du lien.
+## Client: tries the next address of the link.
 func _try_next() -> void:
 	_try_gen += 1
 	var gen := _try_gen
@@ -752,7 +752,7 @@ func _try_next() -> void:
 		peer = ep
 	if multiplayer.multiplayer_peer != null and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
-	multiplayer.multiplayer_peer = peer   # avant l'état : main.gd y réagit en parlant au pair
+	multiplayer.multiplayer_peer = peer   # before the state: main.gd reacts to it by talking to the peer
 	_set_status("Connexion à l'hôte par le relais…" if peer is Relay.ClientPeer else "Connexion à l'hôte (adresse %d sur %d)…" % [n, _try_total])
 	get_tree().create_timer(wait).timeout.connect(func():
 		if gen == _try_gen and role == "client" and multiplayer.multiplayer_peer == peer \
@@ -774,7 +774,7 @@ func _on_conn_failed() -> void:
 			_next_or_fail()).call_deferred()
 
 
-## Client : pourquoi aucune adresse du lien n'a répondu.
+## Client: why no address of the link answered.
 func _no_answer() -> String:
 	match _relay_why:
 		"room":
@@ -823,8 +823,8 @@ func leave() -> void:
 	status = ""
 
 
-## Les clients ne parlent qu'à l'hôte : pas de relais entre clients, jamais d'objets décodés.
-## Personne n'est connecté (aucune RPC) avant d'avoir montré une version compatible.
+## Clients talk only to the host: no relay between clients, never decoded objects.
+## Nobody is connected (no RPC) before showing a compatible version.
 func _lock_down() -> void:
 	var sm := multiplayer as SceneMultiplayer
 	if sm != null:
@@ -849,15 +849,15 @@ func _auth_send(id: int, kind: String) -> void:
 	(multiplayer as SceneMultiplayer).send_auth(id, JSON.stringify(m).to_utf8_buffer())
 
 
-## Pair en cours d'authentification : le client se présente, l'hôte attend.
+## Peer being authenticated: the client introduces itself, the host waits.
 func _on_authenticating(id: int) -> void:
 	if role == "client" and id == 1:
-		_try_gen += 1   # une adresse a répondu : plus d'autre essai
+		_try_gen += 1   # an address answered: no further tries
 		_tries = []
 		_auth_send(1, "hello")
 
 
-## Message d'authentification reçu (hôte : la présentation ; client : la réponse).
+## Authentication message received (host: the introduction; client: the reply).
 func _on_auth(id: int, data: PackedByteArray) -> void:
 	var sm := multiplayer as SceneMultiplayer
 	var m = JSON.parse_string(data.get_string_from_utf8()) if data.size() <= MAX_AUTH else null
@@ -873,7 +873,7 @@ func _on_auth(id: int, data: PackedByteArray) -> void:
 			sm.complete_auth(id)
 		else:
 			var line := _refused_line(meet.upgrade, theirs.v)
-			if chat.is_empty() or chat.back().text != line:   # des essais répétés : une seule ligne
+			if chat.is_empty() or chat.back().text != line:   # repeated tries: a single line
 				_add_chat(0, line)
 			version_refused.emit(meet.upgrade, theirs.v)
 			_kick(id, 1.0)
@@ -891,7 +891,7 @@ func _on_auth_failed(id: int) -> void:
 		_fail.call_deferred("L'hôte n'a pas répondu à la vérification des versions (il a peut-être un jeu trop ancien).")
 
 
-## Client : pourquoi l'hôte et lui ne jouent pas ensemble.
+## Client: why the host and it do not play together.
 func _refuse_reason(upgrade: String, host_v: String) -> String:
 	match upgrade:
 		"me":
@@ -901,7 +901,7 @@ func _refuse_reason(upgrade: String, host_v: String) -> String:
 	return "Votre jeu et celui de l'hôte portent le même numéro (%s) mais ne sont pas compatibles (versions de développement) : installez tous les deux la dernière version." % host_v
 
 
-## Hôte : ligne du salon quand un joueur est refusé pour sa version.
+## Host: lobby line when a player is refused for their version.
 func _refused_line(upgrade: String, v: String) -> String:
 	match upgrade:
 		"me":
@@ -911,7 +911,7 @@ func _refused_line(upgrade: String, v: String) -> String:
 	return "Un joueur avec un jeu incompatible (%s) n'a pas pu entrer." % v
 
 
-## Hôte : vrai si ce client envoie trop de demandes ; il est alors coupé.
+## Host: true if this client sends too many requests; it is then cut off.
 func _flood(id: int) -> bool:
 	var now := Time.get_ticks_msec()
 	var b: Dictionary = _rate.get(id, {"t": RATE_BURST, "at": now})
@@ -924,7 +924,7 @@ func _flood(id: int) -> bool:
 	return true
 
 
-## Hôte : coupe un pair, après avoir laissé partir le motif éventuel (_s_refuse).
+## Host: cuts off a peer, after letting any reason go out first (_s_refuse).
 func _kick(id: int, delay := 0.0) -> void:
 	var cut := func():
 		if role == "host" and multiplayer.get_peers().has(id):
@@ -935,7 +935,7 @@ func _kick(id: int, delay := 0.0) -> void:
 		cut.call()
 
 
-## Hôte : refuse un pair et le coupe, même s'il ignore le refus.
+## Host: refuses a peer and cuts it off, even if it ignores the refusal.
 func _refuse(id: int, reason: String) -> void:
 	_s_refuse.rpc_id(id, reason)
 	_kick(id, 1.0)
@@ -953,7 +953,7 @@ func _set_status(t: String) -> void:
 	status_changed.emit()
 
 
-## Dans un fil à part : discover() bloque quelques secondes.
+## In a separate thread: discover() blocks for a few seconds.
 func _upnp_open(port: int) -> void:
 	var u := UPNP.new()
 	var ok := false
@@ -984,7 +984,7 @@ func _upnp_done(u: UPNP, port: int, ext: String) -> void:
 	_refresh_status()
 
 
-## Hôte : la ligne d'état dit si le lien marche par Internet, et sinon quoi faire.
+## Host: the status line says whether the link works over the Internet, and if not what to do.
 func _refresh_status() -> void:
 	if role != "host" or _upnp_state == "wait":
 		return
@@ -1010,7 +1010,7 @@ static func local_addresses() -> Array:
 		return a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."))
 
 
-## Adresses IPv6 publiques de ce PC (2000::/3 : ni locales au lien, ni privées).
+## Public IPv6 addresses of this PC (2000::/3: neither link-local nor private).
 static func global_v6() -> Array:
 	return Array(IP.get_local_addresses()).filter(func(a: String):
 		return a.contains(":") and not a.contains("%") and (a.begins_with("2") or a.begins_with("3")))
@@ -1023,30 +1023,30 @@ static func _octets(a: String) -> Array:
 	return Array(p).map(func(x: String): return x.to_int())
 
 
-## Réseaux privés 10/8, 172.16/12, 192.168/16.
+## Private networks 10/8, 172.16/12, 192.168/16.
 static func is_private_v4(a: String) -> bool:
 	var o := _octets(a)
 	return not o.is_empty() and (o[0] == 10 or o[0] == 172 and o[1] >= 16 and o[1] < 32 or o[0] == 192 and o[1] == 168)
 
 
-## Joignable depuis Internet : ni privée, ni partagée par le fournisseur (100.64/10, CGNAT),
-## ni locale, ni multidiffusion.
+## Reachable from the Internet: neither private, nor shared by the provider (100.64/10, CGNAT),
+## nor local, nor multicast.
 static func is_public_v4(a: String) -> bool:
 	var o := _octets(a)
 	return not o.is_empty() and not is_private_v4(a) and not (o[0] == 0 or o[0] == 127 or o[0] >= 224
 		or o[0] == 100 and o[1] >= 64 and o[1] < 128 or o[0] == 169 and o[1] == 254)
 
 
-# --- Salon --------------------------------------------------------------------
+# --- Lobby --------------------------------------------------------------------
 
-## Hôte : un inconnu n'entre dans le salon qu'avec le jeton (_c_hello) ; sinon,
-## ou s'il ne reprend pas sa place en cours de partie, il est coupé.
+## Host: a stranger enters the lobby only with the token (_c_hello); otherwise,
+## or if they do not take their seat back mid-game, they are cut off.
 func _on_peer_connected(id: int) -> void:
 	if role != "host":
 		return
 	get_tree().create_timer(REJOIN_WAIT).timeout.connect(func():
 		if role == "host" and not lobby.has(id) and multiplayer.get_peers().has(id):
-			if in_game and _known.has(id):  # bon lien, mais pas de place à reprendre
+			if in_game and _known.has(id):  # right link, but no seat to take back
 				_refuse(id, "La partie a déjà commencé : seuls ses joueurs peuvent y revenir.")
 			else:
 				multiplayer.multiplayer_peer.disconnect_peer(id))
@@ -1075,14 +1075,14 @@ func _on_connected() -> void:
 	_set_status("Connecté. Choisissez votre maison ; l'hôte lancera la partie.")
 
 
-## Choix de ce joueur (maison, héros, couleurs) : gardé par l'hôte, montré à tous.
-## Renvoie faux si le choix n'a pas pu partir (client pas encore connecté).
+## This player's choices (house, heroes, colours): kept by the host, shown to all.
+## Returns false if the choice could not be sent (client not yet connected).
 func set_pick(pick: Dictionary) -> bool:
 	if role == "host":
 		lobby[1] = _clean(pick)
 		_push_lobby()
 		return true
-	# l'hôte n'est un pair qu'une fois les versions vérifiées (relais : connecté avant cela)
+	# the host is a peer only once versions are checked (relay: connected before that)
 	if role == "client" and rejoin_key == "" and multiplayer.get_peers().has(1):
 		_c_pick.rpc_id(1, pick)
 		return true
@@ -1114,7 +1114,7 @@ func _push_lobby() -> void:
 		_s_lobby.rpc(lobby, resume, seats, locked)
 
 
-## Maisons et couleurs déjà prises par les autres joueurs.
+## Houses and colours already taken by the other players.
 func taken(key: String) -> Array:
 	var out := []
 	for id in lobby:
@@ -1123,7 +1123,7 @@ func taken(key: String) -> Array:
 	return out
 
 
-## Ce qui empêche l'hôte de lancer la partie ([] : prêt).
+## What prevents the host from starting the game ([]: ready).
 func problems() -> Array:
 	var out := []
 	var houses := []
@@ -1133,7 +1133,7 @@ func problems() -> Array:
 	for id in lobby:
 		var p: Dictionary = lobby[id]
 		var who := name_of(id)
-		# chaque joueur a un nom, et deux joueurs n'ont pas exactement le même
+		# every player has a name, and no two players have exactly the same
 		var nm: String = p.get("name", "")
 		if nm == "":
 			out.append("%s n'a pas de nom" % who)
@@ -1145,7 +1145,7 @@ func problems() -> Array:
 		if p.get("mj", false):
 			mjs += 1
 			if p.get("house", "") == "":
-				continue  # maître du jeu sans maison
+				continue  # game master without a house
 		var need_heroes := resume.is_empty()
 		if p.get("house", "") == "" or (need_heroes and p.get("heroes", []).size() != 2):
 			out.append("%s n'a pas fini ses choix" % who)
@@ -1166,7 +1166,7 @@ func problems() -> Array:
 	return out
 
 
-## Nom affiché d'un joueur du salon : celui qu'il a donné, sinon Hôte / Joueur n.
+## Displayed name of a lobby player: the one they gave, otherwise Hôte / Joueur n.
 func name_of(id: int) -> String:
 	var n: String = lobby.get(id, {}).get("name", "")
 	if n != "":
@@ -1176,7 +1176,7 @@ func name_of(id: int) -> String:
 	return "Joueur %d" % (lobby.keys().find(id) + 1)
 
 
-## Message de discussion du salon (hôte : diffusé à tous).
+## Lobby chat message (host: broadcast to all).
 func say(text: String) -> void:
 	text = text.strip_edges().left(300)
 	if text == "" or in_game:
@@ -1187,7 +1187,7 @@ func say(text: String) -> void:
 		_c_chat.rpc_id(1, text)
 
 
-## id 0 : message du salon lui-même (arrivées, départs).
+## id 0: message from the lobby itself (arrivals, departures).
 func _add_chat(id: int, text: String) -> void:
 	var e := {"who": name_of(id) if id != 0 else "", "text": text}
 	chat.append(e)
@@ -1197,7 +1197,7 @@ func _add_chat(id: int, text: String) -> void:
 	_s_chat.rpc(e)
 
 
-## Qui décide des maisons libres et joue celles à "mj" : le maître du jeu, sinon l'hôte.
+## Who decides the free houses and plays those set to "mj": the game master, otherwise the host.
 func lead_peer() -> int:
 	var m := mj_peer()
 	return m if m != 0 else 1
@@ -1211,7 +1211,7 @@ func seat(pid: String) -> String:
 	return seats.get(pid, "ai")
 
 
-## Meneur : qui joue une maison libre. L'hôte applique et diffuse.
+## Lead: who plays a free house. The host applies and broadcasts.
 func set_seat(pid: String, v: String) -> void:
 	if not pid in GameData.PLAYERS or not v in SEATS or in_game:
 		return
@@ -1226,8 +1226,8 @@ func is_locked(pid: String) -> bool:
 	return locked.get(pid, false) == true
 
 
-## Meneur : réserve une maison libre (personne ne peut la prendre) ou la rouvre.
-## Refusé si un joueur la tient déjà.
+## Lead: reserves a free house (nobody can take it) or reopens it.
+## Refused if a player already holds it.
 func set_lock(pid: String, on: bool) -> void:
 	if not pid in GameData.PLAYERS or in_game or peer_of(pid) != 0:
 		return
@@ -1245,7 +1245,7 @@ func _apply_lock(pid: String, on: bool) -> void:
 	_push_lobby()
 
 
-## Hôte : fait sortir un joueur du salon (avant le lancement).
+## Host: removes a player from the lobby (before launch).
 func exclude(id: int) -> void:
 	if role != "host" or in_game or id == 1 or not lobby.has(id):
 		return
@@ -1274,7 +1274,7 @@ func peer_of(pid: String) -> int:
 	return 0
 
 
-# --- Partie -------------------------------------------------------------------
+# --- Game -------------------------------------------------------------------
 
 func start(cfg: Dictionary) -> void:
 	in_game = true
@@ -1289,7 +1289,7 @@ func start(cfg: Dictionary) -> void:
 	_s_start.rpc(cfg)
 
 
-## Hôte : renvoie la partie à un joueur revenu (même forme que le lancement).
+## Host: sends the game back to a player who returned (same shape as the launch).
 func send_rejoin(peer: int, cfg: Dictionary) -> void:
 	_s_start.rpc_id(peer, cfg)
 
@@ -1303,13 +1303,13 @@ func send_act(method: String, args: Array) -> void:
 	_c_act.rpc_id(1, method, args)
 
 
-## Hôte : copie de la sauvegarde à chaque joueur, pour que chacun puisse reprendre la partie.
+## Host: a copy of the save to each player, so that everyone can resume the game.
 func send_save(file_name: String, data: PackedByteArray) -> void:
 	_s_save.rpc(file_name, data)
 
 
-## Premier message de tout client : le jeton du lien. Bon : il entre dans le salon
-## (en cours de partie, il peut ensuite reprendre sa place avec sa clé). Mauvais : coupé.
+## First message of every client: the link's token. Right: it enters the lobby
+## (mid-game, it can then take its seat back with its key). Wrong: cut off.
 @rpc("any_peer", "call_remote", "reliable")
 func _c_hello(tk: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
@@ -1338,12 +1338,12 @@ func _c_pick(pick: Dictionary) -> void:
 		var first: bool = lobby[id].is_empty()
 		lobby[id] = _clean(pick)
 		_push_lobby()
-		if first:  # annoncé au premier choix reçu, pour avoir son nom
+		if first:  # announced at the first choice received, to have its name
 			_add_chat(0, "%s rejoint le salon." % name_of(id))
 
 
-## Un joueur revient avec sa clé. Hors partie (l'hôte a relancé un salon) : il y entre
-## comme les autres. Si sa place est encore tenue par une ancienne connexion, elle cède.
+## A player comes back with their key. Outside a game (the host relaunched a lobby): they enter
+## it like the others. If their seat is still held by an old connection, it yields.
 @rpc("any_peer", "call_remote", "reliable")
 func _c_rejoin(key: String) -> void:
 	var id := multiplayer.get_remote_sender_id()
@@ -1353,14 +1353,14 @@ func _c_rejoin(key: String) -> void:
 		_s_rejoin_lobby.rpc_id(id)
 		return
 	if lobby.has(id):
-		return  # déjà à sa place : une seule clé par connexion
+		return  # already in their seat: a single key per connection
 	if not keys.has(key):
 		_refuse(id, "Cette partie ne vous reconnaît pas : elle a peut-être été relancée.")
 		return
 	var entry: Dictionary = keys[key]
 	for old in lobby.keys():
 		if old != 1 and lobby[old].get("key", "") == key:
-			lobby.erase(old)  # avant la déconnexion : elle ne compte pas comme un départ
+			lobby.erase(old)  # before the disconnection: it does not count as a departure
 			multiplayer.multiplayer_peer.disconnect_peer(old)
 	var e := entry.duplicate()
 	e["key"] = key
@@ -1402,7 +1402,7 @@ func _c_chat(text: String) -> void:
 			_add_chat(id, text)
 
 
-## Client : ligne de discussion reçue, réduite à deux textes courts.
+## Client: chat line received, reduced to two short texts.
 static func _chat_line(e) -> Dictionary:
 	if not e is Dictionary:
 		return {}
@@ -1467,11 +1467,11 @@ func _s_start(cfg: Dictionary) -> void:
 @rpc("authority", "call_remote", "reliable")
 func _s_state(data: PackedByteArray, size: int) -> void:
 	if size <= 0 or size > MAX_STATE or data.size() > MAX_STATE:
-		return  # taille annoncée absurde : pas d'allocation géante
+		return  # announced size absurd: no giant allocation
 	var raw := data.decompress(size, FileAccess.COMPRESSION_ZSTD)
 	if raw.size() != size:
 		return
-	var s = bytes_to_var(raw)  # sans objets : bytes_to_var ne les décode jamais
+	var s = bytes_to_var(raw)  # without objects: bytes_to_var never decodes them
 	if s is Dictionary:
 		state_received.emit(s)
 
