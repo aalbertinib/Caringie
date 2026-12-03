@@ -1,15 +1,15 @@
 class_name Icons
 extends RefCounted
-## Icônes de l'interface : petits dessins vectoriels (SVG écrits ici, propres au
-## projet), rendus en texture à la demande et gardés en cache. Affichage seulement.
-## La texture est rendue OVERSAMPLE fois plus grande que sa taille affichée
-## (set_size_override) : elle reste nette quand l'interface est agrandie.
-## Facteur de suréchantillonnage (main.gd le monte sur les grands écrans).
+## Interface icons: small vector drawings (SVG written here, specific to the
+## project), rendered to a texture on demand and cached. Display only.
+## The texture is rendered OVERSAMPLE times larger than its displayed size
+## (set_size_override): it stays sharp when the interface is scaled up.
+## Oversampling factor (main.gd raises it on large screens).
 static var oversample := 2.0
 static var _cache := {}
 
-## Tracés sur une grille 24×24, trait de 2 (couleur posée à la volée).
-## FILL : remplacé par la couleur, pour les formes pleines.
+## Strokes on a 24×24 grid, stroke width 2 (colour applied on the fly).
+## FILL: replaced by the colour, for filled shapes.
 const SHAPES := {
 	"target": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>',
 	"heroes": '<circle cx="12" cy="7.5" r="4"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/>',
@@ -69,12 +69,12 @@ const SHAPES := {
 	"bot":'<rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M2 13v2M22 13v2"/>',
 }
 
-## Ressources du jeu dans un texte : icône et couleur de chacune (montants repérés par rich()).
+## Game resources in a text: icon and colour of each (amounts spotted by rich()).
 const RES := {"R": ["coin", UITheme.RICHES], "Prestige": ["prestige", UITheme.PRESTIGE], "palier": ["influence_fill", UITheme.INFLUENCE]}
 static var _res_re: RegEx
 
 
-## Texture de l'icône `name`, carrée, `px` pixels affichés, dessinée en `col`.
+## Texture of icon `name`, square, `px` pixels displayed, drawn in `col`.
 static func tex(name: String, px := 20, col := UITheme.TEXT) -> Texture2D:
 	var key := "%s|%d|%s|%.2f" % [name, px, col.to_html(), oversample]
 	if _cache.has(key):
@@ -92,8 +92,8 @@ static func tex(name: String, px := 20, col := UITheme.TEXT) -> Texture2D:
 	return t
 
 
-## L'icône en BBCode pour un RichTextLabel : la texture prend un chemin res:// fictif
-## (take_over_path) que [img] retrouve dans le cache des ressources.
+## The icon as BBCode for a RichTextLabel: the texture takes a fictitious res:// path
+## (take_over_path) that [img] finds in the resource cache.
 static func img(name: String, px := 16, col := UITheme.TEXT) -> String:
 	var t := tex(name, px, col)
 	var path := "res://__icones/%s.png" % ("%s|%d|%s|%.2f" % [name, px, col.to_html(), oversample]).md5_text()
@@ -102,19 +102,19 @@ static func img(name: String, px := 16, col := UITheme.TEXT) -> String:
 	return "[img=%dx%d]%s[/img]" % [px, px, path]
 
 
-## Couleur d'une ressource (clé de RES : « R », « Prestige », « palier »).
+## Colour of a resource (RES key: « R », « Prestige », « palier »).
 static func res_col(key: String) -> Color:
 	return RES[key][1]
 
 
-## Montant d'une ressource mis en forme : icône, puis le texte en gras, dans sa couleur.
+## Formatted resource amount: icon, then the text in bold, in its colour.
 static func res(key: String, text: String, px := 16) -> String:
 	var c := res_col(key)
 	return "%s[color=#%s][b]%s[/b][/color]" % [img(RES[key][0], px, c), c.to_html(false), text]
 
 
-## Repère les montants dans un texte (déjà échappé pour le BBCode) : « 3 R », « −1 R »,
-## « +2 Prestige », « 2 paliers », « un palier d'Influence ». Affichage seulement.
+## Spots amounts in a text (already escaped for BBCode): « 3 R », « −1 R »,
+## « +2 Prestige », « 2 paliers », « un palier d'Influence ». Display only.
 static func rich(t: String, px := 16) -> String:
 	if _res_re == null:
 		_res_re = RegEx.create_from_string("(?<![\\w/#=])((?:[+−-]?\\d+)\\s?R\\b|(?:[+−-]?\\d+|un)\\s+Prestige\\b|(?:[+−-]?\\d+|un)\\s+paliers?(?: d'Influence)?\\b)")
@@ -128,6 +128,6 @@ static func rich(t: String, px := 16) -> String:
 	return out + t.substr(at)
 
 
-## Vide le cache (après un changement de suréchantillonnage).
+## Clears the cache (after an oversampling change).
 static func clear() -> void:
 	_cache.clear()

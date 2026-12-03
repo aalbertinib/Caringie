@@ -1,26 +1,26 @@
 class_name KeybindsWindow
 extends RefCounted
-## Fenêtre « Raccourcis » : chaque commande avec ses touches et boutons de souris,
-## réassignables (clic, puis la nouvelle touche ; clic droit : retirer ; ↺ : rétablir).
-## Les liaisons elles-mêmes vivent dans Keybinds (InputMap, actions cg_<id>) ; main.gd
-## les enregistre dans settings.cfg [keys].
+## « Raccourcis » window: each command with its keys and mouse buttons,
+## reassignable (click, then the new key; right click: remove; ↺: restore).
+## The bindings themselves live in Keybinds (InputMap, cg_<id> actions); main.gd
+## saves them in settings.cfg [keys].
 
-## L'écran principal (panneaux, réglages, infobulles).
+## The main screen (panels, settings, tooltips).
 var main: Main
-var panel: HudPanel        # HudPanel « Raccourcis » (mise en place et jeu)
-var box: VBoxContainer     # liste des raccourcis dans les Paramètres
-var tip_btns: Array = []   # boutons à icône dont l'infobulle cite un raccourci
-var capturing := ""            # action qui attend sa touche ("" : aucune)
-var _slot := -1            # liaison remplacée (-1 : ajoutée)
-var _mod := 0              # modificateur tenu seul pendant la capture
-var _card: Control         # bulle « appuie sur une touche »
+var panel: HudPanel        # HudPanel « Raccourcis » (setup and game)
+var box: VBoxContainer     # list of shortcuts in the Settings
+var tip_btns: Array = []   # icon buttons whose tooltip cites a shortcut
+var capturing := ""            # action waiting for its key ("": none)
+var _slot := -1            # binding being replaced (-1: added)
+var _mod := 0              # modifier held alone during the capture
+var _card: Control         # « press a key » bubble
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-## Fenêtre « Raccourcis » : chaque commande, ses touches et boutons de souris (même niveau que Paramètres).
+## « Raccourcis » window: each command, its keys and mouse buttons (same level as Settings).
 func build(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
@@ -49,14 +49,14 @@ func open() -> void:
 		main._set_panel("keys", true)
 
 
-# --- Raccourcis réassignables (scripts/app/keybinds.gd) ---------------------------
+# --- Reassignable shortcuts (scripts/app/keybinds.gd) ---------------------------
 
 func fill() -> void:
 	if box == null or not is_instance_valid(box):
 		return
 	main._clear(box)
-	# une seule grille : nom · touche principale · touche secondaire · rétablir, colonnes
-	# alignées d'un groupe à l'autre
+	# a single grid: name · main key · secondary key · restore, columns
+	# aligned from one group to the next
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation", UITheme.SP_2)
@@ -108,7 +108,7 @@ func fill() -> void:
 	box.add_child(all)
 
 
-## Attend la prochaine touche ou le prochain bouton de souris pour l'action id.
+## Waits for the next key or mouse button for the action id.
 func _start_capture(id: String, slot: int) -> void:
 	_end_capture()
 	capturing = id
@@ -134,7 +134,7 @@ func _end_capture() -> void:
 	_card = null
 
 
-## Pendant la capture, tout appui est pour elle (rien d'autre ne le reçoit).
+## During the capture, every press is for it (nothing else receives it).
 func capture_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseMotion:
 		return
@@ -148,7 +148,7 @@ func capture_input(ev: InputEvent) -> void:
 				_end_capture()
 				fill()
 			elif code in [KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META]:
-				_mod = code   # combiné à la touche suivante, ou seul s'il est relâché
+				_mod = code   # combined with the next key, or alone if released
 			else:
 				_mod = 0
 				_bind(Keybinds.spec_of(ev))
@@ -157,14 +157,14 @@ func capture_input(ev: InputEvent) -> void:
 	elif ev is InputEventMouseButton and ev.pressed:
 		var s := Keybinds.spec_of(ev)
 		if s.get("b", 0) == MOUSE_BUTTON_LEFT and s.size() == 1:
-			# clic gauche seul : le geste de base (choisir, cliquer un bouton), jamais un raccourci
+			# left click alone: the basic gesture (choose, click a button), never a shortcut
 			main._snack("Le clic gauche seul ne peut pas être un raccourci : appuyez sur une touche (Échap : annuler).", "warn")
 			return
 		_bind(s)
 
 
-## Lie s à l'action en capture. Déjà prise par une autre action : on demande
-## (Remplacer : elle la perd ; Annuler : rien ne change).
+## Binds s to the action being captured. Already taken by another action: we ask
+## (Replace: it loses it; Cancel: nothing changes).
 func _bind(s: Dictionary) -> void:
 	if s.is_empty() or capturing == "":
 		return
@@ -181,8 +181,8 @@ func _bind(s: Dictionary) -> void:
 	_apply(id, _slot, s)
 
 
-## La touche est à une autre action : bulle Remplacer / Annuler (la capture est
-## terminée, la souris va aux boutons).
+## The key belongs to another action: Replace / Cancel bubble (the capture is
+## over, the mouse goes to the buttons).
 func _ask(id: String, slot: int, s: Dictionary, other: String) -> void:
 	_end_capture()
 	var pc := PanelContainer.new()
@@ -232,7 +232,7 @@ func _remove(id: String, i: int) -> void:
 		_changed()
 
 
-## Touches d'origine de l'action ; une autre action qui en avait une la perd.
+## Default keys of the action; another action that had one loses it.
 func _reset(id: String) -> void:
 	for s in Keybinds.defaults(id):
 		var other := Keybinds.owner_of(s, id)
@@ -249,7 +249,7 @@ func _reset_all() -> void:
 	_changed()
 
 
-## Après un changement : enregistré, liste et infobulles à jour.
+## After a change: saved, list and tooltips up to date.
 func _changed() -> void:
 	main._save_settings()
 	fill()

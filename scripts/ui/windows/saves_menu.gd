@@ -1,10 +1,10 @@
 class_name SavesMenu
 extends Control
-## Fenêtre des parties sauvegardées : toutes les sauvegardes de cet ordinateur (en
-## cours, terminées, illisibles), filtre, reprise seul ou en ligne, et suppression
-## d'une ou de plusieurs à la fois (cases à cocher, Maj+clic pour une plage, Ctrl+A,
-## Suppr). « Détails » déplie sous une ligne les joueurs, les scores et la version. Affichage seulement : main.gd fournit les lignes (open, refresh), reçoit
-## les choix (load_solo, load_host) et efface les fichiers (delete_files).
+## Saved games window: all the saves on this computer (in
+## progress, finished, unreadable), filter, resume alone or online, and deletion
+## of one or several at once (checkboxes, Shift+click for a range, Ctrl+A,
+## Del). « Détails » unfolds under a row the players, the scores and the version. Display only: main.gd supplies the rows (open, refresh), receives
+## the choices (load_solo, load_host) and deletes the files (delete_files).
 signal load_solo(d: Dictionary)
 signal load_host(d: Dictionary)
 signal delete_files(files: Array)
@@ -12,13 +12,13 @@ signal closed
 
 var fx                  # Node (scripts/ui/fx/fx.gd)
 
-## Lignes : {file, title, sub, over, bad, current, solo_reason, host_reason, d, details}
-## (details : {facts: [[libellé, valeur]…], houses: [[maison, joué par, Prestige,
-## capitales, Richesses, joueur humain]…]}, absent pour un fichier illisible).
+## Rows: {file, title, sub, over, bad, current, solo_reason, host_reason, d, details}
+## (details: {facts: [[label, value]…], houses: [[house, played by, Prestige,
+## capitals, Wealth, human player]…]}, absent for an unreadable file).
 var _rows: Array = []
-var _expanded := {}     # file → true : détails dépliés
+var _expanded := {}     # file → true: details unfolded
 var _sel := {}          # file → true
-var _anchor := ""       # dernière case cliquée sans Maj (début d'une plage)
+var _anchor := ""       # last box clicked without Shift (start of a range)
 var _filter := "all"    # all, live, over
 var _open := false
 
@@ -77,7 +77,7 @@ func _ready() -> void:
 	head.add_child(x)
 	v.add_child(head)
 
-	# filtre, tout cocher, supprimer la sélection
+	# filter, check all, delete the selection
 	var bar := HBoxContainer.new()
 	bar.add_theme_constant_override("separation", UITheme.SP_2)
 	var grp := ButtonGroup.new()
@@ -120,7 +120,7 @@ func _ready() -> void:
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", UITheme.SP_1)
 	_scroll.add_child(_list)
-	# libellés à retour à la ligne : leur hauteur n'est juste qu'une fois la largeur connue
+	# wrapping labels: their height is only right once the width is known
 	_list.minimum_size_changed.connect(func(): if _open: _fit.call_deferred())
 
 	var hint := Label.new()
@@ -141,7 +141,7 @@ func _ready() -> void:
 	get_viewport().size_changed.connect(_fit)
 
 
-## Fond de la fenêtre, d'après la palette en cours (rappelé après un changement de thème).
+## Window background, from the current palette (called again after a theme change).
 func restyle() -> void:
 	var sb := UITheme.box(Color(UITheme.SURFACE, 0.98), UITheme.R_CARD, Vector4(24, 18, 24, 18), UITheme.GOLD, 1)
 	sb.shadow_color = Color(0, 0, 0, 0.5)
@@ -171,7 +171,7 @@ func open(rows: Array) -> void:
 		fx.pop_in(_panel, 0.94, 0.2)
 
 
-## Nouvelles lignes (après une suppression) : la sélection garde ce qui existe encore.
+## New rows (after a deletion): the selection keeps what still exists.
 func refresh(rows: Array) -> void:
 	_rows = rows
 	var files := rows.map(func(r): return r.file)
@@ -195,8 +195,8 @@ func close() -> void:
 	closed.emit()
 
 
-## Largeur fixe ; la liste prend la hauteur de ses lignes, au plus ce que l'écran
-## permet (au-delà, elle défile).
+## Fixed width; the list takes the height of its rows, at most what the screen
+## allows (beyond that, it scrolls).
 func _fit() -> void:
 	var vp := get_viewport_rect().size
 	_panel.custom_minimum_size = Vector2(minf(820.0, vp.x - 32.0), 0)
@@ -275,7 +275,7 @@ func _row(r: Dictionary) -> Control:
 	cb.focus_mode = Control.FOCUS_NONE
 	cb.tooltip_text = "Cocher pour supprimer (Maj+clic : une plage)"
 	cb.button_pressed = _sel.has(r.file)
-	cb.mouse_filter = Control.MOUSE_FILTER_IGNORE   # le clic va à la ligne (Maj+clic compris)
+	cb.mouse_filter = Control.MOUSE_FILTER_IGNORE   # the click goes to the row (Shift+click included)
 	cb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	h.add_child(cb)
 	var tv := VBoxContainer.new()
@@ -357,8 +357,8 @@ func _style_row(pc: Control, hover: bool) -> void:
 	pc.add_theme_stylebox_override("panel", UITheme.box(bg, UITheme.R_CTRL, Vector4(10, 6, 10, 6), border, 2 if on else 1))
 
 
-## Bloc déplié sous une ligne : faits (date, mode, MJ, résultat, version), puis une
-## table des maisons, la meilleure en Prestige d'abord.
+## Block unfolded under a row: facts (date, mode, GM, result, version), then a
+## table of the houses, the best in Prestige first.
 func _details(det: Dictionary) -> Control:
 	var well := PanelContainer.new()
 	well.theme_type_variation = "Sunken"
@@ -376,7 +376,7 @@ func _details(det: Dictionary) -> Control:
 		facts.add_child(_cell(f[0], "MutedLabel"))
 		var val := _cell(f[1], "BodyLabel")
 		val.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		val.custom_minimum_size.x = 420.0   # largeur connue d'emblée (texte à retour)
+		val.custom_minimum_size.x = 420.0   # width known from the start (wrapping text)
 		val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		facts.add_child(val)
 	v.add_child(facts)
@@ -412,8 +412,8 @@ func _cell(text: String, variation: String) -> Label:
 	return l
 
 
-## Clic sur une ligne : coche ou décoche ; Maj : toute la plage depuis le dernier clic
-## prend l'état de la ligne cliquée.
+## Click on a row: checks or unchecks it; Shift: the whole range since the last click
+## takes the state of the clicked row.
 func _click(file: String, shift: bool) -> void:
 	var shown := _shown().map(func(r): return r.file)
 	var on := not _sel.has(file)
@@ -443,7 +443,7 @@ func _check_all(on: bool) -> void:
 	_sync_bar()
 
 
-## Cases et fonds des lignes d'après la sélection, sans rebâtir la liste.
+## Boxes and row backgrounds from the selection, without rebuilding the list.
 func _sync_rows() -> void:
 	for pc in _list.get_children():
 		if not pc.has_meta("file"):

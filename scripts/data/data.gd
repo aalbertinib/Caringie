@@ -1,13 +1,13 @@
 class_name GameData
 extends RefCounted
-## Données de Caringie, reprises de l'aide de jeu (Caringie, aide de jeu.html).
-## La carte vient de la carte du plateau (tools/map_source.png) : provinces par
-## région ici, géométrie et adjacences générées dans map_data.gd.
+## Caringie data, taken from the game aid (Caringie, aide de jeu.html).
+## The map comes from the board map (tools/map_source.png): provinces by
+## region here, geometry and adjacencies generated in map_data.gd.
 
 const MAX_TURN := 20
-const CAPITAL_MAJORITY := 7  # 12 capitales sur la carte -> majorité = 7 (non chiffré dans les règles)
+const CAPITAL_MAJORITY := 7  # 12 capitals on the map -> majority = 7 (not stated in the rules)
 
-# Ordre de jeu fixe (sens horaire autour de la carte).
+# Fixed play order (clockwise around the map).
 const PLAYERS := ["ceste", "pertuisane", "contus", "bravecoeur", "framee"]
 
 const FACTIONS := {
@@ -43,7 +43,7 @@ const HERO_TYPES := {
 	"cha": {"n": "Champion", "c": 3, "tal": "1 duel gratuit par tour"},
 }
 
-const PLAYER_START := ["garde", "dhuir", "dhuir"]  # module : 1 Garde + 2 Dhuirs
+const PLAYER_START := ["garde", "dhuir", "dhuir"]  # module: 1 Garde + 2 Dhuirs
 const NEUTRAL_START := {
 	"danebois": {"units": ["garde", "dhuir", "dhuir"], "hero": []},
 	"hautecime": {"units": ["garde", "dhuir"], "hero": ["Freohild", "cha"]},
@@ -51,10 +51,10 @@ const NEUTRAL_START := {
 	"carmes": {"units": ["garde", "garde"], "hero": ["Reynalt", "str"]},
 	"lucerne": {"units": ["garde"], "hero": ["Veinhild", "dip"]},
 	"seurin": {"units": ["dhuir", "dhuir", "dhuir"], "hero": []},
-	"curie": {"units": ["garde", "curie", "curie"], "hero": []},  # non précisé dans l'aide : choix du prototype
+	"curie": {"units": ["garde", "curie", "curie"], "hero": []},  # not specified in the game aid: prototype choice
 }
 
-# Table de résolution des batailles : D10 + (Attaque − Défense), bornée à 2..10.
+# Battle resolution table: D10 + (Attack − Defence), clamped to 2..10.
 const OUTCOMES := {
 	2: ["Défaite sévère", "L'attaquant perd sa compagnie la plus chère et recule."],
 	3: ["Repli de l'attaquant", "L'attaquant recule."],
@@ -73,9 +73,9 @@ const EVENTS := {
 	15: ["Varhliges", "Chaque maison peut recruter 1 compagnie de Varhliges (6 R, Att 4, Déf 3)."],
 }
 
-# --- Carte ---------------------------------------------------------------------
-# Provinces de chaque région, capitale en premier (noms de la carte du plateau).
-const RICH := ["Rambures", "Bricogne"]  # rapportent 2 R
+# --- Map -----------------------------------------------------------------------
+# Provinces of each region, capital first (names from the board map).
+const RICH := ["Rambures", "Bricogne"]  # yield 2 R
 
 const REGIONS := [
 	{"id": "ceste", "name": "Ceste", "fac": "ceste", "provs": ["Attres-bois", "Bassane", "Touvre", "Bandiat"]},

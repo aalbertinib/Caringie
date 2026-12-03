@@ -1,17 +1,17 @@
 class_name Keybinds
 extends RefCounted
-## Raccourcis réassignables : chaque action du jeu est une action de l'InputMap
-## (« cg_<id> »), avec ses touches ou boutons de souris. Échap n'en fait pas partie :
-## il ouvre toujours le menu (ou ferme, annule) et ne s'assigne à rien.
-## Les choix du joueur sont gardés dans settings.cfg, section [keys] (main.gd).
-## Affichage et entrées seulement.
+## Rebindable shortcuts: each game action is an InputMap action
+## ("cg_<id>"), with its keys or mouse buttons. Escape is not one of them:
+## it always opens the menu (or closes, cancels) and cannot be bound to anything.
+## The player's choices are kept in settings.cfg, section [keys] (main.gd).
+## Display and input only.
 
 const PREFIX := "cg_"
-const MAX_BINDS := 2   # deux liaisons par action : principale et secondaire (la secondaire est libre d'origine)
+const MAX_BINDS := 2   # two bindings per action: primary and secondary (the secondary is free by default)
 
-## Liaison écrite : {k: keycode (touche lue), p: physical_keycode (position sur le
-## clavier), b: bouton de souris} + modificateurs {shift, ctrl, alt, meta}.
-## [id, nom (court : une ligne dans les Paramètres), groupe, liaisons par défaut]
+## Written binding: {k: keycode (key as read), p: physical_keycode (position on the
+## keyboard), b: mouse button} + modifiers {shift, ctrl, alt, meta}.
+## [id, name (short: one line in the Settings), group, default bindings]
 const ACTIONS := [
 	["end_turn", "Fin du tour", "Partie", [{"k": KEY_ENTER}]],
 	["undo", "Annuler l'action", "Partie", [{"k": KEY_Z, "ctrl": true}]],
@@ -44,7 +44,7 @@ const ACTIONS := [
 	["pan_left", "Défiler à gauche", "Carte", [{"k": KEY_LEFT}]],
 	["pan_right", "Défiler à droite", "Carte", [{"k": KEY_RIGHT}]],
 ]
-## Explication au survol du nom, quand le nom court ne suffit pas.
+## Hover explanation of the name, when the short name is not enough.
 const HINTS := {"undo": "Annuler la dernière action (en solo, sans jet de dé)", "next_ready": "Choisir les compagnies qui peuvent encore marcher",
 	"next_prov": "Vos provinces et celles où se trouvent vos troupes", "prev_prov": "Vos provinces et celles où se trouvent vos troupes",
 	"next_prov_all": "Toutes les provinces, une à une", "prev_prov_all": "Toutes les provinces, une à une",
@@ -65,11 +65,11 @@ static func defaults(id: String) -> Array:
 	return []
 
 
-## Crée les actions avec les liaisons gardées (id -> [liaisons]) ou celles par défaut.
+## Creates the actions with the saved bindings (id -> [bindings]) or the default ones.
 static func install(saved: Dictionary) -> void:
 	for a in ACTIONS:
 		var saved_specs = saved.get(a[0], null)
-		if saved_specs is Array:   # settings.cfg écrit à la main : on ne garde que des liaisons lisibles
+		if saved_specs is Array:   # settings.cfg written by hand: keep only readable bindings
 			saved_specs = saved_specs.filter(func(s): return s is Dictionary)
 		set_specs(a[0], (saved_specs if saved_specs is Array else a[3]).slice(0, MAX_BINDS))
 
@@ -92,7 +92,7 @@ static func specs(id: String) -> Array:
 	return InputMap.action_get_events(name).map(func(e): return to_spec(e)).filter(func(s): return not s.is_empty())
 
 
-## Liaisons différentes de celles par défaut : id -> [liaisons] (à enregistrer).
+## Bindings that differ from the default ones: id -> [bindings] (to be saved).
 static func changed() -> Dictionary:
 	var out := {}
 	for a in ACTIONS:
@@ -147,8 +147,8 @@ static func to_spec(ev: InputEvent) -> Dictionary:
 	return s
 
 
-## Liaison d'un appui capturé (touche lue, modificateurs tenus). Une touche de
-## modificateur seule garde son nom, sans se compter elle-même comme modificateur.
+## Binding of a captured press (key as read, modifiers held). A lone
+## modifier key keeps its name, without counting itself as a modifier.
 static func spec_of(ev: InputEvent) -> Dictionary:
 	var s := {}
 	if ev is InputEventMouseButton:
@@ -169,9 +169,9 @@ static func spec_of(ev: InputEvent) -> Dictionary:
 	return s
 
 
-## Action que déclenche cet appui, "" si aucune. Les modificateurs exacts d'abord
-## (Maj+Page suiv. n'est pas Page suiv.), puis sans en tenir compte (« + » qui
-## demande Maj sur certains claviers).
+## Action this press triggers, "" if none. Exact modifiers first
+## (Shift+Page Down is not Page Down), then ignoring them ("+" which
+## requires Shift on some keyboards).
 static func find(ev: InputEvent) -> String:
 	if not ev.is_pressed() or ev.is_echo():
 		return ""
@@ -187,7 +187,7 @@ static func held(id: String) -> bool:
 	return InputMap.has_action(action(id)) and Input.is_action_pressed(action(id))
 
 
-## Action liée à exactement cette liaison (autre que id), "" si aucune.
+## Action bound to exactly this binding (other than id), "" if none.
 static func owner_of(s: Dictionary, except := "") -> String:
 	for a in ACTIONS:
 		if a[0] != except and specs(a[0]).has(s):
@@ -202,7 +202,7 @@ static func title(id: String) -> String:
 	return id
 
 
-## « 5, P » : les liaisons de l'action, lisibles ; "" si aucune.
+## "5, P": the action's bindings, readable; "" if none.
 static func text(id: String, sep := ", ") -> String:
 	return sep.join(specs(id).map(func(s): return label(s)))
 
@@ -218,10 +218,10 @@ const KEY_NAMES := {"Enter": "Entrée", "Kp Enter": "Pavé Entrée", "Equal": "=
 	"Delete": "Suppr", "Insert": "Inser", "Tab": "Tab", "CapsLock": "Verr. maj"}
 
 
-## Touche lue à cette position sur le clavier du joueur (Z sur AZERTY pour W).
+## Key as read at this position on the player's keyboard (Z on AZERTY for W).
 static func local_key(physical: Key) -> Key:
 	if DisplayServer.get_name() == "headless":
-		return physical   # sans clavier : la position telle quelle
+		return physical   # no keyboard: the position as is
 	return DisplayServer.keyboard_get_keycode_from_physical(physical)
 
 
@@ -243,13 +243,13 @@ static func label(s: Dictionary) -> String:
 	return "+".join(parts)
 
 
-## Première liaison de l'action (« — » si aucune), pour les textes d'aide.
+## First binding of the action ("—" if none), for help texts.
 static func first_label(id: String) -> String:
 	var sp := specs(id)
 	return label(sp[0]) if not sp.is_empty() else "—"
 
 
-## « (G) » : rappel du raccourci dans un texte, "" s'il n'y en a pas.
+## "(G)": reminder of the shortcut in a text, "" if there is none.
 static func hint(id: String) -> String:
 	var t := text(id, " ou ")
 	return " (%s)" % t if t != "" else ""

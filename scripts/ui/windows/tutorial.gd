@@ -1,10 +1,10 @@
 class_name Tutorial
 extends Control
-## Tutoriel pas à pas, par-dessus une vraie partie : l'écran s'assombrit sauf
-## autour de l'élément montré (cadre doré qui pulse), une fiche explique et
-## propose Précédent / Suivant / Quitter. Une étape peut attendre un geste du
-## joueur (wait) : elle passe d'elle-même quand il est fait. Les étapes viennent
-## de main.gd (set_steps). La souris traverse le voile : on joue pendant le tutoriel.
+## Step-by-step tutorial, over a real game: the screen darkens except
+## around the element shown (golden frame that pulses), a card explains and
+## offers Previous / Next / Quit. A step may wait for a gesture from the
+## player (wait): it moves on by itself when it is done. The steps come
+## from main.gd (set_steps). The mouse goes through the veil: you play during the tutorial.
 signal finished(completed: bool)
 signal step_changed(i: int)
 
@@ -14,8 +14,8 @@ var steps: Array = []        # [{t, b, target: Callable -> Rect2, wait: Callable
 var idx := -1
 var _hole := Rect2()
 var _t := 0.0
-var _done_at := -1.0         # étape à geste : moment où le geste a été fait
-var _auto := true            # étape atteinte en avançant : le geste fait passe seul à la suivante
+var _done_at := -1.0         # gesture step: moment the gesture was made
+var _auto := true            # step reached by moving forward: the gesture made moves on to the next by itself
 var _card: PanelContainer
 var _title: Label
 var _body: Label
@@ -27,7 +27,7 @@ const CARD_W := 400.0
 
 
 func _ready() -> void:
-	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # dans l'arbre : sans les marges, la taille resterait nulle
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)   # in the tree: without the margins, the size would stay zero
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	visible = false
 	_card = PanelContainer.new()
@@ -80,14 +80,14 @@ func _ready() -> void:
 	_next.focus_mode = Control.FOCUS_NONE
 	_next.pressed.connect(func(): go(idx + 1))
 	row.add_child(_next)
-	# textes à retour : largeur connue dès le premier calcul, puis la fiche suit son contenu
-	var text_w := CARD_W - 36.0   # marges gauche + droite de restyle()
+	# wrapping texts: width known from the first computation, then the card follows its content
+	var text_w := CARD_W - 36.0   # left + right margins of restyle()
 	for l in [_title, _body, _todo]:
 		l.custom_minimum_size.x = text_w
 	UITheme.keep_fitted(_card, _place_card)
 
 
-## Fond de la bulle, d'après la palette en cours (rappelé après un changement de thème).
+## Background of the bubble, from the current palette (called again after a theme change).
 func restyle() -> void:
 	var sb := UITheme.box(Color(UITheme.SURFACE, 0.99), UITheme.R_CARD, Vector4(18, 14, 18, 14), UITheme.GOLD, 2)
 	sb.shadow_color = Color(0, 0, 0, 0.55)
@@ -111,7 +111,7 @@ func start(at := 0) -> void:
 	go(clampi(at, 0, steps.size() - 1))
 
 
-## silent : arrêt le temps de reconstruire l'interface (thème), sans signal de fin.
+## silent: stop while the interface rebuilds (theme), without an end signal.
 func stop(completed: bool, silent := false) -> void:
 	if not visible:
 		return
@@ -127,7 +127,7 @@ func go(i: int) -> void:
 			sfx.play("victory")
 		stop(true)
 		return
-	_auto = i > idx   # Précédent : une étape déjà faite attend « Suivant »
+	_auto = i > idx   # Previous: a step already done waits for « Suivant »
 	idx = clampi(i, 0, steps.size() - 1)
 	_done_at = -1.0
 	var s: Dictionary = steps[idx]

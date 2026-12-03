@@ -1,44 +1,44 @@
 class_name SelectionCard
 extends RefCounted
-## Panneau « Sélection » (en haut à gauche) : la province choisie (propriétaire,
-## compagnies, chances au combat) ou le héros choisi, et sous elle les ordres possibles ;
-## au début de votre tour, le récapitulatif de ce que les autres maisons ont fait.
+## « Sélection » panel (top left): the chosen province (owner,
+## companies, odds in combat) or the chosen hero, and below it the possible orders;
+## at the start of your turn, the recap of what the other houses did.
 
-## Résumé : sortes d'entrées montrées une à une (les autres sont seulement comptées).
+## Recap: kinds of entries shown one by one (the others are only counted).
 const RECAP_SHOW := ["battle", "conquest", "duel", "influence", "quest", "event", "end", "mj"]
 const RECAP_SKIP := ["turn", "income", ""]
 const RECAP_NOUN := {"battle": "bataille", "conquest": "conquête", "duel": "duel", "move": "déplacement",
 	"recruit": "recrue", "influence": "Influence", "hero": "héros en route", "quest": "quête",
 	"supply": "ravitaillement", "ether": "Éther", "event": "événement", "mj": "MJ", "end": "fin"}
 
-## L'écran principal.
+## The main screen.
 var main: Main
-var panel: HudPanel           # province ou héros choisi
+var panel: HudPanel           # chosen province or hero
 var content_box: VBoxContainer
-var foot_box: VBoxContainer   # pied de la carte de la sélection, hors défilement
-var kind := "prov"         # "prov" ou "hero"
+var foot_box: VBoxContainer   # foot of the selection card, outside the scrolling
+var kind := "prov"         # "prov" or "hero"
 var hero_id := -1
 var orders_box: VBoxContainer
-## Entrée du journal la plus récente à la fin de mon tour : le résumé part de là.
+## Most recent journal entry at the end of my turn: the recap starts from there.
 var recap_since = null
-var steps_fold := -1         # « Premiers pas » : -1 selon le tour (déplié au 1er seulement), 0 déplié, 1 replié
-var recap: Array = []   # entrées du journal des autres maisons depuis mon dernier tour
+var steps_fold := -1         # « Premiers pas »: -1 by turn (unfolded on the 1st only), 0 unfolded, 1 folded
+var recap: Array = []   # journal entries of the other houses since my last turn
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-## Colonne de commande, à droite : la sélection (province ou héros) et, dessous, ses
-## ordres (un gros bouton à icône par ordre, la raison d'un refus sous les boutons
-## grisés) ; cocher et ordonner au même endroit. Largeur bornée (RAIL_FRAC) : la
-## carte garde l'essentiel de la vue, même à 150 %. Repliable, refermable.
+## Command column, on the right: the selection (province or hero) and, below it, its
+## orders (one big icon button per order, the reason for a refusal under the
+## greyed buttons); tick and order in the same place. Width bounded (RAIL_FRAC): the
+## map keeps most of the view, even at 150%. Foldable, closable.
 func build(parent: Control) -> void:
 	panel = HudPanel.new()
 	parent.add_child(panel)
 	panel.build("ctx", "Sélection", Vector2i(1, -1), Vector2(10, main.TOP_H + 6), Vector2(main.RAIL_W, main.CTX_H + main.ORD_H), Vector2(220, 180), UITheme.GOLD.darkened(0.2))
 	panel.changed.connect(main._on_panel_changed)
-	# dans la barre de titre : recentrer la carte sur ce qui est choisi
+	# in the title bar: recentre the map on what is chosen
 	var fb := main._icon_btn("target", "Centrer sur la carte", "Recentre la carte sur la province ou le héros choisi.", "@recenter")
 	fb.custom_minimum_size = Vector2(32, 28)
 	fb.pressed.connect(main._focus_sel)
@@ -50,14 +50,14 @@ func build(parent: Control) -> void:
 	inner.add_child(content_box)
 	orders_box = VBoxContainer.new()
 	inner.add_child(orders_box)
-	# pied : fermer le résumé, hors du défilement
+	# foot: close the recap, outside the scrolling
 	foot_box = VBoxContainer.new()
 	panel.body.add_child(foot_box)
 	panel.grow_fit = true
 	panel.fit = func() -> float:
 		return inner.get_combined_minimum_size().y + foot_box.get_combined_minimum_size().y + float(UITheme.SP_2)
 	for c in [content_box, orders_box, foot_box]:
-		c.minimum_size_changed.connect(main._queue_fit)   # contenu changé : le panneau reprend sa hauteur
+		c.minimum_size_changed.connect(main._queue_fit)   # content changed: the panel takes its height again
 
 
 func fill() -> void:
@@ -107,7 +107,7 @@ func _fill_province() -> void:
 		return
 	var folded: bool = steps_fold == 1 or (steps_fold == -1 and main.game.turn > 1)
 	if main.settings.first_steps and main.game.turn <= 3 and main._my_turn() and folded:
-		# replié (par le joueur, ou d'office après le premier tour) : une ligne, la province d'abord
+		# folded (by the player, or automatically after the first turn): one line, the province first
 		box.add_child(Widgets.btn("Premiers pas ›", func(): steps_fold = 0; main._refresh(), "", "Déplier les gestes de base", "FlatButton"))
 	elif main.settings.first_steps and main.game.turn <= 3 and main._my_turn():
 		var fpc := PanelContainer.new()
@@ -120,7 +120,7 @@ func _fill_province() -> void:
 		var ft := Widgets.label("Premiers pas", "ParchmentHeading")
 		ft.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		fh.add_child(ft)
-		var fold := Widgets.btn("▴", func(): steps_fold = 1; main._refresh(), "", "Replier « Premiers pas » (une ligne les rouvre)", "ParchmentButton")   # flèche seule : la colonne est étroite
+		var fold := Widgets.btn("▴", func(): steps_fold = 1; main._refresh(), "", "Replier « Premiers pas » (une ligne les rouvre)", "ParchmentButton")   # arrow only: the column is narrow
 		fold.focus_mode = Control.FOCUS_NONE
 		fh.add_child(fold)
 		fs.add_child(Widgets.label("1. %s : votre capitale. Recrutez plus bas dans cette colonne (la compagnie arrive au tour suivant).
@@ -143,7 +143,7 @@ func _fill_province() -> void:
 	if main.game.ether_prov == main.sel_prov:
 		head.add_child(main._rich("[color=%s]Émanation d'Éther : un héros sur place peut, pour 1 action, gagner[/color] %s [color=%s]ou[/color] %s." % [main._hex(UITheme.ETHER), Icons.res("R", "3 R"), main._hex(UITheme.ETHER), Icons.res("palier", "+2 paliers")]))
 
-	# compagnies et héros présents
+	# companies and heroes present
 	var here: Array = main.game.units_in(main.sel_prov)
 	Widgets.section(box, "Compagnies")
 	if here.is_empty():
@@ -154,14 +154,14 @@ func _fill_province() -> void:
 			mine = true
 			var cb := CheckBox.new()
 			cb.text = unit_line(u)
-			main._wrap_btn(cb)   # colonne étroite (20 % de la vue) : la ligne passe à la ligne
+			main._wrap_btn(cb)   # narrow column (20% of the view): the line wraps
 			cb.tooltip_text = main._tip(u.type) + ("\n\n" + main._tip("dis") if u.dis else "")
 			cb.button_pressed = main.sel_units.has(u.id)
 			cb.disabled = not main._my_turn()
 			cb.toggled.connect(func(on):
 				if on: main.sel_units[u.id] = true
 				else: main.sel_units.erase(u.id)
-				main._refresh())  # en déplacement, la portée suit la sélection
+				main._refresh())  # while moving, the range follows the selection
 			box.add_child(cb)
 		else:
 			box.add_child(main._hintify(Widgets.label("%s  ·  %s" % [main.game.fname(u.fac), unit_line(u)], "BodyLabel", main._fc(u.fac)), u.type))
@@ -191,7 +191,7 @@ func _fill_province() -> void:
 	if not recap.is_empty():
 		box.add_child(Widgets.btn("Résumé des autres maisons (%d)" % recap.size(), func(): kind = "recap"; main._refresh(), "", "Ce que les autres maisons ont fait depuis votre dernier tour", "FlatButton"))
 
-	# ordres et recrutement : sous la province, dans la même colonne ; les chances restent au-dessus
+	# orders and recruitment: under the province, in the same column; the odds stay above
 	var foot := orders_box
 	if mine:
 		Widgets.section(foot, "Ordres")
@@ -237,7 +237,7 @@ func _fill_province() -> void:
 			box.add_child(Widgets.label("En route : " + ", ".join(pend.map(func(x): return GameData.UNITS[x.type].s)), "MutedLabel"))
 
 
-## Début de mon tour : les entrées du journal des autres depuis la fin du précédent.
+## Start of my turn: the journal entries of the others since the end of the previous one.
 func build_recap() -> void:
 	recap = []
 	for l in main.game.logs:
@@ -266,7 +266,7 @@ func recap_flash() -> Dictionary:
 	return out
 
 
-## Ligne du résumé : la carte se centre sur la province, le résumé reste ouvert.
+## Recap line: the map centres on the province, the recap stays open.
 func recap_go(p: int) -> void:
 	if p < 0:
 		return
@@ -275,8 +275,8 @@ func recap_go(p: int) -> void:
 	main.map.queue_redraw()
 
 
-## Carte « Depuis votre dernier tour » : par maison, ce qu'elle a fait (compté), puis
-## les faits marquants (clic : la province) ; en or, ce qui te touche.
+## « Depuis votre dernier tour » card: per house, what it did (counted), then
+## the highlights (click: the province); in gold, what concerns you.
 func _fill_recap() -> void:
 	var box := content_box
 	var mine_name: String = main.game.fname(main.acting_house)
@@ -307,7 +307,7 @@ func _fill_recap() -> void:
 	foot_box.add_child(Widgets.btn("Fermer le résumé", func(): kind = "prov"; main._refresh(), "", "Le rouvrir : bouton en haut de la carte de la province", "FlatButton"))
 
 
-## Chances lues dans game.battle_odds (jets sur 10, donc par pas de 10 %).
+## Odds read from game.battle_odds (rolls out of 10, so in steps of 10%).
 func _odds_text(od: Dictionary) -> String:
 	var n: Dictionary = od.n
 	var s := "Attaque %d contre Défense %d · victoire %d %% · statu quo %d %% · repli %d %%" % [od.A, od.Df, od.win * 10, od.draw * 10, od.lose * 10]
@@ -322,7 +322,7 @@ func _odds_text(od: Dictionary) -> String:
 	return s
 
 
-## Comment le pourcentage d'une bataille est obtenu : forces détaillées, jets du D10 par issue.
+## How the percentage of a battle is obtained: detailed forces, D10 rolls per outcome.
 func odds_detail(od: Dictionary) -> String:
 	var side := func(list: Array, hero: Array, total: int, what: String) -> String:
 		var by := {}
@@ -352,7 +352,7 @@ func odds_detail(od: Dictionary) -> String:
 	return "\n".join(lines)
 
 
-## Comment le pourcentage d'un duel est obtenu : les 36 paires de D6.
+## How the percentage of a duel is obtained: the 36 pairs of D6.
 func _duel_detail(hid: int, tid: int) -> String:
 	var od: Dictionary = main.game.duel_odds(hid, tid)
 	var cb := func(x: Dictionary) -> String:
@@ -372,17 +372,17 @@ func _duel_text(hid: int, tid: int) -> String:
 	return "Gagner %d %% (dont adversaire −2 PV et recul %d %%) · les deux −1 PV %d %% · perdre %d %% (dont −2 PV %d %%)" % [pc.call(o.win1 + o.win2), pc.call(o.win2), pc.call(o.both), pc.call(o.lose1 + o.lose2), pc.call(o.lose2)]
 
 
-## Prix d'une action du héros, ajouté au texte du bouton.
+## Price of a hero action, added to the button text.
 func hero_tag(hid: int, need: int) -> String:
 	match main.game.hero_cost(main.acting_house, hid):
 		"action":
 			return "  ·  %d action%s" % [need, "s" if need > 1 else ""]
 		"free":
-			return ""   # activation gratuite : rien à ajouter au bouton (l'Influence a son prix en R)
+			return ""   # free activation: nothing to add to the button (Influence has its price in R)
 	return "  ·  l'active (1 Action)"
 
 
-## Ce que coûtera la prochaine action du héros, en une phrase.
+## What the next hero action will cost, in one sentence.
 func _hero_cost_line(hid: int) -> String:
 	var P: Dictionary = main.game.players[main.acting_house]
 	var other := ""
@@ -399,8 +399,8 @@ func _hero_cost_line(hid: int) -> String:
 	return "Sa première action l'active contre 1 Action d'Autorité, puis 2 actions de suite.%s" % other
 
 
-## Fiche d'un héros du joueur. Pas d'étape « Activer » : sa première action
-## l'active d'elle-même (game.gd), chaque bouton dit son prix.
+## Sheet of a player's hero. No « Activer » step: its first action
+## activates it by itself (game.gd), each button states its price.
 func _fill_hero(h: Dictionary) -> void:
 	var box := content_box
 	var hid: int = h.id
@@ -408,7 +408,7 @@ func _fill_hero(h: Dictionary) -> void:
 	var card := Widgets.card(box, UITheme.GOLD if act else Look.col(main.acting_house))
 	var top := HBoxContainer.new()
 	card.add_child(top)
-	var nm := Widgets.label(h.name, "TitleLabel", UITheme.GOLD_HI if act else UITheme.TEXT)   # passe à la ligne : colonne étroite
+	var nm := Widgets.label(h.name, "TitleLabel", UITheme.GOLD_HI if act else UITheme.TEXT)   # wraps: narrow column
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nm)
 	if act:
@@ -435,7 +435,7 @@ func _fill_hero(h: Dictionary) -> void:
 				at_cap = true
 				row.add_child(main._obtn("Influence %s (%d R)%s" % [main.game.fname(f), main.game.infl_cost(main.acting_house, f), tag], "influence", func(): main._act("influence", [f, hid]); main._refresh(), main.game.influence_reason(main.acting_house, f, hid)))
 		if not at_cap:
-			# la capitale neutre la plus proche : la raison du moteur dit où aller
+			# the nearest neutral capital: the engine's reason says where to go
 			var dm: Dictionary = main.game.dist_map(h.prov)
 			var near := ""
 			for f in main.game.alive:
@@ -449,7 +449,7 @@ func _fill_hero(h: Dictionary) -> void:
 			row.add_child(main._obtn("Duel", "duel", func(): pass, main.game.duel_reason(main.acting_house, hid, -1, false)))
 		if main.game.ether_prov == h.prov:
 			row.add_child(main._obtn("Éther : 3 R" + tag, "ether", func(): main._act("ether", [hid, "r"]); main._refresh(), main.game.ether_reason(main.acting_house, hid)))
-			for f in main.game.alive:   # les maisons que le moteur accepte (ether_reason) ; Influence au maximum : sans objet
+			for f in main.game.alive:   # the houses the engine accepts (ether_reason); Influence at maximum: not applicable
 				if main.game.ether_reason(main.acting_house, hid, f) == "" and main.game.players[main.acting_house].inf[f] < 10:
 					row.add_child(main._obtn("Éther : +2 %s%s" % [main.game.fname(f), tag], "ether", func(): main._act("ether", [hid, f]); main._refresh(), ""))
 		for o in main.game.duel_targets(h):

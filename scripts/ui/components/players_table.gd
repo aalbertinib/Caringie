@@ -1,9 +1,9 @@
 class_name PlayersTable
 extends RefCounted
-## Table des joueurs, sous la barre du haut : une puce par maison dans l'ordre du
-## tour (emblème, qui la joue, Prestige, Ressources), la maison qui joue en évidence.
+## Players table, under the top bar: one chip per house in turn order
+## (emblem, who plays it, Prestige, Resources), the house to play highlighted.
 
-## L'écran principal.
+## The main screen.
 var main: Main
 var bar: HBoxContainer
 
@@ -22,8 +22,8 @@ func build(parent: Control) -> void:
 	bar.offset_top = main.TOP_H + 2.0
 
 
-## Une puce par maison : son nom, qui la joue, à qui le tour (liseré d'or, ▶), déjà joué
-## ce tour (estompée), joueur déconnecté (en rouge). Clic : sa capitale sur la carte.
+## One chip per house: its name, who plays it, whose turn it is (gold border, ▶), already played
+## this turn (faded), disconnected player (in red). Click: its capital on the map.
 func fill() -> void:
 	if not is_instance_valid(bar) or main.game == null:
 		return
@@ -55,7 +55,7 @@ func fill() -> void:
 		v.add_theme_constant_override("separation", 0)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chip.add_child(v)
-		var top := Widgets.nowrap(Widgets.label("%d %s%s" % [i + 1, "▶ " if now else "· ", main.game.fname(pid)], "BodyLabel", UITheme.GOLD_HI if now else main._fc(pid)))   # rang dans l'ordre du tour
+		var top := Widgets.nowrap(Widgets.label("%d %s%s" % [i + 1, "▶ " if now else "· ", main.game.fname(pid)], "BodyLabel", UITheme.GOLD_HI if now else main._fc(pid)))   # rank in turn order
 		top.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(top)
@@ -74,7 +74,7 @@ func fill() -> void:
 		wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(wl)
 		bar.add_child(chip)
-	# comme les alertes : pas pendant un ordre (bandeau de la carte) ni sous une fenêtre centrale
+	# like the alerts: not during an order (map banner) nor under a centre window
 	bar.visible = main.mode == "" and main.open_center_window == "" and not (is_instance_valid(main.away_panel) and main.away_panel.visible)
 	bar.reset_size()
 	bar.offset_left = -bar.size.x / 2.0
@@ -83,7 +83,7 @@ func fill() -> void:
 		main.map.banner_y = bottom() - 2.0
 
 
-## Haut de ce qui se place sous la table des joueurs (alertes, bandeau de la carte).
+## Top of what is placed under the players table (alerts, map banner).
 func bottom() -> float:
 	if is_instance_valid(bar) and bar.visible and main.hud_layer.visible:
 		return main.TOP_H + 2.0 + bar.size.y + UITheme.SP_1

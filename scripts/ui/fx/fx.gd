@@ -1,18 +1,18 @@
 class_name Fx
 extends Node
-## Retours visuels et sonores de l'interface : survol, appui et refus des boutons
-## (accrochés d'eux-mêmes à chaque bouton créé), apparitions, disparitions, entrées
-## en cascade, pulsations, secousses, chiffres flottants. Affichage seulement.
-## Réglage « Animations » : `anim`.
+## Visual and audio feedback of the interface: hover, press and refusal of buttons
+## (hooked on by themselves to every button created), appearances, disappearances, cascading
+## entrances, pulses, shakes, floating numbers. Display only.
+## Setting « Animations »: `anim`.
 ##
-## Chaque effet range son tween dans une méta du nœud (`_tw`) : un nouvel effet du
-## même genre tue le précédent au lieu de se battre avec lui (survols rapides,
-## refus répétés, pulsations en rafale).
-## Clic sur un bouton grisé : raison du refus (meta « reason », sinon son infobulle).
+## Each effect stores its tween in a node meta (`_tw`): a new effect of the
+## same kind kills the previous one instead of fighting it (quick hovers,
+## repeated refusals, bursts of pulses).
+## Click on a greyed-out button: reason for the refusal (meta « reason », otherwise its tooltip).
 signal denied(button: BaseButton, reason: String)
 
 var sfx                  # Node (scripts/ui/fx/sfx.gd)
-var layer: Control       # où poser les chiffres flottants (racine du calque de main.gd)
+var layer: Control       # where to put the floating numbers (root of main.gd's layer)
 var anim := true
 
 
@@ -52,7 +52,7 @@ func _play(s: String) -> void:
 		sfx.play(s)
 
 
-## Le tween de l'effet `kind` sur n, le précédent du même genre tué.
+## The tween of effect `kind` on n, the previous one of the same kind killed.
 func _tw(n: Node, kind: String) -> Tween:
 	var k := "fx_tw_" + kind
 	var old = n.get_meta(k) if n.has_meta(k) else null
@@ -72,7 +72,7 @@ func _stop(n: Node, kind: String) -> void:
 		n.remove_meta(k)
 
 
-## Bouton refusé : son, petite secousse, et la raison pour main.gd (bandeau).
+## Refused button: sound, small shake, and the reason for main.gd (banner).
 func deny(b: BaseButton) -> void:
 	_play("error")
 	shake(b)
@@ -107,10 +107,10 @@ func _squash(b: BaseButton) -> void:
 	tw.tween_property(b, "scale", Vector2(rest, rest), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
-# --- Aides d'animation -------------------------------------------------------
+# --- Animation helpers -------------------------------------------------------
 
-## Apparition : fondu et léger grossissement depuis le centre (ou `pivot`).
-## Tue une disparition (fade_hide) en cours sur c.
+## Appearance: fade and slight grow from the centre (or `pivot`).
+## Kills a disappearance (fade_hide) in progress on c.
 func pop_in(c: Control, from := 0.94, dur := 0.18, pivot = null) -> void:
 	if not is_instance_valid(c):
 		return
@@ -120,7 +120,7 @@ func pop_in(c: Control, from := 0.94, dur := 0.18, pivot = null) -> void:
 		c.scale = Vector2.ONE
 		return
 	c.pivot_offset = c.size / 2.0 if pivot == null else pivot
-	if pivot == null and c.size == Vector2.ZERO:   # pas encore mis en page : centre à l'image suivante
+	if pivot == null and c.size == Vector2.ZERO:   # not laid out yet: centre at the next frame
 		(func(): if is_instance_valid(c): c.pivot_offset = c.size / 2.0).call_deferred()
 	c.modulate.a = 0.0
 	c.scale = Vector2(from, from)
@@ -129,9 +129,9 @@ func pop_in(c: Control, from := 0.94, dur := 0.18, pivot = null) -> void:
 	tw.tween_property(c, "scale", Vector2.ONE, dur)
 
 
-## Disparition : fondu (et léger rétrécissement) puis caché, alpha et échelle remis ;
-## then (facultatif) appelé ensuite ; shrink faux : fondu seul (calques plein écran).
-## Un pop_in sur c l'annule.
+## Disappearance: fade (and slight shrink) then hidden, alpha and scale reset;
+## then (optional) called afterwards; shrink false: fade only (full-screen layers).
+## A pop_in on c cancels it.
 func fade_hide(c: CanvasItem, dur := 0.14, then := Callable(), shrink := true) -> void:
 	if not is_instance_valid(c):
 		return
@@ -154,7 +154,7 @@ func fade_hide(c: CanvasItem, dur := 0.14, then := Callable(), shrink := true) -
 	tw.chain().tween_callback(done)
 
 
-## Fondu de sortie puis libération.
+## Fade out then free.
 func fade_free(c: Node, dur := 0.2) -> void:
 	if not is_instance_valid(c):
 		return
@@ -166,9 +166,9 @@ func fade_free(c: Node, dur := 0.2) -> void:
 	tw.tween_callback(c.queue_free)
 
 
-## Entrée en cascade d'une liste (lignes, boutons d'un menu) : chacun en fondu,
-## un léger glissé depuis la gauche (par l'échelle : sans toucher la mise en page
-## des conteneurs), décalé de `step` s. Au-delà de `cap` éléments, plus de décalage.
+## Cascading entrance of a list (rows, menu buttons): each one fades in,
+## a slight slide from the left (via scale: without touching the layout
+## of containers), offset by `step` s. Beyond `cap` items, no more offset.
 func stagger(items: Array, step := 0.03, dur := 0.2, cap := 12) -> void:
 	var i := 0
 	for c in items:
@@ -177,8 +177,8 @@ func stagger(items: Array, step := 0.03, dur := 0.2, cap := 12) -> void:
 		if not anim:
 			c.modulate.a = 1.0
 			continue
-		# échelle horizontale depuis le bord gauche (pivot x = 0, l'échelle y reste 1) :
-		# se déplie sans bouger les voisins, même avant la première mise en page
+		# horizontal scale from the left edge (pivot x = 0, y scale stays 1):
+		# unfolds without moving neighbours, even before the first layout
 		c.modulate.a = 0.0
 		c.pivot_offset = Vector2.ZERO
 		c.scale = Vector2(0.96, 1.0)
@@ -189,7 +189,7 @@ func stagger(items: Array, step := 0.03, dur := 0.2, cap := 12) -> void:
 		i += 1
 
 
-## Pulsation : grossit puis revient, teinte passagère col.
+## Pulse: grows then returns, temporary tint col.
 func pulse(c: Control, amount := 1.18, col = null) -> void:
 	if not anim or not is_instance_valid(c):
 		return
@@ -204,8 +204,8 @@ func pulse(c: Control, amount := 1.18, col = null) -> void:
 		c.self_modulate = Color.WHITE
 
 
-## Secousse horizontale (refus, erreur). Une secousse pendant une autre repart de la
-## place d'origine : des refus en rafale ne décalent pas le bouton.
+## Horizontal shake (refusal, error). A shake during another restarts from the
+## original place: repeated refusals do not shift the button.
 func shake(c: Control) -> void:
 	if not anim or not is_instance_valid(c):
 		return
@@ -217,7 +217,7 @@ func shake(c: Control) -> void:
 		tw.tween_property(c, "position:x", x + d, 0.04)
 
 
-## Texte qui monte et s'efface au-dessus d'un point (coordonnées du canevas).
+## Text that rises and fades above a point (canvas coordinates).
 func float_text(at: Vector2, text: String, col: Color, size := UITheme.FS_H3, icon: Texture2D = null) -> void:
 	if layer == null or not anim:
 		return
@@ -229,7 +229,7 @@ func float_text(at: Vector2, text: String, col: Color, size := UITheme.FS_H3, ic
 	t.add_theme_constant_override("outline_size", 5)
 	if UITheme.serif_bold:
 		t.add_theme_font_override("font", UITheme.serif_bold)
-	var l := HBoxContainer.new()   # icône (facultative) devant le texte
+	var l := HBoxContainer.new()   # icon (optional) before the text
 	l.add_theme_constant_override("separation", 4)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	if icon != null:

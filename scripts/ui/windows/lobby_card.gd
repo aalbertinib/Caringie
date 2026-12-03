@@ -1,13 +1,13 @@
 class_name LobbyCard
 extends RefCounted
-## Cadre de droite de la mise en place : jouer seul ou en ligne (héberger, rejoindre
-## par lien), salon (places, prêts, maître du jeu, discussion), parties sauvegardées
-## à reprendre, mise à jour disponible. Lit et pilote main.net ; lancer la partie
-## reste à main (_start_game).
+## Right-hand frame of the setup: play alone or online (host, join
+## by link), lobby (seats, ready, game master, chat), saved games
+## to resume, update available. Reads and drives main.net; starting the game
+## stays with main (_start_game).
 
-## L'écran principal.
+## The main screen.
 var main: Main
-var ui := {}   # éléments du cadre « Jouer en ligne »
+var ui := {}   # elements of the « Jouer en ligne » frame
 
 
 func _init(m: Main) -> void:
@@ -18,7 +18,7 @@ func build(parent: Node) -> void:
 	var v := Widgets.card(parent)
 	v.custom_minimum_size = Vector2(420, 0)
 	v.add_child(Widgets.label("À PLUSIEURS", "SectionLabel"))
-	# mise à jour proposée (dernière version publiée, ou celle d'un hôte plus récent)
+	# update offered (latest published version, or that of a newer host)
 	var up := HBoxContainer.new()
 	var up_lbl := Widgets.label("", "BodyLabel", UITheme.GOLD_HI)
 	up_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -38,7 +38,7 @@ func build(parent: Node) -> void:
 	nr.add_child(nm)
 	v.add_child(nr)
 
-	# hors ligne : héberger, rejoindre, reprendre une sauvegarde
+	# offline: host, join, resume a save
 	var off := VBoxContainer.new()
 	v.add_child(off)
 	var rc := ConfigFile.new()
@@ -90,15 +90,15 @@ func build(parent: Node) -> void:
 	var saves_box := VBoxContainer.new()
 	off.add_child(saves_box)
 
-	# statut (erreurs hors ligne, état de la connexion en ligne)
+	# status (offline errors, state of the online connection)
 	var st := Widgets.label("", "MutedLabel")
 	st.custom_minimum_size = Vector2(400, 0)
 	v.add_child(st)
 
-	# en ligne : invitation, joueurs, discussion
+	# online: invitation, players, chat
 	var on := VBoxContainer.new()
 	v.add_child(on)
-	# invitation : une seule chose à partager, le lien (adresse brouillée, voir net.encode_code)
+	# invitation: a single thing to share, the link (scrambled address, see net.encode_code)
 	var cr := VBoxContainer.new()
 	cr.add_child(Widgets.label("Lien d'invitation", "SectionLabel"))
 	var lr := HBoxContainer.new()
@@ -127,7 +127,7 @@ func build(parent: Node) -> void:
 	pub.text_submitted.connect(func(_t): apply_pub.call())
 	ar.add_child(pub)
 	ar.add_child(Widgets.btn("Appliquer", apply_pub, "", "Recréer le lien d'invitation avec cette adresse", "FlatButton"))
-	# relais : facultatif, pour qui en fait tourner un (scripts/net/relay_server.gd, tools/relay/README.md)
+	# relay: optional, for whoever runs one (scripts/net/relay_server.gd, tools/relay/README.md)
 	var rr := HBoxContainer.new()
 	cr.add_child(rr)
 	var rel := LineEdit.new()
@@ -210,7 +210,7 @@ func fill_saves() -> void:
 	main.fx.stagger(rows, 0.04, 0.22)
 
 
-## « Tour 5 / 20 · Ceste (Aubin), Framée » : maisons jouées, avec le nom du joueur s'il est connu.
+## « Tour 5 / 20 · Ceste (Aubin), Framée »: houses played, with the player's name if known.
 func save_title(d: Dictionary) -> String:
 	var names: Dictionary = d.get("names", {})
 	return "Tour %d / %d · %s" % [d.turn, GameData.MAX_TURN, ", ".join(main._save_houses(d).map(func(f):
@@ -218,9 +218,9 @@ func save_title(d: Dictionary) -> String:
 		return GameData.FACTIONS[f].n + (" (%s)" % nm if nm != "" else "")))]
 
 
-## Détails d'une sauvegarde pour la fenêtre : {facts: [[libellé, valeur]…],
-## houses: [[maison, joué par, Prestige, capitales, Richesses]…]}. Une sauvegarde
-## d'avant les noms et le résumé (2026-11-29) montre ce qu'elle contient : « — » sinon.
+## Details of a save for the window: {facts: [[label, value]…],
+## houses: [[house, played by, Prestige, capitals, Wealth]…]}. A save
+## from before the names and the recap (2026-11-29) shows what it contains: « — » otherwise.
 func save_details(d: Dictionary) -> Dictionary:
 	var st: Dictionary = d.state
 	var facts := []
@@ -252,7 +252,7 @@ func save_details(d: Dictionary) -> Dictionary:
 		if c == "player" and who == "":
 			who = "joueur"
 		elif c != "player" and str(names.get(pid, "")) != "":
-			who += " (était %s)" % names[pid]   # joueur parti, maison confiée
+			who += " (était %s)" % names[pid]   # player left, house entrusted
 		var row: Dictionary = sum.get(pid, {})
 		var P: Dictionary = players.get(pid, {})
 		houses.append([GameData.FACTIONS[pid].n if GameData.FACTIONS.has(pid) else str(pid), who,
@@ -262,7 +262,7 @@ func save_details(d: Dictionary) -> Dictionary:
 	return {"facts": facts, "houses": houses}
 
 
-## Date d'une sauvegarde (« 2026-11-29T14:32:10 ») : aujourd'hui, hier, ou le jour.
+## Date of a save (« 2026-11-29T14:32:10 »): today, yesterday, or the day.
 func save_when(at) -> String:
 	var t := str(at)
 	if t.length() < 16:
@@ -278,7 +278,7 @@ func save_when(at) -> String:
 	return "le %s/%s/%s à %s" % [day.substr(8, 2), day.substr(5, 2), day.left(4), hm]
 
 
-## Demande confirmation, puis efface le fichier (seulement sur cet ordinateur).
+## Asks for confirmation, then deletes the file (on this computer only).
 func _confirm_delete(d: Dictionary) -> void:
 	var c := ConfirmationDialog.new()
 	c.title = "Supprimer la sauvegarde"
@@ -293,12 +293,12 @@ func _confirm_delete(d: Dictionary) -> void:
 	c.popup_centered()
 
 
-# --- Fenêtre des parties sauvegardées (scripts/ui/windows/saves_menu.gd) -------------------
+# --- Saved games window (scripts/ui/windows/saves_menu.gd) -------------------
 
-## Ligne « mise à jour » du cadre en ligne : version proposée, ou l'étape en cours.
+## « Update » line of the online frame: the version offered, or the step in progress.
 func _fill_update_row() -> void:
 	if not ui.has("up") or not is_instance_valid(main.updater):
-		return   # updater libéré avant net à la fermeture du jeu
+		return   # updater freed before net when the game closes
 	var o: Dictionary = main.updater.offer
 	var t: String = main.updater.message
 	if t == "" and not o.is_empty():
@@ -337,10 +337,10 @@ func fill() -> void:
 	_fill_seats()
 
 
-## Table du salon : une ligne par maison, la même pour tous. Une maison est tenue par
-## un joueur (l'hôte en est un comme les autres, marqué ★), libre (n'importe qui la
-## prend) ou réservée par le meneur (le maître du jeu, sinon l'hôte). Pour chaque maison
-## sans joueur, le meneur choisit qui la joue au lancement ; l'hôte peut faire sortir un joueur.
+## Lobby table: one line per house, the same for everyone. A house is held by
+## a player (the host is one like the others, marked ★), free (anyone takes
+## it) or reserved by the lead (the game master, otherwise the host). For each house
+## without a player, the lead chooses who plays it at launch; the host can remove a player.
 func _fill_seats() -> void:
 	var box: VBoxContainer = ui.seats
 	main._clear(box)
@@ -399,7 +399,7 @@ func _fill_seats() -> void:
 			r.add_child(take)
 		if gone:
 			continue
-		# au lancement, si personne ne l'a prise
+		# at launch, if nobody took it
 		var r2 := HBoxContainer.new()
 		v.add_child(r2)
 		var al := Widgets.nowrap(Widgets.label("Sans joueur au lancement :", "MutedLabel"))
@@ -433,7 +433,7 @@ func _fill_seats() -> void:
 					ol.tooltip_text = "%s · choisi par %s" % [o[2], lead_name]
 					ol.mouse_filter = Control.MOUSE_FILTER_STOP
 					r2.add_child(ol)
-	# joueurs sans maison : maître du jeu seul, ou encore en train de choisir
+	# players without a house: game master alone, or still choosing
 	var mj: int = main.net.mj_peer()
 	var loose := []
 	for id in main.net.lobby:
@@ -448,8 +448,8 @@ func _fill_seats() -> void:
 		box.add_child(Widgets.label(" · ".join(foot), "MutedLabel"))
 
 
-## Salon : une pastille par joueur connecté (initiale dans la couleur de sa maison),
-## son nom, son rôle (hôte, MJ, maison) et s'il est prêt ; vous, liseré d'or.
+## Lobby: a badge per connected player (initial in the colour of their house),
+## their name, their role (host, GM, house) and whether they are ready; you, gold edging.
 func _lobby_roster(box: Node) -> void:
 	var flow := main._flow()
 	flow.add_theme_constant_override("h_separation", UITheme.SP_2)
@@ -494,7 +494,7 @@ func _lobby_roster(box: Node) -> void:
 		chip.tooltip_text = "%s%s\n%s" % [nm, " (vous)" if you else "", " · ".join(role)]
 
 
-## Hôte : demande avant de faire sortir un joueur du salon.
+## Host: asks before removing a player from the lobby.
 func _confirm_exclude(id: int) -> void:
 	var c := ConfirmationDialog.new()
 	c.title = "Faire sortir"
@@ -508,7 +508,7 @@ func _confirm_exclude(id: int) -> void:
 
 
 func fill_chat() -> void:
-	# en partie, l'écran du salon n'existe plus (un refus de version y ajoute une ligne)
+	# in game, the lobby screen no longer exists (a version refusal adds a line there)
 	if ui.is_empty() or not is_instance_valid(ui.get("chat")):
 		return
 	var out := []

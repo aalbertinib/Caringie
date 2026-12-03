@@ -1,5 +1,5 @@
 extends SceneTree
-## Mesures de performance hors interface : tour d'IA, état réseau, boucles de dessin de la carte.
+## Performance measurements outside the UI: AI turn, network state, map drawing loops.
 ## godot --headless --path . --script res://tools/bench.gd
 func _us(t0: int) -> float:
 	return (Time.get_ticks_usec() - t0) / 1000.0
@@ -38,7 +38,7 @@ func _state_stats(t, turns: int) -> void:
 	var z := raw.compress(FileAccess.COMPRESSION_ZSTD)
 	var d_z := _us(t0)
 	var logs_b := var_to_bytes(t.logs).size()
-	# envoi réseau à un client déjà servi (main.net_sync.push) : propriétaires seuls, 3 entrées nouvelles
+	# network send to an already served client (main.net_sync.push): owners only, 3 new entries
 	var c := st.duplicate()
 	c.erase("logs")
 	c["logs_add"] = t.logs.slice(0, 3)
@@ -50,7 +50,7 @@ func _state_stats(t, turns: int) -> void:
 		turns, raw.size(), logs_b, t.logs.size(), z.size(), zd, d_state, d_bytes, d_z])
 
 
-## Ce que map_view._draw et _draw_marks font à chaque dessin (hors appels de dessin).
+## What map_view._draw and _draw_marks do on each draw (excluding the draw calls).
 func _draw_stats(t) -> void:
 	var pid: String = t.order[0]
 	var n := 50

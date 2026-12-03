@@ -1,29 +1,29 @@
 class_name JournalPanel
 extends RefCounted
-## Panneau « Journal » : entrées de Game.logs, filtrées (tout, moi, combats),
-## chacune un lien ; un clic montre le détail et la province sur la carte.
+## « Journal » panel: entries of Game.logs, filtered (all, me, fights),
+## each one a link; a click shows the detail and the province on the map.
 
-## L'écran principal.
+## The main screen.
 var main: Main
 var panel: HudPanel
 var text: RichTextLabel
 var detail: PanelContainer
 var detail_lbl: Label
 var filter := "all"    # "all", "me", "war"
-var shown: Array = []   # entrées affichées, dans l'ordre des liens [url=i]
-var selected = null     # entrée choisie (Dictionary) ou null
+var shown: Array = []   # entries shown, in the order of the [url=i] links
+var selected = null     # chosen entry (Dictionary) or null
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-## Journal en haut à droite : filtres dans la barre de titre, liste cliquable,
-## détail de l'entrée choisie en bas ; redimensionnable par son coin bas gauche.
+## Journal at the top right: filters in the title bar, clickable list,
+## detail of the chosen entry at the bottom; resizable by its bottom-left corner.
 func build(parent: Control) -> void:
 	panel = HudPanel.new()
 	parent.add_child(panel)
-	# en bas à gauche (la droite est à la sélection), fermé d'office : la barre du bas l'ouvre
+	# bottom left (the right is for the selection), closed by default: the bottom bar opens it
 	panel.build("journal", "Journal", Vector2i(-1, 1), Vector2(10, main.DOCK_H), Vector2(main.JOURNAL_W, main.JOURNAL_H), Vector2(300, 160))
 	panel.visible = false
 	panel.changed.connect(main._on_panel_changed)
@@ -96,7 +96,7 @@ func fill() -> void:
 		if not is_visible_entry(l):
 			continue
 		if l.k == "turn":
-			# séparateur de tour, sans lien ; inutile en tête d'un filtre vide
+			# turn separator, no link; useless at the head of an empty filter
 			if not lines.is_empty() and not lines[-1].begins_with("[font_size=12]"):
 				lines.append("[font_size=12][color=%s]%s[/color][/font_size]" % [main._hex(UITheme.FAINT), l.m])
 			continue
@@ -126,7 +126,7 @@ func _on_meta(meta) -> void:
 		return
 	var l: Dictionary = shown[i]
 	if selected != null and selected == l:
-		selected = null   # second clic : désélectionne
+		selected = null   # second click: deselects
 	else:
 		selected = l
 	if selected != null and l.p >= 0:
@@ -135,7 +135,7 @@ func _on_meta(meta) -> void:
 		main._refresh()
 
 
-## Survol d'une ligne du journal : sa province s'allume sur la carte.
+## Hovering a journal line: its province lights up on the map.
 func peek(meta, on: bool) -> void:
 	var i := int(str(meta))
 	if i < 0 or i >= shown.size():
@@ -144,4 +144,4 @@ func peek(meta, on: bool) -> void:
 	main.map.queue_redraw()
 
 
-# --- Tours ------------------------------------------------------------------
+# --- Turns ------------------------------------------------------------------

@@ -1,23 +1,23 @@
 class_name TodoMenu
 extends RefCounted
-## Menu « Actions possibles » : tout ce qui reste jouable ce tour, d'après les
-## *_reason() du moteur, par groupe ; un clic joue l'action ou amène à la province
-## ou à la fenêtre où elle se joue. Ouvert par « Reste », par Actions ou sa touche.
+## « Actions possibles » menu: everything still playable this turn, from the
+## engine's *_reason(), by group; a click plays the action or leads to the province
+## or the window where it is played. Opened by « Reste », by Actions or its key.
 
-## Largeur de la carte du menu.
+## Width of the menu card.
 const WIDTH := 440.0
 
-## L'écran principal.
+## The main screen.
 var main: Main
-var menu: Control   # voile (clic à côté : fermer) et sa carte ; null si fermé
+var menu: Control   # veil (click outside: close) and its card; null if closed
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-## Tout ce qui reste possible ce tour, d'après les *_reason() du moteur, par groupe :
-## [groupe, libellé, icône, Callable, direct (l'action se joue tout de suite), infobulle].
+## Everything still possible this turn, from the engine's *_reason(), by group:
+## [group, label, icon, Callable, direct (the action is played at once), tooltip].
 func items() -> Array:
 	var out := []
 	var P: Dictionary = main.game.players[main.acting_house]
@@ -27,7 +27,7 @@ func items() -> Array:
 				var ut: Dictionary = GameData.UNITS[t]
 				out.append(["Recruter", "%s à %s · %d R" % [ut.s, main.game.provinces[p].name, ut.c], "recruit",
 					func(): main._act("recruit", [p, t]), true, "1 Action ; arrive au prochain tour. En jeu : %d/%d" % [main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t)]])
-	var ready := {}   # province -> compagnies qui peuvent marcher
+	var ready := {}   # province -> companies that can march
 	for u in main.game.units:
 		if main.game.ctrl(u.fac) == main.acting_house and main.game.move_reason(main.acting_house, [u.id], -1) == "":
 			ready[u.prov] = ready.get(u.prov, []) + [u.id]
@@ -97,7 +97,7 @@ func close() -> void:
 	menu = null
 
 
-## Ouvre (ou reconstruit) le menu, au-dessus du bouton de fin du tour.
+## Opens (or rebuilds) the menu, above the end-of-turn button.
 func open() -> void:
 	var keep := menu != null and is_instance_valid(menu)
 	close()
@@ -107,16 +107,16 @@ func open() -> void:
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
 	veil.mouse_filter = Control.MOUSE_FILTER_STOP
 	veil.gui_input.connect(func(ev):
-		# un clic à côté ferme ; la molette ne ferme pas (et ne va pas à la carte dessous)
+		# a click outside closes; the wheel does not close (and does not go to the map below)
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
 			close())
 	main.overlay_root.add_child(veil)
 	menu = veil
 	var card := PanelContainer.new()
-	# opaque (même boîte que _card, sans l'opacité des panneaux) : rien ne transparaît dessous
+	# opaque (same box as _card, without the panels' opacity): nothing shows through
 	card.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.CARD, 1.0), UITheme.R_CARD, Vector4(14, 12, 14, 12), UITheme.GOLD, 1))
 	card.custom_minimum_size = Vector2(WIDTH, 0)
-	card.mouse_filter = Control.MOUSE_FILTER_STOP   # un conteneur laisse passer : la molette remonterait au voile
+	card.mouse_filter = Control.MOUSE_FILTER_STOP   # a container lets it through: the wheel would go up to the veil
 	veil.add_child(card)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", UITheme.SP_1)
@@ -173,16 +173,16 @@ func open() -> void:
 		main.fx.pop_in(card, 0.97, 0.12)
 
 
-## Une ligne choisie : jouée tout de suite (le menu se met à jour et reste ouvert),
-## ou le joueur est amené sur place (le menu se ferme, voir _move…).
+## A chosen row: played at once (the menu updates and stays open),
+## or the player is taken there (the menu closes, see _move…).
 func _pick(cb: Callable, direct: bool) -> void:
 	cb.call()
 	if direct:
-		main._refresh()   # le menu ouvert s'y reconstruit
+		main._refresh()   # the open menu rebuilds itself there
 
 
-## « Actions possibles » : ce que les *_reason() du moteur permettent encore ce tour,
-## [libellé, Callable]. Au plus 5 lignes.
+## « Actions possibles »: what the engine's *_reason() still allow this turn,
+## [label, Callable]. At most 5 rows.
 func possible() -> Array:
 	var out := []
 	var cap := main._my_capital()

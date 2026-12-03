@@ -1,19 +1,19 @@
 class_name EndScreen
 extends RefCounted
-## Fenêtre centrale « Fin de partie » : vainqueur et raison, classement des maisons,
-## courbes de Prestige (PrestigeChart), moments clés, nouvelle partie.
+## « Fin de partie » centre window: winner and reason, house ranking,
+## Prestige curves (PrestigeChart), key moments, new game.
 
-## L'écran principal.
+## The main screen.
 var main: Main
-var box: VBoxContainer   # écran de fin de partie (fenêtre centrale « end »)
-var reason := ""         # raison de la victoire, gardée pour l'écran de fin
+var box: VBoxContainer   # end-of-game screen (« end » centre window)
+var reason := ""         # reason for the victory, kept for the end screen
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-## Fin de partie : vainqueur et raison, classement, moments clés, nouvelle partie.
+## End of game: winner and reason, ranking, key moments, new game.
 func fill() -> void:
 	main._clear(box)
 	var won: bool = main.game.winner == main.acting_house
@@ -54,7 +54,7 @@ func fill() -> void:
 	row.add_child(Widgets.btn("Voir la carte", main._close_pop, "", "Rouvrir : bouton « Nouvelle partie » en bas à droite, ou P pour la Partie", "FlatButton"))
 
 
-## Tableau des maisons (Partie, fin de partie) : rang au Prestige, toi en or.
+## Table of the houses (Partie, end of game): rank by Prestige, you in gold.
 func house_table(parent_box: Node) -> void:
 	var grid := GridContainer.new()
 	grid.columns = 6
@@ -81,7 +81,7 @@ func house_table(parent_box: Node) -> void:
 		for i in vals.size():
 			var col = Widgets.color_if(you, UITheme.GOLD_HI)
 			if i == 2 and need <= 2 and not you:
-				col = UITheme.DANGER   # proche de la victoire militaire
+				col = UITheme.DANGER   # close to military victory
 			elif i == 0:
 				col = Icons.res_col("Prestige")
 			elif i == 4:

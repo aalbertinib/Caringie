@@ -1,13 +1,13 @@
 class_name Widgets
 extends RefCounted
-## Petites briques d'interface sans état, partagées par toutes les fenêtres : libellés
-## à variation de thème, cartes, boutons avec raison du refus, texte d'infobulle coupé.
-## Les styles eux-mêmes viennent d'UITheme (variations de type).
+## Small stateless interface bricks, shared by all windows: labels
+## with theme variation, cards, buttons with a refusal reason, wrapped tooltip text.
+## The styles themselves come from UITheme (type variations).
 
 
-## Libellé à variation de thème (BodyLabel, MutedLabel, HeadingLabel…), couleur facultative.
-## La couleur si la condition tient, sinon rien (null : la couleur du thème), pour le
-## dernier argument de label().
+## Label with theme variation (BodyLabel, MutedLabel, HeadingLabel…), optional colour.
+## The colour if the condition holds, otherwise nothing (null: the theme colour), for the
+## last argument of label().
 static func color_if(condition: bool, col: Color) -> Variant:
 	if condition:
 		return col
@@ -24,24 +24,24 @@ static func label(t: String, variation := "BodyLabel", col = null) -> Label:
 	return l
 
 
-## Sans retour à la ligne : un Label à retour automatique s'écrase à 0 px de
-## large dans une HBox ou une grille.
+## No wrapping: an auto-wrapping Label collapses to 0 px
+## wide in an HBox or a grid.
 static func nowrap(l: Label) -> Label:
 	l.autowrap_mode = TextServer.AUTOWRAP_OFF
 	return l
 
 
-## Titre de section en petites capitales.
+## Section title in small caps.
 static func section(parent: Node, t: String) -> void:
 	parent.add_child(label(t.to_upper(), "SectionLabel"))
 
 
-## Une carte (cadre arrondi) et son contenu vertical.
+## A card (rounded frame) and its vertical content.
 static func card(parent: Node, accent = null) -> VBoxContainer:
 	var pc := PanelContainer.new()
 	pc.theme_type_variation = "Card"
 	if accent != null:
-		# même boîte que la variation « Card », liseré gauche à la couleur donnée
+		# same box as the « Card » variation, left border in the given colour
 		var sb := UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(14, 12, 14, 12), UITheme.BORDER, 1)
 		sb.border_width_left = 4
 		sb.border_color = accent
@@ -52,7 +52,7 @@ static func card(parent: Node, accent = null) -> VBoxContainer:
 	return v
 
 
-## Panneau flottant au-dessus de la carte : fond sombre presque opaque, bord fin.
+## Floating panel above the map: almost opaque dark background, thin border.
 static func float_panel(parent: Node) -> PanelContainer:
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.96), 10, Vector4(14, 12, 14, 12), UITheme.BORDER, 1))
@@ -66,17 +66,17 @@ static func btn(t: String, cb: Callable, reason := "", tip := "", variation := "
 	b.disabled = reason != ""
 	b.tooltip_text = wrap_tip(reason if reason != "" else tip)
 	if reason != "":
-		b.set_meta("reason", reason)   # montré aussi sous la rangée par _why
+		b.set_meta("reason", reason)   # also shown under the row by _why
 	if variation != "":
 		b.theme_type_variation = variation
 	b.pressed.connect(cb)
 	return b
 
 
-## Sous une rangée de boutons : pourquoi les boutons grisés le sont (une ligne par
-## raison ; le nom du bouton en tête quand les raisons diffèrent).
+## Under a row of buttons: why the greyed-out buttons are so (one line per
+## reason; the button name first when the reasons differ).
 static func why(box: Node, buttons: Array) -> void:
-	var by := {}   # raison -> libellés courts
+	var by := {}   # reason -> short labels
 	for b in buttons:
 		if b is Button and b.disabled and b.has_meta("reason"):
 			var r: String = b.get_meta("reason")
@@ -88,7 +88,7 @@ static func why(box: Node, buttons: Array) -> void:
 		box.add_child(label("✕ " + who + r, "MutedLabel"))
 
 
-## Coupe un texte d'infobulle en lignes d'environ n caractères (Godot ne le fait pas).
+## Wraps a tooltip text into lines of about n characters (Godot does not do it).
 static func wrap_tip(s: String, n := 60) -> String:
 	var out := []
 	for para in s.split("\n"):

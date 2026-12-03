@@ -1,7 +1,7 @@
 class_name TurnBar
 extends Control
-## Avancée de la partie sous le numéro du tour (barre du haut) : remplie jusqu'au tour
-## en cours, un cran à chaque événement (or : déjà passé).
+## Game progress under the turn number (top bar): filled up to the current
+## turn, a notch at each event (gold: already passed).
 
 var turn := 1
 var marks: Array = []

@@ -1,23 +1,23 @@
 class_name SetupScreen
 extends RefCounted
-## Écran de mise en place : maison, jeu de couleurs, héros (et leur genre), nom du
-## joueur à gauche ; cadre « Jouer » (LobbyCard) à droite. Garde les choix (pick_*)
-## que main._start_game lit et que le salon envoie à l'hôte ; check() met à jour le
-## bouton de lancement et la raison quand il est grisé.
+## Setup screen: house, colour set, heroes (and their gender), player
+## name on the left; « Jouer » frame (LobbyCard) on the right. Keeps the choices (pick_*)
+## that main._start_game reads and that the lobby sends to the host; check() updates the
+## start button and the reason when it is greyed out.
 
-## L'écran principal.
+## The main screen.
 var main: Main
-var columns: BoxContainer   # mise en place : ses deux cadres
+var columns: BoxContainer   # setup: its two frames
 var pick_house := ""
 var pick_heroes := {}
-var pick_set := ""        # jeu de couleurs choisi ("" = celui de la maison)
+var pick_set := ""        # chosen colour set ("" = that of the house)
 var pick_gender := {"dip": "m", "str": "m", "cha": "m"}
 var set_btns := {}
 var gender_btns := {}
 var house_btns := {}
 var hint_lbl: Label
-var pick_mj := false        # en ligne : maître du jeu, sans maison
-var pick_ready := false     # client : prêt (l'hôte lance quand tous le sont)
+var pick_mj := false        # online: game master, without a house
+var pick_ready := false     # client: ready (the host starts when all are)
 
 
 func _init(m: Main) -> void:
@@ -46,13 +46,13 @@ func build() -> void:
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	panel.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG, 0))
 	main.add_child(panel)
-	var sc := ScrollContainer.new()   # fenêtre basse ou interface agrandie : le contenu défile
+	var sc := ScrollContainer.new()   # short window or enlarged interface: the content scrolls
 	panel.add_child(sc)
 	var center := CenterContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	sc.add_child(center)
-	var cols := BoxContainer.new()   # côte à côte ; l'une sous l'autre si le canevas est étroit
+	var cols := BoxContainer.new()   # side by side; one under the other if the canvas is narrow
 	cols.add_theme_constant_override("separation", UITheme.SP_4)
 	center.add_child(cols)
 	columns = cols
@@ -157,7 +157,7 @@ func build() -> void:
 				if not on:
 					return
 				pick_gender[k] = gd
-				# choisir une allure choisit aussi le héros, s'il reste une place
+				# choosing a look also chooses the hero, if a seat remains
 				if not pick_heroes.has(k) and pick_heroes.size() < 2 and main.hero_cbs.has(k):
 					main.hero_cbs[k].button_pressed = true)
 			row.add_child(b)
@@ -188,16 +188,16 @@ func build() -> void:
 	main.fx.pop_in(v.get_parent(), 0.98, 0.3)
 
 
-## Mon nom est-il déjà celui d'un joueur arrivé avant moi dans le salon ? (comparaison
-## exacte, majuscules comprises ; le premier arrivé garde son nom, l'hôte refuse de
-## lancer tant que deux noms sont identiques : net.problems)
+## Is my name already that of a player who arrived before me in the lobby? (exact
+## comparison, case included; the first to arrive keeps their name, the host refuses to
+## start while two names are identical: net.problems)
 func _name_clash() -> bool:
 	for id in main.net.lobby:
 		if id == main.net.my_id():
 			return false
 		if str(main.net.lobby[id].get("name", "")) == main.player_name:
 			return true
-	return main.player_name in main.net.taken("name")   # pas encore dans le salon : tous comptent
+	return main.player_name in main.net.taken("name")   # not yet in the lobby: everyone counts
 
 
 func check() -> void:
@@ -216,7 +216,7 @@ func check() -> void:
 	var hint := "Il reste à choisir : " + " et ".join(missing) + "." if not missing.is_empty() else "Prêt."
 	b.text = "Reprendre la partie" if resuming else "Commencer la partie"
 	if online:
-		# un nom, et pas celui d'un autre joueur (comparaison exacte, majuscules comprises)
+		# a name, and not another player's (exact comparison, case included)
 		if main.player_name == "":
 			hint = "Indiquez votre nom (champ « Votre nom »)."
 			missing.append(hint)
@@ -253,7 +253,7 @@ func check() -> void:
 				missing.append(hint)
 	b.disabled = not missing.is_empty()
 	hint_lbl.text = hint
-	# allure d'un héros non choisi : estompée, pour ne pas sembler sélectionnée
+	# look of an unchosen hero: faded, so it does not seem selected
 	for key in gender_btns:
 		gender_btns[key].modulate.a = 1.0 if pick_heroes.has(key.get_slice("_", 0)) else 0.45
 	var ts: Array = main.net.taken("set") if online else []
@@ -267,14 +267,14 @@ func check() -> void:
 	for k in set_btns:
 		set_btns[k].disabled = (k in ts and k != pick_set) or resuming
 	main.lobby_card.fill()
-	# aperçu : couleurs choisies, sinon celles de la maison
+	# preview: chosen colours, otherwise those of the house
 	var s: String = pick_set if pick_set != "" else Look.DEFAULT.get(pick_house, "gray")
-	# set_pressed_no_signal ne relâche pas les autres boutons du groupe : on le fait ici
+	# set_pressed_no_signal does not release the other buttons of the group: done here
 	for k in set_btns:
 		set_btns[k].set_pressed_no_signal(k == s)
 	for key in gender_btns:
 		gender_btns[key].icon = Look.set_tex(s, key)
-	# boutons de maison : liseré à leur couleur, celle choisie en aplat
+	# house buttons: edging in their colour, the chosen one in a flat fill
 	for pid in house_btns:
 		var hb: Button = house_btns[pid]
 		var c := Look.col(pid) if pid != pick_house else Color(Look.SETS[s])

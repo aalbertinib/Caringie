@@ -1,21 +1,21 @@
 class_name SettingsWindow
 extends RefCounted
-## Fenêtres « Paramètres » (cartes Affichage, Son, Partie… : un contrôle par réglage de
-## main.settings, décrit dans Main.OPT) et « Licences ». Changer un réglage passe par
-## main._set_cfg, qui l'applique et l'enregistre (settings.cfg).
+## « Paramètres » windows (Affichage, Son, Partie… cards: one control per setting of
+## main.settings, described in Main.OPT) and « Licences ». Changing a setting goes through
+## main._set_cfg, which applies and saves it (settings.cfg).
 
-## L'écran principal (réglages, panneaux).
+## The main screen (settings, panels).
 var main: Main
-var panel: HudPanel            # « Paramètres » (mise en place et jeu)
-var licences_panel: HudPanel   # « Licences » (mise en place et jeu)
-var scale_note: Label          # Paramètres : taille de l'interface réellement appliquée
+var panel: HudPanel            # « Paramètres » (setup and game)
+var licences_panel: HudPanel   # « Licences » (setup and game)
+var scale_note: Label          # Settings: interface size actually applied
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-## Liste de choix d'un réglage (OPT[k]) ; la valeur la plus proche est cochée.
+## List of choices of a setting (OPT[k]); the closest value is ticked.
 func _option(parent: Node, k: String, title: String, tip: String) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", UITheme.SP_3)
@@ -50,8 +50,8 @@ func _check(parent: Node, k: String, title: String, tip: String) -> void:
 	parent.add_child(c)
 
 
-## Fenêtre « Paramètres » : affichage, rythme de la partie, disposition des panneaux.
-## Les réglages s'appliquent tout de suite et sont gardés dans SETTINGS_FILE.
+## « Paramètres » window: display, pace of the game, panel layout.
+## Settings apply at once and are kept in SETTINGS_FILE.
 func build(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
@@ -106,7 +106,7 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	return p
 
 
-## Une section des Paramètres : carte à liseré doré, titre à icône plus grand, réglages dedans.
+## A section of the Settings: gold-edged card, larger title with icon, settings inside.
 func card(parent: Node, title: String, icon: String) -> VBoxContainer:
 	var pc := PanelContainer.new()
 	var sb := UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(16, 12, 16, 14), UITheme.BORDER, 1)
@@ -135,7 +135,7 @@ func card(parent: Node, title: String, icon: String) -> VBoxContainer:
 	return v
 
 
-## Fenêtre « Licences » (menu Échap) : police Alegreya et moteur Godot (scripts/app/licenses.gd).
+## « Licences » window (Escape menu): Alegreya font and Godot engine (scripts/app/licenses.gd).
 func build_licences(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
@@ -143,9 +143,9 @@ func build_licences(parent: Control, y := 0.0):
 	p.build("licences", "Licences", Vector2i(0, 0), Vector2(0, y), Vector2(760, 640), Vector2(420, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
-	var t := TextEdit.new()   # lecture seule : sélection, copie, défilement d'un long texte
+	var t := TextEdit.new()   # read-only: selection, copy, scrolling of a long text
 	t.editable = false
-	t.add_theme_color_override("font_readonly_color", UITheme.TEXT)   # lisible : pas grisé comme un champ inactif
+	t.add_theme_color_override("font_readonly_color", UITheme.TEXT)   # readable: not greyed like an inactive field
 	t.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	t.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	t.text = Licenses.text()

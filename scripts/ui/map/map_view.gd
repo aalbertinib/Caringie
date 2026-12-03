@@ -1,77 +1,77 @@
 class_name MapView
 extends Control
-## Affiche la carte du plateau, les noms des provinces (un Label chacun), les
-## compagnies et les héros, et renvoie les clics. Zoom (molette, +/−), glisser
-## pour déplacer la carte, flèches/ZQSD, F ou double-clic dans le vide pour la
-## vue d'ensemble, Origine pour la capitale du joueur, C pour la province choisie.
+## Displays the board map, the province names (one Label each), the
+## companies and the heroes, and returns the clicks. Zoom (wheel, +/−), drag
+## to pan the map, arrows/ZQSD, F or double-click on empty space for the
+## overview, Origine for the player's capital, C for the chosen province.
 signal province_clicked(id: int)
-signal hovered(id: int)            # province survolée (-1 : aucune)
-signal cancel_requested           # clic droit sans glisser
-signal home_requested             # Origine ou bouton « Capitale »
+signal hovered(id: int)            # hovered province (-1: none)
+signal cancel_requested           # right click without dragging
+signal home_requested             # Origine or « Capitale » button
 
 var game: Game
 var selected := -1
-var reach := {}        # provinces atteignables
+var reach := {}        # reachable provinces
 var reach_col := Color("#6cc58f")
-var reach_origin := -1 # province de départ (pour les teintes et le chemin)
-var reach_fac := ""    # camp qui se déplace ("" = ignorer les troupes, cas des héros)
-var flash := {}        # province -> couleur (ce que l'ordinateur vient de toucher)
-var peek := -1         # province survolée dans le journal
+var reach_origin := -1 # starting province (for the tints and the path)
+var reach_fac := ""    # side that moves ("" = ignore troops, the case of heroes)
+var flash := {}        # province -> colour (what the computer has just touched)
+var peek := -1         # province hovered in the log
 var hover := -1
-var emblems := true    # repère de forme par maison près des pions (daltonisme)
-var ready_pid := ""    # maison dont on marque les compagnies qui peuvent encore marcher ("" : aucune)
-var anim := true       # animations (réglage « Animations »)
-var _mark_t := 0.0     # horloge des objectifs (quêtes, Éther)
+var emblems := true    # shape marker per house near the tokens (colour blindness)
+var ready_pid := ""    # house whose companies that can still march are marked ("": none)
+var anim := true       # animations (setting « Animations »)
+var _mark_t := 0.0     # clock of the objectives (quests, Ether)
 var _mark_wait := 0.0
-## Décalage (pixels de la vue) du point où focus() pose la province : les panneaux
-## de gauche et de droite mangent une partie de la carte, main.gd le recalcule.
+## Offset (view pixels) of the point where focus() places the province: the left
+## and right panels eat part of the map, main.gd recomputes it.
 var view_offset := Vector2.ZERO
 
-var BG: Color = UITheme.BG          # suit la palette (instance créée après use_palette)
+var BG: Color = UITheme.BG          # follows the palette (instance created after use_palette)
 const INK := UITheme.INK
 const GOLD := UITheme.GOLD
 var ETHER: Color = UITheme.ETHER
-const SPRITE := 55.0   # taille des sprites, en pixels de la carte
-const BURST_QUEUE := 2.0   # attente maximale (s) d'un éclat derrière les précédents ; au-delà, rayons seuls
-const BOX_MIN_PX := 17.0   # hauteur minimale à l'écran (canevas) de la case du nombre de compagnies
+const SPRITE := 55.0   # sprite size, in map pixels
+const BURST_QUEUE := 2.0   # maximum wait (s) of a burst behind the previous ones; beyond that, rays only
+const BOX_MIN_PX := 17.0   # minimum on-screen height (canvas) of the company-count box
 const ZOOM_MAX := 4.5
-const ZOOM_MIN := 0.8   # un peu plus loin que « toute la carte » : de l'air autour
-const PAN_PAD := 0.45   # marge autour de la carte, en part de la demi-vue : une province du bord se centre (même à côté de la colonne de droite)
-const DRAG_PX := 6.0   # au-delà, un appui devient un glisser
-const KEY_PAN := 900.0 # pixels d'écran par seconde
-const SEL_ZOOM := 1.7  # zoom minimal quand on choisit une province ou un héros
+const ZOOM_MIN := 0.8   # a bit farther than « the whole map »: some air around
+const PAN_PAD := 0.45   # margin around the map, as a share of the half-view: an edge province can be centred (even next to the right column)
+const DRAG_PX := 6.0   # beyond this, a press becomes a drag
+const KEY_PAN := 900.0 # screen pixels per second
+const SEL_ZOOM := 1.7  # minimum zoom when choosing a province or a hero
 
-var board: Control      # repère de la carte source (MapData.SIZE), mis à l'échelle
-var marks: Control      # pions dessinés par-dessus les noms
+var board: Control      # frame of the source map (MapData.SIZE), scaled
+var marks: Control      # tokens drawn over the names
 var idx_img: Image
 var pal_img: Image
 var pal_tex: ImageTexture
-var by_idx := {}        # indice de la carte d'index -> id de province
-var small_labels: Array = []  # « 2 R » : masqués quand la carte est petite
-var name_labels := {}         # province -> [Label du nom, Label « 2 R » ou null]
-var _label_owner := {}        # province -> propriétaire pour lequel la couleur est posée
+var by_idx := {}        # index of the map index -> province id
+var small_labels: Array = []  # « 2 R »: hidden when the map is small
+var name_labels := {}         # province -> [name Label, « 2 R » Label or null]
+var _label_owner := {}        # province -> owner for which the colour is set
 var banner: PanelContainer
 var banner_label: Label
-var banner_y := 10.0     # hauteur du bandeau (sous la barre du haut de main.gd)
+var banner_y := 10.0     # height of the banner (under main.gd's top bar)
 
 var zoom := 1.0
-var center := MapData.SIZE / 2.0   # point de la carte au centre de la vue
+var center := MapData.SIZE / 2.0   # point of the map at the centre of the view
 var _press_pos := Vector2.ZERO
 var _press_btn := 0
 var _dragging := false
-var _dist := {}        # province atteignable -> distance depuis reach_origin
-var _parent := {}      # province -> précédente sur le plus court chemin
+var _dist := {}        # reachable province -> distance from reach_origin
+var _parent := {}      # province -> previous one on the shortest path
 var _tween: Tween
-var _hi := {}          # indice de province -> [surbrillance posée par _draw, pulse ?]
+var _hi := {}          # province index -> [highlight set by _draw, pulse?]
 var _pulse_t := 0.0
-## La pulsation ne redessine la carte que PULSE_HZ fois par seconde : sinon, une province
-## choisie (presque toujours) fait dessiner chaque image et annule low_processor_mode.
+## The pulse redraws the map only PULSE_HZ times per second: otherwise a chosen
+## province (almost always) makes every frame draw and cancels low_processor_mode.
 const PULSE_HZ := 30.0
 var _pulse_wait := 0.0
-var _fx: Array = []    # effets en cours : {k, t, dur, …} (voir _draw_fx)
-var _shake := 0.0      # secousse de la vue (pixels), amortie
+var _fx: Array = []    # effects in progress: {k, t, dur, …} (see _draw_fx)
+var _shake := 0.0      # shake of the view (pixels), damped
 var _shake_off := Vector2.ZERO
-var _mark_font: Font   # chiffres des cases (vectoriels, voir _add_labels)
+var _mark_font: Font   # digits of the boxes (vector, see _add_labels)
 
 
 func _ready() -> void:
@@ -101,15 +101,15 @@ func _ready() -> void:
 	marks.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	marks.draw.connect(_draw_marks)
 	board.add_child(marks)
-	_add_labels()   # les noms restent lisibles par-dessus les pions
+	_add_labels()   # the names stay readable over the tokens
 	_add_overlay()
 	resized.connect(_layout)
 	_layout()
 
 
-## Un Label par province, à la place du nom effacé de l'image.
+## One Label per province, in place of the name erased from the image.
 func _add_labels() -> void:
-	# polices vectorielles (MSDF) : les noms restent nets à tous les zooms
+	# vector fonts (MSDF): the names stay sharp at every zoom
 	var serif := UITheme.map_font(false, true)
 	var bold := UITheme.map_font(true)
 	_mark_font = bold
@@ -150,8 +150,8 @@ func _add_labels() -> void:
 			name_labels[p.id][1] = r
 
 
-## Noms des provinces : encre sombre ou ivoire selon la couleur du propriétaire,
-## avec un contour de l'autre teinte (lisible sur toutes les maisons).
+## Province names: dark ink or ivory depending on the owner's colour,
+## with an outline of the other shade (readable on every house).
 func _update_label_colors() -> void:
 	for p in game.provinces:
 		if _label_owner.get(p.id, "") == p.owner:
@@ -165,8 +165,8 @@ func _update_label_colors() -> void:
 				l.add_theme_color_override("font_outline_color", outline)
 
 
-## Bandeau d'état (déplacement, tour de l'ordinateur), centré sous la barre du haut.
-## Les boutons de vue et l'aide sont dans l'interface (main.gd).
+## Status banner (move, computer's turn), centred under the top bar.
+## The view buttons and the help are in the interface (main.gd).
 func _add_overlay() -> void:
 	banner = PanelContainer.new()
 	banner.theme_type_variation = "Overlay"
@@ -185,7 +185,7 @@ func set_banner(t: String) -> void:
 	banner.position = Vector2((size.x - banner.size.x) / 2.0, banner_y)
 
 
-# --- Vue : zoom et déplacement ------------------------------------------------
+# --- View: zoom and pan -------------------------------------------------------
 
 func _fit() -> float:
 	return min(size.x / MapData.SIZE.x, size.y / MapData.SIZE.y)
@@ -215,7 +215,7 @@ func _layout() -> void:
 	for l in small_labels:
 		l.visible = s >= 0.75
 	if marks:
-		marks.queue_redraw()   # la taille des cases suit le zoom
+		marks.queue_redraw()   # the box size follows the zoom
 	if banner and banner.visible:
 		banner.position = Vector2((size.x - banner.size.x) / 2.0, banner_y)
 
@@ -234,8 +234,8 @@ func reset_view() -> void:
 	_layout()
 
 
-## Centre la vue sur une province (au point décalé de view_offset) ; zoom_to > zoom :
-## rapproche aussi la vue. Glissement court (instantané sans animations).
+## Centres the view on a province (at the point offset by view_offset); zoom_to > zoom:
+## also zooms in. Short glide (instant without animations).
 func focus(p: int, zoom_to := 0.0) -> void:
 	if game == null or p < 0 or size.x <= 0:
 		return
@@ -255,8 +255,8 @@ func focus(p: int, zoom_to := 0.0) -> void:
 	_tween.tween_method(step, 0.0, 1.0, 0.45 if z1 > z0 + 0.01 else 0.35)
 
 
-## Après un clic sur la carte : rapproche la vue si elle est trop éloignée, la
-## recentre si la province est sous un panneau ou au bord (safe : zone libre de la vue).
+## After a click on the map: zooms in if the view is too far, re-centres
+## if the province is under a panel or at the edge (safe: free area of the view).
 func ensure_visible(p: int, safe: Rect2) -> void:
 	if game == null or p < 0:
 		return
@@ -266,12 +266,12 @@ func ensure_visible(p: int, safe: Rect2) -> void:
 		focus(p)
 
 
-## Point de la carte -> point de la vue.
+## Map point -> view point.
 func to_screen(m: Vector2) -> Vector2:
 	return board.position + m * board.scale.x
 
 
-## Rectangle de la vue autour d'une province (tutoriel, effets).
+## Rectangle of the view around a province (tutorial, effects).
 func screen_rect(p: int) -> Rect2:
 	if game == null or p < 0:
 		return Rect2()
@@ -279,21 +279,21 @@ func screen_rect(p: int) -> Rect2:
 	return Rect2(to_screen(game.provinces[p].pos) - half, half * 2.0)
 
 
-# --- Effets : pulsation, ondes, marches, secousses ----------------------------
+# --- Effects: pulse, ripples, marches, shakes ---------------------------------
 
-## Onde au point m de la carte (clic).
+## Ripple at map point m (click).
 func ripple(m: Vector2, col: Color) -> void:
 	if anim:
 		_fx.append({"k": "ring", "m": m, "t": 0.0, "dur": 0.45, "col": col, "r0": 8.0, "r1": 46.0, "w": 4.0})
 
 
-## Éclat sur une province : ondes successives et rayons (bataille, conquête).
+## Burst on a province: successive ripples and rays (battle, conquest).
 func burst(p: int, col: Color, strong := false) -> void:
 	if not anim or game == null or p < 0:
 		return
 	var m: Vector2 = game.provinces[p].pos
-	# un éclat à la fois : celui-ci attend la fin des précédents (l'œil suit chaque
-	# événement) ; au-delà de BURST_QUEUE secondes d'attente, seuls les rayons restent
+	# one burst at a time: this one waits for the previous ones to finish (the eye follows each
+	# event); beyond BURST_QUEUE seconds of waiting, only the rays remain
 	var wait := 0.0
 	for e in _fx:
 		if e.get("burst", false):
@@ -308,7 +308,7 @@ func burst(p: int, col: Color, strong := false) -> void:
 		shake(7.0)
 
 
-## Une figurine glisse de la province a à la province b (déplacement vu sur la carte).
+## A figurine glides from province a to province b (move seen on the map).
 func travel(a: int, b: int, tex: Texture2D, col: Color, hero := false) -> void:
 	if not anim or game == null or a < 0 or b < 0 or a == b:
 		return
@@ -324,7 +324,7 @@ func shake(amount: float) -> void:
 
 
 func _animate(delta: float) -> void:
-	# pulsation de la province choisie et des provinces atteignables
+	# pulse of the chosen province and of the reachable provinces
 	if anim and not _hi.is_empty() and (selected >= 0 or not reach.is_empty()):
 		_pulse_t += delta
 		_pulse_wait -= delta
@@ -344,7 +344,7 @@ func _animate(delta: float) -> void:
 		_shake = 0.0
 		_shake_off = Vector2.ZERO
 		_layout()
-	# objectifs (quêtes, Éther) : ils tournent et flottent, redessinés à ~30 images/s
+	# objectives (quests, Ether): they rotate and float, redrawn at ~30 frames/s
 	if anim and game != null and (game.ether_prov >= 0 or game.quests.any(func(q): return q.kind == "prov" and not q.closed)):
 		_mark_t += delta
 		_mark_wait -= delta
@@ -377,8 +377,8 @@ func _draw_fx() -> void:
 			"travel":
 				var q := 0.5 - 0.5 * cos(u * PI)
 				var pos: Vector2 = (e.a as Vector2).lerp(e.b, q)
-				pos.y -= sin(u * PI) * 26.0   # petit bond
-				for j in 4:   # traînée
+				pos.y -= sin(u * PI) * 26.0   # small hop
+				for j in 4:   # trail
 					var back: Vector2 = (e.a as Vector2).lerp(e.b, maxf(0.0, q - 0.06 * (j + 1)))
 					marks.draw_circle(back, 6.0 - j, Color(e.col, 0.45 - 0.1 * j))
 				var s: float = e.s
@@ -410,8 +410,8 @@ func _process(delta: float) -> void:
 		return
 	_animate(delta)
 	if Input.is_key_pressed(KEY_CTRL) or Input.is_key_pressed(KEY_META):
-		return  # Ctrl+Z (annuler) ne fait pas défiler la carte
-	var d := Vector2.ZERO   # touches réassignables (scripts/app/keybinds.gd)
+		return  # Ctrl+Z (undo) does not scroll the map
+	var d := Vector2.ZERO   # reassignable keys (scripts/app/keybinds.gd)
 	if Keybinds.held("pan_left"):
 		d.x -= 1
 	if Keybinds.held("pan_right"):
@@ -426,7 +426,7 @@ func _process(delta: float) -> void:
 		_layout()
 
 
-## Raccourci de carte (main.gd les distribue) ; faux si id n'en est pas un.
+## Map shortcut (main.gd dispatches them); false if id is not one.
 func key_action(id: String) -> bool:
 	if game == null or not is_visible_in_tree():
 		return false
@@ -501,10 +501,10 @@ func _gui_input(ev: InputEvent) -> void:
 		_layout()
 
 
-# --- Portée et chemin ----------------------------------------------------------
+# --- Reach and path -----------------------------------------------------------
 
-## Distances et plus courts chemins depuis reach_origin, à travers `reach` seulement.
-## Les troupes ennemies arrêtent le mouvement (même règle que game.reach_from).
+## Distances and shortest paths from reach_origin, through `reach` only.
+## Enemy troops stop movement (same rule as game.reach_from).
 func _compute_paths() -> void:
 	_dist = {}
 	_parent = {}
@@ -530,7 +530,7 @@ func _path_to(p: int) -> Array:
 	return out
 
 
-# --- Dessin -------------------------------------------------------------------
+# --- Drawing ------------------------------------------------------------------
 
 func _draw() -> void:
 	draw_rect(Rect2(Vector2.ZERO, size), BG)
@@ -538,7 +538,7 @@ func _draw() -> void:
 		return
 	_compute_paths()
 	_update_label_colors()
-	# couleurs des provinces : propriétaire et surbrillance
+	# province colours: owner and highlight
 	for p in game.provinces:
 		var info: Dictionary = MapData.PROV[p.name]
 		var hi := Color(0, 0, 0, 0)
@@ -556,7 +556,7 @@ func _draw() -> void:
 		pal_img.set_pixel(info.idx, 1, Look.col(p.owner))
 		pal_img.set_pixel(info.idx, 2, hi)
 		_hi[info.idx] = [hi, p.id == selected or reach.has(p.id)]
-		# hachures : le propriétaire a des ennemis sur place (province disputée)
+		# hatching: the owner has enemies on the spot (contested province)
 		var contested: bool = p.owner != "" and not game.hostile_in(p.id, game.ctrl(p.owner)).is_empty()
 		pal_img.set_pixel(info.idx, 3, Color(INK, 0.45) if contested else Color(0, 0, 0, 0))
 	pal_tex.update(pal_img)
@@ -579,9 +579,9 @@ func _draw_marks() -> void:
 	_draw_fx()
 
 
-## Objectif sur la carte (quête de province, Émanation d'Éther) : cercle en tirets qui
-## tourne lentement, et au-dessus un médaillon avec son icône, qui flotte. Rien ne bouge
-## sans animations. phase : décale les objectifs voisins pour qu'ils ne battent pas ensemble.
+## Objective on the map (province quest, Ether Emanation): dashed circle that
+## rotates slowly, and above it a medallion with its icon, which floats. Nothing moves
+## without animations. phase: offsets neighbouring objectives so they do not beat together.
 func _draw_objective(c: Vector2, col: Color, icon: String, r: float, phase: float) -> void:
 	var t := _mark_t + phase
 	var spin := t * 0.35 if anim else 0.0
@@ -590,8 +590,8 @@ func _draw_objective(c: Vector2, col: Color, icon: String, r: float, phase: floa
 		var a0 := spin + TAU * i / dashes
 		marks.draw_arc(c, r, a0, a0 + TAU / dashes * 0.55, 6, Color(col, 0.95), 4.0, true)
 	var bob := sin(t * 2.2) * 2.0 if anim else 0.0
-	var b := c + Vector2(r * 0.71, -r * 0.71 + bob)   # posé sur le cercle, en haut à droite : reste dans la province
-	if anim:   # halo qui respire autour du médaillon
+	var b := c + Vector2(r * 0.71, -r * 0.71 + bob)   # placed on the circle, top right: stays inside the province
+	if anim:   # halo that breathes around the medallion
 		marks.draw_circle(b, 21.0 + 3.0 * sin(t * 2.2), Color(col, 0.18))
 	marks.draw_circle(b, 16.0, BG)
 	marks.draw_arc(b, 16.0, 0, TAU, 32, col, 3.0, true)
@@ -599,7 +599,7 @@ func _draw_objective(c: Vector2, col: Color, icon: String, r: float, phase: floa
 	marks.draw_texture_rect(tx, Rect2(b - Vector2(10, 10), Vector2(20, 20)), false)
 
 
-## Chemin fantôme de la province de départ à la province survolée.
+## Ghost path from the starting province to the hovered province.
 func _draw_path() -> void:
 	if not reach.has(hover) or not _dist.has(hover):
 		return
@@ -618,10 +618,10 @@ func _draw_path() -> void:
 	marks.draw_colored_polygon(PackedVector2Array([tip + dir * 10, tip - dir * 18 + side * 14, tip - dir * 18 - side * 14]), col)
 
 
-## Une figurine par maison présente (la plus forte compagnie), avec le nombre.
-## Hauteur (par rapport au pion de la province) de la rangée des compagnies et de celle
-## des héros : le groupe reste centré sur le pion, qu'il y ait l'une, l'autre ou les deux
-## (une rangée seule n'est plus décalée vers le bord de la province).
+## One figurine per house present (the strongest company), with the count.
+## Height (relative to the province token) of the row of companies and that
+## of the heroes: the group stays centred on the token, whether there is one, the other or both
+## (a single row is no longer shifted toward the province edge).
 func _rows(p: int) -> Array:
 	var has_u := not game.units_in(p).is_empty()
 	var has_h := not game.heroes_in(p).is_empty()
@@ -645,7 +645,7 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 			groups[fac].best = u.type
 	var n := groups.size()
 	var i := 0
-	var k := maxf(1.0, BOX_MIN_PX / (17.0 * _scale()))   # carte dézoomée : la case garde une taille lisible
+	var k := maxf(1.0, BOX_MIN_PX / (17.0 * _scale()))   # zoomed-out map: the box keeps a readable size
 	var row_y: float = _rows(p.id)[0]
 	for f in groups:
 		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * (SPRITE - 6), row_y)
@@ -660,9 +660,9 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 		marks.draw_rect(box, BG, false, 1.5 * k)
 		var ink := UITheme.ink_on(Look.col(f))
 		marks.draw_string(font, box.position + Vector2(0, 14 * k), label, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(round(14 * k)), ink)
-		if emblems:  # forme de la maison, à gauche de la case
+		if emblems:  # shape of the house, left of the box
 			Look.draw_emblem(marks, f, box.position + Vector2(-7 * k, box.size.y / 2.0), 6.0 * k, Look.col(f), BG)
-		if groups[f].go:  # peut encore marcher ce tour : pastille verte au coin
+		if groups[f].go:  # can still march this turn: green badge at the corner
 			var dot := box.position + Vector2(box.size.x, 0)
 			marks.draw_circle(dot, 6.5 * k, BG)
 			marks.draw_circle(dot, 5.0 * k, UITheme.SUCCESS)

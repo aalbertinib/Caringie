@@ -1,12 +1,12 @@
 class_name NetSync
 extends RefCounted
-## Ce que veulent dire les messages de jeu en ligne (le transport et le salon sont dans
-## Net). Hôte : envoie à chaque client l'état de la partie (complet la première fois,
-## ensuite les nouvelles lignes du journal et les propriétaires), valide et applique les
-## ordres reçus (NET_ACTS, maison et tour du pair), gère les joueurs partis et revenus.
-## Client : envoie ses ordres et ses choix du salon, applique l'état reçu.
+## What the online game messages mean (transport and lobby are in
+## Net). Host: sends each client the game state (complete the first time,
+## then the new journal lines and the owners), validates and applies the
+## orders received (NET_ACTS, house and turn of the peer), handles players who left and came back.
+## Client: sends its orders and its lobby choices, applies the received state.
 
-## Ordres qu'un client peut demander à l'hôte : signatures d'arguments admises (sans la maison).
+## Orders a client may ask the host for: accepted argument signatures (without the house).
 const NET_ACTS := {
 	"recruit": [[TYPE_INT, TYPE_STRING]], "resupply": [[TYPE_INT]],
 	"influence": [[TYPE_STRING], [TYPE_STRING, TYPE_INT]], "levy": [[TYPE_STRING]], "curie_dhuir": [[]],
@@ -16,17 +16,17 @@ const NET_ACTS := {
 	"start_move": [[]], "close_orders": [[]], "end_turn": [[]],
 }
 
-## L'écran principal.
+## The main screen.
 var main: Main
-var _last_sent := PackedByteArray()   # hôte : dernier état envoyé (sans les messages)
-var sent_count := 0                   # client : ordres envoyés ; l'état renvoie combien l'hôte en a traité
-var _acks := {}                       # hôte : pair -> ordres traités
-var force_push := false               # hôte : le prochain push envoie même sans changement
-var _logs_sent := {}                  # hôte : pair -> g.log_seq du journal qu'il a déjà reçu
-var log_seq := -1                     # client : log_seq de l'hôte pour le journal tenu ici (-1 : inconnu)
-var _resync := false                  # client : journal complet demandé, pas encore reçu
-var _pick_sent := {}                  # dernier choix envoyé au salon
-var waiting_host := false             # client : ordre envoyé, en attente de l'état de l'hôte
+var _last_sent := PackedByteArray()   # host: last state sent (without the messages)
+var sent_count := 0                   # client: orders sent; the state says how many the host has processed
+var _acks := {}                       # host: peer -> orders processed
+var force_push := false               # host: the next push sends even without a change
+var _logs_sent := {}                  # host: peer -> g.log_seq of the journal it has already received
+var log_seq := -1                     # client: host's log_seq for the journal held here (-1: unknown)
+var _resync := false                  # client: full journal requested, not received yet
+var _pick_sent := {}                  # last choice sent to the lobby
+var waiting_host := false             # client: order sent, waiting for the host's state
 
 
 func _init(m: Main) -> void:
@@ -46,11 +46,11 @@ func send_pick() -> void:
 	var p := pick()
 	if p == _pick_sent:
 		return
-	_pick_sent = p  # avant l'envoi : l'hôte rappelle setup.check() en retour
+	_pick_sent = p  # before sending: the host calls setup.check() back in return
 	if not main.net.set_pick(p):
 		_pick_sent = {}
 
-## Envoie l'état à chaque client s'il a changé, avec les messages qui le concernent.
+## Send the state to each client if it changed, with the messages that concern it.
 func push(force := false) -> void:
 	if main.net.role != "host" or not main.net.in_game or main.game == null:
 		return
@@ -81,12 +81,12 @@ func push(force := false) -> void:
 	var all_logs: Array = s.logs
 	var owners: Array = main.game.provinces.map(func(p): return p.owner)
 	for id in out:
-		var c := s.duplicate()   # superficielle : seules les clés propres au client changent
+		var c := s.duplicate()   # shallow: only the keys specific to the client change
 		c["popups"] = out[id]
 		c["ack"] = _acks.get(id, 0)
-		# Client déjà servi : la carte ne change que par ses propriétaires (régions, noms,
-		# positions, voisins fixés par _build_map), et le journal (les 3/4 de l'état) par ses
-		# entrées nouvelles. Tout l'état la première fois, après un "resync" ou un grand saut.
+		# Client already served: the map changes only through its owners (regions, names,
+		# positions, neighbours fixed by _build_map), and the journal (3/4 of the state) through its
+		# new entries. Whole state the first time, after a "resync" or a big jump.
 		var base: int = _logs_sent.get(id, -1)
 		var add: int = main.game.log_seq - base
 		if base >= 0:
@@ -101,16 +101,16 @@ func push(force := false) -> void:
 		_logs_sent[id] = main.game.log_seq
 		main.net.send_state(id, c)
 
-## Hôte : un client demande un ordre (ou une commande de MJ). Refusé si ce n'est pas
-## à lui de jouer, en pause, ou mal formé ; l'état repart dans tous les cas (le client l'attend).
+## Host: a client asks for an order (or a game master command). Refused if it is not
+## its turn to play, if paused, or malformed; the state goes out in every case (the client expects it).
 func on_act(peer: int, method: String, args: Array) -> void:
 	if main.game == null:
 		return
-	if method == "resync":   # journal du client désaccordé : tout le journal au prochain envoi
+	if method == "resync":   # client's journal out of sync: the whole journal at the next send
 		_logs_sent.erase(peer)
 		push(true)
 		return
-	if method == "dice":   # table des dés : seul le joueur d'une maison lance son dé, tiré ici, renvoyé à tous par l'état
+	if method == "dice":   # dice table: only the player of a house rolls their die, drawn here, sent back to all through the state
 		if args.size() == 1 and args[0] is String and main.net.lobby.get(peer, {}).get("house", "") == args[0] and main.game.order_roll_reason(args[0]) == "":
 			main.game.order_roll(args[0])
 			push()
@@ -140,7 +140,7 @@ func on_act(peer: int, method: String, args: Array) -> void:
 		elif ok:
 			main.game.callv(method, [pid] + args)
 	if main.game != null:
-		force_push = true   # _refresh envoie l'état (une seule mise en octets)
+		force_push = true   # _refresh sends the state (a single byte conversion)
 		main._refresh()
 
 func _args_ok(method: String, args: Array) -> bool:
@@ -162,7 +162,7 @@ func _args_ok(method: String, args: Array) -> bool:
 		fits = args[1] == "r" or (main.game.allies.has(args[1]) and main.game.kind(args[1]) == "neutral")
 	return fits
 
-## Client : la partie commence, avec l'état initial de l'hôte.
+## Client: the game starts, with the host's initial state.
 func on_started(cfg: Dictionary) -> void:
 	var e: Dictionary = cfg.get("you", main.net.lobby.get(main.net.my_id(), {}))
 	main.reconnect.stop()
@@ -184,7 +184,7 @@ func on_started(cfg: Dictionary) -> void:
 	main.waiting = {}
 	waiting_host = false
 	sent_count = 0
-	log_seq = -1   # le premier état de l'hôte apporte tout le journal
+	log_seq = -1   # the host's first state brings the whole journal
 	_resync = false
 	main._build_game_ui()
 	main._play_music()
@@ -193,31 +193,31 @@ func on_started(cfg: Dictionary) -> void:
 	if cfg.get("fresh", false) and not await main._show_dice():
 		return
 	if main.net.role == "client":
-		main.net.send_act("dice_done", [])   # l'hôte attend chaque table fermée avant de jouer
+		main.net.send_act("dice_done", [])   # the host waits for each table to be closed before playing
 	if main.game != null and main.game.turn <= 1:
 		main._offer_tutorial()
 
-## Client : nouvel état de l'hôte. Les messages reçus s'ajoutent à ceux pas encore montrés.
+## Client: new state from the host. Received messages are added to those not yet shown.
 func on_state(s: Dictionary) -> void:
 	if main.game == null or main.net.role != "client":
 		return
 	waiting_host = s.get("ack", 0) < sent_count
 	var keep: Array = main.game.popups
 	var add = s.get("logs_add")
-	if add is Array:   # entrées nouvelles du journal, sur celui déjà reçu
+	if add is Array:   # new journal entries, on top of the one already received
 		if int(s.get("logs_from", -2)) == log_seq:
 			main.game.logs = add + main.game.logs
 			if main.game.logs.size() > Game.LOG_MAX:
 				main.game.logs.resize(Game.LOG_MAX)
 			log_seq = int(s.get("logs_seq", -1))
-		elif not _resync:   # un envoi manqué : demander tout le journal
+		elif not _resync:   # a missed send: ask for the whole journal
 			_resync = true
 			main.net.send_act("resync", [])
 	elif s.get("logs") is Array:
 		log_seq = int(s.get("logs_seq", -1))
 		_resync = false
 	var owners = s.get("owners")
-	if owners is Array:   # carte connue : seuls les propriétaires changent
+	if owners is Array:   # map known: only the owners change
 		if owners.size() == main.game.provinces.size() and owners.all(func(o): return o is String):
 			for i in owners.size():
 				main.game.provinces[i].owner = owners[i]
@@ -239,8 +239,8 @@ func on_state(s: Dictionary) -> void:
 		main.mode = ""
 	main._refresh()
 
-## Hôte : un joueur (ou le MJ) est parti en cours de partie. Sa maison passe à
-## l'ordinateur ; si c'était le MJ, l'hôte devient le meneur et garde ses maisons « MJ ».
+## Host: a player (or the game master) left mid-game. Their house goes to
+## the computer; if it was the game master, the host becomes the lead and keeps their "MJ" houses.
 func on_peer_lost(peer: int, e: Dictionary) -> void:
 	if main.game == null:
 		return
@@ -263,9 +263,9 @@ func on_peer_lost(peer: int, e: Dictionary) -> void:
 		await main._run_ai()
 	main._refresh()
 
-## Hôte : un joueur revient avec sa clé. Il retrouve sa maison (même confiée entre-temps
-## à l'ordinateur, au meneur ou laissée inactive), la partie reprend s'il était attendu,
-## et le MJ redevient le meneur.
+## Host: a player comes back with their key. They get their house back (even if given in the meantime
+## to the computer, to the lead or left idle), the game resumes if it was waiting for them,
+## and the game master becomes the lead again.
 func on_peer_back(peer: int, e: Dictionary) -> void:
 	if main.game == null:
 		return

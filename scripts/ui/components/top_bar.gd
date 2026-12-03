@@ -1,25 +1,25 @@
 class_name TopBar
 extends RefCounted
-## Barre du haut : votre maison, qui joue, Prestige, Ressources, capitales, Actions
-## restantes (un clic : « Actions possibles »), tour et avancée de la partie (TurnBar),
-## prochains événements ; liseré d'or quand c'est votre tour.
+## Top bar: your house, who plays, Prestige, Resources, capitals, remaining Actions
+## (a click: « Actions possibles »), turn and game progress (TurnBar),
+## next events; gold border when it is your turn.
 
-## L'écran principal.
+## The main screen.
 var main: Main
 var house_lbl: Label
 var whose_lbl: Label
-var stat_vals := {}       # clé -> [valeur, précision]
+var stat_vals := {}       # key -> [value, precision]
 var acts_lbl: RichTextLabel
-var turn_bar: TurnBar     # barre du haut : avancée de la partie (tour / 20), crans aux événements
-var frame: StyleBoxFlat   # cadre de la barre du haut : liseré d'or quand c'est votre tour
-var _acts_meta := false   # le clic sur « Actions » (barre du haut) visait un lien de règle
+var turn_bar: TurnBar     # top bar: game progress (turn / 20), notches at the events
+var frame: StyleBoxFlat   # top bar frame: gold border when it is your turn
+var _acts_meta := false   # the click on « Actions » (top bar) targeted a rules link
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-## Barre du haut : maison, tour, ressources, Actions (les boutons sont dans la barre du bas).
+## Top bar: house, turn, resources, Actions (the buttons are in the bottom bar).
 func build(hud: Control) -> void:
 	var bar := Widgets.float_panel(hud)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE, Control.PRESET_MODE_MINSIZE, 10)
@@ -40,7 +40,7 @@ func build(hud: Control) -> void:
 	house_lbl.add_theme_font_size_override("font_size", UITheme.FS_H2 + 2)
 	who.add_child(house_lbl)
 	whose_lbl = Widgets.nowrap(Widgets.label("", "MutedLabel"))
-	whose_lbl.mouse_filter = Control.MOUSE_FILTER_PASS   # infobulle : qui doit encore jouer
+	whose_lbl.mouse_filter = Control.MOUSE_FILTER_PASS   # tooltip: who still has to play
 	who.add_child(whose_lbl)
 	h.add_child(VSeparator.new())
 	for key in ["turn", "r", "pr", "cap"]:
@@ -52,7 +52,7 @@ func build(hud: Control) -> void:
 		hd.add_theme_constant_override("separation", UITheme.SP_1)
 		hd.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sv.add_child(hd)
-		if key in ["turn", "cap"]:   # Richesses et Prestige : l'icône en couleur est devant le chiffre
+		if key in ["turn", "cap"]:   # Resources and Prestige: the coloured icon is in front of the figure
 			var hi := TextureRect.new()
 			hi.texture = Icons.tex({"turn": "hourglass", "cap": "crown"}[key], 14, UITheme.FAINT)
 			hi.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
@@ -73,7 +73,7 @@ func build(hud: Control) -> void:
 		sub.size_flags_vertical = Control.SIZE_SHRINK_END
 		row.add_child(sub)
 		stat_vals[key] = [val, sub]
-		if key == "turn":   # avancée de la partie, et le prochain événement
+		if key == "turn":   # game progress, and the next event
 			turn_bar = TurnBar.new()
 			turn_bar.custom_minimum_size = Vector2(0, 4)
 			turn_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -115,7 +115,7 @@ func fill() -> void:
 	stat_vals.turn[1].text = "/ %d" % GameData.MAX_TURN
 	stat_vals.r[0].text = "%d R" % P.r
 	stat_vals.r[1].text = "+%d/tour" % main.game.income(main.acting_house)
-	# Prestige : rang, ex æquo, écart avec le premier (ou avance sur le deuxième)
+	# Prestige: rank, tie, gap to the first (or lead over the second)
 	var rank := 1
 	var tied := 0
 	var lead := ""
@@ -137,7 +137,7 @@ func fill() -> void:
 	elif tied == 0 and second >= 0:
 		prs += " · +%d" % (P.pr - second)
 	stat_vals.pr[1].text = prs
-	# Capitales : la menace la plus proche de la victoire militaire
+	# Capitals: the threat closest to a military victory
 	stat_vals.cap[0].text = "%d" % main.game.capitals_for_victory(main.acting_house)
 	var best := ""
 	for pid in main.game.order:
@@ -155,7 +155,7 @@ func fill() -> void:
 	else:
 		stat_vals.cap[1].remove_theme_color_override("font_color")
 	stat_vals.cap[1].tooltip_text = "En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if danger else ""
-	# tour : prochain événement (5, 10, 15) et prochaine quête (tous les 3 tours)
+	# turn: next event (5, 10, 15) and next quest (every 3 turns)
 	var nxt := next_events()
 	stat_vals.turn[1].text = "/ %d" % GameData.MAX_TURN + ((" · %s" % nxt[0]) if nxt[0] != "" else "")
 	stat_vals.turn[1].tooltip_text = nxt[1]
@@ -164,7 +164,7 @@ func fill() -> void:
 		turn_bar.turn = main.game.turn
 		turn_bar.marks = GameData.EVENTS.keys()
 		turn_bar.queue_redraw()
-	# cadre : liseré d'or à votre tour
+	# frame: gold border on your turn
 	if frame:
 		frame.set_border_width_all(2 if main._my_turn() else 1)
 		frame.border_width_left = 5
@@ -175,8 +175,8 @@ Clic : « Actions possibles », tout ce qui reste à jouer ce tour." % ("" if P.
 Une Action peut devenir une activation de héros de plus.")
 
 
-## Bloc « Actions » de la barre du haut : ce qui reste (pastilles pleines), puis ce que
-## vous avez à faire maintenant, en clair ; un clic ouvre « Actions possibles ».
+## « Actions » block of the top bar: what remains (filled badges), then what
+## you have to do now, in plain words; a click opens « Actions possibles ».
 func acts_text(P: Dictionary) -> String:
 	var mine := main._my_turn() and not main.ai_running
 	var pip := func(on: bool, col: Color) -> String:
@@ -204,7 +204,7 @@ func acts_text(P: Dictionary) -> String:
 	return line1 + "\n[font_size=%d]%s[/font_size]" % [UITheme.FS_SMALL, line2]
 
 
-## [court, détail] : prochain événement et prochaine quête, pour la barre du haut.
+## [short, detail]: next event and next quest, for the top bar.
 func next_events() -> Array:
 	var lines := []
 	var short := ""
