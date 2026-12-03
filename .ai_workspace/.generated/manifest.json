@@ -1,7 +1,7 @@
 {
   "framework": "icm-ai-framework",
   "framework_version": "1.4.1",
-  "composed": "2026-12-02",
+  "composed": "2026-12-03",
   "chain": [
     "core:core",
     "domain:software-engineering",
