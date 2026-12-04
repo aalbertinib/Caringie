@@ -74,12 +74,12 @@ static func validate_auth(msg: Dictionary) -> Error:
 static func validate_state_size(size: int) -> Error:
 	"""Vérifie la taille de l'état reçu."""
 	if size > MAX_STATE_SIZE:
-		return ERR_DATA_TOO_LARGE
+		return ERR_INVALID_DATA   # Godot has no ERR_DATA_TOO_LARGE
 	return OK
 
 
 static func validate_list_length(list: Array) -> Error:
 	"""Vérifie la longueur d'un tableau reçu."""
 	if list.size() > MAX_LIST_LENGTH:
-		return ERR_DATA_TOO_LARGE
+		return ERR_INVALID_DATA   # Godot has no ERR_DATA_TOO_LARGE
 	return OK
