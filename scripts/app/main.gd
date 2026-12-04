@@ -27,8 +27,9 @@ var menu
 var saves_menu   # Control (scripts/ui/windows/saves_menu.gd)
 var _pending_load := {}   # {d, how}: game to resume after leaving the current one
 var tutorial
-var dice_table                 # game-start dice table (scripts/ui/windows/dice_table.gd)
-var dice_test := false         # --tutotest: the dice table also plays during the test
+var dice_table                # game-start dice table (scripts/ui/windows/dice_table.gd). Build/open/close/fill/save_state/load_state.
+var dice_log                  # dice log window (scripts/ui/windows/dice_log.gd). For detailed dice roll history.
+var dice_test := false        # --tutotest: the dice table also plays during the test
 var quit_dlg: ConfirmationDialog
 var _quit_action := ""     # "main", "quit" or "load" (see _pending_load): what quit_dlg confirms
 var _seen := {}            # last state seen by _feedback: positions, owners, resources
@@ -96,6 +97,8 @@ var top_bar := TopBar.new(self)
 var hero_bar := HeroBar.new(self)
 ## NetSync (scripts/net/net_sync.gd).
 var net_sync := NetSync.new(self)
+## ProtocolUtility (scripts/net/protocol_utility.gd). Network protocol with versioning, actions, rate limiting. Static utility class (not a WindowComponent).
+var protocol_utility := ProtocolUtility.new()
 ## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
