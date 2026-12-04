@@ -12,6 +12,7 @@
       ]
     },
     "speckit",
+    "repowise",
     {
       "use": "user",
       "optional": true
@@ -30,6 +31,6 @@
   },
   "exclude": [],
   "version_scheme": 3,
-  "framework_surface": "a703f3efe5c4064bc53a966fd174e53fdb3bdaf4584bae1dcdd85cd16d7c4363",
-  "composed": "2026-12-03"
+  "framework_surface": "411ccbd41ae6c8d56014349349a66c97ae9ff788d30bf83b88c0dbda50111d3f",
+  "composed": "2026-12-04"
 }

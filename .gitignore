@@ -19,3 +19,22 @@ build/
 /Caringie.pck
 
 *.tmp
+
+# repowise (machine-specific)
+/.claude/CLAUDE.md
+/.github/copilot-instructions.md
+/.vscode/mcp.json
+/.vscode/extensions.json
+/.repowise/
+
+/opencode.json
+/AGENTS.md
+/.claude/skills/code-index/
+
+# local helpers (hardcoded Godot path) and worktrees
+/.claude/worktrees/
+/test_godot.bat
+/validate_syntax.bat
+/validate.py
+/CLAUDE.md.before-icm-adapt
+!.claude/skills/

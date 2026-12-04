@@ -1,0 +1,132 @@
+{
+  "tools": {
+    "repowise": {
+      "changes": [
+        {
+          "kind": "layer",
+          "tool": "repowise"
+        },
+        {
+          "kind": "list",
+          "file": ".claude/settings.json",
+          "path": [
+            "permissions",
+            "deny"
+          ],
+          "items": [
+            "Bash(repowise init)",
+            "Bash(repowise init *)",
+            "Bash(repowise hook *)",
+            "Bash(repowise agents *)",
+            "Bash(repowise uninstall)",
+            "Bash(repowise uninstall *)"
+          ],
+          "backup": ".ai_workspace/.generated/connect/backup/20261204-225032/.claude/settings.json"
+        },
+        {
+          "kind": "created",
+          "file": "opencode.json",
+          "sha": "",
+          "dirs": []
+        },
+        {
+          "kind": "list",
+          "file": "opencode.json",
+          "path": [
+            "permissions"
+          ],
+          "items": [
+            {
+              "action": "shell",
+              "resource": "repowise *",
+              "effect": "ask"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise search *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise context *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise symbol *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise why *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise risk *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise impacted-tests *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise dead-code *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise status *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise suspects *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise overlap *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise expand *",
+              "effect": "allow"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise init *",
+              "effect": "deny"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise hook *",
+              "effect": "deny"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise agents *",
+              "effect": "deny"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise uninstall *",
+              "effect": "deny"
+            },
+            {
+              "action": "shell",
+              "resource": "repowise corrections *",
+              "effect": "deny"
+            }
+          ],
+          "backup": "",
+          "created_key": true
+        }
+      ],
+      "applied": "2026-12-04T22:51:12"
+    }
+  }
+}

@@ -28,7 +28,13 @@
       "Bash(icm next*)",
       "Bash(icm done*)",
       "Bash(git push --force *)",
-      "Bash(git push -f *)"
+      "Bash(git push -f *)",
+      "Bash(repowise init)",
+      "Bash(repowise init *)",
+      "Bash(repowise hook *)",
+      "Bash(repowise agents *)",
+      "Bash(repowise uninstall)",
+      "Bash(repowise uninstall *)"
     ],
     "ask": [
       "Bash(git push *)",

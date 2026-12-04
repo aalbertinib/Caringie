@@ -1,10 +1,11 @@
 {
   "framework": "icm-ai-framework",
   "framework_version": "1.4.1",
-  "composed": "2026-12-03",
+  "composed": "2026-12-04",
   "chain": [
     "core:core",
     "domain:software-engineering",
+    "stack:repowise",
     "stack:speckit",
     "project:project"
   ],
@@ -20,6 +21,10 @@
         ".claude/rules/engineering/dependencies.md",
         ".claude/rules/engineering/public-api.md"
       ]
+    },
+    {
+      "layer": "stack:repowise",
+      "origin": "framework"
     },
     {
       "layer": "stack:speckit",
@@ -480,6 +485,16 @@
     ".claude/rules/godot/ui-layout.md": {
       "sha": "ae4c946f85d25837ef96d9e4d95742f730d6fe080ea7377858cdc7171072e2e4",
       "from": "project:project",
+      "kind": "managed"
+    },
+    ".claude/skills/icm-workspace-design/SKILL.md": {
+      "sha": "df72ce27fbbc8c3a51ad79c05a258d29c38a25298440b6d6854c851bc2f99d09",
+      "from": "core:core",
+      "kind": "managed"
+    },
+    ".claude/skills/code-index/SKILL.md": {
+      "sha": "7231172c16ff0ba4328a2b9e7094832a106a48786375282c779e7b47af12c37d",
+      "from": "stack:repowise",
       "kind": "managed"
     },
     ".claude/icm-stages.json": {
