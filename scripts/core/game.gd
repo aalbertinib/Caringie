@@ -15,6 +15,7 @@ var heroes: Array = []
 var players := {}
 var allies := {}   # neutral house / curie -> allied player ("" if none)
 var alive := {}    # neutral house / curie -> still independent
+var fallen := {}   # neutral house / curie no longer independent -> player who took or integrated it
 var quests: Array = []
 var ether_prov := -1
 var logs: Array = []
@@ -332,6 +333,15 @@ func status(p: int, c: String) -> String:
 	return "Adverse"
 
 
+## Prestige change, counted by source for the top bar's detail (players[pid].pr_src).
+func _gain_pr(pid: String, n: int, src: String) -> void:
+	var P: Dictionary = players[pid]
+	P.pr += n
+	if not P.has("pr_src"):
+		P["pr_src"] = {}
+	P.pr_src[src] = P.pr_src.get(src, 0) + n
+
+
 func income(pid: String) -> int:
 	var t := 0
 	for p in provinces:
@@ -405,7 +415,7 @@ static func popup_for(p: Dictionary, pid: String) -> bool:
 # --- Full state (network game) ------------------------------------------------
 
 const STATE_KEYS := ["turn", "order", "cur", "humans", "provinces", "regions", "units", "heroes",
-	"players", "allies", "alive", "quests", "ether_prov", "logs", "popups", "next_id", "over",
+	"players", "allies", "alive", "fallen", "quests", "ether_prov", "logs", "popups", "next_id", "over",
 	"winner", "win_reason", "move_order", "active_hero", "hap", "fired", "pr_hist", "hist", "tally", "start_rolls", "dice_wait", "dice_slots"]
 
 
@@ -887,17 +897,18 @@ func _conquer(ri: int, pid: String) -> void:
 	if not P.flags.has(key):
 		P.flags[key] = true
 		gain = 5 if provinces[cap].name == "Demetras" else 3
-		P.pr += gain
+		_gain_pr(pid, gain, "Capitales")
 	_count(pid, "conq")
 	var t := "%s prend %s : toute la région %s passe sous sa bannière%s." % [fname(pid), provinces[cap].name, reg.name, (" (+%d Prestige)" % gain) if gain > 0 else ""]
 	log_msg(t, pid, cap, "conquest")
 	if kind(prev) == "neutral" or kind(prev) == "curie":
 		var ally: String = allies.get(prev, "")
 		if ally != "" and ally != pid:
-			players[ally].pr -= 3
+			_gain_pr(ally, -3, "Alliances")
 			log_msg("%s perd son allié %s (−3 Prestige)." % [fname(ally), fname(prev)], ally, cap, "conquest")
 		allies[prev] = ""
 		alive[prev] = false
+		fallen[prev] = pid
 		units = units.filter(func(u): return u.fac != prev)
 		heroes = heroes.filter(func(h): return h.fac != prev)
 	if involves_human(pid, prev):
@@ -917,11 +928,13 @@ func battle_targets(c: String, p: int) -> Array:
 	return out
 
 
-func hero_bonus(c: String, p: int) -> Dictionary:
+## Hero who declares for side c in province p and their bonus. hid: -2 = the best one
+## present (defender, computer), -1 = none, otherwise that hero if they are there.
+func hero_bonus(c: String, p: int, hid := -2) -> Dictionary:
 	var best := {}
 	var bonus := 0
 	for h in heroes_in(p):
-		if h.fac == c:
+		if h.fac == c and (hid == -2 or h.id == hid):
 			var b := 3 if h.type == "str" else 2
 			if b > bonus:
 				bonus = b
@@ -940,7 +953,8 @@ func battle_reason(pid: String, p: int, target: String) -> String:
 
 
 ## Attacks `target` in province p. Empty att_ids = all companies.
-func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
+## hid: attacking hero who declares (-1 none, -2 the best one present).
+func battle(pid: String, p: int, att_ids: Array, target: String, hid := -2) -> Dictionary:
 	if battle_reason(pid, p, target) != "":
 		return {}
 	_spend_act(pid)
@@ -948,7 +962,7 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 	if att.is_empty():
 		att = units_in(p).filter(func(u): return ctrl(u.fac) == pid)
 	var dfn: Array = units_in(p).filter(func(u): return ctrl(u.fac) == target)
-	var ha := hero_bonus(pid, p)
+	var ha := hero_bonus(pid, p, hid)
 	var hd := hero_bonus(target, p)
 	var A: int = strength(att, "a") + ha.b
 	var Df: int = strength(dfn, "d") + hd.b
@@ -995,7 +1009,7 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 		if not lh.is_empty():
 			lines.append(_hurt_hero(lh, 1))
 		if players.has(winner_c):
-			players[winner_c].pr += 2
+			_gain_pr(winner_c, 2, "Batailles")
 			lines.append("%s gagne la bataille (+2 Prestige)." % fname(winner_c))
 	else:
 		_count(pid, "bd")
@@ -1011,12 +1025,12 @@ func battle(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
 
 ## Odds of a battle, without playing anything: same companies and bonuses as battle().
 ## {A, Df, n: {result read: rolls out of 10}, lose, draw, win, att_dis, def_dis}
-func battle_odds(pid: String, p: int, att_ids: Array, target: String) -> Dictionary:
+func battle_odds(pid: String, p: int, att_ids: Array, target: String, hid := -2) -> Dictionary:
 	var att: Array = units_in(p).filter(func(u): return ctrl(u.fac) == pid and (att_ids.is_empty() or att_ids.has(u.id)))
 	if att.is_empty():
 		att = units_in(p).filter(func(u): return ctrl(u.fac) == pid)
 	var dfn: Array = units_in(p).filter(func(u): return ctrl(u.fac) == target)
-	var ha := hero_bonus(pid, p)
+	var ha := hero_bonus(pid, p, hid)
 	var hd := hero_bonus(target, p)
 	var A: int = strength(att, "a") + ha.b
 	var Df: int = strength(dfn, "d") + hd.b
@@ -1086,10 +1100,11 @@ func _retreat(list: Array, c: String, from: int) -> String:
 
 # --- Resupply ----------------------------------------------------------------
 
-func resupply_targets(pid: String, p: int) -> Array:
+## ids: only these companies (the ticked ones); [] = every one that qualifies.
+func resupply_targets(pid: String, p: int, ids: Array = []) -> Array:
 	if not _prov_ok(p) or not hostile_in(p, pid).is_empty():
 		return []
-	var dis: Array = units_in(p).filter(func(u): return ctrl(u.fac) == pid and u.dis)
+	var dis: Array = units_in(p).filter(func(u): return ctrl(u.fac) == pid and u.dis and (ids.is_empty() or ids.has(u.id)))
 	var pr: Dictionary = provinces[p]
 	if pr.owner == pid and pr.capital:
 		return dis  # in a city: the whole capital
@@ -1098,12 +1113,12 @@ func resupply_targets(pid: String, p: int) -> Array:
 	return dis.slice(0, 3)
 
 
-func resupply_reason(pid: String, p: int) -> String:
+func resupply_reason(pid: String, p: int, ids: Array = []) -> String:
 	if over or cur_pid() != pid:
 		return "Ce n'est pas votre tour."
 	if players[pid].acts < 1:
 		return "Plus aucune Action d'Autorité."
-	var t := resupply_targets(pid, p)
+	var t := resupply_targets(pid, p, ids)
 	if t.is_empty():
 		return "Rien à ravitailler ici (ou un ennemi est présent)."
 	if players[pid].r < 2 * t.size():
@@ -1111,10 +1126,10 @@ func resupply_reason(pid: String, p: int) -> String:
 	return ""
 
 
-func resupply(pid: String, p: int) -> bool:
-	if resupply_reason(pid, p) != "":
+func resupply(pid: String, p: int, ids: Array = []) -> bool:
+	if resupply_reason(pid, p, ids) != "":
 		return false
-	var t := resupply_targets(pid, p)
+	var t := resupply_targets(pid, p, ids)
 	_spend_act(pid)
 	players[pid].r -= 2 * t.size()
 	for u in t:
@@ -1193,7 +1208,7 @@ func _gain_palier(pid: String, f: String, steps: int, how: String) -> void:
 					_note(pid, "%s vous offre un Clan Dhuir, qui vous appartient définitivement." % fname(f))
 			if n >= 5 and allies[f] == "":
 				allies[f] = pid
-				P.pr += 3
+				_gain_pr(pid, 3, "Alliances")
 				_note(pid, "Alliance avec %s : vous commandez ses troupes (+3 Prestige)." % fname(f))
 			if n == 10 and (allies[f] == "" or allies[f] == pid):
 				_integrate(pid, f)
@@ -1228,6 +1243,7 @@ func _integrate(pid: String, f: String) -> void:
 	heroes = heroes.filter(func(h): return h.fac != f)
 	allies[f] = ""
 	alive[f] = false
+	fallen[f] = pid
 	_note(pid, "%s est intégrée : ses provinces et ses revenus vous reviennent." % fname(f))
 
 
@@ -1298,7 +1314,7 @@ func activate_reason(pid: String, hid: int) -> String:
 		return "Héros inconnu."
 	var P: Dictionary = players[pid]
 	if P.activ < 1 and (P.traded or P.acts < 1):
-		return "Plus aucune activation possible (1 gratuite, +1 contre une Action d'Autorité)."
+		return "Plus aucune activation possible (1 par tour, +1 contre une Action d'Autorité)."
 	return ""
 
 
@@ -1422,7 +1438,7 @@ func do_quest(pid: String, hid: int, bonus: String) -> bool:
 	_hero_did(hid, "quest")
 	q.done.append(pid)
 	var gain := 3 if q.done.size() == 1 else 2
-	players[pid].pr += gain
+	_gain_pr(pid, gain, "Quêtes")
 	if q.done.size() >= 2:
 		q.closed = true
 	var b := _hero_bonus_gain(h, bonus)
@@ -1519,7 +1535,7 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 		for q in quests:
 			if q.kind == "duel" and not q.closed:
 				q.closed = true
-				players[victor].pr += 2
+				_gain_pr(victor, 2, "Quêtes")
 				lines.append("Quête de duel remportée : +2 Prestige pour %s." % fname(victor))
 				break
 	var txt := "\n".join(lines.filter(func(s): return s != ""))
@@ -1541,6 +1557,11 @@ func _hurt_hero(h: Dictionary, n: int) -> String:
 	h.prov = home
 	h.pv = max_pv(h)  # at 0 HP: back to the capital; HP restored to max (prototype reading)
 	return "%s tombe à 0 PV et rentre à %s." % [h.name, provinces[home].name]
+
+
+## Whether the Ether emanation still concerns pid (it is spent once per game per house).
+func ether_open(pid: String) -> bool:
+	return ether_prov >= 0 and not (players.has(pid) and players[pid].ether_used)
 
 
 ## choice: "r" (3 R) or a neutral house still independent (+2 tiers).

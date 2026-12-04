@@ -28,7 +28,7 @@ const MIX := {
 	"coin": [-9.0, 80], "march": [-8.0, 120], "battle": [-5.0, 150], "conquest": [-7.0, 200],
 	"turn": [-7.0, 400], "notify": [-11.0, 120], "victory": [-5.0, 1000], "defeat": [-6.0, 1000],
 	"copy": [-10.0, 100], "page": [-14.0, 60], "undo": [-11.0, 80],
-	"dice": [-9.0, 40], "dice_land": [-7.0, 40],
+	"dice": [-9.0, 40], "dice_land": [-7.0, 40], "clock": [-6.0, 1500],
 }
 
 ## Music currently playing (AudioStreamPlayer)
@@ -251,6 +251,11 @@ func _make(sound_name: String) -> AudioStreamWAV:
 		"page":
 			b = _buf(0.18)
 			_noise(b, 0, 0.18, 0.5, 14, 0.05, 0.4)
+		"clock":   # pendulum: tick, tock, tick, tock
+			b = _buf(1.7)
+			for i in 4:
+				_note(b, i * 0.42, 0.08, 1800.0 if i % 2 == 0 else 1350.0, 1600.0 if i % 2 == 0 else 1200.0, 0.55, 60, [[1.0, 1.0], [2.7, 0.3]], 0.001)
+				_noise(b, i * 0.42, 0.02, 0.3, 120, 0.6, 0.6)
 		"undo":
 			b = _buf(0.15)
 			_note(b, 0, 0.15, 900, 500, 0.4, 20, [[1.0, 1.0], [2.0, 0.2]])

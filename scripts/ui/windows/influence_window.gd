@@ -12,6 +12,17 @@ func _init(m: Main) -> void:
 	main = m
 
 
+## Button that closes the window and shows the faction's capital on the map.
+func _focus_btn(f: String) -> Button:
+	var b := Button.new()
+	b.theme_type_variation = "FlatButton"
+	b.icon = Icons.tex("target", 18, UITheme.MUTED)
+	b.focus_mode = Control.FOCUS_NONE
+	b.tooltip_text = "Voir %s sur la carte" % main.game.fname(f)
+	b.pressed.connect(func(): main._select_prov(main.game.capital_of(f), true))
+	return b
+
+
 func fill() -> void:
 	main._clear(box)
 	box.add_child(main._rich("[color=%s]%s[/color]" % [main._hex(UITheme.MUTED), Icons.rich("Palier : 2 R (1–5), 3 R (6–10), −1 R avec votre Diplomate dans leur capitale. Neutres : 3 = compagnie offerte, 5 = alliance (+3 Prestige), 10 = intégration. Curie : 3 = passage, 5+ = Dhuir de la Curie, 10 = alliance sacrée.")]))
@@ -20,6 +31,7 @@ func fill() -> void:
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
+	box.add_child(Widgets.label("Factions neutres et Curie", "HeadingLabel"))
 	box.add_child(grid)
 	var fallen := []
 	for f in main.game.alive:
@@ -37,6 +49,7 @@ func fill() -> void:
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		top.add_child(nm)
 		top.add_child(Widgets.nowrap(Widgets.label(st, "MutedLabel", Widgets.color_if(ally == main.acting_house, UITheme.SUCCESS))))
+		top.add_child(_focus_btn(f))
 		# bar: your tier, notches 3 · 5 · 10, and the other houses (triangles)
 		var rivals := []
 		for pid in main.game.order:
@@ -77,6 +90,29 @@ func fill() -> void:
 		if f == "curie" and n >= 5:
 			row.add_child(Widgets.btn("Dhuir Curie", func(): main._act("curie_dhuir"); main._refresh(), main.game.curie_reason(main.acting_house), "1 action + 3 paliers : un Dhuir de la Curie dans votre capitale, qui vous appartient."))
 		Widgets.why(card, row.get_children())
-	if not fallen.is_empty():
-		box.add_child(Widgets.label("Tombées : " + ", ".join(fallen.map(func(f): return main.game.fname(f))), "MutedLabel"))
+		for l in card.get_children():   # « ✕ reason » lines: wrap at the card's width, never letter by letter
+			if l is Label:
+				l.custom_minimum_size.x = 240
+	# factions taken or integrated: kept, greyed, flag at half-mast and who brought them down
+	for f in fallen:
+		var card := Widgets.card(grid, UITheme.FAINT)
+		card.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		card.get_parent().modulate.a = 0.6
+		var top := HBoxContainer.new()
+		top.add_theme_constant_override("separation", UITheme.SP_2)
+		card.add_child(top)
+		var flag := TextureRect.new()
+		flag.texture = Icons.tex("flag_down", 20, UITheme.MUTED)
+		flag.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		top.add_child(flag)
+		var nm := Widgets.nowrap(Widgets.label(main.game.fname(f), "HeadingLabel", UITheme.MUTED))
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		top.add_child(nm)
+		top.add_child(Widgets.nowrap(Widgets.label("tombée", "MutedLabel")))
+		top.add_child(_focus_btn(f))
+		var by: String = main.game.fallen.get(f, "")
+		var how := "Faction détruite par la maison %s." % main.game.fname(by) if by != "" else "Faction détruite."
+		var hl := Widgets.label(how, "MutedLabel", main._fc(by) if by != "" else null)
+		hl.custom_minimum_size.x = 240
+		card.add_child(hl)
 	box.add_child(Widgets.label("Crans : 3 · 5 · 10. Triangles : paliers des autres maisons ; en rouge, une rivale vous devance.", "MutedLabel"))

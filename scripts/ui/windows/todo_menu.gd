@@ -38,7 +38,7 @@ func items() -> Array:
 	for pr in main.game.provinces:
 		for t in main.game.battle_targets(main.acting_house, pr.id):
 			if main.game.battle_reason(main.acting_house, pr.id, t) == "":
-				var od: Dictionary = main.game.battle_odds(main.acting_house, pr.id, [], t)
+				var od: Dictionary = main.game.battle_odds(main.acting_house, pr.id, [], t, -1)
 				out.append(["Batailles", "%s à %s · victoire %d %%" % [main.game.fname(t), pr.name, od.win * 10], "attack",
 					_go.bind(pr.id), false, "Ouvre les ordres de %s : choisissez les compagnies, puis Attaquer\n\n%s" % [pr.name, main.sel_card.odds_detail(od)]])
 	for pr in main.game.provinces:

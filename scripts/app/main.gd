@@ -181,8 +181,6 @@ const OPT := {
 	"text": [["net", "Net (recommandé)"], ["lisse", "Lisse"], ["lcd", "Écran LCD (sous-pixels)"], ["msdf", "Vectoriel (MSDF)"]],
 	"tip_delay": [[0.05, "Immédiat"], [0.25, "Rapide"], [0.5, "Normal"], [0.9, "Lent"], [1.5, "Très lent"]],
 	"palette": [["parchemin", "Parchemin (chaud)"], ["sombre", "Sombre neutre"]],
-	"sound_volume": [[0.0, "Muet"], [0.25, "25 %"], [0.5, "50 %"], [0.7, "70 %"], [1.0, "100 %"]],
-	"music_volume": [[0.0, "Muet"], [0.25, "25 %"], [0.5, "50 %"], [0.7, "70 %"], [1.0, "100 %"]],
 	"opacity": [[0.75, "75 %"], [0.85, "85 %"], [0.96, "96 %"], [1.0, "Opaque"]],
 	"portrait": [[44, "Petits"], [64, "Moyens"], [84, "Grands"]],
 	"ai_pause": [[0.0, "Instantané"], [0.3, "Rapide"], [0.7, "Normal"], [1.4, "Lent"]],
@@ -215,7 +213,7 @@ const HINTS := {
 }
 const UNIT_TIP := {"arch": "Compagnie-libre d'Archers", "curie": "Dhuirs de la Curie", "rout": "Routiers"}
 ## Readings of the prototype, where the aid does not decide (keep in line with the code).
-const PROTO := {"t": "Dans ce prototype", "sub": "lectures retenues", "body": "• [b]Victoire militaire[/b] : 7 capitales sur 12 (data.gd, CAPITAL_MAJORITY) ; l'aide ne chiffre pas ce seuil.\n• [b]Jet de bataille hors table[/b] : un résultat inférieur à 2 compte comme 2 ; supérieur à 10, comme 10.\n• [b]Héros à 0 PV[/b] : il rentre à sa capitale avec ses PV remis au maximum.\n• [b]Activation de héros[/b] : 1 gratuite par tour, +1 contre une Action d'Autorité. Pas d'étape « Activer » : la première action d'un héros l'active automatiquement.\n• [b]Actions de héros[/b] : chaque héros fait chaque action (Influence, duel, quête, Éther) au plus 1 fois par tour, jamais 2 fois dans la même activation ; seuls les déplacements se répètent. L'Influence « 1 fois par tour » se compte par héros : deux héros peuvent chacun gagner un palier. Le Défi du Champion compte comme son duel du tour.\n• Les maisons sans joueur humain sont jouées par l'ordinateur (en solo, les quatre autres ; en ligne, celles que personne n'a prises)."}
+const PROTO := {"t": "Dans ce prototype", "sub": "lectures retenues", "body": "• [b]Victoire militaire[/b] : 7 capitales sur 12 (data.gd, CAPITAL_MAJORITY) ; l'aide ne chiffre pas ce seuil.\n• [b]Jet de bataille hors table[/b] : un résultat inférieur à 2 compte comme 2 ; supérieur à 10, comme 10.\n• [b]Héros à 0 PV[/b] : il rentre à sa capitale avec ses PV remis au maximum.\n• [b]Activation de héros[/b] : 1 par tour, +1 contre une Action d'Autorité. Pas d'étape « Activer » : la première action d'un héros l'active automatiquement.\n• [b]Actions de héros[/b] : chaque héros fait chaque action (Influence, duel, quête, Éther) au plus 1 fois par tour, jamais 2 fois dans la même activation ; seuls les déplacements se répètent. L'Influence « 1 fois par tour » se compte par héros : deux héros peuvent chacun gagner un palier. Le Défi du Champion compte comme son duel du tour.\n• Les maisons sans joueur humain sont jouées par l'ordinateur (en solo, les quatre autres ; en ligne, celles que personne n'a prises)."}
 var _terms := {}   # term -> [description, section] (index built on demand)
 
 
@@ -225,6 +223,11 @@ func _ready() -> void:
 	get_window().theme = UITheme.build()
 	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	var w := get_window()
+	var idle_timer := Timer.new()
+	idle_timer.wait_time = 5.0
+	idle_timer.autostart = true
+	idle_timer.timeout.connect(_idle_check)
+	add_child(idle_timer)
 	if DisplayServer.get_name() != "headless":
 		var scr := DisplayServer.screen_get_usable_rect(w.current_screen).size
 		w.min_size = Vector2i(mini(MIN_WINDOW.x, scr.x), mini(MIN_WINDOW.y, scr.y))
@@ -378,7 +381,26 @@ func _copy(text: String, what: String) -> void:
 ## in a small card (3 at most), closed by its cross or Escape.
 const PIN_MAX := 3
 var pinned: Array = []
+## Online, your turn and no input for IDLE_NUDGE seconds: pendulum sound and the
+## taskbar entry flashes, again every IDLE_REPEAT seconds (the others are waiting).
+const IDLE_NUDGE := 90.0
+const IDLE_REPEAT := 45.0
+var _idle_since := 0.0
+
+
+func _idle_check() -> void:
+	if game == null or game.over or not net.is_online() or not _my_turn() or ai_running or _halted():
+		_idle_since = Time.get_ticks_msec() / 1000.0
+		return
+	var idle := Time.get_ticks_msec() / 1000.0 - _idle_since
+	if idle >= IDLE_NUDGE and fmod(idle - IDLE_NUDGE, IDLE_REPEAT) < 5.0:   # timer ticks every 5 s
+		sfx.play("clock")
+		DisplayServer.window_request_attention()
+
+
 func _input(ev: InputEvent) -> void:
+	if (ev is InputEventMouseButton or ev is InputEventKey) and ev.is_pressed():
+		_idle_since = Time.get_ticks_msec() / 1000.0
 	if keys_win.capturing != "":
 		keys_win.capture_input(ev)
 		return
@@ -483,20 +505,22 @@ func _open_menu() -> void:
 			["saves", "Parties sauvegardées", "folder", "Reprendre une partie, ou en supprimer une ou plusieurs", ""],
 			["licences", "Licences", "info", "Licences de la police Alegreya et du moteur Godot", ""],
 			"-",
-			["quit", "Quitter le jeu", "quit", "Fermer Caringie", "DangerButton"]]
+			["quit", "Quitter le jeu", "quit", "Fermer le jeu", "DangerButton"]]
 		menu.open("Mise en place", items)
 	else:
 		items = [["resume", "Reprendre la partie", "play", "Fermer ce menu (Échap)", "PrimaryButton"],
 			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche" + Keybinds.hint("p_rules"), ""],
 			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations, partie" + Keybinds.hint("p_settings"), ""],
 			["keys", "Raccourcis", "keys", "Touches et boutons de la souris de chaque commande, à changer" + Keybinds.hint("p_keys"), ""],
-			["tutorial", "Tutoriel", "tutorial", "Visite guidée de l'interface et des gestes du jeu, sur cette partie", ""]]
+			]
+		if not net.is_online():   # the tutorial's windows assume a solo game
+			items.append(["tutorial", "Tutoriel", "tutorial", "Visite guidée de l'interface et des gestes du jeu, sur cette partie", ""])
 		if net.role != "client" and not game.over:
 			items.append(["save", "Sauvegarder maintenant", "save", "La partie s'enregistre aussi d'elle-même à chaque tour", ""])
 		items.append(["saves", "Parties sauvegardées", "folder", "Reprendre une autre partie (celle-ci est enregistrée d'abord), ou en supprimer", ""])
 		items.append(["licences", "Licences", "info", "Licences de la police Alegreya et du moteur Godot", ""])
 		items += ["-", ["main", "Menu principal", "exit", "Quitter cette partie (en ligne : quitter le salon)", ""],
-			["quit", "Quitter le jeu", "quit", "Fermer Caringie", "DangerButton"]]
+			["quit", "Quitter le jeu", "quit", "Fermer le jeu", "DangerButton"]]
 		var sub := "Tour %d / %d · Maison %s" % [game.turn, GameData.MAX_TURN, game.fname(acting_house)]
 		if net.is_online():
 			sub += " · en ligne (la partie continue)"
@@ -584,7 +608,7 @@ func _do_quit() -> void:
 
 ## Game start: offer the tutorial (unless the player said « ne plus demander »).
 func _offer_tutorial() -> void:
-	if not settings.tutorial_ask or not settings_io or tutorial.running():
+	if not settings.tutorial_ask or not settings_io or tutorial.running() or net.is_online():
 		return
 	var d := ConfirmationDialog.new()
 	d.title = "Tutoriel"
@@ -706,6 +730,9 @@ func _wait_dice_all() -> void:
 func _start_tutorial() -> void:
 	if game == null:
 		return
+	if net.is_online():
+		_snack("Le tutoriel se suit en solo : lancez une « Partie d'apprentissage » depuis le menu principal.", "info")
+		return
 	menu.close()
 	_close_pop()
 	hud_layer.visible = true
@@ -768,28 +795,34 @@ func _tutorial_steps() -> Array:
 	var cap := _my_capital()
 	var pend0: int = game.players[acting_house].pending.size()
 	var turn0: int = game.turn
+	var moved := func(): return game.units.filter(func(u): return u.fac == acting_house and u.moves > 0).size()
+	var moved0: int = moved.call()
 	var st := []
-	st.append({"t": "Bienvenue en Caringie", "b": "Vous dirigez la maison %s. Objectif : le plus de Prestige au tour %d, ou %d capitales sur 12 pour une victoire immédiate. Ce tutoriel présente l'interface pas à pas ; vous jouez réellement pendant les explications.\n\nSuivant pour continuer, Précédent pour revenir en arrière. La croix ferme le tutoriel." % [game.fname(acting_house), GameData.MAX_TURN, GameData.CAPITAL_MAJORITY]})
-	st.append({"t": "La carte", "b": "Glisser (clic gauche ou droit maintenu) : déplacer la carte. Molette ou + / − : zoomer. Flèches ou ZQSD : faire défiler. F ou double clic dans le vide : toute la carte.\n\nLes couleurs sont celles des maisons ; une province hachurée est disputée (des ennemis y campent).", "target": func(): return Rect2(get_viewport_rect().size * Vector2(0.3, 0.3), get_viewport_rect().size * Vector2(0.4, 0.4))})
-	st.append({"t": "Votre maison et vos ressources", "b": "En haut : le tour, vos Richesses (R) et votre revenu par tour, votre Prestige et votre rang, les capitales tenues. Survolez un terme souligné pour l'expliquer ; un clic ouvre la règle correspondante.", "target": func(): return _rect(top_bar.house_lbl.get_parent().get_parent().get_parent())})
-	st.append({"t": "Actions d'Autorité", "b": "Vous disposez de 3 Actions d'Autorité par tour : recruter, déplacer, ravitailler, influencer… coûtent chacun une Action. Les héros ont en plus une activation gratuite par tour.", "target": func(): return _rect(top_bar.acts_lbl)})
-	st.append({"t": "Choisir une province", "b": "Un clic sur une province la choisit : la carte s'en rapproche et se centre dessus. ⌂ dans la barre du bas (ou Origine) ramène à votre capitale.", "todo": "Cliquez sur votre capitale, %s." % game.provinces[cap].name if cap >= 0 else "Cliquez sur une province.",
+	st.append({"t": "Bienvenue en Caringie", "b": "Vous dirigez la maison %s. Objectif : le plus de Prestige au tour %d, ou %d capitales sur 12 pour une victoire immédiate. Vous jouez vraiment pendant le tutoriel : faites les gestes demandés, il avance tout seul." % [game.fname(acting_house), GameData.MAX_TURN, GameData.CAPITAL_MAJORITY]})
+	st.append({"t": "La carte", "b": "Glisser : déplacer la carte. Molette : zoomer. F : toute la carte. Hachures : province disputée.", "target": func(): return Rect2(get_viewport_rect().size * Vector2(0.3, 0.3), get_viewport_rect().size * Vector2(0.4, 0.4))})
+	st.append({"t": "Votre maison et vos ressources", "b": "Tour, Richesses (R) et revenu, Prestige et rang, capitales. Survolez un terme souligné pour son explication.", "target": func(): return _rect(top_bar.house_lbl.get_parent().get_parent().get_parent())})
+	st.append({"t": "Actions d'Autorité", "b": "3 Actions par tour : recruter, déplacer, ravitailler, influencer… Les héros ont en plus une activation par tour.", "target": func(): return _rect(top_bar.acts_lbl)})
+	st.append({"t": "Choisir une province", "b": "Un clic choisit une province. ⌂ (barre du bas) ramène à votre capitale.", "todo": "Cliquez sur votre capitale, %s." % game.provinces[cap].name if cap >= 0 else "Cliquez sur une province.",
 		"target": func(): return map.screen_rect(cap), "wait": func(): return sel_prov == cap and sel_card.kind == "prov",
 		"enter": func(): map.focus(cap)})
-	st.append({"t": "Ce qu'il y a ici", "b": "La colonne « Sélection », à droite, indique ce qui s'y trouve : propriétaire, revenu, compagnies (à cocher pour leur donner un ordre), héros, quête, chances de bataille.", "target": func(): return _rect(sel_card.panel), "panel": "ctx", "enter": _tuto_prov_card})
-	st.append({"t": "Ce que vous pouvez ordonner", "b": "Sous la province, dans la même colonne : les ordres possibles. Sous un bouton grisé, la raison est indiquée (elle s'affiche aussi au clic).", "target": _ord_rect, "panel": "ctx", "enter": _tuto_prov_card})
-	st.append({"t": "Recruter", "b": "Dans votre capitale, recrutez une compagnie : elle coûte des Richesses et une Action, et arrive au tour suivant.", "todo": "Recrutez une compagnie (Sélection → Recruter).",
+	st.append({"t": "Ce qu'il y a ici", "b": "La Sélection montre la province : propriétaire, revenu, compagnies (à cocher), héros.", "target": func(): return _rect(sel_card.panel), "panel": "ctx", "enter": _tuto_prov_card})
+	st.append({"t": "Ce que vous pouvez ordonner", "b": "Dessous : les ordres. Un bouton grisé dit pourquoi.", "target": _ord_rect, "panel": "ctx", "enter": _tuto_prov_card})
+	st.append({"t": "Recruter", "b": "Une compagnie coûte des Richesses et une Action ; elle arrive au tour suivant (grisée en attendant).", "todo": "Recrutez une compagnie (Sélection → Recruter).",
 		"target": _ord_rect, "panel": "ctx", "wait": func(): return game.players[acting_house].pending.size() > pend0 or game.turn != turn0,
 		"enter": func(): if cap >= 0 and (sel_prov != cap or sel_card.kind != "prov"): _select_prov(cap, true)})
-	st.append({"t": "Déplacer", "b": "Cochez des compagnies dans la Sélection, puis cliquez sur « Déplacer » juste en dessous : les provinces atteignables passent en vert et le chemin suit la souris. Cliquez sur la destination. Échap ou clic droit : annuler.\n\nN : la prochaine province où une compagnie peut encore marcher (pastille verte sur la carte).", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
-	st.append({"t": "Batailles", "b": "Quand vos compagnies partagent une province avec l'ennemi, « Attaquer » apparaît sous les compagnies, avec vos chances de victoire. Survoler la province sur la carte les affiche aussi. Les compagnies cochées sont engagées (toutes si aucune n'est cochée).", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
-	st.append({"t": "Vos héros", "b": "Leurs portraits sont ici. Un clic sur un portrait ouvre la fiche du héros et ses actions dans la Sélection, à droite : se déplacer, quête, Influence, duel, Éther. Sa première action l'active.", "todo": "Cliquez sur un portrait de héros.",
+	st.append({"t": "Choisir des compagnies", "b": "Cochez jusqu'à 3 compagnies, même dans des provinces différentes : une seule Action les déplace.", "todo": "Cochez une compagnie dans la Sélection.",
+		"target": func(): return _rect(sel_card.panel), "panel": "ctx", "wait": func(): return not sel_units.is_empty() or moved.call() > moved0})
+	st.append({"t": "Déplacer", "b": "« Déplacer », puis cliquez une province en vert. Échap : annuler. N : prochaine compagnie qui peut marcher.", "todo": "Déplacez la compagnie cochée.",
+		"target": func(): return _rect(sel_card.panel), "panel": "ctx", "wait": func(): return moved.call() > moved0 or game.turn != turn0})
+	st.append({"t": "Batailles", "b": "Avec l'ennemi dans la province, « Attaquer » apparaît avec vos chances. Vous choisissez les compagnies et le héros engagés.", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
+	st.append({"t": "Vos héros", "b": "Un portrait ouvre la fiche du héros et ses actions : déplacer, quête, Influence, duel.", "todo": "Cliquez sur un portrait de héros.",
 		"target": func(): return _rect(hero_bar.panel), "panel": "heroes", "wait": func(): return sel_card.kind == "hero"})
-	st.append({"t": "Influence et Partie", "b": "Ces boutons ouvrent l'Influence (paliers auprès des autres maisons : alliance, intégration) et la Partie (classement, quêtes, événements). Survolez un bouton de la barre du bas pour voir son nom et son raccourci.", "target": func(): return _dock_pair("inf", "info")})
-	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé, filtrable (Moi, Combats). Un clic sur une ligne la détaille et montre la province sur la carte.", "target": func(): return _rect(journal_panel.panel), "panel": "journal"})
-	st.append({"t": "La barre du bas", "b": "Elle ouvre et ferme chaque panneau (chacun a son raccourci, affiché au survol et modifiable dans les Paramètres). Les panneaux se déplacent par leur titre, se replient (double clic) et se redimensionnent par leur coin. %s masque tout, %s coupe les sons et %s la musique, un clic milieu épingle une infobulle. Les Règles%s ont leur bouton ici (un terme souligné les ouvre aussi, sur son passage) ; Paramètres%s est dans le menu (Échap)." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.first_label("mute_music"), Keybinds.hint("p_rules"), Keybinds.hint("p_settings")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
-	st.append({"t": "Finir le tour", "b": "Le bouton indique ce qu'il vous reste (« 2 Actions · Fin du tour »)%s. Les actions encore possibles : clic sur « Actions », en haut%s. %s annule une action sans dé. Le bouton pulse quand tout est joué." % [Keybinds.hint("end_turn"), Keybinds.hint("todo"), Keybinds.first_label("undo")], "target": func(): return _rect(end_v)})
-	st.append({"t": "Le menu", "b": "Échap, ou ce bouton à droite de la barre du bas, ouvre le menu : reprendre, règles, paramètres (taille de l'interface, rendu du texte, sons, animations, vitesse des infobulles…), ce tutoriel, sauvegarder, menu principal, quitter. La version du jeu (%s) y est écrite, comme sur l'écran d'accueil.\n\nÀ vous de jouer !" % Version.current(), "target": func(): return _rect(menu_btn)})
+	st.append({"t": "Influence et Partie", "b": "L'Influence (paliers, alliances) et la Partie (classement, quêtes, événements).", "todo": "Ouvrez la fenêtre Influence.",
+		"target": func(): return _dock_pair("inf", "info"), "wait": func(): return open_center_window == "inf"})
+	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé. Un clic sur une ligne montre la province.", "target": func(): return _rect(journal_panel.panel), "panel": "journal"})
+	st.append({"t": "La barre du bas", "b": "Elle ouvre chaque panneau (raccourci au survol). %s masque tout, %s coupe les sons. Règles%s ici." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.hint("p_rules")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
+	st.append({"t": "Finir le tour", "b": "Le bouton dit ce qu'il reste%s. %s annule une action sans dé." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")], "target": func(): return _rect(end_v)})
+	st.append({"t": "Le menu", "b": "Échap : règles, paramètres, sauvegarde, ce tutoriel, quitter.\n\nÀ vous de jouer !", "target": func(): return _rect(menu_btn)})
 	return st
 
 
@@ -1085,8 +1118,32 @@ func _rich(t: String) -> RichTextLabel:
 	return r
 
 
+## Rules menu themes, in display order; a section not listed here goes to the last one.
+const RULE_GROUPS := [
+	["La partie", ["Mise en place", "Déroulé du tour", "Prestige", "Événements"]],
+	["Armées et territoire", ["Actions d'Autorité", "Troupes", "Bataille", "Provinces et conquête"]],
+	["Héros", ["Héros", "Quêtes"]],
+	["Politique", ["Influence", "Maisons neutres", "Diplomatie"]],
+	["Références", ["Lexique", "Choix de cette version", "Dans ce prototype"]],
+]
+
+
 func _rule_sections() -> Array:
-	return RulesData.SECTIONS + [PROTO]
+	var all: Array = RulesData.SECTIONS + [PROTO]
+	var out := []
+	for g in RULE_GROUPS:
+		for t in g[1]:
+			out.append_array(all.filter(func(s): return s.t == t))
+	out.append_array(all.filter(func(s): return not out.has(s)))
+	return out
+
+
+## Theme of a rules section (RULE_GROUPS).
+func _rule_group(title: String) -> String:
+	for g in RULE_GROUPS:
+		if title in g[1]:
+			return g[0]
+	return RULE_GROUPS[-1][0]
 
 
 func _term_index() -> Dictionary:
@@ -2162,10 +2219,13 @@ func _go_capital() -> void:
 
 
 ## Chooses a province: selection card on it, map centred if focus.
+## Ticked companies standing in the chosen province (ticks elsewhere count only for a march).
+func _sel_here() -> Array:
+	return sel_units.keys().filter(func(id): return game.unit(id).get("prov", -1) == sel_prov)
+
+
 func _select_prov(p: int, focus: bool) -> void:
 	_cancel_mode()
-	if p != sel_prov:
-		sel_units.clear()
 	sel_prov = p
 	sel_card.kind = "prov"
 	if open_center_window != "":
@@ -2188,8 +2248,6 @@ func _show_hero(hid: int) -> void:
 		_cancel_mode()
 	sel_card.kind = "hero"
 	sel_card.hero_id = hid
-	if h.prov != sel_prov:
-		sel_units.clear()
 	sel_prov = h.prov
 	if open_center_window != "":
 		_close_pop()
@@ -2232,8 +2290,12 @@ func _refresh() -> void:
 	_fill_end()
 	if todo_menu.menu and is_instance_valid(todo_menu.menu):
 		todo_menu.open()   # « Actions possibles » menu open: updated (closed if it is no longer your turn)
+	for id in sel_units.keys():   # ticks on companies gone or no longer yours (battle, other turns)
+		if game.unit(id).is_empty() or game.ctrl(game.unit(id).fac) != acting_house:
+			sel_units.erase(id)
 	map.selected = sel_prov
 	map.ready_pid = acting_house if _my_turn() and not ai_running else ""
+	map.viewer = acting_house
 	map.emblems = settings.emblems
 	map.reach = {}
 	map.reach_origin = -1
@@ -2473,12 +2535,15 @@ func _begin_move() -> void:
 func _attack(t: String) -> void:
 	var p := sel_prov
 	var own: Array = game.units_in(p).filter(func(u): return game.ctrl(u.fac) == acting_house)
-	if own.size() <= 1:
-		_do_attack(p, [], t)
+	var my_heroes: Array = game.heroes_in(p).filter(func(h): return h.fac == acting_house)
+	if own.size() <= 1 and my_heroes.is_empty():
+		_do_attack(p, [], t, -1)
 		return
+	var hero := [-1]   # hero who declares: none unless chosen
 	var picked := {}
+	var here := _sel_here()
 	for u in own:
-		if sel_units.is_empty() or sel_units.has(u.id):
+		if here.is_empty() or here.has(u.id):
 			picked[u.id] = true
 	var d := ConfirmationDialog.new()
 	d.title = "Bataille à %s contre %s" % [game.provinces[p].name, game.fname(t)]
@@ -2499,7 +2564,7 @@ func _attack(t: String) -> void:
 		if ids.is_empty():
 			odds.text = "[color=%s]Cochez au moins une compagnie.[/color]" % _hex(UITheme.DANGER)
 			return
-		var od: Dictionary = game.battle_odds(acting_house, p, ids, t)
+		var od: Dictionary = game.battle_odds(acting_house, p, ids, t, hero[0])
 		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%\n[color=%s]%s[/color]" % [od.win * 10, od.draw * 10, od.lose * 10, _hex(UITheme.MUTED), sel_card.odds_detail(od).replace("[", "[lb]")]
 	for u in own:
 		var cb := CheckBox.new()
@@ -2512,6 +2577,19 @@ func _attack(t: String) -> void:
 				picked.erase(u.id)
 			upd.call())
 		v.add_child(cb)
+	if not my_heroes.is_empty():   # heroes are never engaged by default: +2 (Stratège +3), but hurt if you lose
+		v.add_child(Widgets.label("Un héros se déclare-t-il ? +2 à l'attaque (Stratège +3), mais il perd 1 PV si vous perdez.", "MutedLabel"))
+		var grp := ButtonGroup.new()
+		for hid in [-1] + my_heroes.map(func(h): return h.id):
+			var rb := CheckBox.new()
+			rb.button_group = grp
+			rb.text = "Aucun héros" if hid < 0 else "%s · %s · +%d" % [game.hero(hid).name, GameData.HERO_TYPES[game.hero(hid).type].n, 3 if game.hero(hid).type == "str" else 2]
+			rb.button_pressed = hid == -1
+			rb.toggled.connect(func(on):
+				if on:
+					hero[0] = hid
+					upd.call())
+			v.add_child(rb)
 	v.add_child(Widgets.label("En face : " + ", ".join(foes.map(func(u): return "%s (Déf %d)" % [GameData.UNITS[u.type].s, GameData.UNITS[u.type].d])), "MutedLabel"))
 	v.add_child(odds)
 	upd.call()
@@ -2519,15 +2597,15 @@ func _attack(t: String) -> void:
 	d.confirmed.connect(func():
 		d.queue_free()
 		if game != null and not picked.is_empty():
-			_do_attack(p, picked.keys(), t))
+			_do_attack(p, picked.keys(), t, hero[0]))
 	d.canceled.connect(d.queue_free)
 	d.popup_centered(Vector2i(580, 0))
 	# exact height: rich text only knows it after a layout pass
 	(func(): if is_instance_valid(d): d.reset_size(); d.move_to_center()).call_deferred()
 
 
-func _do_attack(p: int, ids: Array, t: String) -> void:
-	_act("battle", [p, ids, t])
+func _do_attack(p: int, ids: Array, t: String, hid := -1) -> void:
+	_act("battle", [p, ids, t, hid])
 	sel_units.clear()
 	_refresh()
 
@@ -2579,11 +2657,11 @@ func _on_map_hover(id: int) -> void:
 			var by: Array = q.done.map(func(f): return game.fname(f))
 			lines.append("Quête (cercle doré) : un %s doit venir ici et y faire 2 actions de héros. 1er : +3 Prestige, 2e : +2.%s" % [
 				GameData.HERO_TYPES[q.req].n, ("\n  Déjà faite par " + ", ".join(by) + ".") if not by.is_empty() else ""])
-	if game.ether_prov == id:
+	if game.ether_prov == id and game.ether_open(acting_house):
 		lines.append("Émanation d'Éther (cercle violet) : un de vos héros présent ici peut y puiser, une fois par partie : +3 R ou +2 paliers auprès d'une maison neutre.")
-	var ids: Array = sel_units.keys() if id == sel_prov else []
+	var ids: Array = _sel_here() if id == sel_prov else []
 	for t in game.battle_targets(acting_house, id):
-		var od: Dictionary = game.battle_odds(acting_house, id, ids, t)
+		var od: Dictionary = game.battle_odds(acting_house, id, ids, t, -1)
 		lines.append("Attaquer %s : %d %% de victoire · statu quo %d %% · repli %d %%\n  Attaque %d contre Défense %d : 1D10 %+d, chaque face vaut 10 %% (détail au survol du bouton Attaquer)" % [game.fname(t), od.win * 10, od.draw * 10, od.lose * 10, od.A, od.Df, od.A - od.Df])
 	map.tooltip_text = "
 ".join(lines) if lines.size() > 1 else ""
@@ -3205,7 +3283,7 @@ func _refusal(method: String, a: Array) -> String:
 		"recruit":
 			return game.recruit_reason(acting_house, a[0], a[1])
 		"resupply":
-			return game.resupply_reason(acting_house, a[0])
+			return game.resupply_reason(acting_house, a[0], a[1] if a.size() > 1 else [])
 		"influence":
 			return game.influence_reason(acting_house, a[0], a[1] if a.size() > 1 else -1)
 		"levy":
@@ -3396,7 +3474,7 @@ func _register_link() -> void:
 	if FileAccess.file_exists(mark) and FileAccess.get_file_as_string(mark) == cmd:
 		return
 	var esc := cmd.replace("\\", "\\\\").replace("\"", "\\\"")
-	var reg := "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Classes\\%s]\r\n@=\"URL:Caringie\"\r\n\"URL Protocol\"=\"\"\r\n\r\n[HKEY_CURRENT_USER\\Software\\Classes\\%s\\shell\\open\\command]\r\n@=\"%s\"\r\n" % [Net.SCHEME, Net.SCHEME, esc]
+	var reg := "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Classes\\%s]\r\n@=\"URL:Tir-Miedrollion\"\r\n\"URL Protocol\"=\"\"\r\n\r\n[HKEY_CURRENT_USER\\Software\\Classes\\%s\\shell\\open\\command]\r\n@=\"%s\"\r\n" % [Net.SCHEME, Net.SCHEME, esc]
 	var path := ProjectSettings.globalize_path("user://caringie_link.reg")
 	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:

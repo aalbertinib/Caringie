@@ -124,6 +124,7 @@ func shot() -> void:
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game.png")
 	# undo: the move shown, then Ctrl+Z restores the positions and the Action
 	main._cancel_mode()
+	main.sel_units.clear()   # ticks now survive a change of province: start from none
 	var ids0: Array = []
 	for u in main.game.units:
 		if ids0.is_empty() and main.game.ctrl(u.fac) == main.acting_house and main.game.move_reason(main.acting_house, [u.id], -1) == "":
@@ -239,6 +240,19 @@ func shot() -> void:
 		main._open_pop(k)
 		await _wait_s(0.5)   # after the fade-in
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_%s.png" % k)
+	# Influence with every button refused (no Riches): the « ✕ reason » lines wrap inside the cards
+	var r0: int = main.game.players[main.acting_house].r
+	main.game.players[main.acting_house].r = 0
+	main._open_pop("inf")
+	main._refresh()
+	await _wait_s(0.5)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_inf_poor.png")
+	main.center_windows["inf"].size.x = 430   # narrowest the user can drag it to
+	await _wait_s(0.3)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_inf_narrow.png")
+	main.center_windows["inf"].reset()
+	main.game.players[main.acting_house].r = r0
+	main._refresh()
 	main.rules_win.open()
 	main.rules_win.search.text = "ravitaill"
 	main.rules_win.fill()
@@ -739,6 +753,21 @@ func tutotest() -> void:
 						done = true
 				if not done:
 					bad.append("%s : aucun recrutement possible (%s)" % [tag, main.game.recruit_reason(main.acting_house, cap, "levee")])
+			elif s.t == "Choisir des compagnies":
+				var mine: Array = main.game.units.filter(func(u): return u.fac == main.acting_house and main.game.unit_range(u) > 0)
+				if mine.is_empty():
+					bad.append("%s : aucune compagnie à cocher" % tag)
+				else:
+					main.sel_units[mine[0].id] = true
+					main._refresh()
+			elif s.t == "Déplacer":
+				var ids: Array = main.sel_units.keys()
+				var reach: Dictionary = main.game.unit_reach(main.acting_house, ids)
+				if reach.is_empty() or not main._act("move_units", [ids, reach.keys()[0]]):
+					bad.append("%s : déplacement impossible (%s)" % [tag, main.game.move_reason(main.acting_house, ids, -1)])
+				main._refresh()
+			elif s.t == "Influence et Partie":
+				main._open_pop("inf")
 			elif s.t == "Vos héros" and not hs.is_empty():
 				main._show_hero(hs[0].id)
 			await _wait_s(1.6)
@@ -941,6 +970,8 @@ func nettest(kind: String, addr: String) -> void:
 				main.get_tree().quit(1)
 				return
 			print("nettest rejoin : revenu au tour %d, maison %s jouée par %s" % [main.game.turn, main.player_house, main.house_control.get(main.player_house, "?")])
+			await _frames(30)   # next state from the host: it carries the player names
+			print("nettest rejoin : noms après retour %s" % str(main.game.order.filter(func(f): return main.house_control.get(f, "") == "player").map(func(f): return main._seat_who(f)[0])))
 			continue
 		if main._my_turn() and not main.ai_running and not main.net_sync.waiting_host:
 			mine += 1

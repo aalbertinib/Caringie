@@ -96,6 +96,52 @@ func build(hud: Control) -> void:
 	h.add_child(acts_lbl)
 
 
+func _set_tip(pair: Array, t: String) -> void:
+	for l in pair:
+		l.tooltip_text = t
+		l.mouse_filter = Control.MOUSE_FILTER_STOP
+
+
+## How the income is made: provinces by yield, capitals, and those an enemy blocks.
+func income_detail() -> String:
+	var g := main.game
+	var lines := ["Revenu par tour : +%d R (encaissé au début de votre tour)" % g.income(main.acting_house)]
+	var by := {}
+	var blocked := []
+	for p in g.provinces:
+		if p.owner != main.acting_house:
+			continue
+		if not g.hostile_in(p.id, main.acting_house).is_empty():
+			blocked.append(p.name)
+			continue
+		var k := "capitale" if p.capital else "province"
+		var key := "%s|%d" % [k, p.inc]
+		by[key] = by.get(key, 0) + 1
+	for key in by:
+		var kv: PackedStringArray = key.split("|")
+		lines.append("• %d %s%s × %s R = %d R" % [by[key], kv[0], "s" if by[key] > 1 else "", kv[1], by[key] * int(kv[1])])
+	if not blocked.is_empty():
+		lines.append("• Sans revenu (ennemi présent) : " + ", ".join(blocked))
+	lines.append("Réserve actuelle : %d R. Les Richesses non dépensées se gardent." % g.players[main.acting_house].r)
+	return "
+".join(lines)
+
+
+## Where the Prestige comes from, by source (Game._gain_pr).
+func prestige_detail(P: Dictionary) -> String:
+	var lines := ["Prestige : %d" % P.pr]
+	var src: Dictionary = P.get("pr_src", {})
+	var known := 0
+	for k in src:
+		lines.append("• %s : %+d" % [k, src[k]])
+		known += src[k]
+	if P.pr != known:
+		lines.append("• Autres (début de partie, maître du jeu) : %+d" % (P.pr - known))
+	lines.append("Barème : bataille gagnée +2, capitale prise +3 (Demetras +5), alliance +3, quête +3 (1er) ou +2.")
+	return "
+".join(lines)
+
+
 func fill() -> void:
 	var P: Dictionary = main.game.players[main.acting_house]
 	house_lbl.text = ("MJ · vue %s" if main.is_mj else "Maison %s") % main.game.fname(main.acting_house)
@@ -115,6 +161,7 @@ func fill() -> void:
 	stat_vals.turn[1].text = "/ %d" % GameData.MAX_TURN
 	stat_vals.r[0].text = "%d R" % P.r
 	stat_vals.r[1].text = "+%d/tour" % main.game.income(main.acting_house)
+	_set_tip(stat_vals.r, income_detail())
 	# Prestige: rank, tie, gap to the first (or lead over the second)
 	var rank := 1
 	var tied := 0
@@ -137,6 +184,7 @@ func fill() -> void:
 	elif tied == 0 and second >= 0:
 		prs += " · +%d" % (P.pr - second)
 	stat_vals.pr[1].text = prs
+	_set_tip(stat_vals.pr, prestige_detail(P))
 	# Capitals: the threat closest to a military victory
 	stat_vals.cap[0].text = "%d" % main.game.capitals_for_victory(main.acting_house)
 	var best := ""

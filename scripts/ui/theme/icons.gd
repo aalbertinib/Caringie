@@ -24,6 +24,7 @@ const SHAPES := {
 	"home": '<path d="M3 11l9-8 9 8"/><path d="M5 9.5V21h5v-6h4v6h5V9.5"/>',
 	"map": '<path d="M9 3L3 5.5v15.5l6-2.5 6 2.5 6-2.5V3l-6 2.5z"/><path d="M9 3v15.5M15 5.5V21"/>',
 	"crown": '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/><path d="M5 22h14"/>',
+	"flag_down": '<path d="M5 21V3"/><path d="M5 11h11l-2.5 3.5L16 18H5"/>',
 	"orders": '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
 	"menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
 	"help": '<circle cx="12" cy="12" r="10"/><path d="M9.2 9.2a3 3 0 1 1 4.2 2.7c-.9.4-1.4 1.1-1.4 2.1"/><circle cx="12" cy="17.5" r=".6" fill="FILL"/>',

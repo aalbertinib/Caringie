@@ -8,11 +8,11 @@ extends RefCounted
 
 ## Orders a client may ask the host for: accepted argument signatures (without the house).
 const NET_ACTS := {
-	"recruit": [[TYPE_INT, TYPE_STRING]], "resupply": [[TYPE_INT]],
+	"recruit": [[TYPE_INT, TYPE_STRING]], "resupply": [[TYPE_INT], [TYPE_INT, TYPE_ARRAY]],
 	"influence": [[TYPE_STRING], [TYPE_STRING, TYPE_INT]], "levy": [[TYPE_STRING]], "curie_dhuir": [[]],
 	"hero_move": [[TYPE_INT, TYPE_INT]], "do_quest": [[TYPE_INT, TYPE_STRING]],
 	"duel": [[TYPE_INT, TYPE_INT, TYPE_BOOL]], "ether": [[TYPE_INT, TYPE_STRING]],
-	"battle": [[TYPE_INT, TYPE_ARRAY, TYPE_STRING]], "move_units": [[TYPE_ARRAY, TYPE_INT]],
+	"battle": [[TYPE_INT, TYPE_ARRAY, TYPE_STRING], [TYPE_INT, TYPE_ARRAY, TYPE_STRING, TYPE_INT]], "move_units": [[TYPE_ARRAY, TYPE_INT]],
 	"start_move": [[]], "close_orders": [[]], "end_turn": [[]],
 }
 
@@ -64,6 +64,8 @@ func push(force := false) -> void:
 	s["paused"] = main.paused
 	s["waiting"] = main.waiting
 	s["lead"] = main.lead_peer
+	s["names"] = main.seat_names   # house -> player name: a client that rejoins finds them again
+	s["mj_name"] = main.mj_name
 	var raw := var_to_bytes(s)
 	var out := {}
 	for id in main.net.lobby:
@@ -231,6 +233,8 @@ func on_state(s: Dictionary) -> void:
 	main.paused = s.get("paused", false)
 	main.waiting = s.get("waiting", {})
 	main.lead_peer = s.get("lead", main.lead_peer)
+	main.seat_names = s.get("names", main.seat_names)
+	main.mj_name = s.get("mj_name", main.mj_name)
 	if main.map:
 		main.map.flash = s.get("flash", {})
 	if main.game.over:

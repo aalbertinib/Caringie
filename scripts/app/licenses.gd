@@ -10,7 +10,7 @@ const OFL := "res://assets/fonts/OFL.txt"
 
 static func text() -> String:
 	var t := PackedStringArray()
-	t.append("Caringie utilise la police Alegreya et le moteur Godot. Leurs licences demandent que ces textes accompagnent le jeu.")
+	t.append("Tir-Miedrollion : Rivalries utilise la police Alegreya et le moteur Godot. Leurs licences demandent que ces textes accompagnent le jeu.")
 	t.append("")
 	t.append("POLICE ALEGREYA — SIL Open Font License 1.1")
 	t.append("")
