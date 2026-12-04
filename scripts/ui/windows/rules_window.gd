@@ -53,7 +53,14 @@ func build(parent: Control, y := 0.0):
 	sc.add_child(list)
 	section_btns = []
 	var secs := main._rule_sections()
+	var group := ""
 	for i in range(-1, secs.size()):
+		if i >= 0 and main._rule_group(secs[i].t) != group:   # theme heading
+			group = main._rule_group(secs[i].t)
+			var gap := Control.new()
+			gap.custom_minimum_size.y = UITheme.SP_3
+			list.add_child(gap)
+			Widgets.section(list, group)
 		var b := Button.new()
 		b.theme_type_variation = "FlatButton"
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -117,8 +124,18 @@ func _mark(body: String, q: String) -> String:
 	return out + _mark_text(body.substr(last), q)
 
 
-func _mark_text(t: String, q: String) -> String:
+## Lower case without accents, same length as t (the highlight reuses its indices).
+static func _fold(t: String) -> String:
 	var low := t.to_lower()
+	var out := ""
+	for c in low:
+		var k := "àâäáãèéêëìíîïòóôöõùúûüçñÿ".find(c)
+		out += "aaaaaeeeeiiiiooooouuuucny"[k] if k >= 0 else c
+	return out
+
+
+func _mark_text(t: String, q: String) -> String:
+	var low := _fold(t)
 	var out := ""
 	var i := 0
 	while true:
@@ -135,7 +152,7 @@ func _rule_hits(s: Dictionary, q: String) -> int:
 	if q == "":
 		return 0
 	var tag := RegEx.create_from_string("\\[[^\\]]*\\]")
-	return tag.sub(s.t + " " + s.sub + " " + s.body, "", true).to_lower().count(q)
+	return _fold(tag.sub(s.t + " " + s.sub + " " + s.body, "", true)).count(q)
 
 
 ## Formats a line of the text of a rule (already passed through _mark): subtitles
@@ -164,7 +181,7 @@ func _rule_line(line: String) -> String:
 func fill() -> void:
 	if view == null:
 		return
-	var q := search.text.strip_edges().to_lower()
+	var q := _fold(search.text.strip_edges())
 	var secs := main._rule_sections()
 	var parts := []
 	var focus_par := -1

@@ -134,7 +134,7 @@ func build(parent: Node) -> void:
 	rel.placeholder_text = "Serveur relais (facultatif)"
 	rel.text = main.net.saved_relay()
 	rel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rel.tooltip_text = "Seulement si vous ou un ami faites tourner un serveur relais Caringie (sur un serveur loué, par exemple).\nSaisissez son adresse (nom ou IP, et :port s'il n'utilise pas %d), puis « Utiliser ».\nLe lien passe alors aussi par le relais : il fonctionne par Internet même si votre box reste fermée.\nGardé pour les prochaines parties ; videz le champ pour ne plus l'utiliser." % Relay.DEFAULT_PORT
+	rel.tooltip_text = "Seulement si vous ou un ami faites tourner un serveur relais du jeu (sur un serveur loué, par exemple).\nSaisissez son adresse (nom ou IP, et :port s'il n'utilise pas %d), puis « Utiliser ».\nLe lien passe alors aussi par le relais : il fonctionne par Internet même si votre box reste fermée.\nGardé pour les prochaines parties ; videz le champ pour ne plus l'utiliser." % Relay.DEFAULT_PORT
 	var apply_rel := func():
 		var err: String = main.net.set_relay(rel.text)
 		if err != "":
