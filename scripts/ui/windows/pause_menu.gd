@@ -37,7 +37,7 @@ func _ready() -> void:
 	var v := VBoxContainer.new()
 	_panel.add_child(v)
 	var t := Label.new()
-	t.text = "Caringie"
+	t.text = str(ProjectSettings.get_setting("application/config/name"))
 	t.theme_type_variation = "TitleLabel"
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)

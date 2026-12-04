@@ -16,7 +16,8 @@ func _init(m: Main) -> void:
 
 
 ## List of choices of a setting (OPT[k]); the closest value is ticked.
-func _option(parent: Node, k: String, title: String, tip: String) -> void:
+## host_only: affects the game itself; a client of an online game cannot change it.
+func _option(parent: Node, k: String, title: String, tip: String, host_only := false) -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", UITheme.SP_3)
 	parent.add_child(row)
@@ -38,7 +39,41 @@ func _option(parent: Node, k: String, title: String, tip: String) -> void:
 			best = i
 	ob.select(best)
 	ob.item_selected.connect(func(i): main._set_cfg(k, type_convert(main.OPT[k][i][0], typeof(main.settings[k]))))
+	if host_only and main.net.role == "client":
+		ob.disabled = true
+		ob.tooltip_text = tip + "
+
+Partie en ligne : seul l'hôte règle ce paramètre."
+		l.add_theme_color_override("font_color", UITheme.MUTED)
 	row.add_child(ob)
+
+
+## Slider 0–1 for a volume: heard live while dragging, saved when released.
+func _slider(parent: Node, k: String, title: String, tip: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", UITheme.SP_3)
+	parent.add_child(row)
+	var l := Widgets.label(title)
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.tooltip_text = tip
+	l.mouse_filter = Control.MOUSE_FILTER_STOP
+	row.add_child(l)
+	var sl := HSlider.new()
+	sl.custom_minimum_size = Vector2(150, 0)
+	sl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	sl.max_value = 1.0
+	sl.step = 0.05
+	sl.value = float(main.settings[k])
+	sl.tooltip_text = tip
+	var drag := [false]
+	sl.drag_started.connect(func(): drag[0] = true)
+	sl.drag_ended.connect(func(_changed): drag[0] = false; main._set_cfg(k, sl.value))
+	sl.value_changed.connect(func(v):
+		if not drag[0]:
+			main._set_cfg(k, v)
+		elif main.sfx:
+			main.sfx.set(k, v))
+	row.add_child(sl)
 
 
 func _check(parent: Node, k: String, title: String, tip: String) -> void:
@@ -75,8 +110,8 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_check(v, "emblems", "Repères de forme des maisons sur la carte", "Une forme par maison (rond, carré, triangle…) près de ses pions : les maisons se distinguent sans la couleur")
 	_option(v, "portrait", "Portraits des héros", "Petits portraits : plus de héros tiennent dans le panneau Héros")
 	v = card(root, "Sons et animations", "sound")
-	_option(v, "sound_volume", "Volume des sons", "Bruitages de l'interface et de la carte, et voix entre les tours. %s ou le haut-parleur de la barre du bas les coupe d'un coup." % Keybinds.first_label("mute"))
-	_option(v, "music_volume", "Volume de la musique", "Musique de fond, réglée à part des bruitages. %s ou la note de la barre du bas la coupe d'un coup." % Keybinds.first_label("mute_music"))
+	_slider(v, "sound_volume", "Volume des sons", "Bruitages de l'interface et de la carte, et voix entre les tours. %s ou le haut-parleur de la barre du bas les coupe d'un coup." % Keybinds.first_label("mute"))
+	_slider(v, "music_volume", "Volume de la musique", "Musique de fond, réglée à part des bruitages. %s ou la note de la barre du bas la coupe d'un coup." % Keybinds.first_label("mute_music"))
 	_check(v, "voices", "Voix entre les tours", "Au début du tour d'une maison, parfois une courte voix : au hasard, jamais deux fois la même de suite, au plus un tour de maison sur deux. En ligne, tout le monde entend la même.")
 	_check(v, "anim", "Animations", "Apparitions des panneaux, figurines qui marchent, éclats des batailles, chiffres flottants, glissement de la carte. Décoché : tout est instantané.")
 	_check(v, "follow_sel", "Recentrer la carte sur la sélection", "Choisir une province ou un héros rapproche la carte et la centre dessus (si elle est trop loin ou sous un panneau)")
@@ -84,15 +119,15 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_option(v, "tip_delay", "Délai des infobulles", "Temps de survol avant qu'une infobulle s'ouvre")
 	v.add_child(Widgets.label("Godot ne lit ce délai qu'au lancement : il s'applique au prochain démarrage du jeu.", "MutedLabel"))
 	if main.game == null and DisplayServer.get_name() != "headless":
-		v.add_child(Widgets.btn("Redémarrer le jeu maintenant", main._restart, "", "Relance Caringie pour appliquer le délai des infobulles", "FlatButton"))
+		v.add_child(Widgets.btn("Redémarrer le jeu maintenant", main._restart, "", "Relance le jeu pour appliquer le délai des infobulles", "FlatButton"))
 	_check(v, "first_steps", "Montrer « Premiers pas » en début de partie", "Un rappel des gestes de base sur la carte de la province, pendant les 3 premiers tours")
 	_check(v, "tutorial_ask", "Proposer le tutoriel au début d'une partie", "Une fenêtre propose la visite guidée ; « Ne plus demander » la décoche")
 	var tb := Widgets.btn("Lancer le tutoriel" if main.game != null else "Partie d'apprentissage (tutoriel)", main._tutorial_from_settings, "", "Visite guidée pas à pas de l'interface et des gestes du jeu")
 	tb.icon = Icons.tex("tutorial", 18)
 	v.add_child(tb)
 	v = card(root, "Partie", "game")
-	_option(v, "ai_pause", "Vitesse de l'ordinateur", "Pause après chaque maison jouée par l'ordinateur (Échap pendant son tour : accélère)")
-	_option(v, "dice", "Dés de l'ordre du tour", "En début de partie, chaque maison lance un dé autour de la table pour savoir qui commence.\nJe lance mon dé : vous cliquez sur votre dé (ou Entrée) ; les autres maisons lancent le leur d'elles-mêmes.\nAutomatique : tous les dés roulent seuls.\nÉchap passe l'animation.")
+	_option(v, "ai_pause", "Vitesse de l'ordinateur", "Pause après chaque maison jouée par l'ordinateur (Échap pendant son tour : accélère)", true)
+	_option(v, "dice", "Dés de l'ordre du tour", "En début de partie, chaque maison lance un dé autour de la table pour savoir qui commence.\nJe lance mon dé : vous cliquez sur votre dé (ou Entrée) ; les autres maisons lancent le leur d'elles-mêmes.\nAutomatique : tous les dés roulent seuls.\nÉchap passe l'animation.", true)
 	_option(v, "toast", "Durée des notifications", "Temps avant qu'une notification se ferme seule (clic droit : la fermer)")
 	_check(v, "confirm_end", "Confirmer la fin du tour s'il reste des actions", "Demande avant de finir le tour quand il reste des Actions ou une activation")
 	v = card(root, "Disposition", "map")

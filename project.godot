@@ -10,8 +10,8 @@ config_version=5
 
 [application]
 
-config/name="Caringie"
-config/description="Prototype du jeu Caringie : le trône vacant d'Almyr."
+config/name="Tir-Miedrollion : Rivalries"
+config/description="Prototype du jeu Tir-Miedrollion : Rivalries, le trône vacant d'Almyr."
 config/version="0.3.1"
 run/main_scene="res://main.tscn"
 config/project_settings_override="user://engine.cfg"
@@ -22,6 +22,8 @@ boot_splash/bg_color=Color(0.05882353, 0.07058824, 0.09803922, 1)
 boot_splash/show_image=false
 config/icon="res://icon.svg"
 config/windows_native_icon="res://icon.ico"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="Godot/app_userdata/Caringie"
 
 [caringie]
 

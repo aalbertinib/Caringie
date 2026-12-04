@@ -88,6 +88,15 @@ func _fill_sel() -> void:
 	_fill_province()
 
 
+## Why a company of yours cannot join the open march order ("" if it can), for the list.
+func _march_used(u: Dictionary) -> String:
+	if main.game.unit_range(u) <= 0:
+		return "  ·  plus de déplacement ce tour"
+	if not main.game.move_order.is_empty() and main.game.move_order.ids.has(u.id):
+		return "  ·  a déjà marché dans cet ordre"
+	return ""
+
+
 func unit_line(u: Dictionary) -> String:
 	var ut: Dictionary = GameData.UNITS[u.type]
 	var s := "%s  ·  Att %d  Déf %d" % [ut.s, ut.a, ut.d]
@@ -140,32 +149,67 @@ func _fill_province() -> void:
 	for q in main.game.quests:
 		if q.kind == "prov" and not q.closed and q.prov == main.sel_prov:
 			head.add_child(Widgets.label("Quête ici : il faut un %s et 2 actions de héros." % GameData.HERO_TYPES[q.req].n, "BodyLabel", UITheme.GOLD_HI))
-	if main.game.ether_prov == main.sel_prov:
+	if main.game.ether_prov == main.sel_prov and main.game.ether_open(main.acting_house):
 		head.add_child(main._rich("[color=%s]Émanation d'Éther : un héros sur place peut, pour 1 action, gagner[/color] %s [color=%s]ou[/color] %s." % [main._hex(UITheme.ETHER), Icons.res("R", "3 R"), main._hex(UITheme.ETHER), Icons.res("palier", "+2 paliers")]))
 
 	# companies and heroes present
 	var here: Array = main.game.units_in(main.sel_prov)
-	Widgets.section(box, "Compagnies")
 	if here.is_empty():
+		Widgets.section(box, "Compagnies")
 		box.add_child(Widgets.label("Aucune.", "MutedLabel"))
-	var mine := false
+	var own_here: Array = here.filter(func(u): return main.game.ctrl(u.fac) == main.acting_house)
+	var mine := not own_here.is_empty()
+	# yours, then the allies you command, then every other faction on its own
+	var groups := [["Vos compagnies", own_here.filter(func(u): return u.fac == main.acting_house)],
+		["Compagnies alliées (sous vos ordres)", own_here.filter(func(u): return u.fac != main.acting_house)]]
+	var others := {}
 	for u in here:
-		if main.game.ctrl(u.fac) == main.acting_house:
-			mine = true
+		if main.game.ctrl(u.fac) != main.acting_house:
+			if not others.has(u.fac):
+				others[u.fac] = []
+			others[u.fac].append(u)
+	for f in others:
+		groups.append([("Ennemis · " if main.game.players.has(f) or f == "routiers" else "") + main.game.fname(f), others[f]])
+	for g in groups:
+		if g[1].is_empty():
+			continue
+		Widgets.section(box, g[0])
+		for u in g[1]:
+			if main.game.ctrl(u.fac) != main.acting_house:
+				box.add_child(main._hintify(Widgets.label(unit_line(u), "BodyLabel", main._fc(u.fac)), u.type))
+				continue
 			var cb := CheckBox.new()
-			cb.text = unit_line(u)
+			var used := _march_used(u)
+			cb.text = unit_line(u) + used
 			main._wrap_btn(cb)   # narrow column (20% of the view): the line wraps
 			cb.tooltip_text = main._tip(u.type) + ("\n\n" + main._tip("dis") if u.dis else "")
 			cb.button_pressed = main.sel_units.has(u.id)
 			cb.disabled = not main._my_turn()
+			if used != "":
+				cb.modulate.a = 0.55   # cannot march in this order: greyed, still tickable for a battle or resupply
 			cb.toggled.connect(func(on):
 				if on: main.sel_units[u.id] = true
 				else: main.sel_units.erase(u.id)
 				main._refresh())  # while moving, the range follows the selection
 			box.add_child(cb)
-		else:
-			box.add_child(main._hintify(Widgets.label("%s  ·  %s" % [main.game.fname(u.fac), unit_line(u)], "BodyLabel", main._fc(u.fac)), u.type))
-	var own_here: Array = here.filter(func(u): return main.game.ctrl(u.fac) == main.acting_house)
+	var coming: Array = main.game.players.get(main.acting_house, {}).get("pending", []).filter(func(pd): return pd.cap == main.sel_prov)
+	if not coming.is_empty():
+		Widgets.section(box, "Recrutées · arrivent au prochain tour")
+		for pd in coming:
+			var ut: Dictionary = GameData.UNITS[pd.type]
+			var cl := Widgets.label("%s  ·  Att %d  Déf %d  ·  pas encore utilisable" % [ut.s, ut.a, ut.d], "BodyLabel")
+			cl.modulate.a = 0.5
+			box.add_child(main._hintify(cl, pd.type))
+	var away: Array = main.sel_units.keys().filter(func(id): return not main._sel_here().has(id))
+	if not away.is_empty():
+		var where := {}
+		for id in away:
+			where[main.game.provinces[main.game.unit(id).prov].name] = true
+		box.add_child(Widgets.label("Aussi cochées pour marcher : %d à %s." % [away.size(), ", ".join(where.keys())], "MutedLabel"))
+		box.add_child(Widgets.btn("Décocher celles d'ailleurs", func():
+			for id in away:
+				main.sel_units.erase(id)
+			main._refresh(), "", "", "FlatButton"))
 	if own_here.size() > 1 and main._my_turn():
 		var all_on := own_here.all(func(u): return main.sel_units.has(u.id))
 		box.add_child(Widgets.btn("Tout décocher" if all_on else "Tout cocher", func():
@@ -174,6 +218,7 @@ func _fill_province() -> void:
 				else: main.sel_units[u.id] = true
 			main._refresh(), "", "", "FlatButton"))
 	var hs: Array = main.game.heroes_in(main.sel_prov)
+	hs.sort_custom(func(a, b): return a.fac == main.acting_house and b.fac != main.acting_house)   # yours first
 	if not hs.is_empty():
 		Widgets.section(box, "Héros")
 		for h in hs:
@@ -196,25 +241,28 @@ func _fill_province() -> void:
 	if mine:
 		Widgets.section(foot, "Ordres")
 		var ids := main.sel_units.keys()
+		var ids_here: Array = main._sel_here()
+		if not main.game.move_order.is_empty():
+			foot.add_child(Widgets.label("Ordre de marche en cours : %d/3 compagnies déplacées ; encore %d sans nouvelle Action, depuis n'importe quelle province." % [main.game.move_order.ids.size(), main.game.move_budget_left()], "MutedLabel"))
 		var row := []
 		if main.mode == "move":
 			row.append(main._obtn("Annuler le déplacement", "close", func(): main._cancel_mode(); main._refresh(), "", "Échap ou clic droit"))
 		else:
 			var r: String = main.game.move_reason(main.acting_house, ids, -1)
 			var left: int = main.game.move_budget_left()
-			var txt := "Déplacer (%d)" % ids.size() + (" · 1 action" if main.game.move_needs_new_order(ids) else " · ordre en cours, reste %d" % left)
+			var txt := "Déplacer (%d%s)" % [ids.size(), " dont %d ailleurs" % (ids.size() - ids_here.size()) if ids.size() > ids_here.size() else ""] + (" · 1 action" if main.game.move_needs_new_order(ids) else " · ordre en cours, reste %d" % left)
 			row.append(main._obtn(txt, "move", main._begin_move, r, main._tip("move"), "PrimaryButton" if r == "" else ""))
-		var rt: Array = main.game.resupply_targets(main.acting_house, main.sel_prov)
+		var rt: Array = main.game.resupply_targets(main.acting_house, main.sel_prov, ids_here)
 		if not rt.is_empty():
-			row.append(main._obtn("Ravitailler %d (%d R)" % [rt.size(), 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov]); main._refresh(), main.game.resupply_reason(main.acting_house, main.sel_prov), main._tip("supply")))
+			row.append(main._obtn("Ravitailler %d %s(%d R)" % [rt.size(), "cochée(s) " if not ids_here.is_empty() else "", 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov, ids_here]); main._refresh(), main.game.resupply_reason(main.acting_house, main.sel_prov, ids_here), main._tip("supply")))
 		for b in row:
 			foot.add_child(b)
 		Widgets.why(foot, row)
 		if not main.game.battle_targets(main.acting_house, main.sel_prov).is_empty():
 			Widgets.section(foot, "Bataille")
-			foot.add_child(Widgets.label("Engagées : %s." % ("les %d cochées" % main.sel_units.size() if not main.sel_units.is_empty() else "toutes vos compagnies ici (aucune n'est cochée)"), "MutedLabel"))
+			foot.add_child(Widgets.label("Engagées : %s." % ("les %d cochées" % ids_here.size() if not ids_here.is_empty() else "toutes vos compagnies ici (aucune n'est cochée)"), "MutedLabel"))
 		for t in main.game.battle_targets(main.acting_house, main.sel_prov):
-			var od: Dictionary = main.game.battle_odds(main.acting_house, main.sel_prov, main.sel_units.keys(), t)
+			var od: Dictionary = main.game.battle_odds(main.acting_house, main.sel_prov, ids_here, t, -1)
 			var att := main._obtn("Attaquer %s  ·  %d %% de victoire" % [main.game.fname(t), od.win * 10], "attack", main._attack.bind(t), main.game.battle_reason(main.acting_house, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "DangerButton")
 			foot.add_child(att)
 			Widgets.why(foot, [att])
@@ -392,7 +440,7 @@ func _hero_cost_line(hid: int) -> String:
 		"action":
 			return "Activé : %d action%s de héros restante%s." % [main.game.hap, "s" if main.game.hap > 1 else "", "s" if main.game.hap > 1 else ""]
 		"free":
-			return "Sa première action l'active : activation gratuite (%d restante), puis 2 actions de suite.%s" % [P.activ, other]
+			return "Sa première action l'active (activation du tour, %d restante), puis 2 actions de suite.%s" % [P.activ, other]
 	var r: String = main.game.activate_reason(main.acting_house, hid)
 	if r != "":
 		return r
@@ -443,11 +491,11 @@ func _fill_hero(h: Dictionary) -> void:
 					near = f
 			if near != "":
 				row.add_child(main._obtn("Influence", "influence", func(): pass, main.game.influence_reason(main.acting_house, near, hid)))
-		if main.game.ether_prov >= 0 and main.game.ether_prov != h.prov:
+		if main.game.ether_open(main.acting_house) and main.game.ether_prov != h.prov:
 			row.add_child(main._obtn("Éther", "ether", func(): pass, main.game.ether_reason(main.acting_house, hid)))
 		if main.game.duel_targets(h).is_empty():
 			row.add_child(main._obtn("Duel", "duel", func(): pass, main.game.duel_reason(main.acting_house, hid, -1, false)))
-		if main.game.ether_prov == h.prov:
+		if main.game.ether_prov == h.prov and main.game.ether_open(main.acting_house):
 			row.add_child(main._obtn("Éther : 3 R" + tag, "ether", func(): main._act("ether", [hid, "r"]); main._refresh(), main.game.ether_reason(main.acting_house, hid)))
 			for f in main.game.alive:   # the houses the engine accepts (ether_reason); Influence at maximum: not applicable
 				if main.game.ether_reason(main.acting_house, hid, f) == "" and main.game.players[main.acting_house].inf[f] < 10:
@@ -465,5 +513,5 @@ func _fill_hero(h: Dictionary) -> void:
 			dl.mouse_filter = Control.MOUSE_FILTER_STOP
 			dl.mouse_default_cursor_shape = Control.CURSOR_HELP
 			box.add_child(dl)
-	box.add_child(Widgets.label("1 activation gratuite par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine.", "MutedLabel"))
+	box.add_child(Widgets.label("1 activation de héros par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine.", "MutedLabel"))
 	box.add_child(main._wrap_btn(Widgets.btn("Voir la province (%s)" % main.game.provinces[h.prov].name, main._select_prov.bind(h.prov, true), "", "", "FlatButton")))
