@@ -62,7 +62,7 @@ func build() -> void:
 	v.add_theme_constant_override("separation", UITheme.SP_3)
 	var eyebrow := HBoxContainer.new()
 	v.add_child(eyebrow)
-	var eb := Widgets.label("TIR-MIEDROLLION · ROYAUME DE CARINGIE", "SectionLabel")
+	var eb := Widgets.label("ROYAUME DE CARINGIE · LE TRÔNE VACANT D'ALMYR", "SectionLabel")
 	eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	eyebrow.add_child(eb)
 	var ver := Widgets.nowrap(Widgets.label("Version %s" % Version.current(), "MutedLabel"))
@@ -81,7 +81,7 @@ func build() -> void:
 		if spec[0] == "settings":
 			eyebrow.add_child(main._mute_btn())
 			eyebrow.add_child(main._music_btn())
-	var title := Widgets.label("Le trône vacant d'Almyr", "TitleLabel")
+	var title := Widgets.label(str(ProjectSettings.get_setting("application/config/name")), "TitleLabel")
 	title.add_theme_font_size_override("font_size", UITheme.FS_HERO)
 	v.add_child(title)
 	v.add_child(Widgets.label("Vous dirigez une maison noble. Vous avez 20 tours pour prouver qu'elle mérite le trône : le plus de Prestige au tour 20, ou la majorité des capitales (7 sur 12) pour une victoire immédiate. Les autres maisons sont jouées par l'ordinateur, ou par d'autres joueurs en ligne (à droite).", "MutedLabel"))

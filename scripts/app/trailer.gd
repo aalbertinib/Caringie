@@ -134,7 +134,7 @@ func _bande() -> void:
 	_ui(false)
 	_at_point(Vector2(MapData.SIZE) / 2.0, 1.35)
 	_drift(1.06, Vector2(30, 0), 5.0)
-	_title("Caringie", "le trône vacant d'Almyr", "Stratégie au tour par tour · seul ou en ligne · prototype")
+	_title("Tir-Miedrollion", "Rivalries · le trône vacant d'Almyr", "Stratégie au tour par tour · seul ou en ligne · prototype")
 	await _fade(card_box, 1.0, 0.6)
 	await _wait(4.2)
 	print("FIN %.3f" % _now())
@@ -145,7 +145,7 @@ func _bande() -> void:
 func _demo() -> void:
 	m.settings.ai_pause = 0.6
 	print("TRIM 0.000")
-	_chapter("Caringie · présentation du jeu")
+	_chapter("Tir-Miedrollion : Rivalries · présentation du jeu")
 	await _wait(1.2)
 	_lower("Choisissez votre maison : cinq maisons jouables.", 3.6)
 	for pid in ["pertuisane", "contus", "framee", HOUSE]:
@@ -278,7 +278,7 @@ func _demo() -> void:
 	_ui(false)
 	_at_point(Vector2(MapData.SIZE) / 2.0, 1.35)
 	_drift(1.05, Vector2(30, 0), 5.0)
-	_title("Caringie", "le trône vacant d'Almyr", "Stratégie au tour par tour · seul ou en ligne · prototype")
+	_title("Tir-Miedrollion", "Rivalries · le trône vacant d'Almyr", "Stratégie au tour par tour · seul ou en ligne · prototype")
 	await _fade(card_box, 1.0, 0.6)
 	await _wait(4.0)
 	print("FIN %.3f" % _now())

@@ -20,6 +20,7 @@ var peek := -1         # province hovered in the log
 var hover := -1
 var emblems := true    # shape marker per house near the tokens (colour blindness)
 var ready_pid := ""    # house whose companies that can still march are marked ("": none)
+var viewer := ""       # house of the local player (Ether marker hidden once it has used it)
 var anim := true       # animations (setting « Animations »)
 var _mark_t := 0.0     # clock of the objectives (quests, Ether)
 var _mark_wait := 0.0
@@ -345,7 +346,7 @@ func _animate(delta: float) -> void:
 		_shake_off = Vector2.ZERO
 		_layout()
 	# objectives (quests, Ether): they rotate and float, redrawn at ~30 frames/s
-	if anim and game != null and (game.ether_prov >= 0 or game.quests.any(func(q): return q.kind == "prov" and not q.closed)):
+	if anim and game != null and (game.ether_open(viewer) or game.quests.any(func(q): return q.kind == "prov" and not q.closed)):
 		_mark_t += delta
 		_mark_wait -= delta
 		if _mark_wait <= 0.0:
@@ -570,7 +571,7 @@ func _draw_marks() -> void:
 	for q in game.quests:
 		if q.kind == "prov" and not q.closed:
 			_draw_objective(game.provinces[q.prov].pos, GOLD, "quest", 44.0, 0.0)
-	if game.ether_prov >= 0:
+	if game.ether_open(viewer):
 		_draw_objective(game.provinces[game.ether_prov].pos, ETHER, "ether", 52.0, 1.7)
 	for p in game.provinces:
 		_draw_units(p, font)
@@ -608,6 +609,7 @@ func _draw_path() -> void:
 		pts.append(game.provinces[p].pos)
 	if pts.size() < 2:
 		return
+	pts = _curve(pts)
 	var col := Color(reach_col, 0.95)
 	marks.draw_circle(pts[0], 10, col)
 	marks.draw_polyline(pts, Color(BG, 0.8), 12.0, true)
@@ -616,6 +618,18 @@ func _draw_path() -> void:
 	var dir := (tip - pts[pts.size() - 2]).normalized()
 	var side := Vector2(-dir.y, dir.x)
 	marks.draw_colored_polygon(PackedVector2Array([tip + dir * 10, tip - dir * 18 + side * 14, tip - dir * 18 - side * 14]), col)
+
+
+## Smooth curve through the province centres (Catmull-Rom); a single hop gets a slight bend.
+func _curve(pts: PackedVector2Array) -> PackedVector2Array:
+	if pts.size() == 2:
+		var d := pts[1] - pts[0]
+		pts = PackedVector2Array([pts[0], (pts[0] + pts[1]) / 2.0 + Vector2(-d.y, d.x) * 0.18, pts[1]])
+	var c := Curve2D.new()
+	for i in pts.size():
+		var t := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]) * 0.25
+		c.add_point(pts[i], -t, t)
+	return c.tessellate(5, 3)
 
 
 ## One figurine per house present (the strongest company), with the count.
@@ -643,7 +657,9 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 			groups[fac].dis += 1
 		if GameData.UNITS[u.type].a > GameData.UNITS[groups[fac].best].a:
 			groups[fac].best = u.type
-	var n := groups.size()
+	# your recruits arriving next turn: a greyed token beside the others
+	var coming: Array = game.players[viewer].pending.filter(func(pd): return pd.cap == p.id) if game.players.has(viewer) else []
+	var n := groups.size() + (1 if not coming.is_empty() else 0)
 	var i := 0
 	var k := maxf(1.0, BOX_MIN_PX / (17.0 * _scale()))   # zoomed-out map: the box keeps a readable size
 	var row_y: float = _rows(p.id)[0]
@@ -667,6 +683,15 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 			marks.draw_circle(dot, 6.5 * k, BG)
 			marks.draw_circle(dot, 5.0 * k, UITheme.SUCCESS)
 		i += 1
+	if not coming.is_empty():
+		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * (SPRITE - 6), row_y)
+		var tex := Look.unit_tex(viewer, coming[0].type)
+		if tex:
+			marks.draw_texture_rect(tex, Rect2(c - Vector2(SPRITE, SPRITE) / 2.0, Vector2(SPRITE, SPRITE)), false, Color(1, 1, 1, 0.38))
+		var box := Rect2(c + Vector2(8, 10), Vector2(22, 17) * k)
+		marks.draw_rect(box, Color(BG, 0.75))
+		marks.draw_rect(box, Color(Look.col(viewer), 0.6), false, 1.5 * k)
+		marks.draw_string(font, box.position + Vector2(0, 14 * k), "+%d" % coming.size(), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(round(14 * k)), Color(UITheme.TEXT, 0.7))
 
 
 func _draw_heroes(p: Dictionary) -> void:
