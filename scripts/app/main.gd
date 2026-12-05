@@ -545,6 +545,8 @@ func _open_menu() -> void:
 			items.append(["save", "Sauvegarder maintenant", "save", "La partie s'enregistre aussi d'elle-même à chaque tour", ""])
 		items.append(["saves", "Parties sauvegardées", "folder", "Reprendre une autre partie (celle-ci est enregistrée d'abord), ou en supprimer", ""])
 		items.append(["licences", "Licences", "info", "Licences de la police Alegreya et du moteur Godot", ""])
+		items.append(["mute", "Rétablir les sons" if _silent() else "Couper les sons", "mute" if _silent() else "sound", "Bruitages et voix, pas la musique" + Keybinds.hint("mute"), ""])
+		items.append(["mute_music", "Rétablir la musique" if _music_silent() else "Couper la musique", "music_off" if _music_silent() else "music", "Musique de fond, pas les bruitages" + Keybinds.hint("mute_music"), ""])
 		items += ["-", ["main", "Menu principal", "exit", "Quitter cette partie (en ligne : quitter le salon)", ""],
 			["quit", "Quitter le jeu", "quit", "Fermer le jeu", "DangerButton"]]
 		var sub := "Tour %d / %d · Maison %s" % [game.turn, GameData.MAX_TURN, game.fname(acting_house)]
@@ -583,6 +585,10 @@ func _on_menu(id: String) -> void:
 				_start_tutorial()
 		"saves":
 			save_store.open_window()
+		"mute":
+			_toggle_mute()
+		"mute_music":
+			_toggle_music()
 		"save":
 			var err := save_store.save_game()
 			_snack(err if err != "" else "Partie enregistrée (tour %d)." % game.turn, "error" if err != "" else "ok")
@@ -1379,7 +1385,6 @@ func _apply_settings() -> void:
 	if sfx:
 		sfx.sound_volume = 0.0 if settings.mute else settings.sound_volume
 		sfx.music_volume = 0.0 if settings.mute_music else settings.music_volume
-	_sync_mute_btns()
 	if fx:
 		fx.anim = settings.anim
 		snackbar.anim = settings.anim
@@ -1457,7 +1462,6 @@ func _set_cfg(k: String, v) -> void:
 
 ## Sounds and music muted separately: bottom-bar buttons (and setup),
 ## M and Shift+M keys. Restoring gives back the chosen volume (70 % if it was 0).
-var mute_btns: Array = []   # [button, "sound" | "music"]
 func _silent() -> bool:
 	return settings.mute or settings.sound_volume <= 0.001
 
@@ -1499,37 +1503,6 @@ func _toggle_music() -> void:
 	sfx.play("confirm")
 	if is_instance_valid(snackbar):
 		snackbar.show_msg("Musique coupée (%s pour la rétablir)" % Keybinds.first_label("mute_music") if _music_silent() else "Musique rétablie")
-
-
-func _mute_icon(kind: String) -> String:
-	if kind == "music":
-		return "music_off" if _music_silent() else "music"
-	return "mute" if _silent() else "sound"
-
-
-func _sync_mute_btns() -> void:
-	mute_btns = mute_btns.filter(func(e): return is_instance_valid(e[0]))   # screens rebuilt
-	for e in mute_btns:
-		e[0].icon = Icons.tex(_mute_icon(e[1]), 22, Color.WHITE)
-		e[0].set_pressed_no_signal(_music_silent() if e[1] == "music" else _silent())
-
-
-func _mute_btn() -> Button:
-	var b := _icon_btn(_mute_icon("sound"), "Couper ou rétablir les sons", "Coupe les bruitages et les voix, pas la musique ; le volume choisi dans les Paramètres revient au rétablissement.", "@mute")
-	b.toggle_mode = true
-	b.set_pressed_no_signal(_silent())
-	b.toggled.connect(func(_on): _toggle_mute())
-	mute_btns.append([b, "sound"])
-	return b
-
-
-func _music_btn() -> Button:
-	var b := _icon_btn(_mute_icon("music"), "Couper ou rétablir la musique", "Coupe la musique de fond, pas les bruitages ; le volume choisi dans les Paramètres revient au rétablissement.", "@mute_music")
-	b.toggle_mode = true
-	b.set_pressed_no_signal(_music_silent())
-	b.toggled.connect(func(_on): _toggle_music())
-	mute_btns.append([b, "music"])
-	return b
 
 
 ## Settings that Godot only reads at launch (tooltip delay): file read by
@@ -1997,12 +1970,7 @@ func _build_dock(hud: Control) -> void:
 	hide_btn.toggled.connect(func(on): hud_layer.visible = not on; _sync_dock(); panel_layout.apply())
 	h.add_child(hide_btn)
 	dock_btns["hide"] = hide_btn
-	h.add_child(_mute_btn())
-	h.add_child(_music_btn())
-	var mb := _icon_btn("menu", "Menu", "Reprendre, sauvegarder, tutoriel, menu principal, quitter.", "Échap")
-	mb.pressed.connect(_open_menu)
-	menu_btn = mb
-	h.add_child(mb)
+	# sound and music: Escape menu and keys; the menu: top bar (shorter bar)
 	# always at the centre of the screen: anchored in the middle, it grows on both sides
 	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 10)
 	pc.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -2506,7 +2474,7 @@ func _owner_who(f: String) -> String:
 	return "%s %s [color=%s][b]%s[/b][/color]" % [Icons.img(who[1], 16, who[2]), pre, _hex(who[2]), who[0]]
 
 
-var menu_btn: Button   # bottom bar: opens the Escape menu (the tutorial shows it)
+var menu_btn: Button   # top bar: opens the Escape menu (the tutorial shows it)
 var alerts: HBoxContainer
 func _build_alerts(hud: Control) -> void:
 	alerts = HBoxContainer.new()
