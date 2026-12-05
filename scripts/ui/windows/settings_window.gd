@@ -12,6 +12,7 @@ var scale_note: Label          # Settings: interface size actually applied
 var look_mats: Array = []      # previews of the « Carte » settings (card, full map)
 var look_sliders := {}         # « Carte » setting -> its slider in the card
 var full_preview: CanvasLayer  # full map preview, open from the « Carte » card
+var section := 0               # card shown (left nav of « Paramètres »), kept across rebuilds
 
 
 func _init(m: Main) -> void:
@@ -103,7 +104,7 @@ func build(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(540, 620), Vector2(420, 260), UITheme.GOLD)
+	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(760, 620), Vector2(600, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	var root := main._fit_scroll(p)
@@ -161,8 +162,48 @@ La punaise d'un panneau l'épingle ou le détache.")
 	var kb := Widgets.btn("Changer les raccourcis…", main.keys_win.open, "", "Ouvre la fenêtre Raccourcis" + Keybinds.hint("p_keys"))
 	kb.icon = Icons.tex("keys", 18)
 	v.add_child(kb)
+	_nav(p, root)
 	panel = p
 	return p
+
+
+## Left column of section names: one card shown at a time, as in a settings page.
+func _nav(p: HudPanel, root: VBoxContainer) -> void:
+	var sc: Control = root.get_parent()
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", UITheme.SP_4)
+	hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p.body.add_child(hb)
+	p.body.move_child(hb, 0)
+	var nav := VBoxContainer.new()
+	nav.add_theme_constant_override("separation", UITheme.SP_1)
+	nav.custom_minimum_size = Vector2(190, 0)
+	hb.add_child(nav)
+	sc.reparent(hb)
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var cards := root.get_children()
+	section = clampi(section, 0, cards.size() - 1)
+	var group := ButtonGroup.new()
+	for i in cards.size():
+		var head: Label = cards[i].get_child(0).get_child(0).get_child(1)
+		var b := Button.new()
+		b.text = head.text
+		b.icon = cards[i].get_child(0).get_child(0).get_child(0).texture
+		b.toggle_mode = true
+		b.button_group = group
+		b.theme_type_variation = "FlatButton"
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 40)
+		b.set_pressed_no_signal(i == section)
+		b.pressed.connect(func():
+			section = i
+			for j in cards.size():
+				cards[j].visible = j == i)
+		nav.add_child(b)
+		cards[i].visible = i == section
+	nav.add_child(Control.new())
+	var hint := Widgets.label("%s · Échap : fermer" % Keybinds.first_label("p_settings"), "MutedLabel")
+	nav.add_child(hint)
 
 
 ## The five « Carte » sliders and « Valeurs d'origine » in parent; returns setting -> slider.
