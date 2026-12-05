@@ -130,8 +130,6 @@ func apply() -> void:
 	var hp := _panel("heroes")
 	var jp := _panel("journal")
 	var m := mode()
-	left = 0.0
-	right = 0.0
 	for k in ["ctx", "heroes", "journal"]:
 		_panel(k).set_pinnable(m == "float" or m == "pinned" or (m == "rail" and k == "ctx"))
 	_tabs_pc.visible = false
@@ -140,11 +138,52 @@ func apply() -> void:
 		p.left_min = RAIL_W if m == "rail" and on else 0.0
 		if not p.pinned():
 			p.place()
+	_columns(m, vp, on, cw, top, vp.y)
+	# small screen: the map view between the columns is narrower than the bottom bar and
+	# the end-of-turn button; the columns then stop above them, which span the whole width
+	var dw: float = main.dock_pc.get_combined_minimum_size().x if is_instance_valid(main.dock_pc) else 0.0
+	var narrow := vp.x - left - right < dw + main.END_W + UITheme.SP_6
+	if narrow:
+		_columns(m, vp, on, cw, top, vp.y - maxf(main.DOCK_H, main.END_RESERVE))
+	for spec in RAIL_PANELS:   # rail: its buttons leave the bottom bar
+		if main.dock_btns.has(spec[0]):
+			main.dock_btns[spec[0]].visible = m != "rail"
+	main.map.offset_left = left
+	main.map.offset_right = -right
+	if is_instance_valid(main.center_host):
+		main.center_host.offset_left = left
+		main.center_host.offset_right = -right
+	var er := 0.0 if narrow else right   # width the end-of-turn corner keeps clear of
+	if is_instance_valid(main.end_v):
+		main.end_v.offset_right = -12.0 - er
+		main.end_v.offset_left = main.end_v.offset_right
+	if is_instance_valid(main.dock_pc):
+		# centred in the map view; moved left if it would run under the end-of-turn button
+		var w: float = main.dock_pc.get_combined_minimum_size().x
+		var l0 := 0.0 if narrow else left
+		var c := (l0 + vp.x - er) / 2.0
+		var end_l: float = vp.x - er - 12.0 - main.END_W
+		if c + w / 2.0 > end_l - UITheme.SP_2:
+			c = maxf(l0 + w / 2.0 + UITheme.SP_2, end_l - UITheme.SP_2 - w / 2.0)
+		main.dock_pc.offset_left = c - vp.x / 2.0 - w / 2.0
+		main.dock_pc.offset_right = c - vp.x / 2.0 + w / 2.0
+	sync_buttons()
+	main._place_toasts()
+	main._sync_view_offset.call_deferred()
+
+
+## Pins the side panels for mode m, in columns from top to bot; sets left and right.
+func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: float) -> void:
+	var sp := _panel("ctx")
+	var hp := _panel("heroes")
+	var jp := _panel("journal")
+	left = 0.0
+	right = 0.0
 	match m:
 		"tabs":
 			var shown := [sp, hp, jp].filter(func(p): return p.visible)
 			cw = _fit_w(cw, [sp, hp, jp])
-			var r := Rect2(vp.x - cw, top + TAB_H, cw, vp.y - top - TAB_H)
+			var r := Rect2(vp.x - cw, top + TAB_H, cw, bot - top - TAB_H)
 			for p in [sp, hp, jp]:
 				p.set_pin(r)
 			if on and not shown.is_empty():
@@ -159,15 +198,15 @@ func apply() -> void:
 			if on:
 				left = RAIL_W
 				_rail.position = Vector2(0, top)
-				_rail.size = Vector2(RAIL_W, vp.y - top)
+				_rail.size = Vector2(RAIL_W, bot - top)
 			var rw := _fit_w(cw, [sp])
-			_side(sp, pins.get("ctx", true), vp.x - rw, rw, top, vp.y - top)
+			_side(sp, pins.get("ctx", true), vp.x - rw, rw, top, bot - top)
 			if on and sp.visible and sp.pinned():
 				right = rw
 			fill_rail()
 		_:
 			var rw := _fit_w(cw, [sp])
-			_side(sp, pins.get("ctx", false), vp.x - rw, rw, top, vp.y - top)
+			_side(sp, pins.get("ctx", false), vp.x - rw, rw, top, bot - top)
 			if on and sp.visible and sp.pinned():
 				right = rw
 			# left column: Héros on top (its natural height, at most half), Journal below
@@ -176,9 +215,9 @@ func apply() -> void:
 			cw = _fit_w(cw, col)
 			var y := top
 			for p in col:
-				var h := vp.y - y
+				var h := bot - y
 				if p == hp and shown.size() == 2:
-					h = hp.get_combined_minimum_size().y if hp.collapsed else clampf(hp.chosen().y, 120.0, (vp.y - top) * 0.5)
+					h = hp.get_combined_minimum_size().y if hp.collapsed else clampf(hp.chosen().y, 120.0, (bot - top) * 0.5)
 				p.set_pin(Rect2(0, y, cw, h))
 				if p.visible:
 					y += h
@@ -187,29 +226,6 @@ func apply() -> void:
 					p.set_pin(Rect2())
 			if on and not shown.is_empty():
 				left = cw
-	for spec in RAIL_PANELS:   # rail: its buttons leave the bottom bar
-		if main.dock_btns.has(spec[0]):
-			main.dock_btns[spec[0]].visible = m != "rail"
-	main.map.offset_left = left
-	main.map.offset_right = -right
-	if is_instance_valid(main.center_host):
-		main.center_host.offset_left = left
-		main.center_host.offset_right = -right
-	if is_instance_valid(main.end_v):
-		main.end_v.offset_right = -12.0 - right
-		main.end_v.offset_left = main.end_v.offset_right
-	if is_instance_valid(main.dock_pc):
-		# centred in the map view; moved left if it would run under the end-of-turn button
-		var w: float = main.dock_pc.get_combined_minimum_size().x
-		var c := (left + vp.x - right) / 2.0
-		var end_l: float = vp.x - right - 12.0 - main.END_W
-		if c + w / 2.0 > end_l - UITheme.SP_2:
-			c = maxf(left + w / 2.0 + UITheme.SP_2, end_l - UITheme.SP_2 - w / 2.0)
-		main.dock_pc.offset_left = c - vp.x / 2.0 - w / 2.0
-		main.dock_pc.offset_right = c - vp.x / 2.0 + w / 2.0
-	sync_buttons()
-	main._place_toasts()
-	main._sync_view_offset.call_deferred()
 
 
 ## Column width: the chosen one, or more if a panel's content cannot be narrower.
