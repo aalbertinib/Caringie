@@ -27,6 +27,14 @@ func shot() -> void:
 	main.setup.house_btns["ceste"].button_pressed = true
 	await main.get_tree().process_frame
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_setup.png")
+	# heroes: a third pick drops the first one
+	for k in ["dip", "str", "cha"]:
+		main.hero_cbs[k].button_pressed = true
+	print("setup: héros choisis ", main.setup.pick_heroes.keys())
+	main.setup.set_btns["blue"].button_pressed = true
+	await _frames(2)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_setup_heroes.png")
+	main.setup.set_btns["gray"].button_pressed = true
 	main.rules_win.open("Bataille")
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_setup.png")

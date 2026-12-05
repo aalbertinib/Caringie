@@ -28,8 +28,8 @@ func build(parent: Node) -> void:
 	var psc := ScrollContainer.new()
 	psc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	psc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# as tall as the window allows (tabs, start button and margins: about 220 px)
-	psc.custom_minimum_size = Vector2(0, maxf(360.0, main.get_viewport_rect().size.y - 220.0))
+	# as tall as the window allows (header, start button and margins: about 300 px)
+	psc.custom_minimum_size = Vector2(0, maxf(360.0, main.get_viewport_rect().size.y - 300.0))
 	card.add_child(psc)
 	var pbox := VBoxContainer.new()
 	pbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -58,6 +58,10 @@ func build(parent: Node) -> void:
 	sum.add_theme_constant_override("h_separation", UITheme.SP_4)
 	sum.add_theme_constant_override("v_separation", UITheme.SP_2)
 	pages.new.add_child(Widgets.label("Votre partie", "HeadingLabel"))
+	var figs := HBoxContainer.new()   # the chosen heroes, in the chosen colours
+	figs.add_theme_constant_override("separation", UITheme.SP_4)
+	figs.alignment = BoxContainer.ALIGNMENT_CENTER
+	pages.new.add_child(figs)
 	pages.new.add_child(sum)
 	var v: VBoxContainer = pages.online
 	# update offered (latest published version, or that of a newer host)
@@ -234,7 +238,7 @@ func build(parent: Node) -> void:
 	ui = {"off": off, "on": on, "port": port, "addr": addr, "status": st, "code_row": cr, "code": code,
 		"lobby": lob, "seats": seats, "mj": mjc, "chat": chat, "resume_row": resume_row, "resume_lbl": resume_lbl,
 		"saves": saves_box, "saves_all": all_btn, "up": up, "up_lbl": up_lbl, "up_btn": up_btn,
-		"foot": foot, "pages": pages, "tabs": tab_btns, "sum": sum}
+		"foot": foot, "pages": pages, "tabs": tab_btns, "tab_row": tabs, "sum": sum, "figs": figs}
 	_was_online = false
 	show_page(page)
 	fill_chat()
@@ -395,6 +399,20 @@ func _fill_summary() -> void:
 	rows.append(["Héros", ", ".join(hn) + ("" if hn.size() == 2 else " (%d sur 2)" % hn.size()) if not hn.is_empty() else "à choisir (2)"])
 	rows.append(["Adversaires", "%d ordinateurs" % (GameData.PLAYERS.size() - 1)])
 	rows.append(["Durée", "20 tours"])
+	main._clear(ui.figs)
+	for k in st.pick_heroes:
+		var fv := VBoxContainer.new()
+		var tr := TextureRect.new()
+		tr.texture = Look.set_tex(s if s != "" else "gray", k + "_" + st.pick_gender[k])
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(104, 104)
+		fv.add_child(tr)
+		var fl := Widgets.nowrap(Widgets.label(GameData.HERO_TYPES[k].n, "MutedLabel"))
+		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fv.add_child(fl)
+		ui.figs.add_child(fv)
+	ui.figs.visible = not st.pick_heroes.is_empty()
 	for r in rows:
 		g.add_child(Widgets.nowrap(Widgets.label(r[0], "MutedLabel")))
 		var val := Widgets.label(r[1], "BodyLabel", UITheme.MUTED if r[1].begins_with("à choisir") else null)
