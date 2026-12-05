@@ -337,10 +337,11 @@ func fill() -> void:
 	_fill_seats()
 
 
-## Lobby table: one line per house, the same for everyone. A house is held by
-## a player (the host is one like the others, marked ★), free (anyone takes
-## it) or reserved by the lead (the game master, otherwise the host). For each house
-## without a player, the lead chooses who plays it at launch; the host can remove a player.
+## Lobby table: one line per house, the same for everyone: the house's shield in
+## the colour it plays with, its name, who plays it, then one control. House,
+## colour and heroes are chosen on the left, as in a solo game; here only
+## what the others see. The lead (game master, otherwise the host) says who plays
+## a house nobody took; the host can remove a player.
 func _fill_seats() -> void:
 	var box: VBoxContainer = ui.seats
 	main._clear(box)
@@ -349,8 +350,8 @@ func _fill_seats() -> void:
 	var lead: bool = main.net.i_lead()
 	var lead_name: String = "vous" if lead else main.net.name_of(main.net.lead_peer())
 	var rh := main._resume_houses()
-	_lobby_roster(box)
 	var styles_on: bool = main.net.resume.is_empty()   # a resumed game keeps its saved styles
+	box.add_child(Widgets.label("Choisissez votre maison, sa couleur et vos héros à gauche ; ici, ce que tout le salon voit.", "MutedLabel"))
 	if lead and styles_on:
 		var ar := HBoxContainer.new()
 		var al := Widgets.nowrap(Widgets.label("Tous les ordinateurs :", "MutedLabel"))
@@ -363,17 +364,19 @@ func _fill_seats() -> void:
 	for f in GameData.PLAYERS:
 		var holder: int = main.net.peer_of(f)
 		var mine: bool = holder != 0 and holder == main.net.my_id()
+		var gone: bool = not rh.is_empty() and not f in rh
+		var locked: bool = main.net.is_locked(f)
 		var card := PanelContainer.new()
-		var sb := UITheme.box(UITheme.CARD if mine else Color(UITheme.SUNKEN, 0.6), 6, Vector4(10, 6, 8, 6), UITheme.GOLD if mine else UITheme.BORDER, 1)
-		sb.border_width_left = 5
-		sb.border_color = Look.col(f) if not mine else UITheme.GOLD
-		card.add_theme_stylebox_override("panel", sb)
+		card.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD if mine else Color(UITheme.SUNKEN, 0.6), 6, Vector4(10, 6, 8, 6), UITheme.GOLD if mine else UITheme.BORDER, 1))
 		box.add_child(card)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", UITheme.SP_1)
-		card.add_child(v)
 		var r := HBoxContainer.new()
-		v.add_child(r)
+		r.add_theme_constant_override("separation", UITheme.SP_2)
+		card.add_child(r)
+		var sh := TextureRect.new()
+		sh.texture = Icons.tex("shield", 22, Look.col(f))
+		sh.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		sh.tooltip_text = "Couleur de la maison dans cette partie"
+		r.add_child(sh)
 		var nm := Widgets.nowrap(Widgets.label(GameData.FACTIONS[f].n, "BodyLabel", UITheme.fac_text(Look.col(f))))
 		nm.custom_minimum_size = Vector2(96, 0)
 		r.add_child(nm)
@@ -381,78 +384,73 @@ func _fill_seats() -> void:
 		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		who.clip_text = true
 		r.add_child(who)
-		var gone: bool = not rh.is_empty() and not f in rh
 		if holder != 0:
 			var p: Dictionary = main.net.lobby[holder]
 			who.text = main.net.name_of(holder) + (" ★" if holder == 1 else "") + (" (vous)" if mine else "") + (" · MJ" if p.get("mj", false) else "")
 			who.tooltip_text = "★ : l'hôte, qui lance la partie" if holder == 1 else ""
-			var st: String
-			if holder == 1:
-				st = "hôte"
-			elif p.get("ready", false):
-				st = "prêt ✓"
-			else:
-				st = "pas prêt"
 			var heroes_ok: bool = not main.net.resume.is_empty() or p.get("heroes", []).size() == 2
-			var sl := Widgets.nowrap(Widgets.label(st if heroes_ok else "choisit ses héros…", "MutedLabel", Widgets.color_if(st == "prêt ✓", UITheme.SUCCESS)))
-			r.add_child(sl)
-			if mine:
-				r.add_child(Widgets.btn("Rendre", func(): main.setup.house_btns[f].button_pressed = false, "", "Laisser cette maison libre (vous restez dans le salon)", "FlatButton"))
-			elif main.net.role == "host":
-				r.add_child(Widgets.btn("Faire sortir", _confirm_exclude.bind(holder), "", "Faire sortir ce joueur du salon", "FlatButton"))
+			var st := "hôte" if holder == 1 else ("prêt ✓" if p.get("ready", false) else ("pas prêt" if heroes_ok else "choisit…"))
+			if not heroes_ok and holder == 1:
+				st = "choisit…"
+			r.add_child(Widgets.nowrap(Widgets.label(st, "MutedLabel", Widgets.color_if(st == "prêt ✓", UITheme.SUCCESS))))
+			if main.net.role == "host" and not mine:
+				var x := Widgets.btn("✕", _confirm_exclude.bind(holder), "", "Faire sortir ce joueur du salon", "FlatButton")
+				r.add_child(x)
 			continue
-		var locked: bool = main.net.is_locked(f)
-		who.text = "Pas dans la partie sauvegardée" if gone else ("Réservée" if locked else "Libre")
-		who.add_theme_color_override("font_color", UITheme.FAINT if gone or locked else UITheme.SUCCESS)
-		if not gone and not locked:
-			var take := Widgets.btn("Prendre", func(): main.setup.house_btns[f].button_pressed = true, "", "Jouer cette maison", "ChipButton")
-			r.add_child(take)
 		if gone:
+			who.text = "Pas dans la partie sauvegardée"
+			who.add_theme_color_override("font_color", UITheme.FAINT)
 			continue
-		# at launch, if nobody took it
-		var r2 := HBoxContainer.new()
-		v.add_child(r2)
-		var al := Widgets.nowrap(Widgets.label("Sans joueur au lancement :", "MutedLabel"))
-		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r2.add_child(al)
-		var opts := [["ai", "Ordinateur", "L'ordinateur joue cette maison."],
-			["mj", "Jouée par %s" % lead_name, "%s joue cette maison, en plus de la sienne s'il en a une." % ("Le maître du jeu" if main.net.mj_peer() != 0 else "L'hôte")],
+		who.text = "Réservée" if locked else "Libre"
+		who.add_theme_color_override("font_color", UITheme.MUTED if locked else UITheme.SUCCESS)
+		who.tooltip_text = "Libre : un joueur peut la prendre à gauche. Sinon, au lancement, elle est jouée comme indiqué à droite."
+		# who plays it if nobody takes it: one menu for the lead, its text for the others
+		var opts := [["mj", "Jouée par %s" % lead_name, "%s joue cette maison, en plus de la sienne s'il en a une." % ("Le maître du jeu" if main.net.mj_peer() != 0 else "L'hôte")],
 			["idle", "Vide", "Personne ne la joue : elle passe tous ses tours."]]
 		if lead:
 			var ob := OptionButton.new()
-			for i in opts.size():
-				ob.add_item(opts[i][1], i)
-				ob.set_item_tooltip(i, opts[i][2])
-				if main.net.seat(f) == opts[i][0]:
-					ob.select(i)
 			ob.tooltip_text = "Qui joue cette maison si aucun joueur ne la prend"
-			ob.item_selected.connect(func(i): main.net.set_seat(f, opts[i][0]))
-			r2.add_child(ob)
+			if styles_on:
+				for k in [""] + AI.PROFILES.keys():
+					ob.add_item("Ordinateur · " + SetupScreen.ai_style_name(k))
+					ob.set_item_metadata(ob.item_count - 1, ["ai", k])
+					if main.net.seat(f) == "ai" and main.net.ai_style(f) == k:
+						ob.select(ob.item_count - 1)
+			else:
+				ob.add_item("Ordinateur")
+				ob.set_item_metadata(0, ["ai", ""])
+				if main.net.seat(f) == "ai":
+					ob.select(0)
+			for o in opts:
+				ob.add_item(o[1])
+				ob.set_item_tooltip(ob.item_count - 1, o[2])
+				ob.set_item_metadata(ob.item_count - 1, [o[0], ""])
+				if main.net.seat(f) == o[0]:
+					ob.select(ob.item_count - 1)
+			ob.item_selected.connect(func(i):
+				var md: Array = ob.get_item_metadata(i)
+				main.net.set_seat(f, md[0])
+				if md[0] == "ai" and styles_on:
+					main.net.set_ai_style(f, md[1]))
+			r.add_child(ob)
 			var lk := Button.new()
-			lk.text = "Réservée" if locked else "Réserver"
+			lk.icon = Icons.tex("lock", 16)
 			lk.toggle_mode = true
 			lk.theme_type_variation = "ChipButton"
 			lk.set_pressed_no_signal(locked)
-			lk.tooltip_text = "Réservée : aucun joueur ne peut la prendre ; elle va à « %s »." % opts[main.SEATS_IDX[main.net.seat(f)]][1]
+			lk.tooltip_text = "Réserver : aucun joueur ne peut la prendre ; elle est jouée comme choisi à côté."
 			lk.toggled.connect(func(on): main.net.set_lock(f, on))
-			r2.add_child(lk)
-			if main.net.seat(f) == "ai" and styles_on:
-				var r3 := HBoxContainer.new()
-				var sl := Widgets.nowrap(Widgets.label("Style de l'ordinateur :", "MutedLabel"))
-				sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				r3.add_child(sl)
-				r3.add_child(SetupScreen.ai_style_button(main.net.ai_style(f), func(k): main.net.set_ai_style(f, k)))
-				v.add_child(r3)
+			r.add_child(lk)
 		else:
-			for o in opts:
-				if o[0] == main.net.seat(f):
-					var txt: String = o[1]
-					if o[0] == "ai" and styles_on:
-						txt += " · " + SetupScreen.ai_style_name(main.net.ai_style(f))
-					var ol := Widgets.nowrap(Widgets.label(txt, "MutedLabel", UITheme.TEXT))
-					ol.tooltip_text = "%s · choisi par %s" % [o[2], lead_name]
-					ol.mouse_filter = Control.MOUSE_FILTER_STOP
-					r2.add_child(ol)
+			var txt := "Vide"
+			if main.net.seat(f) == "ai":
+				txt = "Ordinateur" + (" · " + SetupScreen.ai_style_name(main.net.ai_style(f)) if styles_on else "")
+			elif main.net.seat(f) == "mj":
+				txt = opts[0][1]
+			var ol := Widgets.nowrap(Widgets.label(txt, "MutedLabel", UITheme.TEXT))
+			ol.tooltip_text = "Au lancement, si personne ne la prend · choisi par %s" % lead_name
+			ol.mouse_filter = Control.MOUSE_FILTER_STOP
+			r.add_child(ol)
 	# players without a house: game master alone, or still choosing
 	var mj: int = main.net.mj_peer()
 	var loose := []
@@ -466,52 +464,6 @@ func _fill_seats() -> void:
 		foot.append("Sans maison : " + ", ".join(loose))
 	if not foot.is_empty():
 		box.add_child(Widgets.label(" · ".join(foot), "MutedLabel"))
-
-
-## Lobby: a badge per connected player (initial in the colour of their house),
-## their name, their role (host, GM, house) and whether they are ready; you, gold edging.
-func _lobby_roster(box: Node) -> void:
-	var flow := main._flow()
-	flow.add_theme_constant_override("h_separation", UITheme.SP_2)
-	flow.add_theme_constant_override("v_separation", UITheme.SP_1)
-	box.add_child(flow)
-	for id in main.net.lobby:
-		var p: Dictionary = main.net.lobby[id]
-		var house: String = p.get("house", "")
-		var you: bool = id == main.net.my_id()
-		var col: Color = Look.col(house) if house != "" else UITheme.RAISED_HI
-		var chip := PanelContainer.new()
-		var sb := UITheme.box(UITheme.CARD, 16, Vector4(4, 3, 10, 3), UITheme.GOLD if you else UITheme.BORDER, 2 if you else 1)
-		chip.add_theme_stylebox_override("panel", sb)
-		flow.add_child(chip)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", UITheme.SP_2)
-		chip.add_child(h)
-		var nm: String = main.net.name_of(id)
-		var av := Widgets.nowrap(Widgets.label(nm.left(1).to_upper(), "BodyLabel", UITheme.ink_on(col)))
-		av.add_theme_stylebox_override("normal", UITheme.box(col, 13, Vector4(0, 0, 0, 0)))
-		av.custom_minimum_size = Vector2(26, 26)
-		av.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		av.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		h.add_child(av)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		h.add_child(v)
-		var top := Widgets.nowrap(Widgets.label(nm + (" (vous)" if you else ""), "BodyLabel", UITheme.GOLD_HI if you else UITheme.TEXT))
-		top.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
-		v.add_child(top)
-		var role := []
-		if id == 1:
-			role.append("hôte")
-		if p.get("mj", false):
-			role.append("maître du jeu")
-		role.append(GameData.FACTIONS[house].n if house != "" else ("sans maison" if not p.get("mj", false) else ""))
-		role = role.filter(func(x): return x != "")
-		var ready: bool = id == 1 or p.get("ready", false)
-		var sub := Widgets.nowrap(Widgets.label(" · ".join(role) + (" · prêt ✓" if ready and id != 1 else ("" if id == 1 else " · pas prêt")), "MutedLabel", Widgets.color_if(ready and id != 1, UITheme.SUCCESS)))
-		sub.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
-		v.add_child(sub)
-		chip.tooltip_text = "%s%s\n%s" % [nm, " (vous)" if you else "", " · ".join(role)]
 
 
 ## Host: asks before removing a player from the lobby.

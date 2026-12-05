@@ -11,6 +11,8 @@ static var _cache := {}
 ## Strokes on a 24×24 grid, stroke width 2 (colour applied on the fly).
 ## FILL: replaced by the colour, for filled shapes.
 const SHAPES := {
+	"shield": '<path d="M4 3h16v10c0 4-4 7-8 8-4-1-8-4-8-8z" fill="FILL"/>',
+	"lock": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
 	"pin": '<path d="M9 3h6l-1 6 4 4H6l4-4zM12 13v8"/>',
 	"target": '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M1 12h4M19 12h4"/>',
 	"heroes": '<circle cx="12" cy="7.5" r="4"/><path d="M4 21c0-4.4 3.6-7.5 8-7.5s8 3.1 8 7.5"/>',
