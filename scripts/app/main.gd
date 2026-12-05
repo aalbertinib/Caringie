@@ -535,30 +535,25 @@ func _escape() -> void:
 func _open_menu() -> void:
 	var items := []
 	if game == null:
+		# short, as in most strategy games: shortcuts, tutorial and licences are in Paramètres
 		items = [["resume", "Retour", "play", "Fermer ce menu", "PrimaryButton"],
 			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche" + Keybinds.hint("p_rules"), ""],
-			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations, partie" + Keybinds.hint("p_settings"), ""],
-			["keys", "Raccourcis", "keys", "Touches et boutons de la souris de chaque commande, à changer" + Keybinds.hint("p_keys"), ""],
-			["tutorial", "Partie d'apprentissage", "tutorial", "Lance une partie en solo, guidée pas à pas par le tutoriel", ""],
+			["settings", "Paramètres", "settings", "Affichage, sons, aide et tutoriel, raccourcis, licences" + Keybinds.hint("p_settings"), ""],
 			["saves", "Parties sauvegardées", "folder", "Reprendre une partie, ou en supprimer une ou plusieurs", ""],
-			["licences", "Licences", "info", "Licences de la police Alegreya et du moteur Godot", ""],
-			"-",
-			["quit", "Quitter le jeu", "quit", "Fermer le jeu", "DangerButton"]]
-		menu.open("Mise en place", items)
+			"-"]
+		if not title.shown():
+			items.append(["main", "Menu principal", "exit", "Retour à l'écran titre (en ligne : quitter le salon)", ""])
+		items.append(["quit", "Quitter le jeu", "quit", "Fermer le jeu", "DangerButton"])
+		menu.open("Mise en place" if not title.shown() else "Menu", items)
 	else:
+		# sounds and music: their keys and the bottom bar; shortcuts, tutorial, licences: Paramètres
 		items = [["resume", "Reprendre la partie", "play", "Fermer ce menu (Échap)", "PrimaryButton"],
 			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche" + Keybinds.hint("p_rules"), ""],
-			["settings", "Paramètres", "settings", "Affichage, texte, sons, animations, partie" + Keybinds.hint("p_settings"), ""],
-			["keys", "Raccourcis", "keys", "Touches et boutons de la souris de chaque commande, à changer" + Keybinds.hint("p_keys"), ""],
+			["settings", "Paramètres", "settings", "Affichage, sons, aide et tutoriel, raccourcis, licences" + Keybinds.hint("p_settings"), ""],
 			]
-		if not net.is_online():   # the tutorial's windows assume a solo game
-			items.append(["tutorial", "Tutoriel", "tutorial", "Visite guidée de l'interface et des gestes du jeu, sur cette partie", ""])
 		if net.role != "client" and not game.over:
 			items.append(["save", "Sauvegarder maintenant", "save", "La partie s'enregistre aussi d'elle-même à chaque tour", ""])
 		items.append(["saves", "Parties sauvegardées", "folder", "Reprendre une autre partie (celle-ci est enregistrée d'abord), ou en supprimer", ""])
-		items.append(["licences", "Licences", "info", "Licences de la police Alegreya et du moteur Godot", ""])
-		items.append(["mute", "Rétablir les sons" if _silent() else "Couper les sons", "mute" if _silent() else "sound", "Bruitages et voix, pas la musique" + Keybinds.hint("mute"), ""])
-		items.append(["mute_music", "Rétablir la musique" if _music_silent() else "Couper la musique", "music_off" if _music_silent() else "music", "Musique de fond, pas les bruitages" + Keybinds.hint("mute_music"), ""])
 		items += ["-", ["main", "Menu principal", "exit", "Quitter cette partie (en ligne : quitter le salon)", ""],
 			["quit", "Quitter le jeu", "quit", "Fermer le jeu", "DangerButton"]]
 		var sub := "Tour %d / %d · Maison %s" % [game.turn, GameData.MAX_TURN, game.fname(acting_house)]
@@ -583,24 +578,13 @@ func _on_menu(id: String) -> void:
 				settings_win.panel.set_open(true)
 			else:
 				_set_panel("settings", true)
-		"keys":
-			keys_win.open()
 		"licences":
 			if game == null:
 				settings_win.licences_panel.set_open(true)
 			else:
 				_set_panel("licences", true)
-		"tutorial":
-			if game == null:
-				_learning_game()
-			else:
-				_start_tutorial()
 		"saves":
 			save_store.open_window()
-		"mute":
-			_toggle_mute()
-		"mute_music":
-			_toggle_music()
 		"save":
 			var err := save_store.save_game()
 			_snack(err if err != "" else "Partie enregistrée (tour %d)." % game.turn, "error" if err != "" else "ok")
@@ -667,7 +651,7 @@ func _offer_tutorial() -> void:
 	l.custom_minimum_size = Vector2(440, 0)
 	v.add_child(l)
 	var never := CheckBox.new()
-	never.text = "Ne plus demander (le tutoriel reste dans le menu Échap et les Paramètres)"
+	never.text = "Ne plus demander (le tutoriel reste dans Paramètres, section Aide)"
 	v.add_child(never)
 	d.add_child(v)
 	overlay_root.add_child(d)
@@ -794,9 +778,9 @@ func _on_tutorial_end(completed: bool) -> void:
 	if completed:
 		settings.tutorial_done = true
 		_save_settings()
-		_snack("Tutoriel terminé. Il reste dans le menu Échap. Bonne partie.", "ok")
+		_snack("Tutoriel terminé. Il reste dans Paramètres, section Aide. Bonne partie.", "ok")
 	elif game != null:
-		_snack("Tutoriel quitté. Il se relance depuis le menu Échap ou les Paramètres.", "info")
+		_snack("Tutoriel quitté. Il se relance depuis Paramètres, section Aide.", "info")
 
 
 func _rect(c) -> Rect2:
@@ -869,7 +853,7 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé. Un clic sur une ligne montre la province.", "target": func(): return _rect(journal_panel.panel), "panel": "journal"})
 	st.append({"t": "La barre du bas", "b": "Elle ouvre chaque panneau (raccourci au survol). %s masque tout, %s coupe les sons. Règles%s ici." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.hint("p_rules")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
 	st.append({"t": "Finir le tour", "b": "Le bouton dit ce qu'il reste%s ; s'il reste des actions possibles, il les liste d'abord. %s annule une action sans dé." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")], "target": func(): return _rect(end_v)})
-	st.append({"t": "Le menu", "b": "Échap : règles, paramètres, sauvegarde, ce tutoriel, quitter.\n\nÀ vous de jouer.", "target": func(): return _rect(menu_btn)})
+	st.append({"t": "Le menu", "b": "Échap : règles, paramètres (ce tutoriel y reste, section Aide), sauvegarde, quitter.\n\nÀ vous de jouer.", "target": func(): return _rect(menu_btn)})
 	return st
 
 
@@ -1616,7 +1600,9 @@ func _restart() -> void:
 
 
 func _tutorial_from_settings() -> void:
-	if game != null:
+	if game != null and net.is_online():   # the tutorial's windows assume a solo game
+		_snack("Le tutoriel se suit en partie solo.", "warn")
+	elif game != null:
 		_start_tutorial()
 	else:
 		settings_win.panel.set_open(false)
