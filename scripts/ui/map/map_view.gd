@@ -47,6 +47,10 @@ var marks: Control      # tokens drawn over the names
 var idx_img: Image
 var pal_img: Image
 var pal_tex: ImageTexture
+var board_mat: ShaderMaterial   # look of the map image (set_look)
+## Strengths of the map layers, « Carte » settings (Main.settings key -> shader uniform).
+const LOOK := {"map_tint": "tint", "map_glow": "glow", "map_glow_sat": "glow_sat", "map_lines": "lines", "map_dim": "dim"}
+const LOOK_DEFAULT := {"map_tint": 0.45, "map_glow": 1.0, "map_glow_sat": 0.75, "map_lines": 1.0, "map_dim": 1.0}
 var by_idx := {}        # index of the map index -> province id
 var small_labels: Array = []  # « 2 R »: hidden when the map is small
 var name_labels := {}         # province -> [name Label, « 2 R » Label or null]
@@ -91,11 +95,8 @@ func _ready() -> void:
 	idx_img = idx_tex.get_image()
 	pal_img = Image.create(64, 4, false, Image.FORMAT_RGBA8)
 	pal_tex = ImageTexture.create_from_image(pal_img)
-	var mat := ShaderMaterial.new()
-	mat.shader = load("res://assets/map/carte.gdshader")
-	mat.set_shader_parameter("idx_tex", idx_tex)
-	mat.set_shader_parameter("pal_tex", pal_tex)
-	board_rect.material = mat
+	board_mat = look_material(idx_tex, pal_tex)
+	board_rect.material = board_mat
 	board.add_child(board_rect)
 	marks = Control.new()
 	marks.size = MapData.SIZE
@@ -106,6 +107,23 @@ func _ready() -> void:
 	_add_overlay()
 	resized.connect(_layout)
 	_layout()
+
+
+## Material of the map image: house colours, edges and out of play (assets/map/carte.gdshader).
+## Also used by the preview of the « Carte » settings.
+static func look_material(idx_tex: Texture2D, pal: Texture2D) -> ShaderMaterial:
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://assets/map/carte.gdshader")
+	mat.set_shader_parameter("idx_tex", idx_tex)
+	mat.set_shader_parameter("pal_tex", pal)
+	return mat
+
+
+## Applies the layer strengths of the settings s (keys of LOOK) to the material mat.
+static func set_look(mat: ShaderMaterial, s: Dictionary) -> void:
+	for k in LOOK:
+		if s.has(k):
+			mat.set_shader_parameter(LOOK[k], float(s[k]))
 
 
 ## One Label per province, in place of the name erased from the image.

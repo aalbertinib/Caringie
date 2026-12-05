@@ -9,6 +9,9 @@ var main: Main
 var panel: HudPanel            # « Paramètres » (setup and game)
 var licences_panel: HudPanel   # « Licences » (setup and game)
 var scale_note: Label          # Settings: interface size actually applied
+var look_mats: Array = []      # previews of the « Carte » settings (card, full map)
+var look_sliders := {}         # « Carte » setting -> its slider in the card
+var full_preview: CanvasLayer  # full map preview, open from the « Carte » card
 
 
 func _init(m: Main) -> void:
@@ -48,8 +51,8 @@ Partie en ligne : seul l'hôte règle ce paramètre."
 	row.add_child(ob)
 
 
-## Slider 0–1 for a volume: heard live while dragging, saved when released.
-func _slider(parent: Node, k: String, title: String, tip: String) -> void:
+## Slider 0–1: applied live while dragging (live, else the volume is heard), saved when released.
+func _slider(parent: Node, k: String, title: String, tip: String, live := Callable()) -> HSlider:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", UITheme.SP_3)
 	parent.add_child(row)
@@ -65,15 +68,24 @@ func _slider(parent: Node, k: String, title: String, tip: String) -> void:
 	sl.step = 0.05
 	sl.value = float(main.settings[k])
 	sl.tooltip_text = tip
+	# Current value as a percentage after the slider
+	var cur := Widgets.label("%d %%" % roundi(sl.value * 100))
+	cur.custom_minimum_size.x = 56
+	cur.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	sl.value_changed.connect(func(v): cur.text = "%d %%" % roundi(v * 100))
 	var drag := [false]
 	sl.drag_started.connect(func(): drag[0] = true)
 	sl.drag_ended.connect(func(_changed): drag[0] = false; main._set_cfg(k, sl.value))
 	sl.value_changed.connect(func(v):
+		if live.is_valid():
+			live.call(v)   # the preview follows clicks and keys too
 		if not drag[0]:
 			main._set_cfg(k, v)
-		elif main.sfx:
+		elif not live.is_valid() and main.sfx:
 			main.sfx.set(k, v))
-	row.add_child(sl)
+	for x in [sl, cur]:
+		row.add_child(x)
+	return sl
 
 
 func _check(parent: Node, k: String, title: String, tip: String) -> void:
@@ -109,6 +121,12 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_option(v, "opacity", "Opacité des panneaux", "Plus bas, la carte se devine sous les panneaux")
 	_check(v, "emblems", "Repères de forme des maisons sur la carte", "Une forme par maison (rond, carré, triangle…) près de ses pions : les maisons se distinguent sans la couleur")
 	_option(v, "portrait", "Portraits des héros", "Petits portraits : plus de héros tiennent dans le panneau Héros")
+	v = card(root, "Carte", "map")
+	_map_preview(v)
+	look_sliders = _look_sliders(v)
+	var fb := Widgets.btn("Voir la carte entière", _open_full_preview, "", "Toute la carte en grand, avec les mêmes réglages à côté")
+	fb.icon = Icons.tex("map", 18)
+	v.add_child(fb)
 	v = card(root, "Sons et animations", "sound")
 	_slider(v, "sound_volume", "Volume des sons", "Bruitages de l'interface et de la carte, et voix entre les tours. %s ou le haut-parleur de la barre du bas les coupe d'un coup." % Keybinds.first_label("mute"))
 	_slider(v, "music_volume", "Volume de la musique", "Musique de fond, réglée à part des bruitages. %s ou la note de la barre du bas la coupe d'un coup." % Keybinds.first_label("mute_music"))
@@ -139,6 +157,120 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	v.add_child(kb)
 	panel = p
 	return p
+
+
+## The five « Carte » sliders and « Valeurs d'origine » in parent; returns setting -> slider.
+func _look_sliders(parent: Node) -> Dictionary:
+	var live := func(k: String): return func(x: float):
+		main.settings[k] = x
+		_apply_look()
+	var sl := {}
+	sl["map_tint"] = _slider(parent, "map_tint", "Couleur des maisons", "Teinte de chaque province aux couleurs de sa maison, par-dessus le relief", live.call("map_tint"))
+	sl["map_glow"] = _slider(parent, "map_glow", "Lueur des frontières", "Bande claire et halo le long du bord d'une maison, face à une autre maison comme face à la mer", live.call("map_glow"))
+	sl["map_glow_sat"] = _slider(parent, "map_glow_sat", "Couleur de la lueur", "À gauche : lueur sourde, presque grise. À droite : couleur vive de la maison", live.call("map_glow_sat"))
+	sl["map_lines"] = _slider(parent, "map_lines", "Limites des provinces", "Fine ligne claire entre deux provinces d'une même maison", live.call("map_lines"))
+	sl["map_dim"] = _slider(parent, "map_dim", "Assombrir hors du jeu", "Mer et terres hors des provinces plus sombres et plus grises", live.call("map_dim"))
+	parent.add_child(Widgets.btn("Valeurs d'origine", func():
+		for k in sl:
+			sl[k].value = MapView.LOOK_DEFAULT[k], "", "Remet les cinq réglages de la carte à leur valeur de départ", "FlatButton"))   # value_changed saves it
+	return sl
+
+
+## Owner colours for a preview: the game's (current owners) or those of the start.
+func _look_pal() -> Texture2D:
+	if main.map and main.map.pal_tex:
+		return main.map.pal_tex
+	var img := Image.create(64, 4, false, Image.FORMAT_RGBA8)
+	for n in MapData.PROV:
+		img.set_pixel(MapData.PROV[n].idx, 1, Look.col(MapData.PROV[n].fac))
+	return ImageTexture.create_from_image(img)
+
+
+## The map image (all of it, or region of it) drawn with the « Carte » settings.
+func _look_rect(region := Rect2()) -> TextureRect:
+	var tex: Texture2D = load("res://assets/map/carte.png")
+	if region.has_area():
+		var at := AtlasTexture.new()
+		at.atlas = tex
+		at.region = region
+		tex = at
+	var tr := TextureRect.new()
+	tr.texture = tex
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var mat := MapView.look_material(load("res://assets/map/provinces.png"), _look_pal())
+	tr.material = mat
+	look_mats.append(mat)
+	MapView.set_look(mat, main.settings)
+	return tr
+
+
+## Piece of the map (Calande, Rambures, Montguy) drawn with the settings of the « Carte » card.
+## In a game it shows the current owners; before, the houses of the start.
+func _map_preview(parent: Node) -> void:
+	var tr := _look_rect(Rect2(500, 360, 520, 300))
+	tr.custom_minimum_size = Vector2(0, 220)
+	parent.add_child(tr)
+
+
+## The « Carte » settings on the previews and the map (live, not saved yet).
+func _apply_look() -> void:
+	for mat in look_mats:
+		MapView.set_look(mat, main.settings)
+	if main.map and main.map.board_mat:
+		MapView.set_look(main.map.board_mat, main.settings)
+
+
+## Full map preview over everything, the « Carte » sliders beside it. Échap or « Fermer » closes it.
+func _open_full_preview() -> void:
+	if full_preview:
+		return
+	full_preview = CanvasLayer.new()
+	full_preview.layer = 50
+	main.add_child(full_preview)
+	var bg := ColorRect.new()
+	bg.color = Color(0.05, 0.04, 0.03, 0.96)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	full_preview.add_child(bg)
+	var row := HBoxContainer.new()
+	row.set_anchors_preset(Control.PRESET_FULL_RECT)
+	row.add_theme_constant_override("separation", UITheme.SP_4)
+	bg.add_child(row)
+	var tr := _look_rect()
+	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(tr)
+	var side := PanelContainer.new()
+	side.custom_minimum_size = Vector2(380, 0)
+	side.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(18, 16, 18, 16), UITheme.BORDER, 1))
+	row.add_child(side)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", UITheme.SP_3)
+	side.add_child(v)
+	var t := Widgets.label("Carte", "HeadingLabel", UITheme.GOLD_HI)
+	t.add_theme_font_size_override("font_size", UITheme.FS_H2)
+	v.add_child(t)
+	var sl := _look_sliders(v)
+	var close := Widgets.btn("Fermer", _close_full_preview, "", "Revenir aux paramètres (Échap)")
+	var sc := Shortcut.new()
+	var ev := InputEventAction.new()
+	ev.action = "ui_cancel"
+	sc.events = [ev]
+	close.shortcut = sc
+	v.add_child(close)
+	full_preview.set_meta("mat", tr.material)
+	full_preview.set_meta("sliders", sl)
+
+
+func _close_full_preview() -> void:
+	if not full_preview:
+		return
+	look_mats.erase(full_preview.get_meta("mat"))
+	full_preview.queue_free()
+	full_preview = null
+	for k in look_sliders:   # the card shows what was chosen in the full preview
+		look_sliders[k].set_value_no_signal(float(main.settings[k]))
 
 
 ## A section of the Settings: gold-edged card, larger title with icon, settings inside.
