@@ -101,3 +101,31 @@ static func wrap_tip(s: String, n := 60) -> String:
 				line = w if line == "" else line + " " + w
 		out.append(line)
 	return "\n".join(out)
+
+
+## Outcome bar of a roll: one coloured segment per result, as wide as its odds;
+## parts: [[weight, colour, name]…] (weight 0: no segment). set_outcomes() refills it.
+static func outcome_bar(parts: Array) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 1)
+	h.custom_minimum_size = Vector2(0, 10)
+	set_outcomes(h, parts)
+	return h
+
+
+static func set_outcomes(h: HBoxContainer, parts: Array) -> void:
+	for c in h.get_children():
+		c.queue_free()
+	var total := 0.0
+	for p in parts:
+		total += float(p[0])
+	for p in parts:
+		if float(p[0]) <= 0.0:
+			continue
+		var r := ColorRect.new()
+		r.color = p[1]
+		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.size_flags_stretch_ratio = float(p[0])
+		r.tooltip_text = "%s : %d %%" % [p[2], roundi(float(p[0]) * 100.0 / total)]
+		r.mouse_filter = Control.MOUSE_FILTER_STOP
+		h.add_child(r)

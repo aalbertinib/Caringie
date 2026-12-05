@@ -271,6 +271,7 @@ func _fill_province() -> void:
 			ol.mouse_filter = Control.MOUSE_FILTER_STOP
 			ol.mouse_default_cursor_shape = Control.CURSOR_HELP
 			box.add_child(ol)
+			box.add_child(Widgets.outcome_bar(battle_parts(od)))
 	if p.capital and p.owner == main.acting_house:
 		Widgets.section(foot, "Recruter · arrive au prochain tour")
 		var rr := []
@@ -414,6 +415,11 @@ func _duel_detail(hid: int, tid: int) -> String:
 		"• Perdre (il mène de 4 ou plus) : %s, dont de 7 ou plus %s" % [pc.call(od.lose1 + od.lose2), pc.call(od.lose2)]])
 
 
+## Segments of the outcome bar of a battle (game.battle_odds).
+func battle_parts(od: Dictionary) -> Array:
+	return [[od.win, UITheme.SUCCESS, "Victoire"], [od.draw, UITheme.GOLD, "Statu quo"], [od.lose, UITheme.DANGER, "Repli ou défaite"]]
+
+
 func _duel_text(hid: int, tid: int) -> String:
 	var o: Dictionary = main.game.duel_odds(hid, tid)
 	var pc := func(x: int) -> int: return roundi(x * 100.0 / 36.0)
@@ -532,5 +538,7 @@ func _fill_hero(h: Dictionary) -> void:
 			dl.mouse_filter = Control.MOUSE_FILTER_STOP
 			dl.mouse_default_cursor_shape = Control.CURSOR_HELP
 			box.add_child(dl)
+			var dod: Dictionary = main.game.duel_odds(hid, o.id)
+			box.add_child(Widgets.outcome_bar([[dod.win1 + dod.win2, UITheme.SUCCESS, "Gagner"], [dod.both, UITheme.GOLD, "Les deux −1 PV"], [dod.lose1 + dod.lose2, UITheme.DANGER, "Perdre"]]))
 	box.add_child(Widgets.label("1 activation de héros par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine.", "MutedLabel"))
 	box.add_child(main._wrap_btn(Widgets.btn("Voir la province (%s)" % main.game.provinces[h.prov].name, main._select_prov.bind(h.prov, true), "", "", "FlatButton")))
