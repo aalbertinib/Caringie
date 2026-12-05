@@ -51,7 +51,7 @@ func fill() -> void:
 		pc.add_theme_stylebox_override("panel", UITheme.box(UITheme.RAISED if act or shown else Color(UITheme.SURFACE, 0.94), 6, Vector4(6, 4, 8, 4), UITheme.GOLD if act or shown else UITheme.BORDER, 1))
 		pc.mouse_filter = Control.MOUSE_FILTER_STOP
 		pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		pc.tooltip_text = "%s · Comb %d · PV %d/%d · à %s%s
+		pc.tooltip_text = "%s · Combativité %d · Points de vie %d/%d · à %s%s
 Clic : sa fiche et ses actions." % [h.name, g.comb(h), h.pv, mx, g.provinces[h.prov].name, "
 ACTIVÉ : %d action(s)" % g.hap if act else ""]
 		var hid: int = h.id
@@ -85,8 +85,8 @@ ACTIVÉ : %d action(s)" % g.hap if act else ""]
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(nm)
-		var cb := Widgets.nowrap(Widgets.label("Comb %d" % g.comb(h), "MutedLabel"))
-		cb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var cb := main._stat_chip("comb", str(g.comb(h)), UITheme.MUTED)
+		cb.mouse_filter = Control.MOUSE_FILTER_IGNORE   # the card's tooltip names it
 		top.add_child(cb)
 		# hit points: a segmented bar, then the figure
 		var pr := HBoxContainer.new()
@@ -100,7 +100,7 @@ ACTIVÉ : %d action(s)" % g.hap if act else ""]
 			seg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pr.add_child(seg)
-		var pv := Widgets.nowrap(Widgets.label(" PV %d/%d" % [h.pv, mx], "MutedLabel"))
+		var pv := Widgets.nowrap(Widgets.label(" %d/%d" % [h.pv, mx], "MutedLabel"))   # the bar says what it is (card tooltip)
 		pv.add_theme_font_size_override("font_size", 12)
 		pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pr.add_child(pv)

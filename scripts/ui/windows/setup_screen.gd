@@ -207,7 +207,12 @@ func build() -> void:
 		tv.add_theme_constant_override("separation", 2)
 		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		cb.add_child(tv)
-		for spec in [[ht.n, "HeadingLabel"], ["Combativité %d" % ht.c, "MutedLabel"], [ht.tal, "BodyLabel"]]:
+		for spec in [[ht.n, "HeadingLabel"], ["", ""], [ht.tal, "BodyLabel"]]:
+			if spec[0] == "":   # its icon with the word: the icon used in the game
+				var st: Control = main._stat_chip("comb", "Combativité %d" % ht.c, UITheme.MUTED)
+				st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				tv.add_child(st)
+				continue
 			var l := Widgets.label(spec[0], spec[1])
 			l.custom_minimum_size = Vector2(140, 0)
 			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
