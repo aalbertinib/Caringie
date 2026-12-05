@@ -157,6 +157,14 @@ func shot() -> void:
 	main._show_hero(hid)
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_hero.png")
+	# renaming: refused when empty, too long or not yours; accepted otherwise
+	var other: Dictionary = main.game.heroes.filter(func(x): return main.game.ctrl(x.fac) != main.acting_house)[0]
+	assert(main.game.rename_hero_reason(main.acting_house, hid, "  ") != "")
+	assert(main.game.rename_hero_reason(main.acting_house, hid, "x".repeat(Game.HERO_NAME_MAX + 1)) != "")
+	assert(main.game.rename_hero_reason(main.acting_house, other.id, "Intrus") != "")
+	var old_name: String = main.game.hero(hid).name
+	print("renommer : %s → %s" % [main._act("rename_hero", [hid, " Aldric le Brave "]), main.game.hero(hid).name])
+	main.game.hero(hid).name = old_name
 	# objectives on the map: a province quest open where the hero is, the Ether next to it
 	var qp: int = main.game.hero(hid).prov
 	if main.game.provinces[qp].capital:
@@ -323,12 +331,15 @@ func shot() -> void:
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_snack.png")
 	main.game.popup("Bataille à Exemple", "Notification d'essai : un clic centre la carte.", "battle", main.sel_prov)
 	main._show_popups()
+	await _frames(3)
+	print("toasts : %s, à droite jusqu'à x=%d, panneau Sélection à x=%d" % [main.toasts.get_global_rect(), main.toasts.get_global_rect().end.x, main.sel_card.panel.get_global_rect().position.x])
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toast.png")
 	main.end_ask = true
 	main._on_turn_btn()
 	await _frames(3)
-	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toast.png")
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_todo_end.png")
 	# forced end of game: the results screen replaces the window
-	main.end_dlg.hide()
+	main.todo_menu.close()
 	main.game._win(main.acting_house, "Victoire d'essai (--shot).")
 	main._refresh()
 	await _frames(3)
@@ -785,13 +796,14 @@ func tutotest() -> void:
 		main._select_prov(cap, true)
 		await _frames(3)
 		var btn: Button = null
-		for b in main.sel_card.content_box.find_children("*", "Button", true, false):
+		for b in main.sel_card.orders_box.find_children("*", "Button", true, false):
 			if btn == null and b.is_visible_in_tree() and not b.disabled and b.focus_mode == Control.FOCUS_ALL:
 				btn = b
 		if btn != null:
 			var acts0: int = main.game.players[main.acting_house].acts
 			var pend0: int = main.game.players[main.acting_house].pending.size()
 			var hits := [0]
+			var btn_text := btn.text   # the card may be rebuilt (btn freed) once Enter reaches the game
 			btn.pressed.connect(func(): hits[0] += 1)
 			btn.grab_focus()
 			var ev := InputEventKey.new()
@@ -804,9 +816,10 @@ func tutotest() -> void:
 			Input.parse_input_event(ev)
 			await _frames(4)
 			if hits[0] > 0 or main.game.players[main.acting_house].acts != acts0 or main.game.players[main.acting_house].pending.size() != pend0:
-				bad.append("Entrée avec le focus sur « %s » : l'ordre est rejoué au lieu de finir le tour" % btn.text)
+				bad.append("Entrée avec le focus sur « %s » : l'ordre est rejoué au lieu de finir le tour" % btn_text)
 			else:
-				print("tutotest : Entrée avec le focus sur « %s » : bouton non rejoué ; Entrée reçue par le jeu : %s" % [btn.text, main.turn_hint.visible or main.end_dlg.visible or main.game.cur_pid() != main.acting_house])
+				print("tutotest : Entrée avec le focus sur « %s » : bouton non rejoué ; Entrée reçue par le jeu : %s" % [btn_text, main.turn_hint.visible or is_instance_valid(main.todo_menu.menu) or main.game.cur_pid() != main.acting_house])
+			main.todo_menu.close()
 		else:
 			bad.append("essai Entrée : aucun bouton d'ordre prenant le focus dans la Sélection")
 	# end of the turn mid-tutorial, then Finish
@@ -853,9 +866,16 @@ func tutotest() -> void:
 # --- Automatic test (godot --headless -- --autotest) -----------------------
 
 func autotest() -> void:
-	for s in [11, 22, 33, 44, 55]:
+	var seeds := [11, 22, 33, 44, 55]
+	for a in OS.get_cmdline_user_args():   # --autotest-seeds=20: more games, to tune the AI profiles
+		if a.begins_with("--autotest-seeds="):
+			seeds = range(1, int(a.split("=")[1]) + 1).map(func(i): return i * 11)
+	var wins := {}    # profile -> games won
+	var seats := {}   # profile -> houses played
+	for s in seeds:
 		var t = Game.new()
 		t.setup({}, s)
+		AI.assign(t)
 		var guard := 0
 		while not t.over and guard < 200:
 			guard += 1
@@ -868,8 +888,13 @@ func autotest() -> void:
 		var qu: int = t.logs.filter(func(l): return l.m.contains("accomplit")).size()
 		print("seed %d | tour %d | %s | batailles %d, duels %d, conquêtes %d, paliers %d, quêtes %d, compagnies %d" % [s, t.turn, t.win_reason.split("\n")[0], bat, duel, conq, inf, qu, t.units.size()])
 		for pid in t.order:
-			print("   %s: %d Prestige, %d R, %d capitales, %d compagnies" % [t.fname(pid), t.players[pid].pr, t.players[pid].r, t.owned_capitals(pid).size(), t.own_units(pid).size()])
+			var pk: String = t.players[pid].ai
+			seats[pk] = seats.get(pk, 0) + 1
+			if t.winner == pid:
+				wins[pk] = wins.get(pk, 0) + 1
+			print("   %s (%s): %d Prestige, %d R, %d capitales, %d compagnies" % [t.fname(pid), AI.PROFILES[pk].n, t.players[pid].pr, t.players[pid].r, t.owned_capitals(pid).size(), t.own_units(pid).size()])
 			print("      relevés %d · compteurs %s" % [t.hist.pr[pid].size(), t.tally.get(pid, {})])
+	print("profils (victoires / maisons jouées) : %s" % ", ".join(AI.PROFILES.keys().map(func(k): return "%s %d/%d" % [AI.PROFILES[k].n, wins.get(k, 0), seats.get(k, 0)])))
 	main.get_tree().quit()
 
 

@@ -311,7 +311,11 @@ func burst(p: int, col: Color, strong := false) -> void:
 
 ## A figurine glides from province a to province b (move seen on the map).
 func travel(a: int, b: int, tex: Texture2D, col: Color, hero := false) -> void:
-	if not anim or game == null or a < 0 or b < 0 or a == b:
+	if game == null or a < 0 or b < 0 or a == b:
+		return
+	if not hero:   # the companies now face the way they marched
+		facing[b] = -1.0 if game.provinces[b].pos.x < game.provinces[a].pos.x else 1.0
+	if not anim:
 		return
 	var rows := _rows(b)
 	var off := Vector2(0, rows[1] if hero else rows[0])
@@ -644,6 +648,17 @@ func _rows(p: int) -> Array:
 	return [-4.0, -4.0]
 
 
+## Province -> 1 (face right, as drawn) or -1: the last march into it (travel). Display only.
+var facing := {}
+
+
+## Token drawn mirrored when dir < 0.
+func _draw_token(tex: Texture2D, c: Vector2, dir: float, mod := Color.WHITE) -> void:
+	marks.draw_set_transform(c, 0.0, Vector2(dir, 1.0))
+	marks.draw_texture_rect(tex, Rect2(-Vector2(SPRITE, SPRITE) / 2.0, Vector2(SPRITE, SPRITE)), false, mod)
+	marks.draw_set_transform(Vector2.ZERO)
+
+
 func _draw_units(p: Dictionary, font: Font) -> void:
 	var groups := {}
 	for u in game.units_in(p.id):
@@ -663,11 +678,16 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 	var i := 0
 	var k := maxf(1.0, BOX_MIN_PX / (17.0 * _scale()))   # zoomed-out map: the box keeps a readable size
 	var row_y: float = _rows(p.id)[0]
+	var sides := {}
+	for f in groups:
+		sides[game.ctrl(f)] = true
 	for f in groups:
 		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * (SPRITE - 6), row_y)
 		var tex := Look.unit_tex(f, groups[f].best)
+		# facing the enemy here (left half looks right, right half left), else the last march
+		var dir: float = (1.0 if i < (groups.size() - 1) / 2.0 else -1.0) if sides.size() > 1 else facing.get(p.id, 1.0)
 		if tex:
-			marks.draw_texture_rect(tex, Rect2(c - Vector2(SPRITE, SPRITE) / 2.0, Vector2(SPRITE, SPRITE)), false)
+			_draw_token(tex, c, dir)
 		var label := "%d" % groups[f].n
 		if groups[f].dis > 0:
 			label += "*"
@@ -687,7 +707,7 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * (SPRITE - 6), row_y)
 		var tex := Look.unit_tex(viewer, coming[0].type)
 		if tex:
-			marks.draw_texture_rect(tex, Rect2(c - Vector2(SPRITE, SPRITE) / 2.0, Vector2(SPRITE, SPRITE)), false, Color(1, 1, 1, 0.38))
+			_draw_token(tex, c, 1.0, Color(1, 1, 1, 0.38))
 		var box := Rect2(c + Vector2(8, 10), Vector2(22, 17) * k)
 		marks.draw_rect(box, Color(BG, 0.75))
 		marks.draw_rect(box, Color(Look.col(viewer), 0.6), false, 1.5 * k)

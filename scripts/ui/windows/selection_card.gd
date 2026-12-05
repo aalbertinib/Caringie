@@ -148,7 +148,7 @@ func _fill_province() -> void:
 	head.add_child(main._rich(main._owner_who(p.owner)))
 	for q in main.game.quests:
 		if q.kind == "prov" and not q.closed and q.prov == main.sel_prov:
-			head.add_child(Widgets.label("Quête ici : il faut un %s et 2 actions de héros." % GameData.HERO_TYPES[q.req].n, "BodyLabel", UITheme.GOLD_HI))
+			head.add_child(Widgets.label("%sQuête ici : il faut %s et 2 actions de héros." % [main.game.quest_head(q), main.game.quest_who(q.req)], "BodyLabel", UITheme.GOLD_HI))
 	if main.game.ether_prov == main.sel_prov and main.game.ether_open(main.acting_house):
 		head.add_child(main._rich("[color=%s]Émanation d'Éther : un héros sur place peut, pour 1 action, gagner[/color] %s [color=%s]ou[/color] %s." % [main._hex(UITheme.ETHER), Icons.res("R", "3 R"), main._hex(UITheme.ETHER), Icons.res("palier", "+2 paliers")]))
 
@@ -459,6 +459,25 @@ func _fill_hero(h: Dictionary) -> void:
 	var nm := Widgets.label(h.name, "TitleLabel", UITheme.GOLD_HI if act else UITheme.TEXT)   # wraps: narrow column
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nm)
+	if main._my_turn():   # optional: a name of your own (free, logged)
+		var ed := LineEdit.new()
+		ed.text = h.name
+		ed.max_length = Game.HERO_NAME_MAX
+		ed.select_all_on_focus = true
+		ed.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ed.visible = false
+		top.add_child(ed)
+		var rn := Widgets.btn("Renommer", func(): nm.visible = false; ed.visible = true; ed.grab_focus(), "", "Donne un autre nom à ce héros (gratuit)", "FlatButton")
+		rn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		top.add_child(rn)
+		ed.text_submitted.connect(func(t):
+			if t.strip_edges() != h.name:
+				main._act("rename_hero", [hid, t])
+			main._refresh())
+		ed.focus_exited.connect(func():
+			if is_instance_valid(nm) and is_instance_valid(ed):
+				nm.visible = true
+				ed.visible = false)
 	if act:
 		card.add_child(Widgets.label("ACTIVÉ · %d action(s)" % main.game.hap, "SectionLabel", UITheme.GOLD_HI))
 	card.add_child(main._rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main._bbh("Comb %d" % main.game.comb(h), "comb"), main._bbh("PV %d/%d" % [h.pv, main.game.max_pv(h)], "pv"), main._bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.game.provinces[h.prov].name]))

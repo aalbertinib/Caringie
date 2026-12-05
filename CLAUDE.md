@@ -33,7 +33,7 @@ Most work needs no stage: do not invent one.
 
 | Path | What it holds |
 |---|---|
-| `scripts/data/` | `data.gd` (`GameData`: houses, units, regions from the game aid); GENERATED `map_data.gd`, `rules_data.gd` (`tools/extract_*.py`) |
+| `scripts/data/` | `data.gd` (`GameData`: houses, units, regions from the game aid); GENERATED `map_data.gd`, `rules_data.gd` (`tools/extract_*.py`); `flavour.gd` (mood lines under popups) |
 | `scripts/core/` | `game.gd` (`Game`, rules engine, `RefCounted`, `to_state`/`load_state`), `ai.gd` (`AI`) |
 | `scripts/app/main.gd` | composition root: game state `game`, turn sequencing, online orders and host sync, overlay and dock, map input; holds the components below |
 | `scripts/app/` | `save_store.gd` (saves), `keybinds.gd` (InputMap), `updater.gd`, `licenses.gd`, `trailer.gd` |
@@ -53,7 +53,7 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 |---|---|
 | Load headless; script errors print | `godot --headless --path . --quit` |
 | Play | `godot --path .` |
-| Smoke test: 5 seeded AI-only games, prints stats (CI runs it) | `godot --headless --path . -- --autotest` |
+| Smoke test: 5 seeded AI-only games, prints stats and wins per AI profile (CI runs it; `--autotest-seeds=20` for more) | `godot --headless --path . -- --autotest` |
 | Tutorial stress test; prints failures, exit 1 if any | `godot --headless --path . -- --tutotest` |
 | Screenshots / layout overflow at ×1 and ×1.5 / palette catalogue (user data dir) | `godot --path . -- --shot` / `--shot-sizes`, `--shot-panels` / `--shot-catalog` |
 | Online, relay, resume and self-update tests | in `.claude/rules/net/online.md` |
