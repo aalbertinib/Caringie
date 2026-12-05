@@ -256,7 +256,7 @@ func fill() -> void:
 		prs += " · %s %d (−%d)" % [main.game.fname(lead), main.game.players[lead].pr, main.game.players[lead].pr - P.pr]
 	elif tied == 0 and second >= 0:
 		prs += " · +%d" % (P.pr - second)
-	stat_vals.pr[1].text = ("%de" % rank if rank > 1 else "1er") + (" ex æquo" if tied > 0 else "")
+	stat_vals.pr[1].text = "· " + ("%de" % rank if rank > 1 else "1er") + (" ex æquo" if tied > 0 else "")   # « 2 · 5e »: Prestige, then rank
 	_set_tip(stat_vals.pr, prs + "
 
 " + prestige_detail(P))
@@ -283,7 +283,7 @@ En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if 
 	# turn: turns left, next event (5, 10, 15) and next quest (every 3 turns)
 	var nxt := next_events()
 	var rest: int = GameData.MAX_TURN - main.game.turn
-	left_lbl.text = "%d après celui-ci" % rest if rest > 0 else "dernier tour"
+	left_lbl.text = ("encore %d tour%s" % [rest, "s" if rest > 1 else ""]) if rest > 0 else "dernier tour"
 	left_lbl.tooltip_text = nxt[1]
 	left_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
 	event_lbl.text = nxt[0]
@@ -291,7 +291,7 @@ En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if 
 	var q_t: int = main.game.turn + 1
 	while q_t % 3 != 0:
 		q_t += 1
-	quest_lbl.text = "Quête T%d" % q_t if q_t <= GameData.MAX_TURN else ""
+	quest_lbl.text = "Quête au tour %d" % q_t if q_t <= GameData.MAX_TURN else ""
 	quest_lbl.tooltip_text = "Prochaine quête annoncée au tour %d (dans %d)." % [q_t, q_t - main.game.turn]
 	shield.texture = Icons.tex("shield", 26, Look.col(main.acting_house))
 	if is_instance_valid(turn_bar):
