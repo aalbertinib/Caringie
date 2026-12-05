@@ -12,6 +12,7 @@ extends RefCounted
 
 const TAB_H := 40.0
 const RAIL_W := 64.0
+const CENTER_MIN_W := 700.0   # widest centre-window content (Partie, 637) plus margins
 ## Rail buttons: [panel key, icon, name] (the same panels as the bottom bar).
 const RAIL_PANELS := [["heroes", "heroes", "Héros"], ["journal", "journal", "Journal"], ["inf", "influence", "Influence"],
 	["info", "game", "Partie"], ["stats", "chart", "Statistiques"], ["rules", "rules", "Règles"]]
@@ -27,6 +28,9 @@ var _tabs: TabBar
 var _rail: PanelContainer
 var _rail_heroes: VBoxContainer
 var _rail_btns := {}
+## Héros / Journal split of the left column, as a fraction of its height (0: Héros at its natural height).
+var split := 0.0
+var _split: Control   # drag handle between the two stacked panels
 
 
 func _init(m: Main) -> void:
@@ -72,6 +76,23 @@ func build(parent: Control) -> void:
 	_tabs.set_tab_icon(2, Icons.tex("journal", 16))
 	_tabs.tab_clicked.connect(func(i): main._set_panel(["ctx", "heroes", "journal"][i], true))
 	_tabs_pc.add_child(_tabs)
+	# handle between Héros and Journal when both are pinned: drag to share the column
+	_split = PanelContainer.new()
+	_split.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	_split.mouse_default_cursor_shape = Control.CURSOR_VSPLIT
+	_split.tooltip_text = "Glisser : partager la colonne entre Héros et Journal ; double clic : hauteur d'origine"
+	var grip := ColorRect.new()
+	grip.color = UITheme.GOLD.darkened(0.3)
+	grip.custom_minimum_size = Vector2(48, 3)
+	grip.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	grip.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	grip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_split.add_child(grip)
+	_split.mouse_entered.connect(func(): grip.color = UITheme.GOLD_HI)
+	_split.mouse_exited.connect(func(): grip.color = UITheme.GOLD.darkened(0.3))
+	_split.gui_input.connect(_on_split)
+	_split.visible = false
+	parent.add_child(_split)
 	# rail: hero portraits, then the panel buttons
 	_rail = PanelContainer.new()
 	_rail.add_theme_stylebox_override("panel", UITheme.box(UITheme.SURFACE, 0, Vector4(8, 10, 8, 10), UITheme.BORDER, 1))
@@ -138,35 +159,47 @@ func apply() -> void:
 		p.left_min = RAIL_W if m == "rail" and on else 0.0
 		if not p.pinned():
 			p.place()
+	# the columns always run the whole height of the screen
 	_columns(m, vp, on, cw, top, vp.y)
 	# small screen: the map view between the columns is narrower than the bottom bar and
-	# the end-of-turn button; the columns then stop above them, which span the whole width
+	# the end-of-turn button side by side; the bottom bar then rises above the button
 	var dw: float = main.dock_pc.get_combined_minimum_size().x if is_instance_valid(main.dock_pc) else 0.0
 	var narrow := vp.x - left - right < dw + main.END_W + UITheme.SP_6
+	var lift := 0.0
 	if narrow:
-		_columns(m, vp, on, cw, top, vp.y - maxf(main.DOCK_H, main.END_RESERVE))
+		lift = maxf(main.END_RESERVE, main.end_v.get_combined_minimum_size().y + 12.0 + UITheme.SP_2) if is_instance_valid(main.end_v) else main.END_RESERVE
 	for spec in RAIL_PANELS:   # rail: its buttons leave the bottom bar
 		if main.dock_btns.has(spec[0]):
 			main.dock_btns[spec[0]].visible = m != "rail"
 	main.map.offset_left = left
 	main.map.offset_right = -right
 	if is_instance_valid(main.center_host):
-		main.center_host.offset_left = left
-		main.center_host.offset_right = -right
-	var er := 0.0 if narrow else right   # width the end-of-turn corner keeps clear of
+		# too narrow between the columns for the windows' content (up to 640): they span the screen
+		var roomy := vp.x - left - right >= CENTER_MIN_W
+		main.center_host.offset_left = left if roomy else 0.0
+		main.center_host.offset_right = -right if roomy else 0.0
+	var er := right   # width the end-of-turn corner keeps clear of
 	if is_instance_valid(main.end_v):
 		main.end_v.offset_right = -12.0 - er
 		main.end_v.offset_left = main.end_v.offset_right
 	if is_instance_valid(main.dock_pc):
-		# centred in the map view; moved left if it would run under the end-of-turn button
+		# centred on the window, so opening a column does not move it; pushed only as far
+		# as needed to keep clear of the columns and the end-of-turn button
 		var w: float = main.dock_pc.get_combined_minimum_size().x
-		var l0 := 0.0 if narrow else left
-		var c := (l0 + vp.x - er) / 2.0
-		var end_l: float = vp.x - er - 12.0 - main.END_W
-		if c + w / 2.0 > end_l - UITheme.SP_2:
-			c = maxf(l0 + w / 2.0 + UITheme.SP_2, end_l - UITheme.SP_2 - w / 2.0)
+		var lo := left + UITheme.SP_2 + w / 2.0
+		var hi := vp.x - er - UITheme.SP_2 - w / 2.0
+		if not narrow:   # when narrow the bar is lifted above the end-of-turn button
+			hi = minf(hi, vp.x - er - 12.0 - main.END_W - UITheme.SP_2 - w / 2.0)
+		var c := clampf(vp.x / 2.0, lo, hi) if lo <= hi else (left + vp.x - er) / 2.0
 		main.dock_pc.offset_left = c - vp.x / 2.0 - w / 2.0
 		main.dock_pc.offset_right = c - vp.x / 2.0 + w / 2.0
+		var dh: float = main.dock_pc.get_combined_minimum_size().y
+		main.dock_pc.offset_bottom = -10.0 - lift   # 10: the preset margin of _build_dock
+		main.dock_pc.offset_top = main.dock_pc.offset_bottom - dh
+		for p in main.center_windows.values():   # the bottom bar, lifted or not, never covers their last lines
+			p.bottom_min = maxf(main.DOCK_H, 10.0 + lift + dh + UITheme.SP_2)
+			if p.visible:
+				p.place()
 	sync_buttons()
 	main._place_toasts()
 	main._sync_view_offset.call_deferred()
@@ -179,6 +212,7 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 	var jp := _panel("journal")
 	left = 0.0
 	right = 0.0
+	_split.visible = false
 	match m:
 		"tabs":
 			var shown := [sp, hp, jp].filter(func(p): return p.visible)
@@ -217,7 +251,13 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 			for p in col:
 				var h := bot - y
 				if p == hp and shown.size() == 2:
-					h = hp.get_combined_minimum_size().y if hp.collapsed else clampf(main.hero_bar.want_h(), 120.0, (bot - top) * 0.5)
+					var want: float = (bot - top) * split if split > 0.0 else minf(main.hero_bar.want_h(), (bot - top) * 0.5)
+					h = hp.get_combined_minimum_size().y if hp.collapsed else clampf(want, 120.0, bot - top - 160.0)
+					if on and not hp.collapsed and not jp.collapsed:
+						_split.visible = true
+						_split.position = Vector2(0, y + h - 5.0)
+						_split.size = Vector2(cw, 10.0)
+						_split.move_to_front.call_deferred()
 				p.set_pin(Rect2(0, y, cw, h))
 				if p.visible:
 					y += h
@@ -226,6 +266,17 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 					p.set_pin(Rect2())
 			if on and not shown.is_empty():
 				left = cw
+
+
+## Dragging the Héros / Journal handle; a double click returns to the natural height.
+func _on_split(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.double_click:
+		split = 0.0
+		apply()
+	elif ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
+		var top: float = main.TOP_H
+		split = clampf((_split.position.y + 5.0 + ev.relative.y - top) / (main.get_viewport_rect().size.y - top), 0.15, 0.85)
+		apply()
 
 
 ## Column width: the chosen one, or more if a panel's content cannot be narrower.

@@ -37,7 +37,8 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 		return
 
 	Widgets.section(box, "Évolution tour par tour")
-	var chips := HFlowContainer.new()
+	var chips := GridContainer.new()   # 5 per row: two balanced rows, never one chip alone
+	chips.columns = 5
 	chips.add_theme_constant_override("h_separation", UITheme.SP_1)
 	chips.add_theme_constant_override("v_separation", UITheme.SP_1)
 	box.add_child(chips)
@@ -46,6 +47,7 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 		b.text = s[1]
 		b.tooltip_text = s[2]
 		b.theme_type_variation = "ChipButton"
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.set_pressed_no_signal(s[0] == stat)
@@ -115,7 +117,7 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 	for pid in game.order:
 		var t: Dictionary = game.tally.get(pid, {})
 		var you: bool = pid == me
-		var nm: Label = Widgets.nowrap(Widgets.label(game.fname(pid) + (" (vous)" if you else ""), "HeadingLabel" if you else "BodyLabel", m._fc(pid)))
+		var nm: Label = Widgets.nowrap(Widgets.label(game.fname(pid) + (" (vous)" if you else ""), "BodyLabel", m._fc(pid)))   # same face as the other rows; your row stands out by its gold values
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.add_child(nm)
 		for c in TALLY_COLS:

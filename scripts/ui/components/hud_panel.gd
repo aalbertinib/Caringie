@@ -121,8 +121,20 @@ func _ready() -> void:
 
 ## Background and border, from the common opacity of the panels.
 func restyle() -> void:
-	var solid := opaque or pinned()   # pinned: beside the map, nothing to see through
-	add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 1.0 if solid else opacity), UITheme.R_CARD, Vector4(14, 8, 14, 14), _accent, 1))
+	if pinned():
+		# a column flush with the screen edge: square, framed in bronze on the map side only
+		var sb := UITheme.box(UITheme.SURFACE, 0, Vector4(14, 8, 14, 14))
+		sb.border_color = UITheme.GOLD.darkened(0.55)
+		sb.border_width_top = 2
+		if pin_rect.position.x < 1.0:
+			sb.border_width_right = 3
+		else:
+			sb.border_width_left = 3
+		sb.shadow_color = Color(0, 0, 0, 0.45)
+		sb.shadow_size = 8
+		add_theme_stylebox_override("panel", sb)
+		return
+	add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 1.0 if opaque else opacity), UITheme.R_CARD, Vector4(14, 8, 14, 14), _accent, 1))
 
 
 ## Restores the original side, margin and size (setting « Réinitialiser la disposition »).
@@ -200,7 +212,7 @@ func place(snap := false) -> void:
 		var h := 0.0 if collapsed else pin_rect.size.y
 		_set_offsets(Vector4(pin_rect.position.x, pin_rect.position.y, pin_rect.end.x, pin_rect.position.y + h), snap)
 		return
-	_clamp()
+	var mg := _clamped()   # the kept _margin returns once the screen allows it
 	var e := _eff()
 	var a := Vector2(_anchor(_side.x), _anchor(_side.y))
 	anchor_left = a.x
@@ -212,29 +224,29 @@ func place(snap := false) -> void:
 	var o := Vector4.ZERO   # left, top, right, bottom
 	match _side.x:
 		-1:
-			o.x = _margin.x
-			o.z = _margin.x + w
+			o.x = mg.x
+			o.z = mg.x + w
 			grow_horizontal = Control.GROW_DIRECTION_END
 		1:
-			o.z = -_margin.x
-			o.x = -_margin.x - w
+			o.z = -mg.x
+			o.x = -mg.x - w
 			grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_:
-			o.x = _margin.x - w / 2.0
-			o.z = _margin.x + w / 2.0
+			o.x = mg.x - w / 2.0
+			o.z = mg.x + w / 2.0
 			grow_horizontal = Control.GROW_DIRECTION_BOTH
 	match _side.y:
 		-1:
-			o.y = _margin.y
-			o.w = _margin.y + h
+			o.y = mg.y
+			o.w = mg.y + h
 			grow_vertical = Control.GROW_DIRECTION_END
 		1:
-			o.w = -_margin.y
-			o.y = -_margin.y - h
+			o.w = -mg.y
+			o.y = -mg.y - h
 			grow_vertical = Control.GROW_DIRECTION_BEGIN
 		_:
-			o.y = _margin.y - h / 2.0
-			o.w = _margin.y + h / 2.0
+			o.y = mg.y - h / 2.0
+			o.w = mg.y + h / 2.0
 			grow_vertical = Control.GROW_DIRECTION_BOTH
 	_set_offsets(o, snap)
 
@@ -314,16 +326,16 @@ func _shown_size() -> Vector2:
 
 ## Keeps the panel on screen, between top_min and bottom_min, even after a change
 ## of window size.
-func _clamp() -> void:
+func _clamped() -> Vector2:
 	if not is_inside_tree():
-		return
+		return _margin
 	var a := _area()
 	var tl := _top_left(_side, _margin)
 	var s := _shown_size()
 	var y_max := maxf(0.0, a.y - bottom_min - s.y)
 	tl.x = clampf(tl.x, left_min, maxf(left_min, a.x - s.x))
 	tl.y = clampf(tl.y, minf(top_min, y_max), y_max)
-	_margin = _margin_for(_side, tl)
+	return _margin_for(_side, tl)
 
 
 ## Top left corner, in the parent, for a given side and margin.
@@ -368,7 +380,7 @@ func _head_input(ev: InputEvent) -> void:
 				_moving = true
 				_moved = false
 				_from = ev.global_position
-				_pos_from = _top_left(_side, _margin)
+				_pos_from = position   # where it is shown, clamped
 		elif _moving:
 			_moving = false
 			if _moved:
@@ -484,7 +496,7 @@ func _gui_input(ev: InputEvent) -> void:
 			_drag = true
 			_edges = e
 			_from = ev.global_position
-			_rect_from = Rect2(_top_left(_side, _margin), _shown_size())
+			_rect_from = Rect2(position, _shown_size())
 			_grip.queue_redraw()
 			accept_event()
 		elif _drag:

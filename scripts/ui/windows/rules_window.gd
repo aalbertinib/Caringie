@@ -28,7 +28,7 @@ func build(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build("rules", "Règles", Vector2i(0, 0), Vector2(0, y), Vector2(940, 660), Vector2(560, 300), UITheme.GOLD)
+	p.build("rules", "Règles", Vector2i(0, 0), Vector2(0, y), Vector2(1120, 780), Vector2(560, 300), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	var h := HBoxContainer.new()

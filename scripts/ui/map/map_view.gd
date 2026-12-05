@@ -38,6 +38,8 @@ const BOX_MIN_PX := 17.0   # minimum on-screen height (canvas) of the company-co
 const ZOOM_MAX := 4.5
 const ZOOM_MIN := 0.8   # a bit farther than « the whole map »: some air around
 const PAN_PAD := 0.45   # margin around the map, as a share of the half-view: an edge province can be centred (even next to the right column)
+## Margin in use per axis (main._sync_view_offset): only what panels and bars cover, so pinned columns leave no empty band.
+var pan_pad := Vector2(PAN_PAD, PAN_PAD)
 const DRAG_PX := 6.0   # beyond this, a press becomes a drag
 const KEY_PAN := 900.0 # screen pixels per second
 const SEL_ZOOM := 1.7  # minimum zoom when choosing a province or a hero
@@ -217,7 +219,7 @@ func _scale() -> float:
 func _clamp_center() -> void:
 	var half := size / (2.0 * _scale())
 	for ax in 2:
-		var pad: float = half[ax] * PAN_PAD
+		var pad: float = half[ax] * pan_pad[ax]
 		if MapData.SIZE[ax] > 2.0 * half[ax]:
 			center[ax] = clampf(center[ax], half[ax] - pad, MapData.SIZE[ax] - half[ax] + pad)
 		else:

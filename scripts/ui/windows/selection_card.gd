@@ -425,6 +425,7 @@ func d10_table(parent: Node, od: Dictionary) -> void:
 		d10_open = not d10_open
 		main._refresh(), "", "Ce que donne chaque face du D10 avec ces compagnies", "FlatButton")
 	fold.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	fold.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # a long label must not widen the pinned column
 	parent.add_child(fold)
 	if not d10_open:
 		return

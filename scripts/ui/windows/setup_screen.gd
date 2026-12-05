@@ -24,7 +24,6 @@ var ai_rows := {}           # house -> its row, hidden for your own house
 var ai_btns := {}           # house -> its style picker; "*": the one for every house
 var ai_shields := {}        # house -> its shield on the AI card
 var hero_cards := {}        # hero profile -> its card (gold edge when chosen)
-var rank_lbls := {}         # hero profile -> its pick order badge (1, 2)
 var set_lbl: Label          # name of the chosen colour set
 var swap_lbl: Label         # which house gives its colour up
 
@@ -57,9 +56,12 @@ func build() -> void:
 	main.add_child(panel)
 	var sc := ScrollContainer.new()   # short window or enlarged interface: the content scrolls
 	panel.add_child(sc)
-	var center := CenterContainer.new()
+	# the frames fill the window (margins only), instead of a fixed block centred in it
+	var center := MarginContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right", "top", "bottom"]:
+		center.add_theme_constant_override("margin_" + side, 48 if side in ["left", "right"] else 32)
 	sc.add_child(center)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", UITheme.SP_3)
@@ -81,17 +83,12 @@ func build() -> void:
 	var gap := Control.new()
 	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(gap)
-	var tab_slot := HBoxContainer.new()   # LobbyCard's tabs come here
-	tab_slot.size_flags_vertical = Control.SIZE_SHRINK_END
-	head.add_child(tab_slot)
-	var gap2 := Control.new()
-	gap2.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(gap2)
 	var tools := HBoxContainer.new()
 	tools.add_theme_constant_override("separation", UITheme.SP_1)
 	tools.size_flags_vertical = Control.SIZE_SHRINK_END
 	head.add_child(tools)
-	for spec in [["tutorial", "Partie d'apprentissage", "Une partie en solo, guidée pas à pas par le tutoriel.", "", main._learning_game],
+	for spec in [["folder", "Parties sauvegardées", "Reprendre une partie, seul ou en ligne, ou en supprimer.", "", main.save_store.open_window],
+			["tutorial", "Partie d'apprentissage", "Une partie en solo, guidée pas à pas par le tutoriel.", "", main._learning_game],
 			["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): main.rules_win.open()],
 			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "@p_settings", func(): main.settings_win.panel.set_open(not main.settings_win.panel.visible)],
 			["keys", "Raccourcis", "Touches et boutons de la souris de chaque commande, à changer.", "@p_keys", func(): main.keys_win.panel.set_open(not main.keys_win.panel.visible)],
@@ -99,16 +96,21 @@ func build() -> void:
 		var ib := main._icon_btn(spec[0], spec[1], spec[2], spec[3])
 		ib.pressed.connect(spec[4])
 		if spec[0] != "menu":   # named, as on the menus: found without hovering
-			ib.text = {"tutorial": "Tutoriel", "rules": "Règles", "settings": "Paramètres", "keys": "Raccourcis"}[spec[0]]
+			ib.text = {"folder": "Sauvegardes", "tutorial": "Tutoriel", "rules": "Règles", "settings": "Paramètres", "keys": "Raccourcis"}[spec[0]]
 			ib.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tools.add_child(ib)
+		if spec[0] == "folder":
+			main.lobby_card.saves_btn = ib
 	var cols := BoxContainer.new()   # side by side; one under the other if the canvas is narrow
 	cols.add_theme_constant_override("separation", UITheme.SP_4)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(cols)
 	columns = cols
 	main._stack_setup()
 	var v := Widgets.card(cols)
 	v.custom_minimum_size = Vector2(960, 0)
+	v.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.get_parent().size_flags_stretch_ratio = 2.0
 	v.add_theme_constant_override("separation", UITheme.SP_3)
 	v.add_child(Widgets.label("20 tours pour mériter le trône : le plus de Prestige au tour 20, ou 7 capitales pour une victoire immédiate.", "MutedLabel"))
 
@@ -184,7 +186,6 @@ func build() -> void:
 	hrow.add_theme_constant_override("separation", UITheme.SP_2)
 	v.add_child(hrow)
 	hero_cards = {}
-	rank_lbls = {}
 	for k in ["dip", "str", "cha"]:
 		var ht: Dictionary = GameData.HERO_TYPES[k]
 		var hc := PanelContainer.new()
@@ -245,10 +246,6 @@ func build() -> void:
 				check())
 			row.add_child(b)
 			gender_btns[k + "_" + gd] = b
-		var rk := Widgets.label("", "Badge")
-		rk.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		row.add_child(rk)
-		rank_lbls[k] = rk
 	var ai_v := VBoxContainer.new()
 	ai_v.add_theme_constant_override("separation", UITheme.SP_2)
 	var ai_head := HBoxContainer.new()
@@ -298,9 +295,8 @@ func build() -> void:
 	v.add_child(ai_v)
 	ai_v.add_child(Widgets.label("« Au hasard » : un style tiré au début de la partie.", "MutedLabel"))
 	main.lobby_card.build(cols)
-	var tabs_row: Control = main.lobby_card.ui.tab_row
-	tabs_row.reparent(tab_slot, false)
-	# start button under the right frame's tabs: the same place solo and in the salon
+	main.lobby_card.fill_saves()
+	# start button under the right frame's pages: the same place solo and in the salon
 	var foot: VBoxContainer = main.lobby_card.ui.foot
 	hint_lbl = Widgets.label("", "MutedLabel")
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -426,13 +422,10 @@ func check() -> void:
 		if pid != pick_house and pick_set != "" and Look.DEFAULT.get(pid, "") == pick_set:
 			swapped = pid
 	swap_lbl.text = ("%s portait cette couleur : elle prend la vôtre." % GameData.FACTIONS[swapped].n) if swapped != "" else "Seules la couleur et la région changent."
-	# hero cards: gold edge and pick order when chosen
-	var order: Array = pick_heroes.keys()
+	# hero cards: gold edge when chosen
 	for k in hero_cards:
 		var on: bool = pick_heroes.has(k)
 		hero_cards[k].add_theme_stylebox_override("panel", UITheme.box(UITheme.RAISED if on else UITheme.CARD, UITheme.R_CARD, Vector4(12, 10, 12, 10), UITheme.GOLD if on else UITheme.BORDER, 2 if on else 1))
-		rank_lbls[k].text = str(order.find(k) + 1) if on else ""
-		rank_lbls[k].visible = on
 	for f in ai_shields:
 		ai_shields[f].texture = Icons.tex("shield", 22, Look.col(f) if f != pick_house else Color(Look.SETS[s]))
 	# house cards: shield and edging in their colour, the chosen one in a flat fill

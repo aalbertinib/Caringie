@@ -104,7 +104,7 @@ func build(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(760, 620), Vector2(600, 260), UITheme.GOLD)
+	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(980, 760), Vector2(600, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	var root := main._fit_scroll(p)
@@ -163,6 +163,10 @@ La punaise d'un panneau l'épingle ou le détache.")
 	kb.icon = Icons.tex("keys", 18)
 	v.add_child(kb)
 	_nav(p, root)
+	# one section shown at a time: a fit to the content would resize the window at each
+	# section and undo the player's resizing; the cards scroll inside the chosen size
+	p.fit = Callable()
+	p.grow_fit = false
 	panel = p
 	return p
 
@@ -177,7 +181,7 @@ func _nav(p: HudPanel, root: VBoxContainer) -> void:
 	p.body.move_child(hb, 0)
 	var nav := VBoxContainer.new()
 	nav.add_theme_constant_override("separation", UITheme.SP_1)
-	nav.custom_minimum_size = Vector2(190, 0)
+	nav.custom_minimum_size = Vector2(170, 0)   # nav + side (380) + gaps fit the 600 minimum
 	hb.add_child(nav)
 	sc.reparent(hb)
 	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -207,6 +211,7 @@ func _nav(p: HudPanel, root: VBoxContainer) -> void:
 	var foot := Widgets.label("Les réglages s'appliquent tout de suite et sont gardés. Même fenêtre avant la partie, dans le salon et en partie.", "MutedLabel")
 	foot.custom_minimum_size = Vector2(400, 0)
 	p.body.add_child(foot)
+	p.body.add_theme_constant_override("separation", UITheme.SP_3)   # a gap between the last setting and the footer
 	p.body.move_child(foot, 1)
 
 

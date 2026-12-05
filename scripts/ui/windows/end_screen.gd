@@ -160,7 +160,7 @@ func house_table(parent_box: Node) -> void:
 		var Q: Dictionary = main.game.players[pid]
 		var you: bool = pid == main.acting_house
 		var first: bool = Q.pr == top_pr
-		var nm := Widgets.nowrap(Widgets.label(("▶ " if you else "") + main.game.fname(pid) + (" (vous)" if you else "") + ("  ★" if first else ""), "HeadingLabel" if you else "BodyLabel", main._fc(pid)))
+		var nm := Widgets.nowrap(Widgets.label(main.game.fname(pid) + (" (vous)" if you else "") + ("  ★" if first else ""), "BodyLabel", main._fc(pid)))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if first:
 			nm.tooltip_text = "En tête au Prestige"

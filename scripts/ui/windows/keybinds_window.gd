@@ -25,7 +25,7 @@ func build(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build("keys", "Raccourcis", Vector2i(0, 0), Vector2(0, y), Vector2(620, 640), Vector2(420, 260), UITheme.GOLD)
+	p.build("keys", "Raccourcis", Vector2i(0, 0), Vector2(0, y), Vector2(780, 720), Vector2(420, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	var root := main._fit_scroll(p)

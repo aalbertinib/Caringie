@@ -170,7 +170,6 @@ func open() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", UITheme.SP_1)
 	card.add_child(v)
-	var P: Dictionary = main.game.players[main.acting_house]
 	var head := HBoxContainer.new()
 	v.add_child(head)
 	var t := Widgets.nowrap(Widgets.label("Actions possibles", "HeadingLabel"))
@@ -180,8 +179,6 @@ func open() -> void:
 	x.custom_minimum_size = Vector2(30, 30)
 	x.pressed.connect(close)
 	head.add_child(x)
-	var left := "Reste %d Action%s · %d activation · %d R" % [P.acts, "s" if P.acts > 1 else "", P.activ, P.r]
-	v.add_child(Widgets.nowrap(Widgets.label(left, "MutedLabel")))
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
@@ -209,9 +206,6 @@ func open() -> void:
 		eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		br.add_child(eb)
 		v.add_child(br)
-	var foot := Widgets.label("Les actions marquées › vous amènent sur place ; les autres se jouent d'un clic.", "MutedLabel")
-	foot.custom_minimum_size = Vector2(WIDTH - 28, 0)
-	v.add_child(foot)
 	var vp := main.get_viewport_rect().size
 	var place := func():
 		var max_h: float = vp.y * 0.6
