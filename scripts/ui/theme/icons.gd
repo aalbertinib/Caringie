@@ -11,6 +11,7 @@ static var _cache := {}
 ## Strokes on a 24×24 grid, stroke width 2 (colour applied on the fly).
 ## FILL: replaced by the colour, for filled shapes.
 const SHAPES := {
+	"helm": '<path d="M3 21V12a9 9 0 0 1 18 0v9h-6.5v-6h3v-3h-11v3h3v6z" fill="FILL" fill-opacity=".45"/><path d="M3 21V12a9 9 0 0 1 18 0v9h-6.5v-6h3v-3h-11v3h3v6z"/><path d="M12 3V1"/>',
 	"heart": '<path d="M19 14c1.5-1.5 3-3.2 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3 .5-4.5 2-1.5-1.5-2.7-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4 3 5.5l7 7z" fill="FILL"/>',
 	"shield": '<path d="M4 3h16v10c0 4-4 7-8 8-4-1-8-4-8-8z" fill="FILL"/>',
 	"lock": '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
