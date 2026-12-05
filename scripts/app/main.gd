@@ -230,7 +230,14 @@ func _ready() -> void:
 	UITheme.use_palette(_peek_palette(targs))
 	get_window().theme = UITheme.build()
 	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	if not settings_io:
+		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
+	if not settings_io and ProjectSettings.get_setting("display/window/size/no_focus", false):
+		# tools/godot_quiet.sh opens it on another monitor; with only one, out of sight
+		# (moving it to another screen from here would take the focus)
+		if DisplayServer.get_screen_count() == 1:
+			w.position = Vector2i(-20000, -20000)
 	var idle_timer := Timer.new()
 	idle_timer.wait_time = 5.0
 	idle_timer.autostart = true

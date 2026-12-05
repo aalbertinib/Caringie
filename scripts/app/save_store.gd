@@ -4,8 +4,8 @@ extends RefCounted
 ## host at each new turn, read for the saves window (SavesMenu) and the setup
 ## frame; resume and delete from that window.
 
-## Saves folder, one file per game.
-const SAVE_DIR := "user://saves/"
+## Saves folder, one file per game; test runs keep theirs apart.
+static var save_dir := "user://saves/"   # test runs: user://test_saves/ (main.gd _ready)
 
 ## The main screen.
 var main: Main
@@ -67,14 +67,14 @@ func resume(d: Dictionary, how: String) -> void:
 		main._resume_solo(d)
 
 
-## Delete saves (SAVE_DIR file names), then refresh the lists.
+## Delete saves (save_dir file names), then refresh the lists.
 func delete_files(files: Array) -> void:
 	var n := 0
 	var fail := 0
 	for file in files:
 		if not (file is String and file.is_valid_filename() and file.ends_with(".save")):
 			continue
-		if DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_DIR + file)) == OK:
+		if DirAccess.remove_absolute(ProjectSettings.globalize_path(save_dir + file)) == OK:
 			n += 1
 			if main.resume_data.get("file", "") == file:
 				main.resume_data = {}
@@ -104,7 +104,7 @@ func autosave() -> void:
 
 ## Save the game; online, each player gets a copy.
 func save_game() -> String:
-	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	DirAccess.make_dir_recursive_absolute(save_dir)
 	var st: Dictionary = main.game.to_state()
 	st.popups = []
 	var d := {"v": 1, "id": main.game_id, "at": Time.get_datetime_string_from_system(false, true), "turn": main.game.turn,
@@ -113,13 +113,13 @@ func save_game() -> String:
 		"names": main.seat_names.duplicate(), "mj": main.mj_name, "online": main.net.role == "host" and main.net.in_game,
 		"version": Version.current(), "sum": summary()}
 	var file := main.game_id + ".save"
-	var f := FileAccess.open_compressed(SAVE_DIR + file, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	var f := FileAccess.open_compressed(save_dir + file, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return "Sauvegarde impossible (%s)." % error_string(FileAccess.get_open_error())
 	f.store_var(d)
 	f.close()
 	if main.net.role == "host" and main.net.in_game:
-		main.net.send_save(file, FileAccess.get_file_as_bytes(SAVE_DIR + file))
+		main.net.send_save(file, FileAccess.get_file_as_bytes(save_dir + file))
 	return ""
 
 
@@ -138,8 +138,8 @@ func summary() -> Dictionary:
 func on_save_received(file: String, data: PackedByteArray) -> void:
 	if main.net.role != "client" or main.game_id == "" or file != main.game_id + ".save":
 		return
-	DirAccess.make_dir_recursive_absolute(SAVE_DIR)
-	var f := FileAccess.open(SAVE_DIR + file, FileAccess.WRITE)
+	DirAccess.make_dir_recursive_absolute(save_dir)
+	var f := FileAccess.open(save_dir + file, FileAccess.WRITE)
 	if f != null:
 		f.store_buffer(data)
 
@@ -150,7 +150,7 @@ static func utc_offset() -> int:
 
 
 func read_file(file: String) -> Dictionary:
-	var f := FileAccess.open_compressed(SAVE_DIR + file, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	var f := FileAccess.open_compressed(save_dir + file, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return {}
 	var d = f.get_var()
@@ -168,14 +168,14 @@ func read_file(file: String) -> Dictionary:
 ## unreadable files ({file, bad, at}) so that they can be deleted.
 func list_all(every := false) -> Array:
 	var out := []
-	if not DirAccess.dir_exists_absolute(SAVE_DIR):
+	if not DirAccess.dir_exists_absolute(save_dir):
 		return out
-	for file in DirAccess.get_files_at(SAVE_DIR):
+	for file in DirAccess.get_files_at(save_dir):
 		if file.ends_with(".save"):
 			var d := read_file(file)
 			if d.is_empty():
 				if every:
-					var mt := FileAccess.get_modified_time(SAVE_DIR + file)
+					var mt := FileAccess.get_modified_time(save_dir + file)
 					out.append({"file": file, "bad": true, "at": Time.get_datetime_string_from_unix_time(mt + utc_offset())})
 			elif every or not d.state.get("over", false):
 				d["file"] = file
