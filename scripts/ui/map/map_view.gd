@@ -153,6 +153,7 @@ func _add_labels() -> void:
 		l.add_theme_constant_override("outline_size", 5)
 		l.size = Vector2(220, 28)
 		l.position = info.label - l.size / 2.0
+		l.pivot_offset = l.size / 2.0   # grows from its centre when the map is small (_layout)
 		labels.add_child(l)
 		name_labels[p.id] = [l, null]
 		if p.inc == 2 and not p.capital:
@@ -235,6 +236,10 @@ func _layout() -> void:
 	board.position = size / 2.0 - center * s + _shake_off
 	for l in small_labels:
 		l.visible = s >= 0.75
+	# names: at least ~13 px on screen when the whole map shows (20 px font × scale), at most 1.6× their size
+	var grow := clampf(13.0 / (20.0 * s), 1.0, 1.6)
+	for pid in name_labels:
+		name_labels[pid][0].scale = Vector2(grow, grow)
 	if marks:
 		marks.queue_redraw()   # the box size follows the zoom
 	if banner and banner.visible:
