@@ -11,7 +11,7 @@ var whose_lbl: Label
 var stat_vals := {}       # key -> [value, precision]
 var acts_lbl: RichTextLabel
 var turn_bar: TurnBar     # top bar: game progress (turn / 20), notches at the events
-var frame: StyleBoxFlat   # top bar frame: gold border when it is your turn
+var frame: StyleBoxFlat   # top bar frame: its left edge marks whose turn it is
 var _acts_meta := false   # the click on « Actions » (top bar) targeted a rules link
 
 
@@ -58,7 +58,7 @@ func build(hud: Control) -> void:
 			hi.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 			hi.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			hd.add_child(hi)
-		hd.add_child(Widgets.nowrap(Widgets.label({"turn": "Tour", "r": "Richesses", "pr": "Prestige", "cap": "Capitales"}[key].to_upper(), "SectionLabel")))
+		hd.add_child(Widgets.nowrap(Widgets.label({"turn": "Tour", "r": "Richesses", "pr": "Prestige", "cap": "Capitales"}[key], "SectionLabel")))
 		var row := HBoxContainer.new()
 		sv.add_child(row)
 		if key in ["r", "pr"]:
@@ -147,7 +147,7 @@ func fill() -> void:
 	house_lbl.text = ("MJ · vue %s" if main.is_mj else "Maison %s") % main.game.fname(main.acting_house)
 	house_lbl.add_theme_color_override("font_color", main._fc(main.acting_house))
 	if main.game.over:
-		whose_lbl.text = "Partie terminée : %s l'emporte." % main.game.fname(main.game.winner)
+		whose_lbl.text = "Partie terminée : %s l'emporte" % main.game.fname(main.game.winner)
 		whose_lbl.add_theme_color_override("font_color", UITheme.GOLD_HI)
 	else:
 		whose_lbl.text = "À vous de jouer" if main._my_turn() else "Maison %s joue…" % main.game.fname(main.game.cur_pid())
@@ -212,9 +212,9 @@ func fill() -> void:
 		turn_bar.turn = main.game.turn
 		turn_bar.marks = GameData.EVENTS.keys()
 		turn_bar.queue_redraw()
-	# frame: gold border on your turn
+	# frame: only the left edge, in the colour of whose turn it is (gold: yours)
 	if frame:
-		frame.set_border_width_all(2 if main._my_turn() else 1)
+		frame.set_border_width_all(0)
 		frame.border_width_left = 5
 		frame.border_color = Look.col(main.acting_house) if not main._my_turn() else UITheme.GOLD_HI
 	acts_lbl.text = acts_text(P)

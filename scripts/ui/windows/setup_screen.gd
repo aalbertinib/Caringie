@@ -18,7 +18,10 @@ var house_btns := {}
 var hint_lbl: Label
 var pick_mj := false        # online: game master, without a house
 var pick_ready := false     # client: ready (the host starts when all are)
-var ai_style := ""          # computer houses' AI.PROFILES key; "": one at random per house
+var ai_styles := {}         # solo: house -> AI.PROFILES key; missing: one at random (online: net.ai_styles)
+var ai_box: Control         # solo: the « style de l'ordinateur » section, hidden online
+var ai_rows := {}           # house -> its row, hidden for your own house
+var ai_btns := {}           # house -> its style picker; "*": the one for every house
 
 
 func _init(m: Main) -> void:
@@ -63,7 +66,7 @@ func build() -> void:
 	v.add_theme_constant_override("separation", UITheme.SP_3)
 	var eyebrow := HBoxContainer.new()
 	v.add_child(eyebrow)
-	var eb := Widgets.label("ROYAUME DE CARINGIE · LE TRÔNE VACANT D'ALMYR", "SectionLabel")
+	var eb := Widgets.label("Royaume de Caringie · le trône vacant d'Almyr", "SectionLabel")
 	eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	eyebrow.add_child(eb)
 	var ver := Widgets.nowrap(Widgets.label("Version %s" % Version.current(), "MutedLabel"))
@@ -164,22 +167,41 @@ func build() -> void:
 			row.add_child(b)
 			gender_btns[k + "_" + gd] = b
 		v.add_child(row)
-	var ai_row := HBoxContainer.new()
-	ai_row.add_theme_constant_override("separation", UITheme.SP_2)
-	ai_row.add_child(Widgets.label("4 · Style de l'ordinateur", "HeadingLabel"))
-	var ai_opt := OptionButton.new()
-	ai_opt.tooltip_text = "Comment jouent les maisons de l'ordinateur. Au hasard : un style par maison, tiré au début de la partie."
-	ai_opt.add_item("Au hasard (un par maison)")
-	ai_opt.set_item_metadata(0, "")
-	for k in AI.PROFILES:
-		ai_opt.add_item(AI.PROFILES[k].n)
-		ai_opt.set_item_metadata(ai_opt.item_count - 1, k)
-	for i in ai_opt.item_count:   # rebuilt screen: keeps the last choice
-		if ai_opt.get_item_metadata(i) == ai_style:
-			ai_opt.select(i)
-	ai_opt.item_selected.connect(func(i): ai_style = ai_opt.get_item_metadata(i))
-	ai_row.add_child(ai_opt)
-	v.add_child(ai_row)
+	var ai_v := VBoxContainer.new()
+	ai_v.add_theme_constant_override("separation", UITheme.SP_1)
+	var ai_head := HBoxContainer.new()
+	ai_head.add_theme_constant_override("separation", UITheme.SP_2)
+	var ah := Widgets.nowrap(Widgets.label("4 · Style de l'ordinateur, par maison", "HeadingLabel"))
+	ah.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ai_head.add_child(ah)
+	ai_head.add_child(Widgets.nowrap(Widgets.label("Tout mettre à :", "MutedLabel")))
+	ai_btns = {}
+	ai_btns["*"] = ai_style_button(common_ai_style(ai_styles), func(k):
+		for f in GameData.PLAYERS:
+			ai_styles[f] = k
+			ai_btns[f].select(ai_btns["*"].selected))
+	ai_btns["*"].tooltip_text = "Donne ce style à toutes les maisons de l'ordinateur."
+	ai_head.add_child(ai_btns["*"])
+	ai_v.add_child(ai_head)
+	var ai_flow := HFlowContainer.new()
+	ai_flow.add_theme_constant_override("h_separation", UITheme.SP_4)
+	ai_flow.add_theme_constant_override("v_separation", UITheme.SP_1)
+	ai_rows = {}
+	for f in GameData.PLAYERS:
+		var ar := HBoxContainer.new()
+		ar.add_theme_constant_override("separation", UITheme.SP_2)
+		var al := Widgets.nowrap(Widgets.label(GameData.FACTIONS[f].n, "BodyLabel", UITheme.fac_text(Look.col(f))))
+		al.custom_minimum_size = Vector2(96, 0)
+		ar.add_child(al)
+		ai_btns[f] = ai_style_button(str(ai_styles.get(f, "")), func(k):
+			ai_styles[f] = k
+			ai_btns["*"].select(style_index(common_ai_style(ai_styles))))
+		ar.add_child(ai_btns[f])
+		ai_flow.add_child(ar)
+		ai_rows[f] = ar
+	ai_v.add_child(ai_flow)
+	ai_box = ai_v
+	v.add_child(ai_v)
 	v.add_child(HSeparator.new())
 	hint_lbl = Widgets.label("", "MutedLabel")
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -220,6 +242,10 @@ func _name_clash() -> bool:
 func check() -> void:
 	var b: Button = main.get_meta("start_btn")
 	var online: bool = main.net.is_online()
+	if is_instance_valid(ai_box):   # online, the lobby table holds the styles
+		ai_box.visible = not online and main.resume_data.is_empty()
+		for f in ai_rows:
+			ai_rows[f].visible = f != pick_house
 	var rh := main._resume_houses()
 	var resuming := not rh.is_empty()
 	var missing := []
@@ -305,3 +331,38 @@ func check() -> void:
 		hb.add_theme_stylebox_override("hover_pressed", p)
 		hb.add_theme_color_override("font_pressed_color", UITheme.ink_on(c))
 		hb.add_theme_color_override("font_hover_pressed_color", UITheme.ink_on(c))
+
+
+## Name of an AI style ("": at random).
+static func ai_style_name(k: String) -> String:
+	return AI.PROFILES[k].n if AI.PROFILES.has(k) else "Au hasard"
+
+
+## Picker of an AI style: « Au hasard » ("") then AI.PROFILES; on_pick(key).
+static func ai_style_button(cur: String, on_pick: Callable) -> OptionButton:
+	var ob := OptionButton.new()
+	ob.tooltip_text = "Comment joue cette maison de l'ordinateur. Au hasard : tiré au début de la partie."
+	ob.add_item(ai_style_name(""))
+	ob.set_item_metadata(0, "")
+	for k in AI.PROFILES:
+		ob.add_item(AI.PROFILES[k].n)
+		ob.set_item_metadata(ob.item_count - 1, k)
+	ob.select(style_index(cur))
+	ob.item_selected.connect(func(i): on_pick.call(str(ob.get_item_metadata(i))))
+	return ob
+
+
+## Item of ai_style_button for a style: "" 0, a profile its row, anything else -1 (none shown).
+static func style_index(k: String) -> int:
+	if k == "":
+		return 0
+	return AI.PROFILES.keys().find(k) + 1 if AI.PROFILES.has(k) else -1
+
+
+## The style every house has (house -> key, missing = ""), or "mixed".
+static func common_ai_style(styles: Dictionary) -> String:
+	var first := str(styles.get(GameData.PLAYERS[0], ""))
+	for f in GameData.PLAYERS:
+		if str(styles.get(f, "")) != first:
+			return "mixed"
+	return first

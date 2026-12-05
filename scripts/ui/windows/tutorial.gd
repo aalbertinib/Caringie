@@ -133,7 +133,7 @@ func go(i: int) -> void:
 	var s: Dictionary = steps[idx]
 	if s.has("enter"):
 		s.enter.call()
-	_prog.text = "TUTORIEL · ÉTAPE %d / %d" % [idx + 1, steps.size()]
+	_prog.text = "Tutoriel · étape %d / %d" % [idx + 1, steps.size()]
 	_title.text = s.t
 	_body.text = s.b
 	_todo.text = ("→ " + s.todo) if s.has("todo") else ""
@@ -179,7 +179,7 @@ func _process(delta: float) -> void:
 	var s: Dictionary = steps[idx]
 	if s.has("wait") and _done_at < 0.0 and s.wait.call():
 		_done_at = _t
-		_todo.text = "✓ Bien joué !"
+		_todo.text = "✓ Bien joué"
 		_todo.add_theme_color_override("font_color", UITheme.SUCCESS)
 		_next.text = "Terminer" if idx == steps.size() - 1 else "Suivant"
 		if sfx and _auto:

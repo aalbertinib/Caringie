@@ -387,7 +387,7 @@ func _details(det: Dictionary) -> Control:
 		t.add_theme_constant_override("h_separation", UITheme.SP_4)
 		t.add_theme_constant_override("v_separation", UITheme.SP_1)
 		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		for head in ["MAISON", "JOUÉE PAR", "PRESTIGE", "CAPITALES", "RICHESSES"]:
+		for head in ["Maison", "Jouée par", "Prestige", "Capitales", "Richesses"]:
 			t.add_child(_cell(head, "SectionLabel"))
 		for hr in houses:
 			var human: bool = hr[5]

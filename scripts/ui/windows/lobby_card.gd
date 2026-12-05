@@ -17,7 +17,7 @@ func _init(m: Main) -> void:
 func build(parent: Node) -> void:
 	var v := Widgets.card(parent)
 	v.custom_minimum_size = Vector2(420, 0)
-	v.add_child(Widgets.label("À PLUSIEURS", "SectionLabel"))
+	v.add_child(Widgets.label("À plusieurs", "SectionLabel"))
 	# update offered (latest published version, or that of a newer host)
 	var up := HBoxContainer.new()
 	var up_lbl := Widgets.label("", "BodyLabel", UITheme.GOLD_HI)
@@ -47,7 +47,7 @@ func build(parent: Node) -> void:
 		var rl := Widgets.label("Partie en ligne en cours", "BodyLabel", UITheme.GOLD_HI)
 		rl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		reconnect_row.add_child(rl)
-		reconnect_row.add_child(Widgets.btn("Reconnecter", main.reconnect.reconnect, "", "Reprendre votre place dans la partie, si l'hôte est toujours en ligne", "PrimaryButton"))
+		reconnect_row.add_child(Widgets.btn("Reconnecter", main.reconnect.reconnect, "", "Reprendre votre place dans la partie, si l'hôte est toujours en ligne"))
 		reconnect_row.add_child(Widgets.btn("Oublier", func(): main.reconnect.stop(); DirAccess.remove_absolute(ProjectSettings.globalize_path(main.reconnect.file)); main.net_msg = ""; reconnect_row.queue_free(); main.setup.check(), "", "Ne plus proposer cette partie (arrête la reconnexion automatique)", "FlatButton"))
 		off.add_child(reconnect_row)
 	var intro := Widgets.label("Un joueur héberge la partie sur son ordinateur ; les autres la rejoignent avec son lien d'invitation. Dans le salon, chacun prend une maison libre, l'hôte comme les autres ; celles qui restent libres sont jouées par l'ordinateur.", "MutedLabel")
@@ -350,6 +350,16 @@ func _fill_seats() -> void:
 	var lead_name: String = "vous" if lead else main.net.name_of(main.net.lead_peer())
 	var rh := main._resume_houses()
 	_lobby_roster(box)
+	var styles_on: bool = main.net.resume.is_empty()   # a resumed game keeps its saved styles
+	if lead and styles_on:
+		var ar := HBoxContainer.new()
+		var al := Widgets.nowrap(Widgets.label("Tous les ordinateurs :", "MutedLabel"))
+		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		ar.add_child(al)
+		var all_btn := SetupScreen.ai_style_button(SetupScreen.common_ai_style(main.net.ai_styles), func(k): main.net.set_ai_style("*", k))
+		all_btn.tooltip_text = "Donne ce style à toutes les maisons de l'ordinateur."
+		ar.add_child(all_btn)
+		box.add_child(ar)
 	for f in GameData.PLAYERS:
 		var holder: int = main.net.peer_of(f)
 		var mine: bool = holder != 0 and holder == main.net.my_id()
@@ -426,10 +436,20 @@ func _fill_seats() -> void:
 			lk.tooltip_text = "Réservée : aucun joueur ne peut la prendre ; elle va à « %s »." % opts[main.SEATS_IDX[main.net.seat(f)]][1]
 			lk.toggled.connect(func(on): main.net.set_lock(f, on))
 			r2.add_child(lk)
+			if main.net.seat(f) == "ai" and styles_on:
+				var r3 := HBoxContainer.new()
+				var sl := Widgets.nowrap(Widgets.label("Style de l'ordinateur :", "MutedLabel"))
+				sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				r3.add_child(sl)
+				r3.add_child(SetupScreen.ai_style_button(main.net.ai_style(f), func(k): main.net.set_ai_style(f, k)))
+				v.add_child(r3)
 		else:
 			for o in opts:
 				if o[0] == main.net.seat(f):
-					var ol := Widgets.nowrap(Widgets.label(o[1], "MutedLabel", UITheme.TEXT))
+					var txt: String = o[1]
+					if o[0] == "ai" and styles_on:
+						txt += " · " + SetupScreen.ai_style_name(main.net.ai_style(f))
+					var ol := Widgets.nowrap(Widgets.label(txt, "MutedLabel", UITheme.TEXT))
 					ol.tooltip_text = "%s · choisi par %s" % [o[2], lead_name]
 					ol.mouse_filter = Control.MOUSE_FILTER_STOP
 					r2.add_child(ol)

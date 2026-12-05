@@ -38,7 +38,7 @@ func items() -> Array:
 		for t in main.game.battle_targets(main.acting_house, pr.id):
 			if main.game.battle_reason(main.acting_house, pr.id, t) == "":
 				var od: Dictionary = main.game.battle_odds(main.acting_house, pr.id, [], t, -1)
-				out.append(["Batailles", "%s à %s · victoire %d %%" % [main.game.fname(t), pr.name, od.win * 10], "attack",
+				out.append(["Batailles", "%s à %s · victoire %d %%" % [main.game.fname(t), pr.name, od.win * 10], "attack",
 					_go.bind(pr.id), false, "Ouvre les ordres de %s : choisissez les compagnies, puis Attaquer\n\n%s" % [pr.name, main.sel_card.odds_detail(od)]])
 	for pr in main.game.provinces:
 		if main.game.resupply_reason(main.acting_house, pr.id) == "":
@@ -144,7 +144,7 @@ func open() -> void:
 	for it in entries:
 		if it[0] != grp:
 			grp = it[0]
-			list.add_child(Widgets.label(grp.to_upper(), "SectionLabel"))
+			list.add_child(Widgets.label(grp, "SectionLabel"))
 		var b := main._obtn(it[1], it[2], _pick.bind(it[3], it[4]), "", it[5] + ("\nClic : le faire tout de suite" if it[4] else "\nClic : y aller"), "FlatButton")
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.clip_text = true
