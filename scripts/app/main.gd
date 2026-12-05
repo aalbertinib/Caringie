@@ -2589,6 +2589,7 @@ func _attack(t: String) -> void:
 	v.add_child(intro)
 	var odds := _rich("")
 	odds.custom_minimum_size = Vector2(520, 0)
+	var obar := Widgets.outcome_bar([])
 	var foes: Array = game.units_in(p).filter(func(u): return game.ctrl(u.fac) == t)
 	var upd := func():
 		var ids: Array = picked.keys()
@@ -2597,6 +2598,7 @@ func _attack(t: String) -> void:
 			odds.text = "[color=%s]Cochez au moins une compagnie.[/color]" % _hex(UITheme.DANGER)
 			return
 		var od: Dictionary = game.battle_odds(acting_house, p, ids, t, hero[0])
+		Widgets.set_outcomes(obar, sel_card.battle_parts(od))
 		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%\n[color=%s]%s[/color]" % [od.win * 10, od.draw * 10, od.lose * 10, _hex(UITheme.MUTED), sel_card.odds_detail(od).replace("[", "[lb]")]
 	for u in own:
 		var cb := CheckBox.new()
@@ -2623,6 +2625,7 @@ func _attack(t: String) -> void:
 					upd.call())
 			v.add_child(rb)
 	v.add_child(Widgets.label("En face : " + ", ".join(foes.map(func(u): return "%s (Déf %d)" % [GameData.UNITS[u.type].s, GameData.UNITS[u.type].d])), "MutedLabel"))
+	v.add_child(obar)
 	v.add_child(odds)
 	upd.call()
 	overlay_root.add_child(d)
