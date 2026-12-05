@@ -1322,12 +1322,12 @@ func _check_row(bb: String, col: Color, min_w := 0.0) -> Array:
 	var lit: StyleBox = get_window().theme.get_stylebox("hover", "CheckBox")
 	row.add_theme_stylebox_override("panel", calm)
 	var hb := HBoxContainer.new()
-	hb.add_theme_constant_override("separation", 0)
+	hb.add_theme_constant_override("separation", 6)   # box to text, as CheckBox's own h_separation
 	row.add_child(hb)
 	var cb := CheckBox.new()
 	cb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	for st in ["hover", "hover_pressed"]:
-		cb.add_theme_stylebox_override(st, StyleBoxEmpty.new())   # the row draws it
+	for st in ["normal", "pressed", "hover", "hover_pressed", "disabled"]:
+		cb.add_theme_stylebox_override(st, StyleBoxEmpty.new())   # the row draws the band and its padding
 	hb.add_child(cb)
 	var r := _line_rich(bb, col)
 	r.custom_minimum_size.x = min_w   # wrapped height known before a dialog is measured
