@@ -21,6 +21,12 @@ func fill() -> void:
 	head.add_child(Widgets.label("%s monte sur le trône d'Almyr" % main.game.fname(main.game.winner), "TitleLabel", UITheme.GOLD_HI if won else main._fc(main.game.winner)))
 	if reason != "":
 		head.add_child(Widgets.label(reason, "BodyLabel"))
+	# what to do next, first: map, statistics, new game
+	var row := main._flow()
+	head.add_child(row)
+	row.add_child(Widgets.btn("Nouvelle partie", main._on_turn_btn, "", "", "PrimaryButton"))
+	row.add_child(Widgets.btn("Statistiques", main._open_pop.bind("stats"), "", "Courbes de chaque statistique, comparaison, bilan des combats" + Keybinds.hint("p_stats"), "FlatButton"))
+	row.add_child(Widgets.btn("Voir la carte", main._close_pop, "", "Rouvrir : bouton « Nouvelle partie » en bas à droite, ou P pour la Partie", "FlatButton"))
 	Widgets.section(box, "Classement")
 	house_table(box)
 	if not main.game.pr_hist.is_empty():
@@ -33,6 +39,9 @@ func fill() -> void:
 		ch.tooltip_text = "
 ".join(main.game.order.map(func(pid): return "%s : %s" % [main.game.fname(pid), " · ".join(main.game.pr_hist.get(pid, []).map(func(x): return str(x)))]))
 		box.add_child(ch)
+	Widgets.section(box, "Pour gagner")
+	var w: String = main.game.winner
+	box.add_child(Widgets.label("Le plus de Prestige au tour 20, ou %d capitales pour une victoire immédiate. %s finit avec %d Prestige et %d capitale%s." % [GameData.CAPITAL_MAJORITY, main.game.fname(w), main.game.players[w].pr, main.game.capitals_for_victory(w), "s" if main.game.capitals_for_victory(w) > 1 else ""], "BodyLabel"))
 	Widgets.section(box, "Moments clés")
 	var keys: Array = main.game.logs.filter(func(l): return l.k in ["conquest", "end"] or (l.k in ["battle", "duel"] and main.game.fname(main.acting_house) in l.m))
 	keys = keys.slice(0, 14)
@@ -47,11 +56,6 @@ func fill() -> void:
 		if l.f != "":
 			b.add_theme_color_override("font_color", main._fc(l.f))
 		box.add_child(b)
-	var row := main._flow()
-	box.add_child(row)
-	row.add_child(Widgets.btn("Nouvelle partie", main._on_turn_btn, "", "", "PrimaryButton"))
-	row.add_child(Widgets.btn("Statistiques", main._open_pop.bind("stats"), "", "Courbes de chaque statistique, comparaison, bilan des combats" + Keybinds.hint("p_stats"), "FlatButton"))
-	row.add_child(Widgets.btn("Voir la carte", main._close_pop, "", "Rouvrir : bouton « Nouvelle partie » en bas à droite, ou P pour la Partie", "FlatButton"))
 
 
 ## Table of the houses (Partie, end of game): rank by Prestige, you in gold.

@@ -67,8 +67,9 @@ func build() -> void:
 	var eyebrow := HBoxContainer.new()
 	v.add_child(eyebrow)
 	var eb := Widgets.label("Royaume de Caringie · le trône vacant d'Almyr", "SectionLabel")
-	eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	eyebrow.add_child(eb)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eyebrow.add_child(gap)
 	var ver := Widgets.nowrap(Widgets.label("Version %s" % Version.current(), "MutedLabel"))
 	ver.tooltip_text = "Version du jeu ; en ligne, tous les joueurs doivent avoir la même."
 	ver.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -81,17 +82,21 @@ func build() -> void:
 			["menu", "Menu", "Règles, paramètres, tutoriel, quitter le jeu.", "Échap", main._open_menu]]:
 		var ib := main._icon_btn(spec[0], spec[1], spec[2], spec[3])
 		ib.pressed.connect(spec[4])
+		if spec[0] != "menu":   # named, as on the menus: found without hovering
+			ib.text = {"tutorial": "Tutoriel", "rules": "Règles", "settings": "Paramètres", "keys": "Raccourcis"}[spec[0]]
+			ib.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		eyebrow.add_child(ib)
-		if spec[0] == "settings":
+		if spec[0] == "keys":
 			eyebrow.add_child(main._mute_btn())
 			eyebrow.add_child(main._music_btn())
 	var title := Widgets.label(str(ProjectSettings.get_setting("application/config/name")), "TitleLabel")
 	title.add_theme_font_size_override("font_size", UITheme.FS_HERO)
+	v.add_child(eb)   # kingdom line just above the title (the bar above holds the buttons)
 	v.add_child(title)
 	v.add_child(Widgets.label("Vous dirigez une maison noble. Vous avez 20 tours pour prouver qu'elle mérite le trône : le plus de Prestige au tour 20, ou la majorité des capitales (7 sur 12) pour une victoire immédiate. Les autres maisons sont jouées par l'ordinateur, ou par d'autres joueurs en ligne (à droite).", "MutedLabel"))
 	v.add_child(HSeparator.new())
 
-	v.add_child(Widgets.label("1 · Votre maison", "HeadingLabel"))
+	v.add_child(Widgets.label("1 · Votre maison et sa couleur", "HeadingLabel"))
 	var hb := HBoxContainer.new()
 	var grp := ButtonGroup.new()
 	grp.allow_unpress = true
@@ -114,8 +119,7 @@ func build() -> void:
 	v.add_child(hb)
 	v.add_child(Widgets.label("Seule la couleur et la région changent : les maisons n'ont pas de bonus propre dans les règles.", "MutedLabel"))
 
-	v.add_child(Widgets.label("2 · Vos couleurs", "HeadingLabel"))
-	v.add_child(Widgets.label("La maison qui les portait prend les vôtres.", "MutedLabel"))
+	v.add_child(Widgets.label("Couleur : vos figurines la prennent tout de suite ; la maison qui la portait prend la vôtre.", "MutedLabel"))
 	var sets := HFlowContainer.new()
 	sets.add_theme_constant_override("h_separation", 6)
 	var sgrp := ButtonGroup.new()
@@ -133,7 +137,7 @@ func build() -> void:
 		set_btns[s] = b
 	v.add_child(sets)
 
-	v.add_child(Widgets.label("3 · Vos 2 héros (profils différents)", "HeadingLabel"))
+	v.add_child(Widgets.label("2 · Vos 2 héros (profils différents)", "HeadingLabel"))
 	for k in ["dip", "str", "cha"]:
 		var row := HBoxContainer.new()
 		var cb := CheckBox.new()
@@ -171,7 +175,7 @@ func build() -> void:
 	ai_v.add_theme_constant_override("separation", UITheme.SP_1)
 	var ai_head := HBoxContainer.new()
 	ai_head.add_theme_constant_override("separation", UITheme.SP_2)
-	var ah := Widgets.nowrap(Widgets.label("4 · Style de l'ordinateur, par maison", "HeadingLabel"))
+	var ah := Widgets.nowrap(Widgets.label("3 · Les maisons de l'ordinateur", "HeadingLabel"))
 	ah.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ai_head.add_child(ah)
 	ai_head.add_child(Widgets.nowrap(Widgets.label("Tout mettre à :", "MutedLabel")))
@@ -202,15 +206,18 @@ func build() -> void:
 	ai_v.add_child(ai_flow)
 	ai_box = ai_v
 	v.add_child(ai_v)
-	v.add_child(HSeparator.new())
+	ai_v.add_child(Widgets.label("« Au hasard » : un style tiré au début de la partie.", "MutedLabel"))
+	main.lobby_card.build(cols)
+	# start button under the right frame's tabs: the same place solo and in the salon
+	var foot: VBoxContainer = main.lobby_card.ui.foot
 	hint_lbl = Widgets.label("", "MutedLabel")
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(hint_lbl)
+	hint_lbl.custom_minimum_size = Vector2(400, 0)
+	foot.add_child(hint_lbl)
 	var start := Widgets.btn("Commencer la partie", main._start_game, "", "", "PrimaryButton")
 	start.custom_minimum_size = Vector2(0, 52)
-	v.add_child(start)
+	foot.add_child(start)
 	main.set_meta("start_btn", start)
-	main.lobby_card.build(cols)
 	main.rules_win.build(main)
 	main.settings_win.build(main)
 	main.keys_win.build(main)
