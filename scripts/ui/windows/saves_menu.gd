@@ -152,6 +152,7 @@ func _ready() -> void:
 	_confirm.title = "Supprimer des sauvegardes"
 	_confirm.ok_button_text = "Supprimer"
 	_confirm.cancel_button_text = "Garder"
+	Widgets.dialog_buttons(_confirm, "DangerButton")
 	_confirm.dialog_autowrap = true
 	_confirm.min_size = Vector2i(480, 0)
 	_confirm.confirmed.connect(func(): delete_files.emit(_visible_sel()))

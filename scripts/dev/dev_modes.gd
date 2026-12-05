@@ -343,6 +343,7 @@ func shot() -> void:
 		if misfit != "":
 			found[-1] += "(fiche %s)" % misfit
 		if i in [4, 6, 10]:
+			await main.get_tree().create_timer(0.3).timeout   # the card's pop-in fade (0.18 s) is over
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_tuto_%d.png" % (i + 1))
 	print("tutoriel : %d étapes · %s" % [main.tutorial.steps.size(), " ".join(found)])
 	main.tutorial.stop(false)

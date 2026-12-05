@@ -230,8 +230,8 @@ func shake(c: Control) -> void:
 		tw.tween_property(c, "position:x", x + d, 0.04)
 
 
-## Text that rises and fades above a point (canvas coordinates).
-func float_text(at: Vector2, text: String, col: Color, size := UITheme.FS_H3, icon: Texture2D = null) -> void:
+## Text that drifts from a point (canvas coordinates) by `rise` px vertically and fades.
+func float_text(at: Vector2, text: String, col: Color, size := UITheme.FS_H3, icon: Texture2D = null, rise := -34.0) -> void:
 	if layer == null or not anim:
 		return
 	var t := Label.new()
@@ -260,6 +260,6 @@ func float_text(at: Vector2, text: String, col: Color, size := UITheme.FS_H3, ic
 	l.scale = Vector2(0.6, 0.6)
 	var tw := l.create_tween().set_parallel()
 	tw.tween_property(l, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "position:y", l.position.y - 34.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position:y", l.position.y + rise, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
 	tw.chain().tween_callback(l.queue_free)

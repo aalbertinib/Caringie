@@ -513,6 +513,7 @@ func _confirm_exclude(id: int) -> void:
 	c.dialog_text = "Faire sortir %s du salon ?\nIl pourra revenir avec votre lien ; pour l'en empêcher, changez de partie (Quitter, puis Héberger)." % main.net.name_of(id)
 	c.ok_button_text = "Faire sortir"
 	c.cancel_button_text = "Annuler"
+	Widgets.dialog_buttons(c, "DangerButton")
 	c.confirmed.connect(func(): main.net.exclude(id))
 	c.visibility_changed.connect(func(): if not c.visible: c.queue_free())
 	main.add_child(c)

@@ -377,7 +377,7 @@ static func build() -> Theme:
 	win.expand_margin_top = 30
 	th.set_stylebox("embedded_border", "Window", win)
 	th.set_stylebox("embedded_unfocused_border", "Window", win)
-	th.set_color("title_color", "Window", TEXT)
+	th.set_color("title_color", "Window", GOLD)   # as the windows' TitleLabel
 	th.set_font("title_font", "Window", serif_bold)
 	th.set_font_size("title_font_size", "Window", FS_H3)
 	th.set_stylebox("panel", "AcceptDialog", box(CARD, 0, Vector4(8, 8, 8, 8)))
