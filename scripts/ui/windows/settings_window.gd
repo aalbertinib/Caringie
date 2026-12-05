@@ -12,6 +12,7 @@ var scale_note: Label          # Settings: interface size actually applied
 var look_mats: Array = []      # previews of the « Carte » settings (card, full map)
 var look_sliders := {}         # « Carte » setting -> its slider in the card
 var full_preview: CanvasLayer  # full map preview, open from the « Carte » card
+var _heights := {}             # section -> its height when last shown (panel fit: the tallest)
 var section := 0               # card shown (left nav of « Paramètres »), kept across rebuilds
 
 
@@ -163,10 +164,17 @@ La punaise d'un panneau l'épingle ou le détache.")
 	kb.icon = Icons.tex("keys", 18)
 	v.add_child(kb)
 	_nav(p, root)
-	# one section shown at a time: a fit to the content would resize the window at each
-	# section and undo the player's resizing; the cards scroll inside the chosen size
-	p.fit = Callable()
-	p.grow_fit = false
+	# one section shown at a time: the window fits the tallest section shown so far, so
+	# it keeps no empty band below a short one and does not shrink from one to the next.
+	# shortcut: hidden sections cannot be measured (their wrapped labels have no width),
+	# so a taller section grows it the first time it is opened; pre-measure if that jars
+	var nav: Control = p.body.get_child(0).get_child(0)
+	var foot: Control = p.body.get_child(1)
+	p.fit = func() -> float:
+		if root.size.x < 10.0:
+			return -1.0
+		_heights[section] = maxf(nav.get_combined_minimum_size().y, root.get_combined_minimum_size().y)   # re-measured each time: an early, unsettled value does not stick
+		return _heights.values().max() + foot.get_combined_minimum_size().y + float(UITheme.SP_3 + UITheme.SP_2)
 	panel = p
 	return p
 
