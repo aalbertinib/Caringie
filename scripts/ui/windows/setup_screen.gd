@@ -15,7 +15,8 @@ var pick_gender := {"dip": "m", "str": "m", "cha": "m"}
 var set_btns := {}
 var gender_btns := {}
 var house_btns := {}
-var hint_lbl: Label
+var hint_lbl: Label     # footer, left of the start button: online status (waiting, ready, a name to give)
+var leave_btn: Button   # footer « Quitter le salon », online only
 var pick_mj := false        # online: game master, without a house
 var pick_ready := false     # client: ready (the host starts when all are)
 var ai_styles := {}         # solo: house -> AI.PROFILES key; missing: one at random (online: net.ai_styles)
@@ -308,21 +309,33 @@ func build() -> void:
 	bar.add_theme_stylebox_override("panel", bar_sb)
 	page.add_child(bar)
 	var bar_row := HBoxContainer.new()
+	bar_row.add_theme_constant_override("separation", UITheme.SP_3)
 	bar.add_child(bar_row)
-	var back := Widgets.btn("Menu principal", _back, "", "Retour à l'écran titre (en ligne : quitte le salon).", "FlatButton")
-	back.icon = Icons.tex("exit", 22, Color.WHITE)
-	back.size_flags_vertical = Control.SIZE_SHRINK_END
+	# framed and as tall as the start button: its left edge lines up with the frames above
+	var back := Widgets.btn("Menu principal", _back, "", "Retour à l'écran titre (en ligne : quitte aussi le salon).")
+	back.icon = Icons.tex("prev", 20)
+	back.custom_minimum_size = Vector2(0, 52)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar_row.add_child(back)
+	leave_btn = Widgets.btn("Quitter le salon", main.lobby_card.leave, "", "Quitte le salon et reste sur cet écran : vos choix sont gardés.", "DangerButton")
+	leave_btn.icon = Icons.tex("exit", 20)
+	leave_btn.custom_minimum_size = Vector2(0, 52)
+	leave_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	leave_btn.visible = false
+	bar_row.add_child(leave_btn)
 	var push := Control.new()
 	push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	bar_row.add_child(push)
+	hint_lbl = Widgets.label("", "MutedLabel")
+	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint_lbl.custom_minimum_size = Vector2(320, 0)
+	hint_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hint_lbl.visible = false
+	bar_row.add_child(hint_lbl)
 	var foot: VBoxContainer = main.lobby_card.ui.foot
 	foot.reparent(bar_row)
 	foot.custom_minimum_size = Vector2(420, 0)
-	hint_lbl = Widgets.label("", "MutedLabel")
-	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint_lbl.custom_minimum_size = Vector2(400, 0)
-	foot.add_child(hint_lbl)
+	foot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var start := Widgets.btn("Commencer la partie", main._start_game, "", "", "PrimaryButton")
 	start.custom_minimum_size = Vector2(0, 52)
 	foot.add_child(start)
@@ -373,7 +386,7 @@ func check() -> void:
 			missing.append("une maison jouée dans la partie sauvegardée")
 		if not resuming and pick_heroes.size() != 2:
 			missing.append("2 héros (%d choisi%s)" % [pick_heroes.size(), "s" if pick_heroes.size() > 1 else ""])
-	var hint := "Désactivé tant qu'il manque un choix : le bouton le nomme." if not missing.is_empty() else "Prêt."
+	var hint := ""   # solo: the button itself names what is missing
 	b.text = "Reprendre la partie" if resuming else "Commencer la partie"
 	if not missing.is_empty():   # solo: the button names what is left to choose
 		b.text = "Choisissez encore %d héros" % (2 - pick_heroes.size()) if pick_house != "" or resuming else "Choisissez une maison"
@@ -416,7 +429,10 @@ func check() -> void:
 				hint = "En attente : " + " ; ".join(pb) + "."
 				missing.append(hint)
 	b.disabled = not missing.is_empty()
+	b.tooltip_text = ("Il manque : %s." % ", ".join(missing)) if not missing.is_empty() else ""
 	hint_lbl.text = hint
+	hint_lbl.visible = online and hint != "" and main.lobby_card.ui.foot.visible
+	leave_btn.visible = online
 	# look of an unchosen hero: faded, so it does not seem selected
 	for key in gender_btns:
 		gender_btns[key].modulate.a = 1.0 if pick_heroes.has(key.get_slice("_", 0)) else 0.45

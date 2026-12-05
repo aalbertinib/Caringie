@@ -225,7 +225,6 @@ func build(parent: Node) -> void:
 	sr.add_child(say)
 	sr.add_child(Widgets.btn("Envoyer", send))
 	on.add_child(sr)
-	mr.add_child(Widgets.btn("Quitter le salon", func(): main.reconnect.stop(); main.net.leave(); main.net_msg = ""; main.net_sync._pick_sent = {}; main.resume_data = {}; main.setup.pick_mj = false; main.setup.pick_ready = false; main.setup.check(), "", "", "FlatButton"))
 	ui = {"off": off, "on": on, "port": port, "addr": addr, "status": st, "code_row": cr, "code": code,
 		"lobby": lob, "seats": seats, "mj": mjc, "chat": chat, "resume_row": resume_row, "resume_lbl": resume_lbl,
 		"up": up, "up_lbl": up_lbl, "up_btn": up_btn,
@@ -391,7 +390,7 @@ func fill() -> void:
 	ui.mj.set_pressed_no_signal(main.setup.pick_mj)
 	ui.mj.disabled = other_mj != 0 and other_mj != main.net.my_id()
 	var n: int = main.net.lobby.size()
-	var title := "Salon · %d joueur%s" % [n, "s" if n > 1 else ""]
+	var title := "Salon · %d joueur%s · %s" % [n, "s" if n > 1 else "", "vous êtes l'hôte" if main.net.role == "host" else "invité"]
 	if not main.net.resume.is_empty():
 		title += " · partie reprise au tour %d" % main.net.resume.turn
 	ui.lobby.text = title
@@ -554,3 +553,15 @@ func fill_chat() -> void:
 		else:
 			out.append("[color=%s][b]%s[/b][/color] : %s" % [main._hex(UITheme.GOLD_HI), str(e.who).replace("[", "[lb]"), t])
 	ui.chat.text = "\n".join(out)
+
+
+## « Quitter le salon » (setup footer): leaves the lobby, stays on the setup screen.
+func leave() -> void:
+	main.reconnect.stop()
+	main.net.leave()
+	main.net_msg = ""
+	main.net_sync._pick_sent = {}
+	main.resume_data = {}
+	main.setup.pick_mj = false
+	main.setup.pick_ready = false
+	main.setup.check()
