@@ -852,7 +852,7 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Choisir une province", "b": "Un clic choisit une province. ⌂ (barre du bas) ramène à votre capitale.", "todo": "Cliquez sur votre capitale, %s." % game.provinces[cap].name if cap >= 0 else "Cliquez sur une province.",
 		"target": func(): return map.screen_rect(cap), "wait": func(): return sel_prov == cap and sel_card.kind == "prov",
 		"enter": func(): map.focus(cap)})
-	st.append({"t": "Ce qu'il y a ici", "b": "La Sélection montre la province : propriétaire, revenu, compagnies (à cocher), héros.", "target": func(): return _rect(sel_card.panel), "panel": "ctx", "enter": _tuto_prov_card})
+	st.append({"t": "Ce qu'il y a ici", "b": "La Sélection montre la province : propriétaire, revenu, compagnies (à cocher), héros. Épée : Attaque, bouclier : Défense ; survolez une icône pour son nom.", "target": func(): return _rect(sel_card.panel), "panel": "ctx", "enter": _tuto_prov_card})
 	st.append({"t": "Ce que vous pouvez ordonner", "b": "Dessous : les ordres. Un bouton grisé dit pourquoi.", "target": _ord_rect, "panel": "ctx", "enter": _tuto_prov_card})
 	st.append({"t": "Recruter", "b": "Une compagnie coûte des Richesses et une Action ; elle arrive au tour suivant (grisée en attendant).", "todo": "Recrutez une compagnie (Sélection → Recruter).",
 		"target": _ord_rect, "panel": "ctx", "wait": func(): return game.players[acting_house].pending.size() > pend0 or game.turn != turn0,
@@ -862,7 +862,7 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Déplacer", "b": "« Déplacer », puis cliquez une province en vert. Échap : annuler. N : prochaine compagnie qui peut marcher.", "todo": "Déplacez la compagnie cochée.",
 		"target": func(): return _rect(sel_card.panel), "panel": "ctx", "wait": func(): return moved.call() > moved0 or game.turn != turn0})
 	st.append({"t": "Batailles", "b": "Avec l'ennemi dans la province, « Attaquer » apparaît avec vos chances. Vous choisissez les compagnies et le héros engagés.", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
-	st.append({"t": "Vos héros", "b": "Un héros ouvre sa fiche et ses actions : déplacer, quête, Influence, duel.", "todo": "Cliquez sur un de vos héros.",
+	st.append({"t": "Vos héros", "b": "Un héros ouvre sa fiche et ses actions : déplacer, quête, Influence, duel. Épées croisées : sa Combativité, cœur : ses Points de vie.", "todo": "Cliquez sur un de vos héros.",
 		"target": func(): return _rect(hero_bar.panel), "panel": "heroes", "wait": func(): return sel_card.kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "L'Influence (paliers, alliances) et la Partie (classement, quêtes, événements).", "todo": "Ouvrez la fenêtre Influence.",
 		"target": func(): return _dock_pair("inf", "info"), "wait": func(): return open_center_window == "inf"})
@@ -1241,7 +1241,7 @@ func _tip(key: String) -> String:
 		txt += " Ce prototype : %d capitales sur 12." % GameData.CAPITAL_MAJORITY
 	if GameData.UNITS.has(key):
 		var ut: Dictionary = GameData.UNITS[key]
-		title = "%s · Att %d · Déf %d%s" % [ut.n, ut.a, ut.d, (" · %d R" % ut.c) if ut.c > 0 else ""]
+		title = "%s · Attaque %d · Défense %d%s" % [ut.n, ut.a, ut.d, (" · %d R" % ut.c) if ut.c > 0 else ""]
 	return Widgets.wrap_tip("%s\n%s%s" % [title, txt, ("\n\nClic : règle « %s »" % sec) if sec != "" else ""])
 
 
@@ -1288,9 +1288,71 @@ func _bbh(text: String, key: String) -> String:
 	return "[hint=\"%s\"]%s[/hint]" % [t, text]   # [hint] draws its own dotted underline (hint_underlined)
 
 
-## Click on an underlined term of a rich text (_bbh): the rule section.
+## Icon of each unit and hero stat: shown in place of its abbreviation (Att, Déf, Comb, PV).
+const STAT_ICONS := {"att": "attack", "def": "shield", "comb": "duel", "pv": "heart"}
+
+
+## Stat for a rich text: its icon and value, the rule term as hover hint;
+## link: a click opens the rule (not in a line that is itself clickable).
+func _stat_bb(key: String, val: String, col: Color, link := false) -> String:
+	var t := "%s %s" % [Icons.img(STAT_ICONS[key], 14, col), val]
+	if link:
+		return _bbh(t, key)
+	var tip := _tip(key).get_slice("\n\nClic", 0).replace("\"", "'").replace("]", ")").replace("[", "(")
+	return "[hint=\"%s\"]%s[/hint]" % [tip, t] if tip != "" else t
+
+
+## Stat as nodes (icon, then value) for a plain row; tooltip: the rule term.
+func _stat_chip(key: String, val: String, col: Color, variation := "MutedLabel") -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 3)
+	var ic := TextureRect.new()
+	ic.texture = Icons.tex(STAT_ICONS[key], 14, col)
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(ic)
+	var l := Widgets.nowrap(Widgets.label(val, variation, col))
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(l)
+	h.tooltip_text = _tip(key)
+	h.mouse_filter = Control.MOUSE_FILTER_PASS
+	return h
+
+
+## A body-size rich line (unit, hero) in colour col.
+func _line_rich(bb: String, col: Color) -> RichTextLabel:
+	var r := _rich(bb)
+	r.add_theme_font_size_override("normal_font_size", UITheme.FS_BODY)
+	r.add_theme_color_override("default_color", col)
+	return r
+
+
+## Check box with a rich label (stat icons), which toggles it too: [row, box, label].
+func _check_row(bb: String, col: Color, min_w := 0.0) -> Array:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 0)
+	var cb := CheckBox.new()
+	cb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	row.add_child(cb)
+	var r := _line_rich(bb, col)
+	r.custom_minimum_size.x = min_w   # wrapped height known before a dialog is measured
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	r.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	r.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and not cb.disabled:
+			cb.button_pressed = not cb.button_pressed)
+	row.add_child(r)
+	return [row, cb, r]
+
+
+## Click on an underlined term of a rich text (_bbh): the rule section; hero:<id>: his sheet.
 func _on_rule_meta(meta) -> void:
 	var m := str(meta)
+	if m.begins_with("hero:"):
+		_show_hero(int(m.substr(5)))
+		return
 	if m.begins_with("regle:"):
 		var sec := _tip_sec(m.substr(6))
 		if sec != "":
@@ -2640,8 +2702,8 @@ func _attack(t: String) -> void:
 	lst.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(lst)
 	for u in own:
-		var cb := CheckBox.new()
-		cb.text = sel_card.unit_line(u)
+		var crow: Array = _check_row(sel_card.unit_line(u), UITheme.TEXT, 460.0)
+		var cb: CheckBox = crow[1]
 		cb.button_pressed = picked.has(u.id)
 		cb.toggled.connect(func(on):
 			if on:
@@ -2649,7 +2711,7 @@ func _attack(t: String) -> void:
 			else:
 				picked.erase(u.id)
 			upd.call())
-		lst.add_child(cb)
+		lst.add_child(crow[0])
 	if not my_heroes.is_empty():   # heroes are never engaged by default: +2 (Stratège +3), but hurt if you lose
 		var hl := Widgets.label("Un héros se déclare-t-il ? +2 à l'attaque (Stratège +3), mais il perd 1 PV si vous perdez.", "MutedLabel")
 		hl.custom_minimum_size.x = 500   # its wrapped height is known before the list is measured
@@ -2665,7 +2727,7 @@ func _attack(t: String) -> void:
 					hero[0] = hid
 					upd.call())
 			lst.add_child(rb)
-	v.add_child(Widgets.label("En face : " + ", ".join(foes.map(func(u): return "%s (Déf %d)" % [GameData.UNITS[u.type].s, GameData.UNITS[u.type].d])), "MutedLabel"))
+	v.add_child(_rich("En face : " + ", ".join(foes.map(func(u): return "%s %s" % [GameData.UNITS[u.type].s, _stat_bb("def", str(GameData.UNITS[u.type].d), UITheme.MUTED)]))))
 	v.add_child(obar)
 	v.add_child(odds)
 	var fold := Widgets.btn("▸ Détail du calcul", func(): pass, "", "Forces engagées, écart, jets du D10 pour chaque issue", "FlatButton")

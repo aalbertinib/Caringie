@@ -125,7 +125,7 @@ func fill_rail() -> void:
 		b.expand_icon = true
 		b.custom_minimum_size = Vector2(44, 44)
 		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = "%s · PV %d/%d\nClic : sa fiche." % [h.name, h.pv, main.game.max_pv(h)]
+		b.tooltip_text = "%s · Points de vie %d/%d\nClic : sa fiche." % [h.name, h.pv, main.game.max_pv(h)]
 		b.pressed.connect(main._show_hero.bind(h.id))
 		_rail_heroes.add_child(b)
 		var pv := Widgets.nowrap(Widgets.label("%d/%d" % [h.pv, main.game.max_pv(h)], "MutedLabel", Widgets.color_if(h.pv < main.game.max_pv(h), UITheme.DANGER)))

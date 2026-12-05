@@ -102,9 +102,10 @@ func _march_used(u: Dictionary) -> String:
 	return ""
 
 
-func unit_line(u: Dictionary) -> String:
+## Rich line of a company (stat icons, in colour col); link: its name opens the rule.
+func unit_line(u: Dictionary, col := UITheme.TEXT, link := false) -> String:
 	var ut: Dictionary = GameData.UNITS[u.type]
-	var s := "%s  ·  Att %d  Déf %d" % [ut.s, ut.a, ut.d]
+	var s := "%s  ·  %s  %s" % [main._bbh(ut.s, u.type) if link else ut.s, main._stat_bb("att", str(ut.a), col), main._stat_bb("def", str(ut.d), col)]
 	if u.fac != main.acting_house and main.game.ctrl(u.fac) == main.acting_house:
 		s += "  ·  allié %s" % main.game.fname(u.fac)
 	if u.dis:
@@ -181,31 +182,31 @@ func _fill_province() -> void:
 		Widgets.section(box, g[0])
 		for u in g[1]:
 			if main.game.ctrl(u.fac) != main.acting_house:
-				box.add_child(main._hintify(Widgets.label(unit_line(u), "BodyLabel", main._fc(u.fac)), u.type))
+				box.add_child(main._line_rich(unit_line(u, main._fc(u.fac), true), main._fc(u.fac)))
 				continue
-			var cb := CheckBox.new()
 			var used := _march_used(u)
-			cb.text = unit_line(u) + used
-			main._wrap_btn(cb)   # narrow column (20% of the view): the line wraps
+			var crow: Array = main._check_row(unit_line(u) + used, UITheme.TEXT)
+			var cb: CheckBox = crow[1]
 			cb.tooltip_text = main._tip(u.type) + ("\n\n" + main._tip("dis") if u.dis else "")
+			crow[2].tooltip_text = cb.tooltip_text   # the stat icons show their own term
 			cb.button_pressed = main.sel_units.has(u.id)
 			cb.disabled = not main._my_turn()
 			if used != "":
-				cb.modulate.a = 0.55   # cannot march in this order: greyed, still tickable for a battle or resupply
+				crow[0].modulate.a = 0.55   # cannot march in this order: greyed, still tickable for a battle or resupply
 			cb.toggled.connect(func(on):
 				if on: main.sel_units[u.id] = true
 				else: main.sel_units.erase(u.id)
 				main._refresh())  # while moving, the range follows the selection
-			box.add_child(cb)
+			box.add_child(crow[0])
 	var coming: Array = main.game.players.get(main.acting_house, {}).get("pending", []).filter(func(pd): return pd.cap == main.sel_prov)
 	var rest := after_box   # what does not decide this turn's orders goes under them
 	if not coming.is_empty():
 		Widgets.section(rest, "Recrutées · arrivent au prochain tour")
 		for pd in coming:
 			var ut: Dictionary = GameData.UNITS[pd.type]
-			var cl := Widgets.label("%s  ·  Att %d  Déf %d  ·  pas encore utilisable" % [ut.s, ut.a, ut.d], "BodyLabel")
+			var cl := main._line_rich("%s  ·  %s  %s  ·  pas encore utilisable" % [main._bbh(ut.s, pd.type), main._stat_bb("att", str(ut.a), UITheme.TEXT), main._stat_bb("def", str(ut.d), UITheme.TEXT)], UITheme.TEXT)
 			cl.modulate.a = 0.5
-			rest.add_child(main._hintify(cl, pd.type))
+			rest.add_child(cl)
 	var away: Array = main.sel_units.keys().filter(func(id): return not main._sel_here().has(id))
 	if not away.is_empty():
 		var where := {}
@@ -228,15 +229,13 @@ func _fill_province() -> void:
 	if not hs.is_empty():
 		Widgets.section(rest, "Héros")
 		for h in hs:
-			var line := "◆ %s  ·  %s  ·  Comb %d  ·  PV %d/%d" % [h.name, main.game.fname(h.fac), main.game.comb(h), h.pv, main.game.max_pv(h)]
-			if h.fac == main.acting_house:
-				var b := Widgets.btn(line, main._show_hero.bind(h.id), "", "Ouvrir sa fiche", "FlatButton")
-				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-				main._wrap_btn(b)
-				b.add_theme_color_override("font_color", main._fc(h.fac))
-				rest.add_child(b)
-			else:
-				rest.add_child(main._hintify(Widgets.label(line, "BodyLabel", main._fc(h.fac)), "comb"))
+			var hc: Color = main._fc(h.fac)
+			var own: bool = h.fac == main.acting_house
+			# yours: the name opens its sheet (underlined link)
+			var nm: String = "[url=hero:%d][hint=\"Ouvrir sa fiche\"]%s[/hint][/url]" % [h.id, h.name] if own else h.name
+			var hl := main._line_rich("◆ %s  ·  %s  ·  %s  ·  %s" % [nm, main.game.fname(h.fac), main._stat_bb("comb", str(main.game.comb(h)), hc), main._stat_bb("pv", "%d/%d" % [h.pv, main.game.max_pv(h)], hc)], hc)
+			hl.meta_underlined = own
+			rest.add_child(hl)
 	if not main._my_turn():
 		return
 	if not recap.is_empty():
@@ -534,7 +533,7 @@ func _fill_hero(h: Dictionary) -> void:
 				ed.visible = false)
 	if act:
 		card.add_child(Widgets.label("Activé · %d action(s)" % main.game.hap, "SectionLabel", UITheme.GOLD_HI))
-	card.add_child(main._rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main._bbh("Comb %d" % main.game.comb(h), "comb"), main._bbh("PV %d/%d" % [h.pv, main.game.max_pv(h)], "pv"), main._bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.game.provinces[h.prov].name]))
+	card.add_child(main._rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main._stat_bb("comb", str(main.game.comb(h)), UITheme.MUTED, true), main._stat_bb("pv", "%d/%d" % [h.pv, main.game.max_pv(h)], UITheme.MUTED, true), main._bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.game.provinces[h.prov].name]))
 	if main._my_turn():
 		var obox := orders_box
 		Widgets.section(obox, "Actions du héros")
@@ -574,7 +573,7 @@ func _fill_hero(h: Dictionary) -> void:
 				if main.game.ether_reason(main.acting_house, hid, f) == "" and main.game.players[main.acting_house].inf[f] < 10:
 					row.add_child(main._obtn("Éther : +2 %s%s" % [main.game.fname(f), tag], "ether", func(): main._act("ether", [hid, f]); main._refresh(), ""))
 		for o in main.game.duel_targets(h):
-			row.add_child(main._obtn("Duel : %s (Comb %d)%s" % [o.name, main.game.comb(o), tag], "duel", func(): main._act("duel", [hid, o.id, false]); main._refresh(), main.game.duel_reason(main.acting_house, hid, o.id, false), "Chacun lance 1D6 + Combativité. Écart de 0 à 3 : −1 PV chacun ; de 4 à 6 : −1 PV au perdant ; 7 ou plus : −2 PV au perdant, qui recule.\n\n" + _duel_detail(hid, o.id), "DangerButton"))
+			row.add_child(main._obtn("Duel : %s (Combativité %d)%s" % [o.name, main.game.comb(o), tag], "duel", func(): main._act("duel", [hid, o.id, false]); main._refresh(), main.game.duel_reason(main.acting_house, hid, o.id, false), "Chacun lance 1D6 + Combativité. Écart de 0 à 3 : −1 PV chacun ; de 4 à 6 : −1 PV au perdant ; 7 ou plus : −2 PV au perdant, qui recule.\n\n" + _duel_detail(hid, o.id), "DangerButton"))
 			if h.type == "cha":
 				row.add_child(main._obtn("Défi gratuit : %s" % o.name, "duel", func(): main._act("duel", [hid, o.id, true]); main._refresh(), main.game.duel_reason(main.acting_house, hid, o.id, true), "1 duel gratuit par tour, sans activation.", "DangerButton"))
 		if act:
