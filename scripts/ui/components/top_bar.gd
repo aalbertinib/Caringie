@@ -308,7 +308,7 @@ Clic : « Actions possibles », tout ce qui reste à jouer ce tour (leur nombre 
 Une Action peut devenir une activation de héros de plus.")
 
 
-## Every house's Prestige, leader first: its shield in its colour, then the figure.
+## Every house's Prestige, leader first: its shape marker (shield when markers are off) in its colour, then the figure.
 func _fill_scores() -> void:
 	main._clear(scores)
 	var g: Game = main.game
@@ -322,7 +322,7 @@ func _fill_scores() -> void:
 		r.add_theme_constant_override("separation", 2)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ic := TextureRect.new()
-		ic.texture = Icons.tex("shield", 14, Look.col(pid))
+		ic.texture = Icons.tex(Look.emblem_icon(pid) if main.settings.emblems else "shield", 14, Look.col(pid))
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r.add_child(ic)

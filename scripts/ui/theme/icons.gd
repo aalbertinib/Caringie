@@ -70,6 +70,20 @@ const SHAPES := {
 	"hourglass": '<path d="M6 3h12M6 21h12M7 3c0 5 5 6 5 9s-5 4-5 9M17 3c0 5-5 6-5 9s5 4 5 9"/>',
 	"bell": '<path d="M6 10a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4S6 15 6 10z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
 	"search": '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+	# house shape markers (Look.EMBLEM), filled in the house colour: « em_ » + shape
+	"em_circle": '<circle cx="12" cy="12" r="7" fill="FILL"/>',
+	"em_square": '<rect x="5" y="5" width="14" height="14" fill="FILL"/>',
+	"em_triangle": '<path d="M12 4l8 15H4z" fill="FILL"/>',
+	"em_down": '<path d="M4 5h16l-8 15z" fill="FILL"/>',
+	"em_diamond": '<path d="M12 3l8 9-8 9-8-9z" fill="FILL"/>',
+	"em_pentagon": '<path d="M12 3.5l8.5 6.2-3.2 10H6.7l-3.2-10z" fill="FILL"/>',
+	"em_hexagon": '<path d="M12 3l7.8 4.5v9L12 21l-7.8-4.5v-9z" fill="FILL"/>',
+	"em_star": '<path d="M12 2.5l2.9 6 6.6.9-4.8 4.6 1.2 6.5L12 17.4l-5.9 3.1 1.2-6.5-4.8-4.6 6.6-.9z" fill="FILL"/>',
+	"em_cross": '<path d="M12 4v16M4 12h16" stroke-width="5" stroke-linecap="butt"/>',
+	"em_x": '<path d="M6 6l12 12M18 6L6 18" stroke-width="4"/>',
+	"em_ring": '<circle cx="12" cy="12" r="6.5" stroke-width="3.5"/>',
+	"em_bar": '<rect x="4" y="9" width="16" height="6" fill="FILL"/>',
+	"em_dot": '<circle cx="12" cy="12" r="4" fill="FILL"/>',
 	"bot":'<rect x="4.5" y="8" width="15" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01M2 13v2M22 13v2"/>',
 }
 

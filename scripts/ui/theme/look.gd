@@ -32,6 +32,11 @@ const EMBLEM_NAMES := {
 }
 
 
+## Icon name (Icons.SHAPES) of house f's shape marker, for text and small icons.
+static func emblem_icon(f: String) -> String:
+	return "em_" + EMBLEM.get(f, "dot")
+
+
 ## Regular polygon with n sides around c (radius r, first vertex at the top).
 static func _ngon(c: Vector2, r: float, n: int, rot := 0.0) -> PackedVector2Array:
 	var pts := PackedVector2Array()
