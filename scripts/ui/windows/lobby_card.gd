@@ -375,6 +375,7 @@ func fill() -> void:
 		ui.pages[k].visible = k == tab
 		ui.tabs[k].set_pressed_no_signal(k == tab)
 	ui.tabs.new.disabled = on
+	ui.foot.visible = tab == "new" or on   # the start button: a local game, or the lobby's; none before hosting or joining
 	_fill_summary()
 	ui.off.visible = not on
 	ui.on.visible = on
