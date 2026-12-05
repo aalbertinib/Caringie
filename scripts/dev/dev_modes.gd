@@ -1069,7 +1069,7 @@ func nettest(kind: String, addr: String) -> void:
 	var mj_logs: int = main.game.logs.filter(func(l): return str(l.m).begins_with("MJ :")).size()
 	var idle: int = main.game.logs.filter(func(l): return str(l.m).contains("maison inactive")).size()
 	print("nettest %s : %d tours passés par une maison inactive, meneur %d" % [kind, idle, main.lead_peer])
-	print("nettest %s : tour %d, fini %s, %d tours joués, %d lignes MJ au journal, maisons %s, %d sauvegarde(s) · %s" % [kind, main.game.turn, main.game.over, mine, mj_logs, main.house_control, DirAccess.get_files_at(SaveStore.SAVE_DIR).size() if DirAccess.dir_exists_absolute(SaveStore.SAVE_DIR) else 0, main.game.win_reason.split("\n")[0]])
+	print("nettest %s : tour %d, fini %s, %d tours joués, %d lignes MJ au journal, maisons %s, %d sauvegarde(s) · %s" % [kind, main.game.turn, main.game.over, mine, mj_logs, main.house_control, DirAccess.get_files_at(SaveStore.save_dir).size() if DirAccess.dir_exists_absolute(SaveStore.save_dir) else 0, main.game.win_reason.split("\n")[0]])
 	# same fingerprint on the host and each client: journal and map well followed (lighter sends)
 	print("nettest %s : empreinte journal %s (%d entrées), carte %s" % [kind, var_to_bytes(main.game.logs).hex_encode().sha256_text().left(12), main.game.logs.size(),
 		var_to_bytes(main.game.provinces).hex_encode().sha256_text().left(12)])
