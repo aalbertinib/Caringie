@@ -214,12 +214,13 @@ func close() -> void:
 	closed.emit()
 
 
-## Fixed width; the list takes the height of its rows, at most what the screen
-## allows (beyond that, it scrolls).
+## Wide enough for a row on one line (title, chip, Détails, two actions); the list
+## takes the height of its rows, up to the screen's height less the header and
+## footer (beyond that, it scrolls).
 func _fit() -> void:
 	var vp := get_viewport_rect().size
-	_panel.custom_minimum_size = Vector2(minf(820.0, vp.x - 32.0), 0)
-	var most := clampf(vp.y - 300.0, 160.0, 560.0)
+	_panel.custom_minimum_size = Vector2(minf(1100.0, vp.x - 64.0), 0)
+	var most := maxf(vp.y - 260.0, 160.0)
 	_scroll.custom_minimum_size.y = clampf(_list.get_combined_minimum_size().y, 96.0, most)
 	_panel.reset_size()
 
