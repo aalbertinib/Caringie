@@ -27,6 +27,12 @@ func shot() -> void:
 	main.setup.house_btns["ceste"].button_pressed = true
 	await main.get_tree().process_frame
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_setup.png")
+	main.lobby_card.tab = "online"   # the « En ligne » tab, not connected
+	main.lobby_card.fill()
+	await _frames(2)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_setup_online.png")
+	main.lobby_card.tab = "new"
+	main.lobby_card.fill()
 	# heroes: a third pick drops the first one
 	for k in ["dip", "str", "cha"]:
 		main.hero_cbs[k].button_pressed = true

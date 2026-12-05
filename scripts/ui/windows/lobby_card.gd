@@ -11,6 +11,8 @@ var ui := {}   # elements of the « Jouer en ligne » frame
 ## Header button opening the saves window (set by SetupScreen); its label counts them.
 var saves_btn: Button
 var _was_online := false
+## Tab of the right frame: "new" (Partie locale) or "online" (En ligne); in a lobby, always "online".
+var tab := "new"
 
 
 func _init(m: Main) -> void:
@@ -21,8 +23,22 @@ func build(parent: Node) -> void:
 	var card := Widgets.card(parent)
 	card.custom_minimum_size = Vector2(420, 0)
 	card.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL   # a third of the width beside the setup frame
-	# one page, no tabs: your game, then online; saves are in the header's window
-	# pages scroll on their own: the start button under them stays in view
+	# two tabs: your game, or online (most launches are solo: local first); saves are in
+	# the header's window. Pages scroll on their own: the start button under them stays in view
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", UITheme.SP_1)
+	card.add_child(tabs)
+	var grp := ButtonGroup.new()
+	var tab_btns := {}
+	for t in [["new", "Partie locale", "bot", "Contre l'ordinateur, sur ce PC"], ["online", "En ligne", "link", "Héberger un salon ou rejoindre celui d'un ami"]]:
+		var tb := Widgets.btn(t[1], func(): tab = t[0]; fill(), "", t[3], "ChipButton")
+		tb.toggle_mode = true
+		tb.button_group = grp
+		tb.icon = Icons.tex(t[2], 18, UITheme.TEXT)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size.y = 36
+		tabs.add_child(tb)
+		tab_btns[t[0]] = tb
 	var psc := ScrollContainer.new()
 	psc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	psc.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -34,8 +50,6 @@ func build(parent: Node) -> void:
 	var pages := {}
 	pbox.add_theme_constant_override("separation", UITheme.SP_4)
 	for k in ["new", "online"]:
-		if k == "online":
-			pbox.add_child(HSeparator.new())
 		var pg := VBoxContainer.new()
 		pg.add_theme_constant_override("separation", UITheme.SP_2)
 		pbox.add_child(pg)
@@ -215,7 +229,7 @@ func build(parent: Node) -> void:
 	ui = {"off": off, "on": on, "port": port, "addr": addr, "status": st, "code_row": cr, "code": code,
 		"lobby": lob, "seats": seats, "mj": mjc, "chat": chat, "resume_row": resume_row, "resume_lbl": resume_lbl,
 		"up": up, "up_lbl": up_lbl, "up_btn": up_btn,
-		"foot": foot, "pages": pages, "sum": sum, "figs": figs}
+		"foot": foot, "pages": pages, "sum": sum, "figs": figs, "tabs": tab_btns}
 	_was_online = false
 	fill_chat()
 	fill_saves()
@@ -354,6 +368,13 @@ func fill() -> void:
 	var on: bool = main.net.is_online()
 	if on != _was_online:   # joining or leaving a lobby shows (or leaves) the salon
 		_was_online = on
+		tab = "online" if on else tab
+	if on:
+		tab = "online"   # the salon is the online tab
+	for k in ui.pages:
+		ui.pages[k].visible = k == tab
+		ui.tabs[k].set_pressed_no_signal(k == tab)
+	ui.tabs.new.disabled = on
 	_fill_summary()
 	ui.off.visible = not on
 	ui.on.visible = on
