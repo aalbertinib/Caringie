@@ -168,8 +168,8 @@ static func map_font(bold: bool, italic := false) -> Font:
 	f.set("msdf_pixel_range", 16)
 	f.set("msdf_size", 64)
 	f.set("generate_mipmaps", true)
-	if bold and f is FontFile:
-		return _weight(f, 700)
+	if f is FontFile and (bold or italic):
+		return _weight(f, 700 if bold else 600)   # italic at 600: the regular weight reads too thin on the terrain
 	return f
 
 
