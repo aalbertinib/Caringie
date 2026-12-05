@@ -2409,7 +2409,8 @@ func _fill_end() -> void:
 	var head := "Nouvelle partie" if game.over else ("Fin du tour · l'ordinateur joue…" if ai_running else "Fin du tour")
 	if not turn_btn.disabled:   # greyed out: the « who is playing » tooltip set above stays
 		turn_btn.tooltip_text = head + Keybinds.hint("end_turn") + ("
-Reste : " + " · ".join(left) if not left.is_empty() else "") + "".join(poss.map(func(it): return "
+Reste : " + " · ".join(left) if not left.is_empty() else "") + ("
+La pastille %d : ordres encore possibles ce tour." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "
 • " + it[0]))
 	_fill_alerts(poss)
 	todo_pc.visible = turn_hint.visible
