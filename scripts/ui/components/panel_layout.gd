@@ -12,6 +12,7 @@ extends RefCounted
 
 const TAB_H := 40.0
 const RAIL_W := 64.0
+const JOURNAL_MIN_H := 200.0   # Journal header, filter tabs and about 3 lines
 const CENTER_MIN_W := 700.0   # widest centre-window content (Partie, 637) plus margins
 ## Rail buttons: [panel key, icon, name] (the same panels as the bottom bar).
 const RAIL_PANELS := [["heroes", "heroes", "Héros"], ["journal", "journal", "Journal"], ["inf", "influence", "Influence"],
@@ -256,7 +257,8 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 				var h := bot - y
 				if p == hp and shown.size() == 2:
 					var want: float = (bot - top) * split if split > 0.0 else minf(main.hero_bar.want_h(), (bot - top) * 0.5)
-					h = hp.get_combined_minimum_size().y if hp.collapsed else clampf(want, 120.0, bot - top - 160.0)
+					var lim := _split_range(bot - top)
+					h = hp.get_combined_minimum_size().y if hp.collapsed else clampf(want, lim.x, lim.y)
 					if on and not hp.collapsed and not jp.collapsed:
 						split_on = true
 						_split.position = Vector2(0, y + h - 5.0)
@@ -286,8 +288,20 @@ func _on_split(ev: InputEvent) -> void:
 		_split.accept_event()
 		var span := _col_span.y - _col_span.x
 		if span > 280.0:
-			split = clampf(ev.global_position.y - _col_span.x, 120.0, span - 160.0) / span
+			var lim := _split_range(span)
+			split = clampf(ev.global_position.y - _col_span.x, lim.x, lim.y) / span
 			apply()
+
+
+## Héros height the handle allows, in px of a column `span` tall: at least one hero
+## row, at most every hero (no empty band), leaving the Journal its header, tabs and
+## a few lines. On a column too short for both, Héros keeps its one row (a pinned panel
+## below its minimum grows over its neighbour; the Journal only scrolls).
+func _split_range(span: float) -> Vector2:
+	var lo := maxf(_panel("heroes").get_combined_minimum_size().y, main.hero_bar.want_h(1))
+	var journal_min := maxf(_panel("journal").get_combined_minimum_size().y + 72.0, JOURNAL_MIN_H)
+	var hi := minf(main.hero_bar.want_h(), span - journal_min)
+	return Vector2(lo, maxf(lo, hi))
 
 
 ## Column width: the chosen one, or more if a panel's content cannot be narrower.

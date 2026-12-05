@@ -53,7 +53,7 @@ func fill() -> void:
 		pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		pc.tooltip_text = "%s · Combativité %d · Points de vie %d/%d · à %s%s
 Clic : sa fiche et ses actions." % [h.name, g.comb(h), h.pv, mx, g.provinces[h.prov].name, "
-ACTIVÉ : %d action(s)" % g.hap if act else ""]
+ACTIVÉ : %s" % Game.nb(g.hap, "action") if act else ""]
 		var hid: int = h.id
 		pc.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -138,6 +138,6 @@ func fit() -> void:
 
 
 ## Height that shows every row (title bar included).
-func want_h() -> float:
+func want_h(rows := 0) -> float:
 	var row: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 14.0
-	return maxf(1.0, _shown_count) * (row + 6.0) + 30.0 + 6.0 + 36.0
+	return maxf(1.0, rows if rows > 0 else _shown_count) * (row + 6.0) + 30.0 + 6.0 + 36.0

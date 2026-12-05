@@ -91,6 +91,15 @@ func show_msg(text: String, kind := "info") -> void:
 		_tw.chain().tween_callback(func(): if gen == _gen: _pc.visible = false))
 
 
+## Hides the banner now (a newer show_msg still shows): its timer then finds a newer _gen.
+func dismiss() -> void:
+	_gen += 1
+	if _tw and _tw.is_valid():
+		_tw.kill()
+	if _pc:
+		_pc.visible = false
+
+
 ## Puts the banner shown at `bottom` / `top` (main sets them; again when a centre window opens or closes).
 func place() -> void:
 	if _pc == null or not _pc.visible:

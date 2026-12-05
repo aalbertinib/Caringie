@@ -43,8 +43,8 @@ func fill() -> void:
 		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		chip.modulate.a = 0.62 if done else 1.0
 		var Q: Dictionary = main.game.players[pid]
-		chip.tooltip_text = "Ordre du tour : %d sur %d\n%s · %s\nPrestige %d · %d R · %d capitale(s)\n%s\nClic : sa capitale sur la carte" % [
-			i + 1, main.game.order.size(), main.game.fname(pid), who[0], Q.pr, Q.r, main.game.owned_capitals(pid).size(),
+		chip.tooltip_text = "Ordre du tour : %d sur %d\n%s · %s\nPrestige %d · %d R · %s\n%s\nClic : sa capitale sur la carte" % [
+			i + 1, main.game.order.size(), main.game.fname(pid), who[0], Q.pr, Q.r, Game.nb(main.game.owned_capitals(pid).size(), "capitale"),
 			"Joue en ce moment" if now else ("A joué ce tour" if done else "Joue plus tard ce tour")]
 		chip.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:

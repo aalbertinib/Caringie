@@ -10,7 +10,7 @@ const RATE := 22050
 const VOICES := 10
 
 ## Music volume: applied at once to the current track (0: paused).
-var music_volume := 0.7:
+var music_volume := 0.5:
 	set(v):
 		music_volume = v
 		_music_level()
@@ -31,9 +31,6 @@ const MIX := {
 	"dice": [-9.0, 40], "dice_land": [-7.0, 40], "clock": [-6.0, 1500],
 }
 
-## Music currently playing (AudioStreamPlayer)
-var _music_player: AudioStreamPlayer
-
 func _ready() -> void:
 	# no screen (--headless tests): no sound; the dummy audio driver does not free
 	# a playback in progress at shutdown (leak reported by Godot)
@@ -43,43 +40,91 @@ func _ready() -> void:
 		add_child(p)
 		_players.append(p)
 
-## Plays the background music (res:// path, looped by its import). The same track
-## already started continues without restarting. Volume at 0: loaded but paused,
-## it resumes when the volume goes back up.
-func play_music(path: String) -> void:
-	if _off:
+## Plays the background music: the tracks (res:// paths) in turn from a random one,
+## each crossfading into the next MUSIC_FADE s before its end; a single track loops
+## by its import. The same list already started continues without restarting.
+## Volume at 0: paused, it resumes when the volume goes back up.
+func play_music(paths: PackedStringArray) -> void:
+	if _off or paths.is_empty():
 		return
-	if _music_player == null:
-		_music_player = AudioStreamPlayer.new()
-		add_child(_music_player)
-		_players.append(_music_player)   # stopped with the others at shutdown
-	if _music_path == path and _music_player.stream != null:
+	if _music_mp.is_empty():
+		for i in 2:
+			var p := AudioStreamPlayer.new()
+			add_child(p)
+			_players.append(p)   # stopped with the others at shutdown
+			_music_mp.append(p)
+	if _music_list == paths and _music_mp[_music_cur].stream != null:
 		_music_level()
 		return
-	var st := load(path) as AudioStream
-	if st == null:
-		push_warning("Musique introuvable : " + path)
-		return
-	_music_path = path
-	_music_player.stream = st
-	_music_player.play()
-	_music_level()
+	stop_music()
+	_music_list = paths
+	_music_i = randi() % paths.size()
+	_music_switch(0.0)
 
 
 ## Stops the background music.
 func stop_music() -> void:
-	_music_path = ""
-	if _music_player != null:
-		_music_player.stop()
-		_music_player.stream = null
+	_music_list = PackedStringArray()
+	if _music_tween != null:
+		_music_tween.kill()
+	for p in _music_mp:
+		p.stop()
+		p.stream = null
 
 
-var _music_path := ""
-func _music_level() -> void:
-	if _music_player == null or _music_player.stream == null:
+const MUSIC_FADE := 4.0   # seconds of crossfade between two tracks
+var _music_mp: Array[AudioStreamPlayer] = []   # two players, one per side of a crossfade
+var _music_fade := [0.0, 0.0]   # fade gain of each player, times music_volume
+var _music_cur := 0             # player of the track now playing
+var _music_list := PackedStringArray()
+var _music_i := 0               # its index in _music_list
+var _music_tween: Tween
+
+## Starts track _music_i on the idle player, fading it in over `fade` s while the
+## current one fades out (fade 0: cut).
+func _music_switch(fade: float) -> void:
+	var st := load(_music_list[_music_i]) as AudioStream
+	if st == null:
+		push_warning("Musique introuvable : " + _music_list[_music_i])
 		return
-	_music_player.volume_db = linear_to_db(maxf(music_volume, 0.0001))
-	_music_player.stream_paused = music_volume <= 0.001
+	var old := _music_cur
+	_music_cur = 1 - old
+	_music_mp[_music_cur].stream = st
+	_music_mp[_music_cur].play()
+	if _music_tween != null:
+		_music_tween.kill()
+	if fade <= 0.0:
+		_music_fade = [0.0, 0.0]
+		_music_fade[_music_cur] = 1.0
+		_music_mp[old].stop()
+		_music_level()
+		return
+	var from_old: float = _music_fade[old]
+	var cur := _music_cur
+	_music_tween = create_tween()
+	_music_tween.tween_method(func(t: float) -> void:
+		_music_fade[cur] = t
+		_music_fade[old] = from_old * (1.0 - t)
+		_music_level(), 0.0, 1.0, fade)
+	_music_tween.tween_callback(_music_mp[old].stop)
+
+## Next track MUSIC_FADE s before the end of the current one (its position does not
+## move while paused). Tracks shorter than two fades just loop.
+func _process(_delta: float) -> void:
+	if _music_list.size() < 2:
+		return
+	var p := _music_mp[_music_cur]
+	if p.stream == null or p.stream_paused or p.stream.get_length() < MUSIC_FADE * 2:
+		return
+	if p.get_playback_position() >= p.stream.get_length() - MUSIC_FADE:
+		_music_i = (_music_i + 1) % _music_list.size()
+		_music_switch(MUSIC_FADE)
+
+
+func _music_level() -> void:
+	for i in _music_mp.size():
+		_music_mp[i].volume_db = linear_to_db(maxf(music_volume * _music_fade[i], 0.0001))
+		_music_mp[i].stream_paused = music_volume <= 0.001
 
 ## A sound still playing at game shutdown would leak (audio server playback).
 func _exit_tree() -> void:
