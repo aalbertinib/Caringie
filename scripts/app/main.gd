@@ -34,6 +34,7 @@ var quit_dlg: ConfirmationDialog
 var _quit_action := ""     # "main", "quit" or "load" (see _pending_load): what quit_dlg confirms
 var _seen := {}            # last state seen by _feedback: positions, owners, resources
 var turn_banner: PanelContainer
+const END_BANNER_S := 2.2   # banner shown before the results window (_banner: 0.35 + 1.3 + 0.4 s)
 var acting_house := ""
 var map
 var sel_prov := -1
@@ -755,7 +756,7 @@ func _on_tutorial_end(completed: bool) -> void:
 	if completed:
 		settings.tutorial_done = true
 		_save_settings()
-		_snack("Tutoriel terminé. Il reste dans le menu Échap. Bonne partie !", "ok")
+		_snack("Tutoriel terminé. Il reste dans le menu Échap. Bonne partie.", "ok")
 	elif game != null:
 		_snack("Tutoriel quitté. Il se relance depuis le menu Échap ou les Paramètres.", "info")
 
@@ -830,7 +831,7 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé. Un clic sur une ligne montre la province.", "target": func(): return _rect(journal_panel.panel), "panel": "journal"})
 	st.append({"t": "La barre du bas", "b": "Elle ouvre chaque panneau (raccourci au survol). %s masque tout, %s coupe les sons. Règles%s ici." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.hint("p_rules")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
 	st.append({"t": "Finir le tour", "b": "Le bouton dit ce qu'il reste%s ; s'il reste des actions possibles, il les liste d'abord. %s annule une action sans dé." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")], "target": func(): return _rect(end_v)})
-	st.append({"t": "Le menu", "b": "Échap : règles, paramètres, sauvegarde, ce tutoriel, quitter.\n\nÀ vous de jouer !", "target": func(): return _rect(menu_btn)})
+	st.append({"t": "Le menu", "b": "Échap : règles, paramètres, sauvegarde, ce tutoriel, quitter.\n\nÀ vous de jouer.", "target": func(): return _rect(menu_btn)})
 	return st
 
 
@@ -1034,7 +1035,7 @@ func _banner(text: String, sub: String, col: Color, sound := "turn") -> void:
 	pc.modulate.a = 0.0
 	pc.position.y = y - 24.0
 	var tw := pc.create_tween()
-	tw.set_parallel().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(pc, "modulate:a", 1.0, 0.25)
 	tw.tween_property(pc, "position:y", y, 0.35)
 	tw.chain().tween_interval(1.3)
@@ -1234,8 +1235,8 @@ func _bbh(text: String, key: String) -> String:
 		return text
 	if _tip_sec(key) != "":
 		t += " — Clic : la règle"
-		return "[url=regle:%s][hint=\"%s\"][u]%s[/u][/hint][/url]" % [key, t, text]
-	return "[hint=\"%s\"][u]%s[/u][/hint]" % [t, text]
+		return "[url=regle:%s][hint=\"%s\"]%s[/hint][/url]" % [key, t, text]
+	return "[hint=\"%s\"]%s[/hint]" % [t, text]   # [hint] draws its own dotted underline (hint_underlined)
 
 
 ## Click on an underlined term of a rich text (_bbh): the rule section.
@@ -1391,7 +1392,7 @@ func _fit_scale() -> void:
 		w.content_scale_factor = f
 	if settings_win.scale_note and is_instance_valid(settings_win.scale_note):
 		settings_win.scale_note.visible = f < settings.scale * k - 0.005
-		settings_win.scale_note.text = "Fenêtre trop petite pour %d %% : %d %% appliqués. Agrandissez-la (ou choisissez « Pixels de l'écran ») pour aller plus loin." % [roundi(settings.scale * k * 100), roundi(f * 100)]
+		settings_win.scale_note.text = "Fenêtre trop petite pour %d %% : %d %% appliqués. Agrandissez-la (ou choisissez « Pixels de l'écran ») pour aller plus loin." % [roundi(settings.scale * k * 100), roundi(f * 100)]
 
 
 ## Setup: frames side by side, or one under the other if the canvas is too narrow.
@@ -1603,7 +1604,7 @@ func _start_game() -> void:
 			Look.assign(pid, sets[pid])
 		game = Game.new()
 		game.setup(hh, 0, true)   # turn order: die by die, at the dice table (_show_dice)
-		AI.assign(game, setup.ai_style)
+		AI.assign(game, net.ai_styles if net.role == "host" else setup.ai_styles)
 		for h in game.heroes:
 			if claimed.has(h.fac):
 				Look.genders[h.id] = picks[claimed[h.fac]].genders.get(h.type, "m")
@@ -2555,7 +2556,7 @@ func _attack(t: String) -> void:
 			odds.text = "[color=%s]Cochez au moins une compagnie.[/color]" % _hex(UITheme.DANGER)
 			return
 		var od: Dictionary = game.battle_odds(acting_house, p, ids, t, hero[0])
-		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%\n[color=%s]%s[/color]" % [od.win * 10, od.draw * 10, od.lose * 10, _hex(UITheme.MUTED), sel_card.odds_detail(od).replace("[", "[lb]")]
+		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%\n[color=%s]%s[/color]" % [od.win * 10, od.draw * 10, od.lose * 10, _hex(UITheme.MUTED), sel_card.odds_detail(od).replace("[", "[lb]")]
 	for u in own:
 		var cb := CheckBox.new()
 		cb.text = sel_card.unit_line(u)
@@ -2652,7 +2653,7 @@ func _on_map_hover(id: int) -> void:
 	var ids: Array = _sel_here() if id == sel_prov else []
 	for t in game.battle_targets(acting_house, id):
 		var od: Dictionary = game.battle_odds(acting_house, id, ids, t, -1)
-		lines.append("Attaquer %s : %d %% de victoire · statu quo %d %% · repli %d %%\n  Attaque %d contre Défense %d : 1D10 %+d, chaque face vaut 10 %% (détail au survol du bouton Attaquer)" % [game.fname(t), od.win * 10, od.draw * 10, od.lose * 10, od.A, od.Df, od.A - od.Df])
+		lines.append("Attaquer %s : %d %% de victoire · statu quo %d %% · repli %d %%\n  Attaque %d contre Défense %d : 1D10 %+d, chaque face vaut 10 %% (détail au survol du bouton Attaquer)" % [game.fname(t), od.win * 10, od.draw * 10, od.lose * 10, od.A, od.Df, od.A - od.Df])
 	map.tooltip_text = "
 ".join(lines) if lines.size() > 1 else ""
 
@@ -2974,9 +2975,11 @@ func _show_popups() -> void:
 	var p: Dictionary = game.popups.pop_front()
 	if p.kind == "end":
 		end_screen.reason = p.text
-		_open_pop("end")
 		var won: bool = game.winner == acting_house
-		_banner("Victoire !" if won else "Fin de la partie", "%s monte sur le trône d'Almyr." % game.fname(game.winner), UITheme.GOLD_HI if won else _fc(game.winner), "victory" if won else "defeat")
+		_banner("Victoire" if won else "Fin de la partie", "%s monte sur le trône d'Almyr" % game.fname(game.winner), UITheme.GOLD_HI if won else _fc(game.winner), "victory" if won else "defeat")
+		# the results window opens once the banner is gone, so it does not cover its title
+		var g := game
+		get_tree().create_timer(END_BANNER_S).timeout.connect(func(): if game == g: _open_pop("end"))
 		_show_popups.call_deferred()
 		return
 	popup_dlg.title = p.title
@@ -3327,7 +3330,7 @@ func _undo() -> void:
 		if game.unit(id).is_empty():
 			sel_units.erase(id)
 	sfx.play("undo")
-	_snack("Annulé : %s." % what, "info")
+	_snack("Annulé : %s" % what, "info")
 	_refresh()
 
 

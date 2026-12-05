@@ -17,10 +17,12 @@ const PROFILES := {
 
 
 ## Gives every house a profile: style (a PROFILES key), or "" for one at random each.
-static func assign(game: Game, style := "") -> void:
+## styles: house -> PROFILES key; a house missing or "" gets one at random.
+static func assign(game: Game, styles := {}) -> void:
 	var keys := PROFILES.keys()
 	for pid in game.order:
-		game.players[pid].ai = style if PROFILES.has(style) else keys[game.rng.randi_range(0, keys.size() - 1)]
+		var s: String = str(styles.get(pid, ""))
+		game.players[pid].ai = s if PROFILES.has(s) else keys[game.rng.randi_range(0, keys.size() - 1)]
 
 
 static func prof(game, pid: String) -> Dictionary:

@@ -376,7 +376,7 @@ static func build() -> Theme:
 	win.expand_margin_top = 30
 	th.set_stylebox("embedded_border", "Window", win)
 	th.set_stylebox("embedded_unfocused_border", "Window", win)
-	th.set_color("title_color", "Window", GOLD_HI)
+	th.set_color("title_color", "Window", TEXT)
 	th.set_font("title_font", "Window", serif_bold)
 	th.set_font_size("title_font_size", "Window", FS_H3)
 	th.set_stylebox("panel", "AcceptDialog", box(CARD, 0, Vector4(8, 8, 8, 8)))
@@ -394,8 +394,8 @@ static func build() -> Theme:
 
 	# label variations
 	_label_var(th, "TitleLabel", GOLD, FS_H1, serif_bold)
-	_label_var(th, "HeadingLabel", GOLD_HI, FS_H3, serif_bold)
-	_label_var(th, "SectionLabel", FAINT, FS_SMALL, null)  # small caps of the sections (14 px: minimum text size)
+	_label_var(th, "HeadingLabel", TEXT, FS_H3, serif_bold)
+	_label_var(th, "SectionLabel", FAINT, FS_SMALL, null)  # section labels, sentence case (14 px: minimum text size)
 	_label_var(th, "MutedLabel", MUTED, FS_SMALL, null)
 	_label_var(th, "BodyLabel", TEXT, FS_BODY, null)
 

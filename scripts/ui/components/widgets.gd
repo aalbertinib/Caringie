@@ -31,9 +31,9 @@ static func nowrap(l: Label) -> Label:
 	return l
 
 
-## Section title in small caps.
+## Section title (sentence case).
 static func section(parent: Node, t: String) -> void:
-	parent.add_child(label(t.to_upper(), "SectionLabel"))
+	parent.add_child(label(t, "SectionLabel"))
 
 
 ## A card (rounded frame) and its vertical content.

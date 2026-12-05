@@ -342,6 +342,7 @@ func shot() -> void:
 	main.todo_menu.close()
 	main.game._win(main.acting_house, "Victoire d'essai (--shot).")
 	main._refresh()
+	await main.get_tree().create_timer(Main.END_BANNER_S + 0.1).timeout   # the results window waits for the banner
 	await _frames(3)
 	print("fin : fenêtre « %s » ouverte, bouton « %s »" % [main.open_center_window, main.turn_btn.text])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_end.png")
@@ -938,6 +939,8 @@ func nettest(kind: String, addr: String) -> void:
 		while main.game == null and not waited.call(30.0):
 			if kind != "host" and main.net.lobby.has(main.net.my_id()):
 				main.setup.pick_ready = true
+			if kind == "host" and main.net.ai_style("pertuisane") == "":
+				main.net.set_ai_style("*", "prudent")   # every computer house; checked after launch, on both sides
 			main.setup.check()
 			if main.net.lobby.size() >= 2 and not said:
 				main.net.say("Bonjour de %s" % main.player_name)
@@ -959,6 +962,9 @@ func nettest(kind: String, addr: String) -> void:
 		main.get_tree().quit(1)
 		return
 	print("nettest %s : partie lancée au tour %d, je joue %s (MJ %s)" % [kind, main.game.turn, main.acting_house, main.is_mj])
+	if kind != "resume":
+		print("nettest %s : style de l'ordinateur reçu pour Pertuisane : %s%s" % [kind, main.net.ai_style("pertuisane"),
+			(", appliqué : Pertuisane %s, Framée %s" % [main.game.players.pertuisane.ai, main.game.players.framee.ai]) if kind == "host" else ""])
 	var mine := 0
 	var mj_done := false
 	var left_once := false

@@ -63,12 +63,12 @@ func fill() -> void:
 	grid.add_theme_constant_override("v_separation", UITheme.SP_1)
 	box.add_child(grid)
 	for grp in Keybinds.GROUPS:
-		var gl := Widgets.nowrap(Widgets.label(grp.to_upper(), "SectionLabel"))
+		var gl := Widgets.nowrap(Widgets.label(grp, "SectionLabel"))
 		gl.custom_minimum_size.y = 32
 		gl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 		grid.add_child(gl)
 		for t in (["Principale", "Secondaire"] if grp == Keybinds.GROUPS[0] else ["", ""]):
-			var hl := Widgets.nowrap(Widgets.label(t.to_upper(), "SectionLabel"))
+			var hl := Widgets.nowrap(Widgets.label(t, "SectionLabel"))
 			hl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 			hl.custom_minimum_size.y = 32
 			grid.add_child(hl)

@@ -263,7 +263,7 @@ func _fill_province() -> void:
 			foot.add_child(Widgets.label("Engagées : %s." % ("les %d cochées" % ids_here.size() if not ids_here.is_empty() else "toutes vos compagnies ici (aucune n'est cochée)"), "MutedLabel"))
 		for t in main.game.battle_targets(main.acting_house, main.sel_prov):
 			var od: Dictionary = main.game.battle_odds(main.acting_house, main.sel_prov, ids_here, t, -1)
-			var att := main._obtn("Attaquer %s  ·  %d %% de victoire" % [main.game.fname(t), od.win * 10], "attack", main._attack.bind(t), main.game.battle_reason(main.acting_house, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "DangerButton")
+			var att := main._obtn("Attaquer %s  ·  %d %% de victoire" % [main.game.fname(t), od.win * 10], "attack", main._attack.bind(t), main.game.battle_reason(main.acting_house, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "DangerButton")
 			foot.add_child(att)
 			Widgets.why(foot, [att])
 			var ol := Widgets.label("Contre %s : %s · survol : le calcul" % [main.game.fname(t), _odds_text(od)], "MutedLabel")
@@ -358,11 +358,11 @@ func _fill_recap() -> void:
 ## Odds read from game.battle_odds (rolls out of 10, so in steps of 10%).
 func _odds_text(od: Dictionary) -> String:
 	var n: Dictionary = od.n
-	var s := "Attaque %d contre Défense %d · victoire %d %% · statu quo %d %% · repli %d %%" % [od.A, od.Df, od.win * 10, od.draw * 10, od.lose * 10]
+	var s := "Attaque %d contre Défense %d · victoire %d %% · statu quo %d %% · repli %d %%" % [od.A, od.Df, od.win * 10, od.draw * 10, od.lose * 10]
 	if n.get(2, 0) > 0:
-		s += " (dont perte d'une compagnie %d %%)" % (n[2] * 10)
+		s += " (dont perte d'une compagnie %d %%)" % (n[2] * 10)
 	if n.get(10, 0) > 0:
-		s += " · l'ennemi perd une compagnie %d %%" % (n[10] * 10)
+		s += " · l'ennemi perd une compagnie %d %%" % (n[10] * 10)
 	if od.att_dis > 0 and od.lose > 0:
 		s += " · en cas de repli, %d compagnie(s) désorganisée(s) détruite(s)" % od.att_dis
 	if od.def_dis > 0 and od.win > 0:
@@ -393,9 +393,9 @@ func odds_detail(od: Dictionary) -> String:
 		"Attaque " + side.call(od.get("att", []), od.get("att_hero", ["", "", 0]), od.A, "a"),
 		"Défense " + side.call(od.get("def", []), od.get("def_hero", ["", "", 0]), od.Df, "d"),
 		"Écart %+d : le D10 (1 à 10) donne un résultat de %d à %d." % [d, 1 + d, 10 + d],
-		"• Victoire (7 à 10) : %s, soit %d sur 10 = %d %%" % [span.call(r.get("win", [])), od.win, od.win * 10],
-		"• Statu quo (5 et 6) : %s, soit %d sur 10 = %d %%" % [span.call(r.get("draw", [])), od.draw, od.draw * 10],
-		"• Repli ou défaite (2 à 4) : %s, soit %d sur 10 = %d %%" % [span.call(r.get("lose", [])), od.lose, od.lose * 10],
+		"• Victoire (7 à 10) : %s, soit %d sur 10 = %d %%" % [span.call(r.get("win", [])), od.win, od.win * 10],
+		"• Statu quo (5 et 6) : %s, soit %d sur 10 = %d %%" % [span.call(r.get("draw", [])), od.draw, od.draw * 10],
+		"• Repli ou défaite (2 à 4) : %s, soit %d sur 10 = %d %%" % [span.call(r.get("lose", [])), od.lose, od.lose * 10],
 		"Chaque face du D10 vaut 10 %."]
 	return "\n".join(lines)
 
@@ -405,7 +405,7 @@ func _duel_detail(hid: int, tid: int) -> String:
 	var od: Dictionary = main.game.duel_odds(hid, tid)
 	var cb := func(x: Dictionary) -> String:
 		return "%s : Combativité %d (%s %d%s)" % [x.name, main.game.comb(x), GameData.HERO_TYPES[x.type].n, GameData.HERO_TYPES[x.type].c, (" + %d de quête" % x.cb) if x.cb > 0 else ""]
-	var pc := func(x: int) -> String: return "%d sur 36 = %d %%" % [x, roundi(x * 100.0 / 36.0)]
+	var pc := func(x: int) -> String: return "%d sur 36 = %d %%" % [x, roundi(x * 100.0 / 36.0)]
 	return "\n".join([
 		"Calcul : chaque héros lance 1D6 + sa Combativité ; on compte les 36 paires de dés possibles.",
 		cb.call(main.game.hero(hid)), cb.call(main.game.hero(tid)),
@@ -417,7 +417,7 @@ func _duel_detail(hid: int, tid: int) -> String:
 func _duel_text(hid: int, tid: int) -> String:
 	var o: Dictionary = main.game.duel_odds(hid, tid)
 	var pc := func(x: int) -> int: return roundi(x * 100.0 / 36.0)
-	return "Gagner %d %% (dont adversaire −2 PV et recul %d %%) · les deux −1 PV %d %% · perdre %d %% (dont −2 PV %d %%)" % [pc.call(o.win1 + o.win2), pc.call(o.win2), pc.call(o.both), pc.call(o.lose1 + o.lose2), pc.call(o.lose2)]
+	return "Gagner %d %% (dont adversaire −2 PV et recul %d %%) · les deux −1 PV %d %% · perdre %d %% (dont −2 PV %d %%)" % [pc.call(o.win1 + o.win2), pc.call(o.win2), pc.call(o.both), pc.call(o.lose1 + o.lose2), pc.call(o.lose2)]
 
 
 ## Price of a hero action, added to the button text.
@@ -479,7 +479,7 @@ func _fill_hero(h: Dictionary) -> void:
 				nm.visible = true
 				ed.visible = false)
 	if act:
-		card.add_child(Widgets.label("ACTIVÉ · %d action(s)" % main.game.hap, "SectionLabel", UITheme.GOLD_HI))
+		card.add_child(Widgets.label("Activé · %d action(s)" % main.game.hap, "SectionLabel", UITheme.GOLD_HI))
 	card.add_child(main._rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main._bbh("Comb %d" % main.game.comb(h), "comb"), main._bbh("PV %d/%d" % [h.pv, main.game.max_pv(h)], "pv"), main._bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.game.provinces[h.prov].name]))
 	if main._my_turn():
 		var obox := orders_box

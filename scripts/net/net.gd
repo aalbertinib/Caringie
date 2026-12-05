@@ -38,6 +38,8 @@ const SEATS := ["ai", "mj", "idle"]
 ## Houses reserved by the lead: no player can take them (house -> true).
 ## Free and not reserved: any player in the lobby can take it.
 var locked := {}
+## Style of each computer house (house -> AI.PROFILES key; missing: at random). Chosen by the lead.
+var ai_styles := {}
 var chat: Array = []     # lobby: {"who": name ("": lobby message), "text"}
 var status := ""         # status line for the setup screen
 var code := ""           # host: "address,address,~LOBBY@relay/token" to give to the others
@@ -122,6 +124,7 @@ func host(port: int, resume_info := {}, fixed_token := "") -> String:
 	lobby = {1: {}}
 	resume = resume_info
 	seats = Dictionary(resume_info.get("seats", {})).duplicate()
+	ai_styles = {}
 	code = ""
 	_port = port
 	_upnp_state = "wait"
@@ -811,6 +814,7 @@ func leave() -> void:
 	lobby = {}
 	resume = {}
 	seats = {}
+	ai_styles = {}
 	locked = {}
 	keys = {}
 	_rate = {}
@@ -1111,7 +1115,7 @@ static func _clean(p: Dictionary) -> Dictionary:
 func _push_lobby() -> void:
 	lobby_changed.emit()
 	if role == "host":
-		_s_lobby.rpc(lobby, resume, seats, locked)
+		_s_lobby.rpc(lobby, resume, seats, locked, ai_styles)
 
 
 ## Houses and colours already taken by the other players.
@@ -1220,6 +1224,30 @@ func set_seat(pid: String, v: String) -> void:
 		_push_lobby()
 	elif role == "client" and i_lead():
 		_c_seat.rpc_id(1, pid, v)
+
+
+func ai_style(pid: String) -> String:
+	return str(ai_styles.get(pid, ""))
+
+
+## Lead: the style of a computer house ("" = at random; pid "*" = every house).
+## The host applies and broadcasts.
+func set_ai_style(pid: String, v: String) -> void:
+	if not (pid == "*" or pid in GameData.PLAYERS) or not (v == "" or AI.PROFILES.has(v)) or in_game:
+		return
+	if role == "host" and lead_peer() == 1:
+		_apply_ai_style(pid, v)
+	elif role == "client" and i_lead():
+		_c_ai_style.rpc_id(1, pid, v)
+
+
+func _apply_ai_style(pid: String, v: String) -> void:
+	for f in (GameData.PLAYERS if pid == "*" else [pid]):
+		if v == "":
+			ai_styles.erase(f)
+		else:
+			ai_styles[f] = v
+	_push_lobby()
 
 
 func is_locked(pid: String) -> bool:
@@ -1387,6 +1415,12 @@ func _c_seat(pid: String, v: String) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
+func _c_ai_style(pid: String, v: String) -> void:
+	if role == "host" and not _flood(multiplayer.get_remote_sender_id()) and not in_game and multiplayer.get_remote_sender_id() == mj_peer() and (pid == "*" or pid in GameData.PLAYERS) and (v == "" or AI.PROFILES.has(v)):
+		_apply_ai_style(pid, v)
+
+
+@rpc("any_peer", "call_remote", "reliable")
 func _c_lock(pid: String, on: bool) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if role == "host" and not _flood(id) and not in_game and id == mj_peer() and pid in GameData.PLAYERS and peer_of(pid) == 0:
@@ -1444,11 +1478,12 @@ func _c_act(method: String, args: Array) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _s_lobby(l: Dictionary, r: Dictionary, st: Dictionary, lk: Dictionary) -> void:
+func _s_lobby(l: Dictionary, r: Dictionary, st: Dictionary, lk: Dictionary, ai: Dictionary) -> void:
 	lobby = l
 	resume = r
 	seats = st
 	locked = lk
+	ai_styles = ai
 	lobby_changed.emit()
 
 

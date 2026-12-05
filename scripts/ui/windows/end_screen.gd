@@ -18,7 +18,7 @@ func fill() -> void:
 	main._clear(box)
 	var won: bool = main.game.winner == main.acting_house
 	var head := Widgets.card(box, UITheme.GOLD)
-	head.add_child(Widgets.label(("Victoire ! " if won else "") + "%s monte sur le trône d'Almyr." % main.game.fname(main.game.winner), "TitleLabel", UITheme.GOLD_HI if won else main._fc(main.game.winner)))
+	head.add_child(Widgets.label("%s monte sur le trône d'Almyr" % main.game.fname(main.game.winner), "TitleLabel", UITheme.GOLD_HI if won else main._fc(main.game.winner)))
 	if reason != "":
 		head.add_child(Widgets.label(reason, "BodyLabel"))
 	Widgets.section(box, "Classement")
