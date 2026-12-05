@@ -139,7 +139,7 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 			other += 1
 	share.parts.append({"n": other, "col": UITheme.RAISED, "name": "Neutres et Curie"})
 	share.custom_minimum_size = Vector2(0, 28)
-	share.tooltip_text = "\n".join(share.parts.map(func(q): return "%s : %d province(s)" % [q.name, q.n]))
+	share.tooltip_text = "\n".join(share.parts.map(func(q): return "%s : %s" % [q.name, Game.nb(q.n, "province")]))
 	box.add_child(share)
 	box.add_child(Widgets.label("  ·  ".join(share.parts.map(func(q): return "%s %d" % [q.name, q.n])), "MutedLabel"))
 

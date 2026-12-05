@@ -63,9 +63,9 @@ var layout_io := true          # read and write LAYOUT_FILE (not during --shot)
 ## Player settings (SETTINGS_FILE); default values here.
 var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
-	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.7, "mute_music": false,
+	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.5, "mute_music": false,
 	"anim": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 340}.merged(MapView.LOOK_DEFAULT)
-const MUSIC := "res://assets/musics/kiravale-medieval-music-593694-free-of-rights-pixabay.mp3"
+const MUSIC_DIR := "res://assets/musics/"   # every track in it is the game's playlist
 ## « Paramètres » and « Licences » windows (scripts/ui/windows/settings_window.gd).
 var settings_win := SettingsWindow.new(self)
 ## « Raccourcis » window (scripts/ui/windows/keybinds_window.gd).
@@ -1563,7 +1563,16 @@ func _silent() -> bool:
 ## playing. Not in the videos (--trailer): their music is added at editing.
 func _play_music() -> void:
 	if not Array(OS.get_cmdline_user_args()).any(func(x): return x.begins_with("--trailer")):
-		sfx.play_music(MUSIC)
+		sfx.play_music(music_tracks())
+
+
+## The tracks of MUSIC_DIR (list_directory also sees them in an exported game).
+static func music_tracks() -> PackedStringArray:
+	var out := PackedStringArray()
+	for f in ResourceLoader.list_directory(MUSIC_DIR):
+		if f.get_extension() in ["mp3", "ogg", "wav"]:
+			out.append(MUSIC_DIR + f)
+	return out
 
 
 func _music_silent() -> bool:
@@ -1588,7 +1597,7 @@ func _toggle_music() -> void:
 	if _music_silent():
 		settings.mute_music = false
 		if settings.music_volume <= 0.001:
-			settings.music_volume = 0.7
+			settings.music_volume = 0.5
 	else:
 		settings.mute_music = true
 	_apply_settings()
@@ -2240,6 +2249,8 @@ func _build_dialogs() -> void:
 ## A central window takes the place of the selection card (hidden, not
 ## closed): they no longer stack; the card comes back when the window closes.
 func _open_pop(key: String) -> void:
+	if open_center_window != key and snackbar != null:
+		snackbar.dismiss()   # a message from before the window sits over its title row
 	open_center_window = key
 	if sel_card.panel.visible and not sel_card.panel.pinned():   # a pinned column stays beside the window
 		_ctx_by_pop = true
@@ -2423,7 +2434,7 @@ func _refresh() -> void:
 		map.reach_origin = sel_prov
 		map.reach_fac = acting_house
 		var left: int = game.move_budget_left()
-		map.set_banner("Déplacement de %d compagnie(s)%s · clic droit / Échap : annuler" % [sel_units.size(), (" · cet ordre peut encore en bouger %d" % left) if left > 0 and left < 3 else ""])
+		map.set_banner("Déplacement de %s%s · clic droit / Échap : annuler" % [Game.nb(sel_units.size(), "compagnie"), (" · cet ordre peut encore en bouger %d" % left) if left > 0 and left < 3 else ""])
 	elif mode == "hero_move":
 		var h: Dictionary = game.hero(mode_hero)
 		map.reach = game.hero_reach(h)
@@ -3003,9 +3014,9 @@ func _turn_left() -> Array:
 	var P: Dictionary = game.players[acting_house]
 	var left := []
 	if P.acts > 0:
-		left.append("%d Action(s) d'Autorité" % P.acts)
+		left.append(Game.nb(P.acts, "Action") + " d'Autorité")
 	if P.activ > 0 and game.heroes.any(func(h): return h.fac == acting_house):
-		left.append("%d activation(s) de héros" % P.activ)
+		left.append(Game.nb(P.activ, "activation") + " de héros")
 	return left
 
 

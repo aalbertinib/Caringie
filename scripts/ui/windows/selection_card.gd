@@ -10,6 +10,7 @@ const RECAP_SKIP := ["turn", "income", ""]
 const RECAP_NOUN := {"battle": "bataille", "conquest": "conquête", "duel": "duel", "move": "déplacement",
 	"recruit": "recrue", "influence": "Influence", "hero": "héros en route", "quest": "quête",
 	"supply": "ravitaillement", "ether": "Éther", "event": "événement", "mj": "MJ", "end": "fin"}
+const RECAP_INVARIABLE := ["influence", "hero", "ether", "mj"]   # no « s » when counted
 
 ## The main screen.
 var main: Main
@@ -70,7 +71,7 @@ func fill() -> void:
 	main._clear(orders_box)
 	main._clear(after_box)
 	_fill_sel()
-	if orders_box.get_child_count() == 0:
+	if orders_box.get_child_count() == 0 and kind != "recap":   # the recap is not a selection: no « choisissez » hint under it
 		var why := "Ce n'est pas votre tour." if not main._my_turn() else "Choisissez une province où se trouvent vos compagnies, votre capitale ou un portrait de héros : les ordres possibles s'affichent ici."
 		orders_box.add_child(Widgets.label(why, "MutedLabel"))
 
@@ -78,14 +79,14 @@ func fill() -> void:
 func _fill_sel() -> void:
 	if kind == "recap":
 		if not recap.is_empty() and main._my_turn():
-			panel.title_lbl.text = "Depuis votre dernier tour"
+			panel.title_lbl.text = "Résumé"   # « Depuis votre dernier tour » was cut to « Depuis votre de… »
 			_fill_recap()
 			return
 		kind = "prov"
 	if kind == "hero":
 		var h: Dictionary = main.game.hero(hero_id)
 		if not h.is_empty() and h.fac == main.acting_house:
-			panel.title_lbl.text = "Héros · %s" % h.name
+			panel.title_lbl.text = "Héros"   # the card heading below already names the hero
 			_fill_hero(h)
 			return
 		kind = "prov"
@@ -259,7 +260,7 @@ func _fill_province() -> void:
 			row.append(main._obtn(txt, "move", main._begin_move, r, main._tip("move"), "PrimaryButton" if r == "" else ""))
 		var rt: Array = main.game.resupply_targets(main.acting_house, main.sel_prov, ids_here)
 		if not rt.is_empty():
-			row.append(main._obtn("Ravitailler %d %s(%d R)" % [rt.size(), "cochée(s) " if not ids_here.is_empty() else "", 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov, ids_here]); main._refresh(), main.game.resupply_reason(main.acting_house, main.sel_prov, ids_here), main._tip("supply")))
+			row.append(main._obtn("Ravitailler %d %s(%d R)" % [rt.size(), ("cochées " if rt.size() > 1 else "cochée ") if not ids_here.is_empty() else "", 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov, ids_here]); main._refresh(), main.game.resupply_reason(main.acting_house, main.sel_prov, ids_here), main._tip("supply")))
 		for b in row:
 			foot.add_child(b)
 		Widgets.why(foot, row)
@@ -345,7 +346,7 @@ func _fill_recap() -> void:
 			n[l.k] = n.get(l.k, 0) + 1
 		var parts := []
 		for k in n:
-			parts.append("%d %s" % [n[k], RECAP_NOUN.get(k, k)])
+			parts.append("%d %s%s" % [n[k], RECAP_NOUN.get(k, k), "s" if n[k] > 1 and not k in RECAP_INVARIABLE else ""])
 		var card := Widgets.card(box, Look.col(f) if f != "" else UITheme.GOLD)
 		card.add_child(Widgets.label(main.game.fname(f) if f != "" else "Événements", "HeadingLabel", main._fc(f) if f != "" else UITheme.GOLD_HI))
 		card.add_child(Widgets.label(" · ".join(parts), "MutedLabel"))
@@ -371,9 +372,9 @@ func _odds_text(od: Dictionary) -> String:
 	if n.get(10, 0) > 0:
 		s += " · l'ennemi perd une compagnie %d %%" % (n[10] * 10)
 	if od.att_dis > 0 and od.lose > 0:
-		s += " · en cas de repli, %d compagnie(s) désorganisée(s) détruite(s)" % od.att_dis
+		s += " · en cas de repli, %s" % Game.nb(od.att_dis, "compagnie désorganisée détruite")
 	if od.def_dis > 0 and od.win > 0:
-		s += " · en cas de victoire, %d compagnie(s) ennemie(s) détruite(s)" % od.def_dis
+		s += " · en cas de victoire, %s" % Game.nb(od.def_dis, "compagnie ennemie détruite")
 	return s
 
 
@@ -532,7 +533,7 @@ func _fill_hero(h: Dictionary) -> void:
 				nm.visible = true
 				ed.visible = false)
 	if act:
-		card.add_child(Widgets.label("Activé · %d action(s)" % main.game.hap, "SectionLabel", UITheme.GOLD_HI))
+		card.add_child(Widgets.label("Activé · %s" % Game.nb(main.game.hap, "action"), "SectionLabel", UITheme.GOLD_HI))
 	card.add_child(main._rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main._stat_bb("comb", str(main.game.comb(h)), UITheme.MUTED, true), main._stat_bb("pv", "%d/%d" % [h.pv, main.game.max_pv(h)], UITheme.MUTED, true), main._bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.game.provinces[h.prov].name]))
 	if main._my_turn():
 		var obox := orders_box

@@ -166,7 +166,7 @@ func house_table(parent_box: Node) -> void:
 			nm.tooltip_text = "En tête au Prestige"
 		grid.add_child(nm)
 		var need: int = maxi(0, GameData.CAPITAL_MAJORITY - main.game.capitals_for_victory(pid))
-		var vals := [Q.pr, main.game.capitals_for_victory(pid), "%d capitale(s)" % need, main.game.own_units(pid).size(), "%d R" % Q.r]
+		var vals := [Q.pr, main.game.capitals_for_victory(pid), Game.nb(need, "capitale"), main.game.own_units(pid).size(), "%d R" % Q.r]
 		for i in vals.size():
 			var col = Widgets.color_if(you, UITheme.GOLD_HI)
 			if i == 2 and need <= 2 and not you:
