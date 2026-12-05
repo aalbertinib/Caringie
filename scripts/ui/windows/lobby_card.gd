@@ -8,8 +8,8 @@ extends RefCounted
 ## The main screen.
 var main: Main
 var ui := {}   # elements of the « Jouer en ligne » frame
-## Page of the right frame: "new" (summary of your game), "online", "saves".
-var page := "new"
+## Header button opening the saves window (set by SetupScreen); its label counts them.
+var saves_btn: Button
 var _was_online := false
 
 
@@ -20,38 +20,26 @@ func _init(m: Main) -> void:
 func build(parent: Node) -> void:
 	var card := Widgets.card(parent)
 	card.custom_minimum_size = Vector2(420, 0)
-	# tabs: your game, online, saved games; the start button stays under them
-	var tabs := HBoxContainer.new()
-	tabs.add_theme_constant_override("separation", UITheme.SP_1)
-	card.add_child(tabs)
+	card.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL   # a third of the width beside the setup frame
+	# one page, no tabs: your game, then online; saves are in the header's window
 	# pages scroll on their own: the start button under them stays in view
 	var psc := ScrollContainer.new()
 	psc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	psc.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	# as tall as the window allows (header, start button and margins: about 300 px)
-	psc.custom_minimum_size = Vector2(0, maxf(360.0, main.get_viewport_rect().size.y - 300.0))
+	psc.custom_minimum_size = Vector2(0, 360)   # the columns fill the window height; this is the floor
 	card.add_child(psc)
 	var pbox := VBoxContainer.new()
 	pbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	psc.add_child(pbox)
 	var pages := {}
-	var tab_btns := {}
-	var tgrp := ButtonGroup.new()
-	for spec in [["new", "Nouvelle partie"], ["online", "En ligne"], ["saves", "Sauvegardes"]]:
-		var tb := Button.new()
-		tb.text = spec[1]
-		tb.toggle_mode = true
-		tb.button_group = tgrp
-		tb.theme_type_variation = "ChipButton"
-		tb.focus_mode = Control.FOCUS_NONE
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.pressed.connect(func(): show_page(spec[0]))
-		tabs.add_child(tb)
-		tab_btns[spec[0]] = tb
+	pbox.add_theme_constant_override("separation", UITheme.SP_4)
+	for k in ["new", "online"]:
+		if k == "online":
+			pbox.add_child(HSeparator.new())
 		var pg := VBoxContainer.new()
 		pg.add_theme_constant_override("separation", UITheme.SP_2)
 		pbox.add_child(pg)
-		pages[spec[0]] = pg
+		pages[k] = pg
 	# « Nouvelle partie »: what you chose on the left
 	var sum := GridContainer.new()
 	sum.columns = 2
@@ -125,17 +113,6 @@ func build(parent: Node) -> void:
 	resume_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	resume_row.add_child(resume_lbl)
 	resume_row.add_child(Widgets.btn("Annuler", func(): main.resume_data = {}; main.setup.pick_house = ""; main.setup.check(), "", "Revenir à une nouvelle partie", "FlatButton"))
-	var sh := HBoxContainer.new()
-	var shl := Widgets.label("Parties sauvegardées · seul ou en ligne", "HeadingLabel")
-	shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sh.add_child(shl)
-	var all_btn := Widgets.btn("  Toutes…", main.save_store.open_window, "", "Toutes les sauvegardes, terminées comprises : reprendre, ou en supprimer plusieurs à la fois", "FlatButton")
-	all_btn.icon = Icons.tex("folder", 18, UITheme.TEXT)
-	sh.add_child(all_btn)
-	pages.saves.add_child(sh)
-	var saves_box := VBoxContainer.new()
-	saves_box.add_theme_constant_override("separation", UITheme.SP_2)
-	pages.saves.add_child(saves_box)
 
 	# status (offline errors, state of the online connection), then the start button (setup)
 	var foot := VBoxContainer.new()
@@ -237,45 +214,17 @@ func build(parent: Node) -> void:
 	mr.add_child(Widgets.btn("Quitter le salon", func(): main.reconnect.stop(); main.net.leave(); main.net_msg = ""; main.net_sync._pick_sent = {}; main.resume_data = {}; main.setup.pick_mj = false; main.setup.pick_ready = false; main.setup.check(), "", "", "FlatButton"))
 	ui = {"off": off, "on": on, "port": port, "addr": addr, "status": st, "code_row": cr, "code": code,
 		"lobby": lob, "seats": seats, "mj": mjc, "chat": chat, "resume_row": resume_row, "resume_lbl": resume_lbl,
-		"saves": saves_box, "saves_all": all_btn, "up": up, "up_lbl": up_lbl, "up_btn": up_btn,
-		"foot": foot, "pages": pages, "tabs": tab_btns, "tab_row": tabs, "sum": sum, "figs": figs}
+		"up": up, "up_lbl": up_lbl, "up_btn": up_btn,
+		"foot": foot, "pages": pages, "sum": sum, "figs": figs}
 	_was_online = false
-	show_page(page)
 	fill_chat()
 	fill_saves()
 
 
 func fill_saves() -> void:
-	var box = ui.get("saves")
-	if not is_instance_valid(box):
-		return
-	main._clear(box)
-	var saves := main.save_store.list_all()
-	var n_all := main.save_store.list_all(true).size()
-	ui.saves_all.text = "  Toutes (%d)…" % n_all if n_all > 0 else "  Toutes…"
-	ui.tabs.saves.text = "Sauvegardes · %d" % saves.size() if saves.size() > 0 else "Sauvegardes"
-	if saves.is_empty():
-		box.add_child(Widgets.label("Aucune en cours. La partie s'enregistre à chaque tour ; en ligne, chaque joueur en reçoit une copie.", "MutedLabel"))
-	var rows := []
-	for d in saves.slice(0, 5):
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", UITheme.SP_1)
-		var l := Widgets.label("%s\n%s" % [save_title(d), save_when(d.at)], "BodyLabel")
-		l.custom_minimum_size = Vector2(380, 0)
-		box.add_child(l)
-		row.add_child(Widgets.btn("Seul", func(): main._resume_solo(d), "", "Reprendre seul : les autres maisons passent à l'ordinateur"))
-		row.add_child(Widgets.btn("Héberger", func(): main._resume_host(d), "", "Reprendre en ligne : chacun reprend sa maison dans le salon"))
-		var del := Widgets.btn("Supprimer", func(): _confirm_delete(d), "", "Effacer cette sauvegarde de cet ordinateur", "DangerButton")
-		del.size_flags_horizontal = Control.SIZE_SHRINK_END | Control.SIZE_EXPAND
-		row.add_child(del)
-		box.add_child(row)
-		box.add_child(HSeparator.new())
-		rows.append(row)
-	if saves.size() > 5:
-		var more := Widgets.label("… et %d autre%s en cours : « Toutes… »." % [saves.size() - 5, "s" if saves.size() > 6 else ""], "MutedLabel")
-		box.add_child(more)
-		rows.append(more)
-	main.fx.stagger(rows, 0.04, 0.22)
+	if is_instance_valid(saves_btn):
+		var n := main.save_store.list_all().size()
+		saves_btn.text = "Sauvegardes · %d" % n if n > 0 else "Sauvegardes"
 
 
 ## « Tour 5 / 20 · Ceste (Aubin), Framée »: houses played, with the player's name if known.
@@ -346,21 +295,6 @@ func save_when(at) -> String:
 	return "le %s/%s/%s à %s" % [day.substr(8, 2), day.substr(5, 2), day.left(4), hm]
 
 
-## Asks for confirmation, then deletes the file (on this computer only).
-func _confirm_delete(d: Dictionary) -> void:
-	var c := ConfirmationDialog.new()
-	c.title = "Supprimer la sauvegarde"
-	c.dialog_text = "Supprimer la partie du tour %d (%s) ?\nLe fichier est effacé de cet ordinateur ; on ne peut pas revenir en arrière.\nLes copies des autres joueurs restent chez eux." % [d.turn, ", ".join(main._save_houses(d).map(func(f): return GameData.FACTIONS[f].n))]
-	c.ok_button_text = "Supprimer"
-	c.cancel_button_text = "Garder"
-	c.dialog_autowrap = true
-	c.min_size = Vector2i(480, 0)
-	main.add_child(c)
-	c.confirmed.connect(func(): main.save_store.delete_files([d.file]))
-	c.visibility_changed.connect(func(): if not c.visible: c.queue_free())
-	c.popup_centered()
-
-
 # --- Saved games window (scripts/ui/windows/saves_menu.gd) -------------------
 
 ## « Update » line of the online frame: the version offered, or the step in progress.
@@ -378,13 +312,6 @@ func _fill_update_row() -> void:
 	ui.up_btn.visible = not o.is_empty() and main.updater.state in ["", "error"]
 	ui.up_btn.text = "Mettre à jour" if main.updater.state == "" else "Réessayer"
 
-
-## Shows one page of the right frame (tab).
-func show_page(k: String) -> void:
-	page = k
-	for p in ui.pages:
-		ui.pages[p].visible = p == k
-	ui.tabs[k].set_pressed_no_signal(true)
 
 
 ## « Votre partie »: house and colour, heroes, opponents, length.
@@ -427,9 +354,6 @@ func fill() -> void:
 	var on: bool = main.net.is_online()
 	if on != _was_online:   # joining or leaving a lobby shows (or leaves) the salon
 		_was_online = on
-		show_page("online" if on else "new")
-	ui.tabs.new.disabled = on
-	ui.tabs.saves.disabled = on
 	_fill_summary()
 	ui.off.visible = not on
 	ui.on.visible = on

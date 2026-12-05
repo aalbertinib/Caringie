@@ -172,8 +172,8 @@ const JOURNAL_H := 300.0
 const ORD_W := 330.0      # right column (selection and orders): room left for notifications
 const ORD_H := 270.0
 const RAIL_W := 320.0     # wanted width of the selection column…
-const RAIL_FRAC := 0.2    # … at most 20 % of the view (measured: map covered below 25 % at 100 % and 150 %)
-const LAYOUT_VERSION := 2 # 2: Province and Orders joined on the right; an older layout does not restore ctx or journal
+const RAIL_FRAC := 0.22   # … at most 22 % of the view, so « Sélection » fits beside its buttons at 1280 (measured: map covered below 25 % at 100 % and 150 %)
+const LAYOUT_VERSION := 3 # 3: larger centre windows, two pinned columns; an older layout is not restored
 const END_RESERVE := 82.0  # end-of-turn button (58) + bottom margin (12) + gap: the Orders panel stops above it
 const LAYOUT_FILE := "user://interface.cfg"   # open, folded panels, sizes, places
 const SETTINGS_FILE := "user://settings.cfg"
@@ -1095,6 +1095,11 @@ func _sync_view_offset() -> void:
 	var s := _map_safe()
 	var vp := get_viewport_rect().size
 	map.view_offset = s.get_center() - Vector2((panel_layout.left + vp.x - panel_layout.right) / 2.0, vp.y / 2.0)
+	# overscroll only as far as floating panels and bars hide the map (pinned columns hide nothing)
+	var mr: Rect2 = map.get_global_rect()
+	var cov := Vector2(maxf(s.position.x - mr.position.x, mr.end.x - s.end.x), maxf(s.position.y - mr.position.y, mr.end.y - s.end.y))
+	map.pan_pad = (cov / (mr.size / 2.0).max(Vector2.ONE)).clamp(Vector2.ZERO, Vector2(map.PAN_PAD, map.PAN_PAD))
+	map._layout()
 
 
 # --- Game-related UI bricks, term tooltips (the rest: Widgets) ---------------------------
@@ -1753,7 +1758,7 @@ func _build_game_ui() -> void:
 	_place_toasts()
 	influence_win.box = _build_pop(center_host, "inf", "Influence")
 	info_win.box = _build_pop(center_host, "info", "Partie")
-	stats_box = _build_pop(center_host, "stats", "Statistiques")
+	stats_box = _build_pop(center_host, "stats", "Statistiques", Vector2(1120, 780))
 	if _notif_open():   # list from a previous game
 		_notif_menu.queue_free()
 	_notif_menu = null
@@ -1885,7 +1890,7 @@ func _build_end(hud: Control) -> void:
 	todo_list.add_theme_constant_override("separation", 0)
 	todo_box.add_child(todo_list)
 	end_v = v
-	# what is left, in words, then the arrow: « 2 Actions · Fin du tour → » (_fill_end)
+	# « Fin du tour → » (_fill_end)
 	turn_btn = Widgets.btn("Fin du tour", _on_turn_btn, "", "Fin du tour", "PrimaryIconButton")
 	turn_btn.icon = Icons.tex("end_arrow", 26, Color.WHITE)
 	turn_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -1917,7 +1922,7 @@ func _build_end(hud: Control) -> void:
 
 ## Central window (Influence, « Partie »): only one open at a time, Escape closes,
 ## resizable by its bottom right corner.
-func _build_pop(parent: Control, key: String, title: String, sz := Vector2(720, 600)) -> VBoxContainer:
+func _build_pop(parent: Control, key: String, title: String, sz := Vector2(1040, 760)) -> VBoxContainer:
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
@@ -2117,10 +2122,12 @@ func _load_layout() -> void:
 		# left and the journal at the top right; they go back to their original place
 		var old: bool = int(cf.get_value("meta", "version", 1)) < LAYOUT_VERSION
 		var pins = cf.get_value("meta", "pins", {})
-		if cf.get_value("meta", "layout", "") == settings.layout and pins is Dictionary:
+		if not old and cf.get_value("meta", "layout", "") == settings.layout and pins is Dictionary:
 			panel_layout.pins = pins   # pins chosen by hand, for this same mode
+		if old and settings.layout == "pinned":
+			journal_panel.panel.visible = true   # older layout: back to the two default columns
 		for p in _panels():
-			if old and p in [sel_card.panel, journal_panel.panel]:
+			if old:
 				continue
 			var d = cf.get_value("panels", p.key, {})
 			if d is Dictionary and not d.is_empty():
@@ -2395,9 +2402,8 @@ func _fill_end() -> void:
 			left.append("%d Action%s" % [P.acts, "s" if P.acts > 1 else ""])
 		if P.activ > 0 and game.heroes.any(func(h): return h.fac == acting_house):
 			left.append("%d activation" % P.activ)
-	# a single counter: the top bar's points; the button says what is left in words
-	# (« 2 Actions · Fin du tour »), the box above only serves for passing messages now
-	turn_btn.text = "Nouvelle partie" if game.over else (("%s · Fin du tour" % left[0]) if not left.is_empty() else "Fin du tour")
+	# what is left is already counted in the top bar and on the badge: the button only says what it does
+	turn_btn.text = "Nouvelle partie" if game.over else "Fin du tour"
 	if turn_btn.disabled:   # greyed out: who is playing right now, in place of « Fin du tour »
 		var cur: String = game.cur_pid()
 		var who := _player_label(cur)
@@ -2428,9 +2434,12 @@ Reste : " + " · ".join(left) if not left.is_empty() else "") + "".join(poss.map
 	_fit_todo.call_deferred()
 	if not get_viewport().size_changed.is_connected(_on_view_resized):
 		get_viewport().size_changed.connect(_on_view_resized)
+	var end_h := end_v.get_combined_minimum_size().y
 	undo_btn.visible = _can_undo()
 	if undo_btn.visible:
 		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
+	if end_v.get_combined_minimum_size().y != end_h:
+		panel_layout.apply.call_deferred()   # narrow screen: the columns stop above the taller stack
 
 
 ## Alert banner, at the centre under the top bar: one chip per thing still

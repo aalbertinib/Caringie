@@ -456,7 +456,14 @@ func shot_panels() -> void:
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true
 	await main._start_game()
-	for f in [0.5, 1.0, 1.5]:
+	var lay0: String = main.settings.layout
+	var runs := []   # every layout (Paramètres › Disposition); the default one at every size
+	for lay in ["pinned", "tabs", "rail", "float"]:
+		for f in ([0.5, 1.0, 1.5] if lay == lay0 else [1.0, 1.5]):
+			runs.append([lay, f])
+	for run in runs:
+		var f: float = run[1]
+		main._set_cfg("layout", run[0])
 		main.settings.scale = f
 		main._apply_settings()
 		await _frames(5)
@@ -476,12 +483,13 @@ func shot_panels() -> void:
 				var e: Vector2 = p._eff()
 				if not main.get_viewport_rect().encloses(r.grow(-1)):
 					bad.append("%s hors de l'écran %s" % [p.key, r])
-				if not p.collapsed and (r.size.x > e.x + 1 or r.size.y > e.y + 1):
+				if not p.collapsed and not p.pinned() and (r.size.x > e.x + 1 or r.size.y > e.y + 1):
 					bad.append("%s %s au lieu de %s (min %s : %s)" % [p.key, r.size.round(), e.round(), p.get_combined_minimum_size(), p.body.get_children().map(func(c): return "%s %s" % [c.get_class(), c.get_combined_minimum_size()])])
-			print("×%.2f %s : %s" % [f, vw[0], ", ".join(bad) if not bad.is_empty() else "ok"])
-			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_%d_%s.png" % [int(f * 100), vw[0]])
+			print("%s ×%.2f %s : %s" % [run[0], f, vw[0], ", ".join(bad) if not bad.is_empty() else "ok"])
+			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_%s_%d_%s.png" % [run[0], int(f * 100), vw[0]])
 			if main.open_center_window != "":
 				main._close_pop()
+	main._set_cfg("layout", lay0)
 	# Statistics mid-game: the computer plays to turn 9, curves filled
 	while not main.game.over and main.game.turn < 9:
 		AI.play_turn(main.game, main.game.cur_pid())

@@ -90,5 +90,11 @@ void fragment() {
 	vec3 e = shade(c.rgb, l, texelFetch(idx_tex, clamp(i0 + ivec2(0, 1), ivec2(0), hi), 0), px);
 	vec3 g = shade(c.rgb, l, texelFetch(idx_tex, clamp(i0 + ivec2(1, 1), ivec2(0), hi), 0), px);
 	c.rgb = mix(mix(a, b, f.x), mix(e, g, f.x), f.y);
+	// frame around the whole map, as on the old painted map: dark wood, then a thin gold line
+	vec2 tp = UV * vec2(textureSize(TEXTURE, 0));
+	vec2 ts = vec2(textureSize(TEXTURE, 0));
+	float d = min(min(tp.x, tp.y), min(ts.x - tp.x, ts.y - tp.y));   // texture pixels to the edge
+	c.rgb = mix(c.rgb, vec3(0.80, 0.66, 0.36), 1.0 - smoothstep(0.5, 1.0, abs(d - 21.5)));
+	c.rgb = mix(c.rgb, vec3(0.20, 0.10, 0.03), 1.0 - smoothstep(19.0, 20.0, d));
 	COLOR = c;
 }

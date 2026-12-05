@@ -19,7 +19,7 @@ func _init(m: Main) -> void:
 func build(parent: Control) -> void:
 	panel = HudPanel.new()
 	parent.add_child(panel)
-	panel.build("heroes", "Héros", Vector2i(-1, -1), Vector2(10, main.TOP_H + 6), Vector2(260, 160), Vector2(200, 110))
+	panel.build("heroes", "Héros", Vector2i(-1, -1), Vector2(10, main.TOP_H + 6), Vector2(320, 160), Vector2(200, 110))   # 320: hero names not cut
 	panel.changed.connect(main._on_panel_changed)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -114,10 +114,6 @@ ACTIVÉ : %d action(s)" % g.hap if act else ""]
 		sl.add_theme_font_size_override("font_size", 12)
 		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(sl)
-	var foot := Widgets.label("Clic : sa fiche et ses actions · 1 activation par tour", "MutedLabel")
-	foot.add_theme_font_size_override("font_size", 12)
-	foot.custom_minimum_size = Vector2(150, 0)
-	grid.add_child(foot)
 
 
 ## The heroes panel grows to show every row, without going down onto the selection
@@ -141,7 +137,7 @@ func fit() -> void:
 	panel.place()
 
 
-## Height that shows every row and the footer (title bar included).
+## Height that shows every row (title bar included).
 func want_h() -> float:
 	var row: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 14.0
-	return maxf(1.0, _shown_count) * (row + 6.0) + 30.0 + 6.0 + 22.0 + 36.0
+	return maxf(1.0, _shown_count) * (row + 6.0) + 30.0 + 6.0 + 36.0

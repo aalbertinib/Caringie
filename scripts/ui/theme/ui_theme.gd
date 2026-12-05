@@ -348,8 +348,9 @@ static func build() -> Theme:
 
 	# thin scrollbars
 	for t in ["VScrollBar", "HScrollBar"]:
-		th.set_stylebox("scroll", t, box(Color(0, 0, 0, 0), 4, Vector4(3, 3, 3, 3)))
-		th.set_stylebox("grabber", t, box(BORDER, R_CTRL, Vector4(3, 3, 3, 3)))
+		# a visible groove: the player sees at once that a panel scrolls
+		th.set_stylebox("scroll", t, box(Color(0, 0, 0, 0.3), 4, Vector4(3, 3, 3, 3)))
+		th.set_stylebox("grabber", t, box(GOLD.darkened(0.45), R_CTRL, Vector4(3, 3, 3, 3)))
 		th.set_stylebox("grabber_highlight", t, box(BORDER.lightened(0.25), R_CTRL, Vector4(3, 3, 3, 3)))
 		th.set_stylebox("grabber_pressed", t, box(GOLD, R_CTRL, Vector4(3, 3, 3, 3)))
 
