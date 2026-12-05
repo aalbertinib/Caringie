@@ -155,7 +155,7 @@ const MODAL_KINDS := ["event", "end"]   # the other messages go to notifications
 const WAR_KINDS := ["battle", "conquest", "duel"]
 var KIND_COL := {"battle": UITheme.DANGER, "conquest": UITheme.GOLD, "duel": UITheme.GOLD,
 	"quest": UITheme.GOLD, "influence": UITheme.ETHER, "event": UITheme.ETHER}
-const TOP_H := 84.0       # height reserved for the top bar (margin included)
+const TOP_H := 56.0       # height of the top bar, fixed along the top edge
 const DOCK_H := 66.0      # height reserved for the bottom bar (margin included): the selection opens above it
 const END_W := 284.0      # width of the end-of-turn button (margins included): the bottom bar keeps clear of it
 ## Smallest canvas the interface is drawn for: « Taille de l'interface » does not
@@ -815,7 +815,7 @@ func _tutorial_steps() -> Array:
 	var st := []
 	st.append({"t": "Bienvenue en Caringie", "b": "Vous dirigez la maison %s. Objectif : le plus de Prestige au tour %d, ou %d capitales sur 12 pour une victoire immédiate. Vous jouez vraiment pendant le tutoriel : faites les gestes demandés, il avance tout seul." % [game.fname(acting_house), GameData.MAX_TURN, GameData.CAPITAL_MAJORITY]})
 	st.append({"t": "La carte", "b": "Glisser : déplacer la carte. Molette : zoomer. F : toute la carte. Hachures : province disputée.", "target": func(): return Rect2(get_viewport_rect().size * Vector2(0.3, 0.3), get_viewport_rect().size * Vector2(0.4, 0.4))})
-	st.append({"t": "Votre maison et vos ressources", "b": "Tour, Richesses (R) et revenu, Prestige et rang, capitales. Survolez un terme souligné pour son explication.", "target": func(): return _rect(top_bar.house_lbl.get_parent().get_parent().get_parent())})
+	st.append({"t": "Votre maison et vos ressources", "b": "Tour, Richesses (R) et revenu, Prestige et rang, capitales. Survolez un terme souligné pour son explication.", "target": func(): return _rect(top_bar.panel)})
 	st.append({"t": "Actions d'Autorité", "b": "3 Actions par tour : recruter, déplacer, ravitailler, influencer… Les héros ont en plus une activation par tour.", "target": func(): return _rect(top_bar.acts_lbl)})
 	st.append({"t": "Choisir une province", "b": "Un clic choisit une province. ⌂ (barre du bas) ramène à votre capitale.", "todo": "Cliquez sur votre capitale, %s." % game.provinces[cap].name if cap >= 0 else "Cliquez sur une province.",
 		"target": func(): return map.screen_rect(cap), "wait": func(): return sel_prov == cap and sel_card.kind == "prov",
@@ -2528,6 +2528,7 @@ func _on_view_resized() -> void:
 	if game != null:
 		panel_layout.apply.call_deferred()
 		_fit_todo.call_deferred()
+		top_bar._fit_scores.call_deferred()
 
 
 ## Notifications stack at the centre, just above the bottom bar; an open
