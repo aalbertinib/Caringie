@@ -54,8 +54,12 @@ func build() -> void:
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	panel.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG, 0))
 	main.add_child(panel)
+	var page := VBoxContainer.new()   # scrolling frames, then a fixed footer: back and start always in view
+	page.add_theme_constant_override("separation", 0)
+	panel.add_child(page)
 	var sc := ScrollContainer.new()   # short window or enlarged interface: the content scrolls
-	panel.add_child(sc)
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(sc)
 	# the frames fill the window (margins only), instead of a fixed block centred in it
 	var center := MarginContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -87,20 +91,15 @@ func build() -> void:
 	tools.add_theme_constant_override("separation", UITheme.SP_1)
 	tools.size_flags_vertical = Control.SIZE_SHRINK_END
 	head.add_child(tools)
-	for spec in [["folder", "Parties sauvegardées", "Reprendre une partie, seul ou en ligne, ou en supprimer.", "", main.save_store.open_window],
-			["tutorial", "Partie d'apprentissage", "Une partie en solo, guidée pas à pas par le tutoriel.", "", main._learning_game],
-			["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): main.rules_win.open()],
+	# saves, tutorial and quit live on the title screen (TitleMenu); here only what helps to choose
+	for spec in [["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): main.rules_win.open()],
 			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "@p_settings", func(): main.settings_win.panel.set_open(not main.settings_win.panel.visible)],
-			["keys", "Raccourcis", "Touches et boutons de la souris de chaque commande, à changer.", "@p_keys", func(): main.keys_win.panel.set_open(not main.keys_win.panel.visible)],
-			["menu", "Menu", "Règles, paramètres, tutoriel, quitter le jeu.", "Échap", main._open_menu]]:
+			["keys", "Raccourcis", "Touches et boutons de la souris de chaque commande, à changer.", "@p_keys", func(): main.keys_win.panel.set_open(not main.keys_win.panel.visible)]]:
 		var ib := main._icon_btn(spec[0], spec[1], spec[2], spec[3])
 		ib.pressed.connect(spec[4])
-		if spec[0] != "menu":   # named, as on the menus: found without hovering
-			ib.text = {"folder": "Sauvegardes", "tutorial": "Tutoriel", "rules": "Règles", "settings": "Paramètres", "keys": "Raccourcis"}[spec[0]]
-			ib.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		ib.text = {"rules": "Règles", "settings": "Paramètres", "keys": "Raccourcis"}[spec[0]]   # named: found without hovering
+		ib.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		tools.add_child(ib)
-		if spec[0] == "folder":
-			main.lobby_card.saves_btn = ib
 	var cols := BoxContainer.new()   # side by side; one under the other if the canvas is narrow
 	cols.add_theme_constant_override("separation", UITheme.SP_4)
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -296,8 +295,25 @@ func build() -> void:
 	ai_v.add_child(Widgets.label("« Au hasard » : un style tiré au début de la partie.", "MutedLabel"))
 	main.lobby_card.build(cols)
 	main.lobby_card.fill_saves()
-	# start button under the right frame's pages: the same place solo and in the salon
+	# fixed footer, as in most strategy games: back at the left, start at the right (solo and in the salon)
+	var bar := PanelContainer.new()
+	var bar_sb := UITheme.box(UITheme.SURFACE, 0, Vector4(48, 12, 48, 12))
+	bar_sb.border_color = UITheme.BORDER
+	bar_sb.border_width_top = 1
+	bar.add_theme_stylebox_override("panel", bar_sb)
+	page.add_child(bar)
+	var bar_row := HBoxContainer.new()
+	bar.add_child(bar_row)
+	var back := Widgets.btn("Menu principal", _back, "", "Retour à l'écran titre (en ligne : quitte le salon).", "FlatButton")
+	back.icon = Icons.tex("exit", 22, Color.WHITE)
+	back.size_flags_vertical = Control.SIZE_SHRINK_END
+	bar_row.add_child(back)
+	var push := Control.new()
+	push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar_row.add_child(push)
 	var foot: VBoxContainer = main.lobby_card.ui.foot
+	foot.reparent(bar_row)
+	foot.custom_minimum_size = Vector2(420, 0)
 	hint_lbl = Widgets.label("", "MutedLabel")
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint_lbl.custom_minimum_size = Vector2(400, 0)
@@ -306,20 +322,21 @@ func build() -> void:
 	start.custom_minimum_size = Vector2(0, 52)
 	foot.add_child(start)
 	main.set_meta("start_btn", start)
-	main.rules_win.build(main)
-	main.settings_win.build(main)
-	main.keys_win.build(main)
-	main.settings_win.build_licences(main)
-	main._pop_on_show(main.settings_win.licences_panel)
-	main._pop_on_show(main.rules_win.panel)
-	main._pop_on_show(main.settings_win.panel)
-	main._pop_on_show(main.keys_win.panel)
+	main.build_menu_windows()
 	if main.tutorial:
 		main.tutorial.stop(false)
 	if main.dice_table:
 		main.dice_table.close(false)
 	check()
 	main.fx.pop_in(v.get_parent(), 0.98, 0.3)
+
+
+## Footer « Menu principal »: leaves the salon if online, then the title screen.
+func _back() -> void:
+	main.reconnect.stop()
+	main.net.leave()
+	main.net_msg = ""
+	main.title.build()
 
 
 ## Is my name already that of a player who arrived before me in the lobby? (exact

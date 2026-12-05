@@ -18,8 +18,11 @@ func _init(m: Main) -> void:
 func shot() -> void:
 	main.layout_io = false
 	var dir := OS.get_user_data_dir()
-	await main.get_tree().process_frame
-	await main.get_tree().process_frame
+	main.title.build()
+	await _frames(3)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_title.png")
+	main.setup.build()
+	await _frames(3)
 	# check: a colour chosen then a change of house leaves a single pressed set
 	main.setup.set_btns["red"].button_pressed = true
 	main.setup.house_btns["contus"].button_pressed = true
@@ -409,6 +412,12 @@ func shot_sizes() -> void:
 		await _frames(5)
 		print("mise en place, fenêtre %s → %s : canevas %s" % [sz, w.size, main.get_viewport_rect().size.round()])
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_size_setup_%dx%d.png" % [sz.x, sz.y])
+		var start: Button = main.get_meta("start_btn")
+		print("  bouton Commencer %s" % ("visible" if main.get_viewport_rect().encloses(start.get_global_rect()) else "HORS DE L'ÉCRAN"))
+		main.title.build()
+		await _frames(3)
+		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_size_title_%dx%d.png" % [sz.x, sz.y])
+		main.setup.build()
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true

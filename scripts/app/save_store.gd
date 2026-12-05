@@ -61,6 +61,8 @@ func load_from_menu(d: Dictionary, how: String) -> void:
 
 
 func resume(d: Dictionary, how: String) -> void:
+	if main.title.shown():   # from the title screen: resuming goes through the setup screen
+		main.setup.build()
 	if how == "host":
 		main._resume_host(d)
 	else:
