@@ -152,6 +152,7 @@ func build(hud: Control) -> void:
 	var mb: Button = main._icon_btn("menu", "Menu", "Règles, paramètres, sauvegarde, tutoriel, quitter.", "Échap")
 	mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mb.pressed.connect(main._open_menu)
+	main.menu_btn = mb   # the tutorial points at it
 	h.add_child(mb)
 
 
