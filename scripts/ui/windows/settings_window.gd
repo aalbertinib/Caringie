@@ -149,6 +149,12 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_option(v, "toast", "Durée des notifications", "Temps avant qu'une notification se ferme seule (clic droit : la fermer)")
 	_check(v, "confirm_end", "Montrer les actions possibles avant de finir le tour", "« Fin du tour » ouvre d'abord la liste de ce qui reste possible ; « Passer le tour quand même » la termine")
 	v = card(root, "Disposition", "map")
+	_option(v, "layout", "Disposition des panneaux", "Deux colonnes épinglées : Héros et Journal à gauche, Sélection à droite ; la carte se réduit entre les deux au lieu d'être cachée.
+Une colonne à onglets : Sélection, Héros et Journal à droite, un à la fois ; la carte la plus large.
+Rail d'icônes : vos héros et les panneaux dans un rail à gauche, Sélection à droite.
+Panneaux flottants : comme avant, par-dessus la carte.
+La punaise d'un panneau l'épingle ou le détache.")
+	_option(v, "col_w", "Largeur des colonnes", "Place que prennent les colonnes épinglées (au plus 30 % de l'écran)")
 	v.add_child(Widgets.label("Glisser la barre de titre d'un panneau le déplace ; son coin le redimensionne ; double clic sur le titre : replier. H masque tous les panneaux ; Tab passe d'un bouton à l'autre (Entrée ou Espace l'active).", "MutedLabel"))
 	v.add_child(Widgets.btn("Réinitialiser la disposition des panneaux", main._reset_layout, "", "Remet chaque panneau à sa place et à sa taille d'origine"))
 	v = card(root, "Raccourcis", "keys")
