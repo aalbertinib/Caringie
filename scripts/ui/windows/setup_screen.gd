@@ -233,7 +233,7 @@ func build() -> void:
 			b.theme_type_variation = "ChipButton"
 			b.button_pressed = pick_gender[k] == gd
 			b.expand_icon = true
-			b.custom_minimum_size = Vector2(52, 52)
+			b.custom_minimum_size = Vector2(64, 64)
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.tooltip_text = "Homme" if gd == "m" else "Femme"
 			b.toggled.connect(func(on):

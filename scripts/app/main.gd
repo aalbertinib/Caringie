@@ -2585,6 +2585,9 @@ func _attack(t: String) -> void:
 	v.add_child(intro)
 	var odds := _rich("")
 	odds.custom_minimum_size = Vector2(520, 0)
+	var detail := _rich("")   # how the odds are obtained: folded, the result line is enough to decide
+	detail.custom_minimum_size = Vector2(520, 0)
+	detail.visible = false
 	var obar := Widgets.outcome_bar([])
 	var foes: Array = game.units_in(p).filter(func(u): return game.ctrl(u.fac) == t)
 	var upd := func():
@@ -2595,7 +2598,8 @@ func _attack(t: String) -> void:
 			return
 		var od: Dictionary = game.battle_odds(acting_house, p, ids, t, hero[0])
 		Widgets.set_outcomes(obar, sel_card.battle_parts(od))
-		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%\n[color=%s]%s[/color]" % [od.win * 10, od.draw * 10, od.lose * 10, _hex(UITheme.MUTED), sel_card.odds_detail(od).replace("[", "[lb]")]
+		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%" % [od.win * 10, od.draw * 10, od.lose * 10]
+		detail.text = "[color=%s]%s[/color]" % [_hex(UITheme.MUTED), sel_card.odds_detail(od).replace("[", "[lb]")]
 	# companies and heroes in a scrolling list, capped (deferred below): a big stack keeps the title, odds and buttons on screen
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -2632,6 +2636,15 @@ func _attack(t: String) -> void:
 	v.add_child(Widgets.label("En face : " + ", ".join(foes.map(func(u): return "%s (Déf %d)" % [GameData.UNITS[u.type].s, GameData.UNITS[u.type].d])), "MutedLabel"))
 	v.add_child(obar)
 	v.add_child(odds)
+	var fold := Widgets.btn("▸ Détail du calcul", func(): pass, "", "Forces engagées, écart, jets du D10 pour chaque issue", "FlatButton")
+	fold.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	fold.pressed.connect(func():
+		detail.visible = not detail.visible
+		fold.text = ("▾ " if detail.visible else "▸ ") + "Détail du calcul"
+		d.reset_size()
+		d.move_to_center())
+	v.add_child(fold)
+	v.add_child(detail)
 	upd.call()
 	overlay_root.add_child(d)
 	d.confirmed.connect(func():
