@@ -60,7 +60,7 @@ var layout_io := true          # read and write LAYOUT_FILE (not during --shot)
 var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
 	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.7, "mute_music": false,
-	"anim": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true}
+	"anim": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true}.merged(MapView.LOOK_DEFAULT)
 const MUSIC := "res://assets/musics/kiravale-medieval-music-593694-free-of-rights-pixabay.mp3"
 ## « Paramètres » and « Licences » windows (scripts/ui/windows/settings_window.gd).
 var settings_win := SettingsWindow.new(self)
@@ -1356,6 +1356,7 @@ func _apply_settings() -> void:
 		snackbar.anim = settings.anim
 	if map:
 		map.anim = settings.anim
+		MapView.set_look(map.board_mat, settings)
 	if game != null and sel_card.panel != null:
 		for p in _panels():
 			p.restyle()
@@ -1699,6 +1700,7 @@ func _build_game_ui() -> void:
 	map.cancel_requested.connect(_cancel)
 	map.home_requested.connect(_go_capital)
 	add_child(map)
+	MapView.set_look(map.board_mat, settings)
 	var hud := Control.new()
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE

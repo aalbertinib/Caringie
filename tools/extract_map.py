@@ -1,9 +1,21 @@
-"""Extract the Caringie map from tools/map_source.png.
+"""Build the Caringie map from three images in tools/.
+
+  map_source.png   the board map: which province is which (names, houses, capitals) and
+                   the adjacencies, read from its flat region colours
+  map_regions.png  the drawn layer with the province outlines (same provinces, redrawn)
+  map_terrain.png  the detailed terrain, same frame as map_regions.png
+
+The provinces of map_source.png are moved onto map_regions.png by a fitted stretch
+(SRC_FROM_NEW), then snapped to its outlines.
 
 Outputs:
-  assets/map/carte.png      the map without its names (the names become Godot Labels)
-  assets/map/provinces.png  index map: R channel = province index + 1 (0 = outside any province)
-  scripts/data/map_data.gd       names, label and token positions, adjacencies
+  assets/map/carte.png      the terrain (map_terrain.png)
+  assets/map/provinces.png  R = province index + 1 (0 = out of play, 255 = mountain inside the board)
+                            G = in a province: index + 1 of the nearest other province (0 = sea,
+                                outside, mountain); out of play: index + 1 of the nearest province
+                            B = distance to the province edge (out of play: to the nearest province),
+                                in 1/8 map pixels (255 = 31.9 px or more)
+  scripts/data/map_data.gd  names, label and token positions, adjacencies
 
 Run from the project root:
   uv run --no-project --with scipy --with pillow --with numpy python tools/extract_map.py
@@ -16,6 +28,11 @@ from scipy import ndimage as ndi
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "tools" / "map_source.png"
+REGIONS = ROOT / "tools" / "map_regions.png"
+TERRAIN = ROOT / "tools" / "map_terrain.png"
+# map_regions pixel (x, y) -> map_source pixel (x * SX + OX, y * SY + OY); fitted on the
+# outlines (mean gap about 3 px), the two islands of the south give the horizontal scale.
+SRC_FROM_NEW = (0.93435, -14.015, 0.8505, 110.039)
 
 # Colour of each region on the source map -> house (data.gd).
 REGION_COLS = {
@@ -123,21 +140,97 @@ def main() -> None:
                 continue
             adj.add(tuple(sorted((i, int(j) - 1))))
 
-    # 6. Token: the innermost point of the province, outside the name.
-    for p in provs:
+    # 6. Onto the new layers: province index, border fields, labels, tokens.
+    P, mount = _retarget(idx)
+    nh, nw = P.shape
+    D = np.full(P.shape, 0.0)
+    G = np.zeros(P.shape, np.uint8)
+    for i in range(1, len(provs) + 1):
+        ys, xs = np.nonzero(P == i)
+        if len(xs) == 0:
+            raise SystemExit(f"{provs[i - 1]['name']}: absente de map_regions.png")
+        y0, y1, x0, x1 = max(ys.min() - 40, 0), min(ys.max() + 40, nh), max(xs.min() - 40, 0), min(xs.max() + 40, nw)
+        sub = P[y0:y1, x0:x1]
+        m = sub == i
+        d, (jy, jx) = ndi.distance_transform_edt(m, return_indices=True)
+        D[y0:y1, x0:x1][m] = d[m]
+        G[y0:y1, x0:x1][m] = sub[jy, jx][m]
+    # out of play: distance to and index of the nearest province (halo of its house)
+    out = (P == 0) & ~mount
+    d0, (jy, jx) = ndi.distance_transform_edt(P == 0, return_indices=True)
+    D[out] = d0[out]
+    G[out] = P[jy, jx][out]
+    sx, ox, sy, oy = SRC_FROM_NEW
+    new_adj = set()
+    for i in range(1, len(provs) + 1):
+        for j in np.unique(G[(P == i) & (D <= 2)]):   # province pixels only (P == i)
+            if j:
+                new_adj.add(tuple(sorted((i - 1, int(j) - 1))))
+    if new_adj != adj:
+        print("adjacences différentes sur map_regions.png (map_data garde celles de map_source) :",
+              [(provs[i]["name"], provs[j]["name"]) for i, j in sorted(new_adj ^ adj)])
+    for i, p in enumerate(provs):
         x0, y0, x1, y1 = p["text_box"]
-        free = p["filled"].copy()
-        free[max(0, y0 - 8):y1 + 9, max(0, x0 - 8):x1 + 9] = False
+        p["label"] = (((x0 + x1) / 2 - ox) / sx, ((y0 + y1) / 2 - oy) / sy)
+        p["label_h"] = round((y1 - y0 + 1) / sy)
+        # token: the innermost point of the province, away from the name
+        free = P == i + 1
+        lx, ly = p["label"]
+        hw = (x1 - x0) / sx / 2 + 10
+        free[max(0, int(ly - p["label_h"])):int(ly + p["label_h"]) + 1, max(0, int(lx - hw)):int(lx + hw) + 1] = False
         d = ndi.distance_transform_edt(free)
         ty, tx = np.unravel_index(np.argmax(d), d.shape)
         p["token"] = (int(tx), int(ty))
 
-    Image.fromarray(out).save(ROOT / "assets" / "map" / "carte.png", optimize=True)
-    rgb = np.zeros((h, w, 3), np.uint8)
-    rgb[..., 0] = idx
+    Image.open(TERRAIN).convert("RGB").save(ROOT / "assets" / "map" / "carte.png", optimize=True)
+    rgb = np.zeros((nh, nw, 3), np.uint8)
+    rgb[..., 0] = np.where(mount & (P == 0), 255, P)
+    rgb[..., 1] = G
+    rgb[..., 2] = np.clip(np.round(D * 8), 0, 255)
     Image.fromarray(rgb).save(ROOT / "assets" / "map" / "provinces.png", optimize=True)
-    _write_gd(provs, adj, w, h)
+    _write_gd(provs, adj, nw, nh)
     print(f"{len(provs)} provinces, {len(adj)} adjacences")
+
+
+## Province index of map_source.png moved onto map_regions.png and snapped to its outlines.
+## Returns the index map and the in-board mountain mask, at the size of map_regions.png.
+def _retarget(idx: np.ndarray):
+    layer = Image.open(REGIONS).convert("RGBA")
+    flat = Image.new("RGBA", layer.size, "white")
+    flat.alpha_composite(layer)   # the layer is half transparent: read it as drawn on paper
+    raw = np.array(flat.convert("RGB")).astype(int)
+    r, g, b = raw[..., 0], raw[..., 1], raw[..., 2]
+    white = (r > 200) & (g > 200) & (b > 200)
+    mount = (r < 200) & (r > 60) & (r - b > 25)   # brown: impassable mountains
+    h, w = white.shape
+    sx, ox, sy, oy = SRC_FROM_NEW
+    yy, xx = np.mgrid[0:h, 0:w]
+    warp = idx[np.clip(np.round(yy * sy + oy).astype(int), 0, idx.shape[0] - 1),
+               np.clip(np.round(xx * sx + ox).astype(int), 0, idx.shape[1] - 1)].astype(int)
+    lab, n = ndi.label(white)
+    P = np.zeros((h, w), np.uint8)
+    for i, sl in enumerate(ndi.find_objects(lab), 1):
+        m = lab[sl] == i
+        if m.sum() < 200:
+            continue
+        v = warp[sl][m]
+        v = v[v > 0]
+        if len(v) < 0.3 * m.sum():
+            continue   # sea or land outside the provinces
+        cnt = np.bincount(v)
+        top = cnt.argmax()
+        if cnt[top] >= 0.85 * len(v):
+            P[sl][m] = top
+        else:
+            # an outline is missing between two provinces: split along the old border
+            wv = warp[sl]
+            j = ndi.distance_transform_edt(wv == 0, return_distances=False, return_indices=True)
+            P[sl][m] = wv[j[0], j[1]][m]
+    # the ink lines (and their anti-aliased grey) take the nearest province
+    dist, (iy, ix) = ndi.distance_transform_edt(P == 0, return_indices=True)
+    fill = (P == 0) & ~mount & (dist < 6)
+    P[fill] = P[iy[fill], ix[fill]]
+    return P, mount
 
 
 def _dist_to(mask: np.ndarray, x: int, y: int) -> float:
@@ -149,8 +242,8 @@ def _write_gd(provs: list, adj: set, w: int, h: int) -> None:
     L = [
         "class_name MapData",
         "extends RefCounted",
-        "## Caringie map geometry. GENERATED by tools/extract_map.py from",
-        "## tools/map_source.png: do not edit by hand, rerun the script.",
+        "## Caringie map geometry. GENERATED by tools/extract_map.py from tools/map_source.png,",
+        "## map_regions.png and map_terrain.png: do not edit by hand, rerun the script.",
         "## \"idx\" = value of the R channel in assets/map/provinces.png (index + 1).",
         "",
         f"const SIZE := Vector2({w}, {h})",
@@ -158,12 +251,11 @@ def _write_gd(provs: list, adj: set, w: int, h: int) -> None:
         "const PROV := {",
     ]
     for i, p in enumerate(provs):
-        x0, y0, x1, y1 = p["text_box"]
-        cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+        cx, cy = p["label"]
         col = "#%02x%02x%02x" % p["col"]
         L.append(
             f'\t"{p["name"]}": {{"idx": {i + 1}, "fac": "{p["fac"]}", "capital": {str(p["capital"]).lower()}, '
-            f'"label": Vector2({cx:.0f}, {cy:.0f}), "label_h": {y1 - y0 + 1}, '
+            f'"label": Vector2({cx:.0f}, {cy:.0f}), "label_h": {p["label_h"]}, '
             f'"token": Vector2({p["token"][0]}, {p["token"][1]}), "base": Color("{col}")}},'
         )
     L += ["}", "", "const ADJ := ["]

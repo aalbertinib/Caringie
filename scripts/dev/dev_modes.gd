@@ -226,9 +226,18 @@ func shot() -> void:
 	main._refresh()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_moved.png")
+	var zp: int = main.game.provinces.filter(func(q): return q.name == "Caunelat")[0].id
+	main.map.focus(zp, 4.5)   # house edges up close (smooth borders, glow)
+	await _frames(30)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_map_zoom.png")
+	main.map.reset_view()
 	main._open_pop("settings")
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_settings.png")
+	main.settings_win._open_full_preview()   # full map preview of the « Carte » settings
+	await _frames(3)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_map_preview.png")
+	main.settings_win._close_full_preview()
 	main._open_pop("keys")
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_keys.png")
