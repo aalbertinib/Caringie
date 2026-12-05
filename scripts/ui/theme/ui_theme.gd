@@ -328,6 +328,11 @@ static func build() -> Theme:
 	th.set_icon("checked", "CheckBox", _check_icon(true, GOLD))
 	th.set_icon("unchecked_disabled", "CheckBox", _check_icon(false, Color(DISABLED, 0.7)))
 	th.set_icon("checked_disabled", "CheckBox", _check_icon(true, Color(DISABLED, 0.8)))
+	# radio choices (a ButtonGroup): drawn too, the default ones vanish on CARD and SURFACE
+	th.set_icon("radio_unchecked", "CheckBox", _radio_icon(false, MUTED))
+	th.set_icon("radio_checked", "CheckBox", _radio_icon(true, GOLD))
+	th.set_icon("radio_unchecked_disabled", "CheckBox", _radio_icon(false, Color(DISABLED, 0.7)))
+	th.set_icon("radio_checked_disabled", "CheckBox", _radio_icon(true, Color(DISABLED, 0.8)))
 
 	# tabs
 	th.set_stylebox("panel", "TabContainer", box(CARD, R_CARD, Vector4(12, 12, 12, 12)))
@@ -466,6 +471,21 @@ static func _check_icon(on: bool, col: Color) -> ImageTexture:
 		img.fill_rect(Rect2i(1, n - 3, n - 2, 2), col)
 		img.fill_rect(Rect2i(1, 1, 2, n - 2), col)
 		img.fill_rect(Rect2i(n - 3, 1, 2, n - 2), col)
+	return ImageTexture.create_from_image(img)
+
+
+## Radio icon: a 2 px ring, with a dot when chosen (anti-aliased by distance).
+static func _radio_icon(on: bool, col: Color) -> ImageTexture:
+	var n := 20
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	var c := Vector2(n, n) / 2.0
+	for y in n:
+		for x in n:
+			var d := (Vector2(x, y) + Vector2(0.5, 0.5)).distance_to(c)
+			var a := clampf(1.0 - absf(d - 8.0) + 0.5, 0.0, 1.0)   # ring of radius 8, about 2 px wide
+			if on:
+				a = maxf(a, clampf(4.5 - d, 0.0, 1.0))   # dot of radius 4
+			img.set_pixel(x, y, Color(col, col.a * a))
 	return ImageTexture.create_from_image(img)
 
 
