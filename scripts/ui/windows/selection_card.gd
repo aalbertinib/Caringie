@@ -19,6 +19,7 @@ var foot_box: VBoxContainer   # foot of the selection card, outside the scrollin
 var kind := "prov"         # "prov" or "hero"
 var hero_id := -1
 var orders_box: VBoxContainer
+var after_box: VBoxContainer   # below the orders: heroes, recruits on the way, recap
 ## Most recent journal entry at the end of my turn: the recap starts from there.
 var recap_since = null
 var d10_open := false       # battle: the D10 table under the odds is unfolded
@@ -51,13 +52,15 @@ func build(parent: Control) -> void:
 	inner.add_child(content_box)
 	orders_box = VBoxContainer.new()
 	inner.add_child(orders_box)
+	after_box = VBoxContainer.new()
+	inner.add_child(after_box)
 	# foot: close the recap, outside the scrolling
 	foot_box = VBoxContainer.new()
 	panel.body.add_child(foot_box)
 	panel.grow_fit = true
 	panel.fit = func() -> float:
 		return inner.get_combined_minimum_size().y + foot_box.get_combined_minimum_size().y + float(UITheme.SP_2)
-	for c in [content_box, orders_box, foot_box]:
+	for c in [content_box, orders_box, after_box, foot_box]:
 		c.minimum_size_changed.connect(main._queue_fit)   # content changed: the panel takes its height again
 
 
@@ -65,6 +68,7 @@ func fill() -> void:
 	main._clear(content_box)
 	main._clear(foot_box)
 	main._clear(orders_box)
+	main._clear(after_box)
 	_fill_sel()
 	if orders_box.get_child_count() == 0:
 		var why := "Ce n'est pas votre tour." if not main._my_turn() else "Choisissez une province où se trouvent vos compagnies, votre capitale ou un portrait de héros : les ordres possibles s'affichent ici."
@@ -194,13 +198,14 @@ func _fill_province() -> void:
 				main._refresh())  # while moving, the range follows the selection
 			box.add_child(cb)
 	var coming: Array = main.game.players.get(main.acting_house, {}).get("pending", []).filter(func(pd): return pd.cap == main.sel_prov)
+	var rest := after_box   # what does not decide this turn's orders goes under them
 	if not coming.is_empty():
-		Widgets.section(box, "Recrutées · arrivent au prochain tour")
+		Widgets.section(rest, "Recrutées · arrivent au prochain tour")
 		for pd in coming:
 			var ut: Dictionary = GameData.UNITS[pd.type]
 			var cl := Widgets.label("%s  ·  Att %d  Déf %d  ·  pas encore utilisable" % [ut.s, ut.a, ut.d], "BodyLabel")
 			cl.modulate.a = 0.5
-			box.add_child(main._hintify(cl, pd.type))
+			rest.add_child(main._hintify(cl, pd.type))
 	var away: Array = main.sel_units.keys().filter(func(id): return not main._sel_here().has(id))
 	if not away.is_empty():
 		var where := {}
@@ -221,7 +226,7 @@ func _fill_province() -> void:
 	var hs: Array = main.game.heroes_in(main.sel_prov)
 	hs.sort_custom(func(a, b): return a.fac == main.acting_house and b.fac != main.acting_house)   # yours first
 	if not hs.is_empty():
-		Widgets.section(box, "Héros")
+		Widgets.section(rest, "Héros")
 		for h in hs:
 			var line := "◆ %s  ·  %s  ·  Comb %d  ·  PV %d/%d" % [h.name, main.game.fname(h.fac), main.game.comb(h), h.pv, main.game.max_pv(h)]
 			if h.fac == main.acting_house:
@@ -229,15 +234,15 @@ func _fill_province() -> void:
 				b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 				main._wrap_btn(b)
 				b.add_theme_color_override("font_color", main._fc(h.fac))
-				box.add_child(b)
+				rest.add_child(b)
 			else:
-				box.add_child(main._hintify(Widgets.label(line, "BodyLabel", main._fc(h.fac)), "comb"))
+				rest.add_child(main._hintify(Widgets.label(line, "BodyLabel", main._fc(h.fac)), "comb"))
 	if not main._my_turn():
 		return
 	if not recap.is_empty():
-		box.add_child(Widgets.btn("Résumé des autres maisons (%d)" % recap.size(), func(): kind = "recap"; main._refresh(), "", "Ce que les autres maisons ont fait depuis votre dernier tour", "ChipButton"))
+		rest.add_child(Widgets.btn("Résumé des autres maisons (%d)" % recap.size(), func(): kind = "recap"; main._refresh(), "", "Ce que les autres maisons ont fait depuis votre dernier tour", "ChipButton"))
 
-	# orders and recruitment: under the province, in the same column; the odds stay above
+	# orders and recruitment: under the province, in the same column; the odds under each attack
 	var foot := orders_box
 	if mine:
 		Widgets.section(foot, "Ordres")
@@ -267,13 +272,13 @@ func _fill_province() -> void:
 			var att := main._obtn("Attaquer %s  ·  %d %% de victoire" % [main.game.fname(t), od.win * 10], "attack", main._attack.bind(t), main.game.battle_reason(main.acting_house, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "DangerButton")
 			foot.add_child(att)
 			Widgets.why(foot, [att])
-			var ol := Widgets.label("Contre %s : %s · survol : le calcul" % [main.game.fname(t), _odds_text(od)], "MutedLabel")
+			var ol := Widgets.label("%s · survol : le calcul" % _odds_text(od), "MutedLabel")
 			ol.tooltip_text = odds_detail(od)
 			ol.mouse_filter = Control.MOUSE_FILTER_STOP
 			ol.mouse_default_cursor_shape = Control.CURSOR_HELP
-			box.add_child(ol)
-			box.add_child(Widgets.outcome_bar(battle_parts(od)))
-			d10_table(box, od)
+			foot.add_child(Widgets.outcome_bar(battle_parts(od)))
+			foot.add_child(ol)
+			d10_table(foot, od)
 	if p.capital and p.owner == main.acting_house:
 		Widgets.section(foot, "Recruter · arrive au prochain tour")
 		var rr := []
@@ -285,7 +290,7 @@ func _fill_province() -> void:
 		Widgets.why(foot, rr)
 		var pend: Array = main.game.players[main.acting_house].pending
 		if not pend.is_empty():
-			box.add_child(Widgets.label("En route : " + ", ".join(pend.map(func(x): return GameData.UNITS[x.type].s)), "MutedLabel"))
+			after_box.add_child(Widgets.label("En route : " + ", ".join(pend.map(func(x): return GameData.UNITS[x.type].s)), "MutedLabel"))
 
 
 ## Start of my turn: the journal entries of the others since the end of the previous one.

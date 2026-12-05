@@ -371,16 +371,21 @@ func _build_overlay() -> void:
 func _snack(text: String, kind := "info") -> void:
 	if snackbar == null:
 		return
-	# above the bottom bar wherever it is (lifted on narrow screens); under the top bar when a
-	# centre window fills the middle, over its title row rather than its text
+	_snack_spot()
+	snackbar.show_msg(text, kind)
+	if kind == "ok" or kind == "copy":
+		sfx.play("copy" if kind == "copy" else "confirm")
+
+
+## Where the short banner goes: above the bottom bar wherever it is (lifted on narrow
+## screens); under the top bar when a centre window fills the middle, over its title row
+## rather than its text.
+func _snack_spot() -> void:
 	snackbar.bottom = 36.0
 	if game != null and is_instance_valid(dock_pc) and dock_pc.is_visible_in_tree():
 		snackbar.bottom = get_viewport_rect().size.y - dock_pc.get_global_rect().position.y + UITheme.SP_3
 	snackbar.top = TOP_H + UITheme.SP_2 if game != null and open_center_window != "" else -1.0
 	snackbar.right_limit = toasts.get_global_rect().position.x if is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0 else INF
-	snackbar.show_msg(text, kind)
-	if kind == "ok" or kind == "copy":
-		sfx.play("copy" if kind == "copy" else "confirm")
 
 
 ## Copy to the clipboard, with visible and audible feedback.
@@ -2222,6 +2227,9 @@ func _build_scrim(parent: Control) -> void:
 
 
 func _sync_scrim() -> void:
+	if snackbar != null:   # a banner already shown moves out of the window's way, or back
+		_snack_spot()
+		snackbar.place()
 	if not is_instance_valid(scrim):
 		return
 	scrim.visible = open_center_window != "" and center_windows.has(open_center_window)
