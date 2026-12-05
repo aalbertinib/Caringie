@@ -1317,11 +1317,18 @@ func _line_rich(bb: String, col: Color) -> RichTextLabel:
 
 ## Check box with a rich label (stat icons), which toggles it too: [row, box, label].
 func _check_row(bb: String, col: Color, min_w := 0.0) -> Array:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 0)
+	var row := PanelContainer.new()   # the hover band covers the box and its text, as on a plain CheckBox
+	var calm: StyleBox = get_window().theme.get_stylebox("normal", "CheckBox")
+	var lit: StyleBox = get_window().theme.get_stylebox("hover", "CheckBox")
+	row.add_theme_stylebox_override("panel", calm)
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", 0)
+	row.add_child(hb)
 	var cb := CheckBox.new()
 	cb.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(cb)
+	for st in ["hover", "hover_pressed"]:
+		cb.add_theme_stylebox_override(st, StyleBoxEmpty.new())   # the row draws it
+	hb.add_child(cb)
 	var r := _line_rich(bb, col)
 	r.custom_minimum_size.x = min_w   # wrapped height known before a dialog is measured
 	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1330,7 +1337,15 @@ func _check_row(bb: String, col: Color, min_w := 0.0) -> Array:
 	r.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and not cb.disabled:
 			cb.button_pressed = not cb.button_pressed)
-	row.add_child(r)
+	hb.add_child(r)
+	var inside := {}   # the box or the text under the mouse: moving from one to the other keeps it lit
+	for c in [cb, r]:
+		var hl := func(on: bool):
+			if on: inside[c] = true
+			else: inside.erase(c)
+			row.add_theme_stylebox_override("panel", lit if not inside.is_empty() and not cb.disabled else calm)
+		c.mouse_entered.connect(hl.bind(true))
+		c.mouse_exited.connect(hl.bind(false))
 	return [row, cb, r]
 
 
