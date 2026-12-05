@@ -326,6 +326,21 @@ func shot() -> void:
 		for c in main.overlay_root.get_children():
 			if c is ConfirmationDialog and c.title.begins_with("Bataille"):
 				c.queue_free()
+		# a big stack (12 more): the list scrolls, title and buttons stay on screen
+		await main.get_tree().process_frame   # the first dialog gone: one exclusive child at a time
+		var big := []
+		for i in 12:
+			big.append(main.game._spawn("arch" if i % 2 else "dhuir", main.acting_house, bp))
+		main._attack(foe)
+		await _frames(4)
+		for c in main.overlay_root.get_children():
+			if c is ConfirmationDialog and c.title.begins_with("Bataille") and not c.is_queued_for_deletion():
+				var r := Rect2(c.position - Vector2i(0, 30), c.size + Vector2i(0, 30))   # 30: embedded title bar
+				print("bataille, grande pile : fenêtre %s dans l'écran %s" % [r, Rect2(Vector2.ZERO, main.get_viewport_rect().size).encloses(r)])
+				main.get_viewport().get_texture().get_image().save_png(dir + "/shot_battle_big.png")
+				c.queue_free()
+		for u in big:
+			main.game.units.erase(u)
 		main.game.units.erase(tmp)
 		if not tmp_own.is_empty():
 			main.game.units.erase(tmp_own)

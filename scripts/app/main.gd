@@ -2595,6 +2595,13 @@ func _attack(t: String) -> void:
 		var od: Dictionary = game.battle_odds(acting_house, p, ids, t, hero[0])
 		Widgets.set_outcomes(obar, sel_card.battle_parts(od))
 		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%\n[color=%s]%s[/color]" % [od.win * 10, od.draw * 10, od.lose * 10, _hex(UITheme.MUTED), sel_card.odds_detail(od).replace("[", "[lb]")]
+	# companies and heroes in a scrolling list, capped (deferred below): a big stack keeps the title, odds and buttons on screen
+	var sc := ScrollContainer.new()
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	var lst := VBoxContainer.new()
+	lst.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(lst)
 	for u in own:
 		var cb := CheckBox.new()
 		cb.text = sel_card.unit_line(u)
@@ -2605,9 +2612,11 @@ func _attack(t: String) -> void:
 			else:
 				picked.erase(u.id)
 			upd.call())
-		v.add_child(cb)
+		lst.add_child(cb)
 	if not my_heroes.is_empty():   # heroes are never engaged by default: +2 (Stratège +3), but hurt if you lose
-		v.add_child(Widgets.label("Un héros se déclare-t-il ? +2 à l'attaque (Stratège +3), mais il perd 1 PV si vous perdez.", "MutedLabel"))
+		var hl := Widgets.label("Un héros se déclare-t-il ? +2 à l'attaque (Stratège +3), mais il perd 1 PV si vous perdez.", "MutedLabel")
+		hl.custom_minimum_size.x = 500   # its wrapped height is known before the list is measured
+		lst.add_child(hl)
 		var grp := ButtonGroup.new()
 		for hid in [-1] + my_heroes.map(func(h): return h.id):
 			var rb := CheckBox.new()
@@ -2618,7 +2627,7 @@ func _attack(t: String) -> void:
 				if on:
 					hero[0] = hid
 					upd.call())
-			v.add_child(rb)
+			lst.add_child(rb)
 	v.add_child(Widgets.label("En face : " + ", ".join(foes.map(func(u): return "%s (Déf %d)" % [GameData.UNITS[u.type].s, GameData.UNITS[u.type].d])), "MutedLabel"))
 	v.add_child(obar)
 	v.add_child(odds)
@@ -2630,8 +2639,12 @@ func _attack(t: String) -> void:
 			_do_attack(p, picked.keys(), t, hero[0]))
 	d.canceled.connect(d.queue_free)
 	d.popup_centered(Vector2i(580, 0))
-	# exact height: rich text only knows it after a layout pass
-	(func(): if is_instance_valid(d): d.reset_size(); d.move_to_center()).call_deferred()
+	# exact height: rich text only knows it after a layout pass; the list at most 40 % of the screen
+	(func():
+		if is_instance_valid(d):
+			sc.custom_minimum_size.y = minf(lst.get_combined_minimum_size().y, get_viewport_rect().size.y * 0.4)
+			d.reset_size()
+			d.move_to_center()).call_deferred()
 
 
 func _do_attack(p: int, ids: Array, t: String, hid := -1) -> void:
