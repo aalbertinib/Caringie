@@ -179,7 +179,7 @@ func _update_label_colors() -> void:
 			continue
 		_label_owner[p.id] = p.owner
 		var fg := UITheme.ink_on(Look.col(p.owner))
-		var outline := Color(UITheme.IVORY, 0.55) if fg == UITheme.INK else Color(UITheme.INK, 0.7)
+		var outline := Color(UITheme.IVORY, 0.8) if fg == UITheme.INK else Color(UITheme.INK, 0.9)   # firm: names stay readable over terrain and hatching
 		for l in name_labels[p.id]:
 			if l:
 				l.add_theme_color_override("font_color", fg)
@@ -583,7 +583,7 @@ func _draw() -> void:
 		_hi[info.idx] = [hi, p.id == selected or reach.has(p.id)]
 		# hatching: the owner has enemies on the spot (contested province)
 		var contested: bool = p.owner != "" and not game.hostile_in(p.id, game.ctrl(p.owner)).is_empty()
-		pal_img.set_pixel(info.idx, 3, Color(INK, 0.45) if contested else Color(0, 0, 0, 0))
+		pal_img.set_pixel(info.idx, 3, Color(INK, 0.3) if contested else Color(0, 0, 0, 0))   # lighter: the stripes no longer outshout names and pieces
 	pal_tex.update(pal_img)
 	marks.queue_redraw()
 
