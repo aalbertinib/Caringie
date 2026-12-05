@@ -6,6 +6,9 @@ extends RefCounted
 ## The main screen.
 var main: Main
 var box: VBoxContainer
+## Tab shown: 0 Classement, 1 Quêtes et événements, 2 Aide-mémoire.
+var tab := 0
+const TABS := ["Classement", "Quêtes et événements", "Aide-mémoire"]
 
 
 func _init(m: Main) -> void:
@@ -14,6 +17,25 @@ func _init(m: Main) -> void:
 
 func fill() -> void:
 	main._clear(box)
+	var tr := HBoxContainer.new()
+	tr.add_theme_constant_override("separation", UITheme.SP_1)
+	box.add_child(tr)
+	for i in TABS.size():
+		var b := Button.new()
+		b.text = TABS[i]
+		b.toggle_mode = true
+		b.theme_type_variation = "ChipButton"
+		b.focus_mode = Control.FOCUS_NONE
+		b.set_pressed_no_signal(i == tab)
+		b.pressed.connect(func(): tab = i; fill())
+		tr.add_child(b)
+	match tab:
+		0: _ranking()
+		1: _quests()
+		_: _memo()
+
+
+func _ranking() -> void:
 	Widgets.section(box, "Sauvegarde")
 	if main.net.role == "client":
 		box.add_child(Widgets.label("L'hôte enregistre la partie à chaque tour ; vous en recevez une copie pour pouvoir la reprendre vous-même.", "MutedLabel"))
@@ -26,6 +48,8 @@ func fill() -> void:
 	Widgets.section(box, "Maisons")
 	main.end_screen.house_table(box)
 
+
+func _quests() -> void:
 	Widgets.section(box, "Quêtes")
 	if main.game.quests.filter(func(q): return not q.closed).is_empty():
 		box.add_child(Widgets.label("Aucune quête en cours. Une nouvelle tous les 3 tours.", "MutedLabel"))
@@ -50,6 +74,8 @@ func fill() -> void:
 		var past: bool = main.game.turn > t
 		box.add_child(Widgets.label("Tour %d · %s%s" % [t, e[0], " (passé)" if past else ""], "MutedLabel" if past else "BodyLabel"))
 
+
+func _memo() -> void:
 	Widgets.section(box, "Bataille")
 	box.add_child(Widgets.label("D10 + (Attaque − Défense). 2 : l'attaquant perd 1 compagnie et recule · 3–4 : il recule · 5–6 : statu quo · 7–8 : le défenseur recule · 9 : repli imposé · 10 : le défenseur perd 1 compagnie et recule. Héros présent +2 (Stratège +3). Toutes les compagnies engagées sont désorganisées ; désorganisée + défaite = détruite.", "MutedLabel"))
 	Widgets.section(box, "Carte")
