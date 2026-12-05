@@ -73,6 +73,13 @@ static func btn(t: String, cb: Callable, reason := "", tip := "", variation := "
 	return b
 
 
+## Confirmation dialog buttons as in the windows: the action filled (DangerButton when
+## it destroys or leaves), the way back flat.
+static func dialog_buttons(d: ConfirmationDialog, variation := "PrimaryButton") -> void:
+	d.get_ok_button().theme_type_variation = variation
+	d.get_cancel_button().theme_type_variation = "FlatButton"
+
+
 ## Under a row of buttons: why the greyed-out buttons are so (one line per
 ## reason; the button name first when the reasons differ).
 static func why(box: Node, buttons: Array) -> void:

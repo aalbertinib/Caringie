@@ -210,14 +210,14 @@ func _fill_province() -> void:
 		box.add_child(Widgets.btn("Décocher celles d'ailleurs", func():
 			for id in away:
 				main.sel_units.erase(id)
-			main._refresh(), "", "", "FlatButton"))
+			main._refresh(), "", "", "ChipButton"))
 	if own_here.size() > 1 and main._my_turn():
 		var all_on := own_here.all(func(u): return main.sel_units.has(u.id))
 		box.add_child(Widgets.btn("Tout décocher" if all_on else "Tout cocher", func():
 			for u in own_here:
 				if all_on: main.sel_units.erase(u.id)
 				else: main.sel_units[u.id] = true
-			main._refresh(), "", "", "FlatButton"))
+			main._refresh(), "", "", "ChipButton"))
 	var hs: Array = main.game.heroes_in(main.sel_prov)
 	hs.sort_custom(func(a, b): return a.fac == main.acting_house and b.fac != main.acting_house)   # yours first
 	if not hs.is_empty():
@@ -235,7 +235,7 @@ func _fill_province() -> void:
 	if not main._my_turn():
 		return
 	if not recap.is_empty():
-		box.add_child(Widgets.btn("Résumé des autres maisons (%d)" % recap.size(), func(): kind = "recap"; main._refresh(), "", "Ce que les autres maisons ont fait depuis votre dernier tour", "FlatButton"))
+		box.add_child(Widgets.btn("Résumé des autres maisons (%d)" % recap.size(), func(): kind = "recap"; main._refresh(), "", "Ce que les autres maisons ont fait depuis votre dernier tour", "ChipButton"))
 
 	# orders and recruitment: under the province, in the same column; the odds stay above
 	var foot := orders_box
@@ -355,7 +355,7 @@ func _fill_recap() -> void:
 			if mine_name in l.m:
 				b.add_theme_color_override("font_color", UITheme.GOLD_HI)
 			card.add_child(b)
-	foot_box.add_child(Widgets.btn("Fermer le résumé", func(): kind = "prov"; main._refresh(), "", "Le rouvrir : bouton en haut de la carte de la province", "FlatButton"))
+	foot_box.add_child(Widgets.btn("Fermer le résumé", func(): kind = "prov"; main._refresh(), "", "Le rouvrir : bouton en haut de la carte de la province", "ChipButton"))
 
 
 ## Odds read from game.battle_odds (rolls out of 10, so in steps of 10%).
@@ -583,4 +583,4 @@ func _fill_hero(h: Dictionary) -> void:
 			var dod: Dictionary = main.game.duel_odds(hid, o.id)
 			box.add_child(Widgets.outcome_bar([[dod.win1 + dod.win2, UITheme.SUCCESS, "Gagner"], [dod.both, UITheme.GOLD, "Les deux −1 PV"], [dod.lose1 + dod.lose2, UITheme.DANGER, "Perdre"]]))
 	box.add_child(Widgets.label("1 activation de héros par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine.", "MutedLabel"))
-	box.add_child(main._wrap_btn(Widgets.btn("Voir la province (%s)" % main.game.provinces[h.prov].name, main._select_prov.bind(h.prov, true), "", "", "FlatButton")))
+	box.add_child(main._wrap_btn(Widgets.btn("Voir la province (%s)" % main.game.provinces[h.prov].name, main._select_prov.bind(h.prov, true), "", "", "ChipButton")))

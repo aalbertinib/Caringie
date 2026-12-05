@@ -92,6 +92,7 @@ func try_at_launch() -> void:
 	d.title = "Partie en ligne en cours"
 	d.ok_button_text = "Me reconnecter"
 	d.cancel_button_text = "Pas maintenant"
+	Widgets.dialog_buttons(d)
 	var l := Widgets.label("Vous avez quitté une partie en ligne il y a %s ; son hôte est toujours en ligne. Reprendre votre place (même maison, même état de la partie) ?\n\nCette question ne revient pas ; le bouton « Reconnecter » reste dans le cadre « Jouer en ligne »." % _ago(age))
 	l.custom_minimum_size = Vector2(440, 0)
 	d.add_child(l)

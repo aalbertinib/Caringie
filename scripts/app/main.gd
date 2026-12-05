@@ -362,6 +362,7 @@ func _build_overlay() -> void:
 	saves_menu.delete_files.connect(save_store.delete_files)
 	quit_dlg = ConfirmationDialog.new()
 	quit_dlg.min_size = Vector2i(460, 0)
+	Widgets.dialog_buttons(quit_dlg, "DangerButton")
 	quit_dlg.confirmed.connect(_do_quit)
 	overlay_root.add_child(quit_dlg)
 
@@ -370,7 +371,12 @@ func _build_overlay() -> void:
 func _snack(text: String, kind := "info") -> void:
 	if snackbar == null:
 		return
-	snackbar.bottom = DOCK_H + 26.0 if game != null else 36.0
+	# above the bottom bar wherever it is (lifted on narrow screens); under the top bar when a
+	# centre window fills the middle, over its title row rather than its text
+	snackbar.bottom = 36.0
+	if game != null and is_instance_valid(dock_pc) and dock_pc.is_visible_in_tree():
+		snackbar.bottom = get_viewport_rect().size.y - dock_pc.get_global_rect().position.y + UITheme.SP_3
+	snackbar.top = TOP_H + UITheme.SP_2 if game != null and open_center_window != "" else -1.0
 	snackbar.right_limit = toasts.get_global_rect().position.x if is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0 else INF
 	snackbar.show_msg(text, kind)
 	if kind == "ok" or kind == "copy":
@@ -629,6 +635,7 @@ func _offer_tutorial() -> void:
 	d.title = "Tutoriel"
 	d.ok_button_text = "Suivre le tutoriel"
 	d.cancel_button_text = "Pas maintenant"
+	Widgets.dialog_buttons(d)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", UITheme.SP_3)
 	var l := Widgets.label("Une visite guidée de l'interface sur cette partie : la carte, les ressources, recruter, déplacer, attaquer, les héros, la fin du tour. Environ 5 minutes ; vous jouez pendant les explications.%s" % ("" if not settings.tutorial_done else "\n\nVous l'avez déjà suivi une fois."))
@@ -917,10 +924,11 @@ func _stat_delta(key: String, d: int, suffix: String) -> void:
 	if l.size.x < 2.0:
 		return   # top bar not laid out yet (first frames)
 	var col := UITheme.SUCCESS if d > 0 else UITheme.DANGER
-	var at := l.get_global_position() + l.size / 2.0 + Vector2(0, 34)   # before the pulse (scale)
+	# under the top bar, drifting down: rising would cover the figure it reports
+	var at := Vector2(l.get_global_position().x + l.size.x / 2.0, TOP_H + 18.0)   # before the pulse (scale)
 	fx.pulse(l, 1.3, col)
 	var rk := "R" if key == "r" else "Prestige"
-	fx.float_text(at, "%+d%s" % [d, suffix], col, UITheme.FS_H3, Icons.tex(Icons.RES[rk][0], 20, Icons.res_col(rk)))
+	fx.float_text(at, "%+d%s" % [d, suffix], col, UITheme.FS_H3, Icons.tex(Icons.RES[rk][0], 20, Icons.res_col(rk)), 26.0)
 	if key == "r":
 		sfx.play("coin", 1.0 if d < 0 else 1.12)
 
@@ -2591,6 +2599,7 @@ func _attack(t: String) -> void:
 	d.title = "Bataille à %s contre %s" % [game.provinces[p].name, game.fname(t)]
 	d.ok_button_text = "Attaquer"
 	d.cancel_button_text = "Annuler"
+	Widgets.dialog_buttons(d)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", UITheme.SP_2)
 	d.add_child(v)
