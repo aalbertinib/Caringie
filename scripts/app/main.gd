@@ -86,6 +86,8 @@ var mj_panel := GameMasterPanel.new(self)
 var players_table := PlayersTable.new(self)
 ## SetupScreen (scripts/ui/windows/setup_screen.gd).
 var setup := SetupScreen.new(self)
+## TitleMenu (scripts/ui/windows/title_menu.gd): the screen at launch.
+var title := TitleMenu.new(self)
 ## TodoMenu (scripts/ui/windows/todo_menu.gd).
 var todo_menu := TodoMenu.new(self)
 ## InfluenceWindow (scripts/ui/windows/influence_window.gd).
@@ -283,7 +285,10 @@ func _ready() -> void:
 	if "--autotest" in args:
 		dev.autotest()
 		return
-	setup.build()
+	if settings_io:
+		title.build()
+	else:
+		setup.build()   # test and shot modes start on the setup screen
 	if "--shot" in args:
 		dev.shot()
 	if "--shot-sizes" in args:
@@ -636,11 +641,13 @@ func _do_quit() -> void:
 	dice_table.close(false)
 	reconnect.stop()
 	net.leave()
-	setup.build()
 	if _quit_action == "load" and not _pending_load.is_empty():
+		setup.build()
 		var pl := _pending_load
 		_pending_load = {}
 		save_store.resume(pl.d, pl.how)
+	else:
+		title.build()
 
 
 # --- Tutorial and game-start dice table ----------------------------------------------------
@@ -1329,7 +1336,10 @@ func _apply_palette() -> void:
 	var tuto_at: int = tutorial.idx if tutorial.running() else -1
 	tutorial.stop(false, true)   # the interface is rebuilt: the tutorial resumes at the same step
 	if game == null:
-		setup.build()
+		if title.shown():
+			title.build()
+		else:
+			setup.build()
 		if settings_win.panel:
 			settings_win.panel.set_open(true)
 	else:
@@ -1435,6 +1445,18 @@ func _fit_scale() -> void:
 	if settings_win.scale_note and is_instance_valid(settings_win.scale_note):
 		settings_win.scale_note.visible = f < settings.scale * k - 0.005
 		settings_win.scale_note.text = "Fenêtre trop petite pour %d %% : %d %% appliqués. Agrandissez-la (ou choisissez « Pixels de l'écran ») pour aller plus loin." % [roundi(settings.scale * k * 100), roundi(f * 100)]
+
+
+## Rules, settings, shortcuts and licences windows: built with the title and setup screens.
+func build_menu_windows() -> void:
+	rules_win.build(self)
+	settings_win.build(self)
+	keys_win.build(self)
+	settings_win.build_licences(self)
+	_pop_on_show(settings_win.licences_panel)
+	_pop_on_show(rules_win.panel)
+	_pop_on_show(settings_win.panel)
+	_pop_on_show(keys_win.panel)
 
 
 ## Setup: frames side by side, or one under the other if the canvas is too narrow.
@@ -2896,7 +2918,7 @@ func _next_ready() -> void:
 func _on_turn_btn() -> void:
 	if game.over:
 		net.leave()
-		setup.build()
+		title.build()
 		return
 	# something still possible: the list opens, its last row ends the turn anyway
 	if end_ask and not _turn_left().is_empty() and not todo_menu.items().is_empty():
