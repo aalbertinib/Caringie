@@ -1,12 +1,12 @@
 class_name HeroBar
 extends RefCounted
-## Portraits of the player's heroes (panel on the left): a click picks the hero, its
-## state (activated, on the way, quest) as a badge; the grid wraps and scrolls.
+## The player's heroes (panel on the left), one row each: portrait, name, Combativité,
+## hit points, state and province; a click opens the hero's sheet; the list scrolls.
 
 ## The main screen.
 var main: Main
 var panel: HudPanel        # portraits of the player's heroes
-var grid: HFlowContainer   # … their grid (wraps, scrolls beyond)
+var grid: VBoxContainer    # … one row each (scrolls beyond)
 var _shown_count := -1     # heroes shown at the last fill
 
 
@@ -14,77 +14,134 @@ func _init(m: Main) -> void:
 	main = m
 
 
-## Portraits of the player's heroes, top left under the top bar: a
-## grid that wraps according to the panel width and scrolls beyond
-## its height (many heroes: enlarge the panel or choose small portraits).
+## The heroes panel, top left under the top bar: one row per hero, scrolling
+## beyond its height (many heroes: enlarge the panel or choose small portraits).
 func build(parent: Control) -> void:
 	panel = HudPanel.new()
 	parent.add_child(panel)
-	panel.build("heroes", "Vos héros", Vector2i(-1, -1), Vector2(10, main.TOP_H + 6), Vector2(216, 160), Vector2(150, 110))
+	panel.build("heroes", "Héros", Vector2i(-1, -1), Vector2(10, main.TOP_H + 6), Vector2(260, 160), Vector2(200, 110))
 	panel.changed.connect(main._on_panel_changed)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	panel.body.add_child(sc)
-	grid = HFlowContainer.new()
+	grid = VBoxContainer.new()
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	grid.add_theme_constant_override("h_separation", 6)
-	grid.add_theme_constant_override("v_separation", 6)
+	grid.add_theme_constant_override("separation", 6)
 	sc.add_child(grid)
 
 
 func fill() -> void:
 	main._clear(grid)
-	var mine: Array = main.game.heroes.filter(func(x): return x.fac == main.acting_house)
+	var g: Game = main.game
+	var mine: Array = g.heroes.filter(func(x): return x.fac == main.acting_house)
 	if mine.size() != _shown_count:
 		_shown_count = mine.size()
 		fit()
+		if main.panel_layout:   # a pinned column takes the new height
+			main.panel_layout.apply.call_deferred()
+	var pt: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0)
 	for h in mine:
-		var act: bool = main.game.active_hero == h.id and main.game.hap > 0
+		var act: bool = g.active_hero == h.id and g.hap > 0
 		var shown: bool = main.sel_card.panel.visible and main.sel_card.kind == "hero" and main.sel_card.hero_id == h.id
+		var mx: int = g.max_pv(h)
+		var hurt: bool = h.pv < mx
 		var pc := PanelContainer.new()
-		pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.94), 8, Vector4(4, 4, 4, 4), UITheme.GOLD if act or shown else UITheme.BORDER, 2 if act or shown else 1))
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pc.add_theme_stylebox_override("panel", UITheme.box(UITheme.RAISED if act or shown else Color(UITheme.SURFACE, 0.94), 6, Vector4(6, 4, 8, 4), UITheme.GOLD if act or shown else UITheme.BORDER, 1))
+		pc.mouse_filter = Control.MOUSE_FILTER_STOP
+		pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+		pc.tooltip_text = "%s · Comb %d · PV %d/%d · à %s%s
+Clic : sa fiche et ses actions." % [h.name, g.comb(h), h.pv, mx, g.provinces[h.prov].name, "
+ACTIVÉ : %d action(s)" % g.hap if act else ""]
+		var hid: int = h.id
+		pc.gui_input.connect(func(ev):
+			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+				main._show_hero(hid))
 		grid.add_child(pc)
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", UITheme.SP_2)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pc.add_child(r)
+		var tr := TextureRect.new()
+		tr.texture = Look.hero_tex(h)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(pt, pt)
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_child(tr)
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
-		pc.add_child(v)
-		var b := Button.new()
-		b.theme_type_variation = "FlatButton"
-		b.icon = Look.hero_tex(h)
-		b.expand_icon = true
-		b.custom_minimum_size = Vector2(main.settings.portrait, main.settings.portrait)
-		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = "%s · Comb %d · PV %d/%d · à %s%s\nClic : sa fiche et ses actions." % [h.name, main.game.comb(h), h.pv, main.game.max_pv(h), main.game.provinces[h.prov].name, "\nACTIVÉ : %d action(s)" % main.game.hap if act else ""]
-		b.pressed.connect(main._show_hero.bind(h.id))
-		v.add_child(b)
-		var pv := Widgets.nowrap(Widgets.label(("● %d act." % main.game.hap) if act else "PV %d/%d" % [h.pv, main.game.max_pv(h)], "MutedLabel", UITheme.GOLD_HI if act else Widgets.color_if(h.pv < main.game.max_pv(h), UITheme.DANGER)))
-		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_child(v)
+		var top := HBoxContainer.new()
+		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(top)
+		var nm := Widgets.label(h.name, "BodyLabel")
+		nm.clip_text = true
+		nm.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		nm.autowrap_mode = TextServer.AUTOWRAP_OFF
+		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_child(nm)
+		var cb := Widgets.nowrap(Widgets.label("Comb %d" % g.comb(h), "MutedLabel"))
+		cb.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		top.add_child(cb)
+		# hit points: a segmented bar, then the figure
+		var pr := HBoxContainer.new()
+		pr.add_theme_constant_override("separation", 2)
+		pr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(pr)
+		for i in mx:
+			var seg := ColorRect.new()
+			seg.color = (UITheme.DANGER if hurt else UITheme.SUCCESS) if i < h.pv else UITheme.SUNKEN
+			seg.custom_minimum_size = Vector2(12, 5)
+			seg.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			pr.add_child(seg)
+		var pv := Widgets.nowrap(Widgets.label(" PV %d/%d" % [h.pv, mx], "MutedLabel"))
 		pv.add_theme_font_size_override("font_size", 12)
-		pv.custom_minimum_size = Vector2(main.settings.portrait, 0)
-		v.add_child(pv)
+		pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pr.add_child(pv)
+		var ready: bool = g.hero_ready_reason(main.acting_house, h.id) == ""
+		var stt := "Activé · %d act." % g.hap if act else ("Blessé" if hurt else ("Prêt" if ready else "Attend"))
+		var col = UITheme.GOLD_HI if act else (UITheme.DANGER if hurt else (UITheme.SUCCESS if ready else UITheme.MUTED))
+		var sl := Widgets.label("%s · %s" % [stt, g.provinces[h.prov].name], "MutedLabel", col)
+		sl.autowrap_mode = TextServer.AUTOWRAP_OFF
+		sl.clip_text = true
+		sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		sl.add_theme_font_size_override("font_size", 12)
+		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(sl)
+	var foot := Widgets.label("Clic : sa fiche et ses actions · 1 activation par tour", "MutedLabel")
+	foot.add_theme_font_size_override("font_size", 12)
+	foot.custom_minimum_size = Vector2(150, 0)
+	grid.add_child(foot)
 
 
-## The heroes panel grows to show every portrait: first in
-## width (4 columns at most), then in height, without going down onto the selection
+## The heroes panel grows to show every row, without going down onto the selection
 ## card when it is below; beyond that, it scrolls. It does not shrink by itself.
 func fit() -> void:
-	var cell: float = main.settings.portrait + 8.0
+	var row: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 14.0
 	var vp := main.get_viewport_rect().size
-	var want_cols := clampi(_shown_count, 1, 4)
-	var want_w := want_cols * (cell + 6.0) + 32.0
 	var ch: Vector2 = panel.chosen()
-	if ch.x < want_w and want_w <= vp.x * 0.3:
-		ch.x = want_w
-	var cols := maxi(1, int((ch.x - 28.0 - 10.0 + 6.0) / (cell + 6.0)))
-	var rows := ceili(maxf(1.0, _shown_count) / cols)
-	var need := rows * (cell + 18.0) + (rows - 1) * 6.0 + 30.0 + 6.0 + 22.0
+	if ch.x < 260.0 and 260.0 <= vp.x * 0.3:
+		ch.x = 260.0
+	var need := want_h()
 	var cap := vp.y * 0.5
 	var hp: Vector2 = panel.position
 	var cp: Vector2 = main.sel_card.panel.position
 	if main.sel_card.panel.visible and cp.y > hp.y and cp.x < hp.x + ch.x and hp.x < cp.x + main.sel_card.panel.size.x:
-		cap = minf(cap, maxf(cell + 18.0 + 58.0, cp.y - hp.y - 8.0))   # at least one row
+		cap = minf(cap, maxf(row + 58.0, cp.y - hp.y - 8.0))   # at least one row
 	if need > ch.y and ch.y < cap:
 		ch.y = minf(need, cap)
 	if ch != panel.chosen():
 		panel.set_chosen(ch)
 	panel.place()
+
+
+## Height that shows every row and the footer (title bar included).
+func want_h() -> float:
+	var row: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 14.0
+	return maxf(1.0, _shown_count) * (row + 6.0) + 30.0 + 6.0 + 22.0 + 36.0

@@ -13,6 +13,7 @@ var acts_lbl: RichTextLabel
 var turn_bar: TurnBar     # top bar: game progress (turn / 20), notches at the events
 var frame: StyleBoxFlat   # top bar frame: its left edge marks whose turn it is
 var _acts_meta := false   # the click on « Actions » (top bar) targeted a rules link
+var scores: HBoxContainer # every house's Prestige, leader first (shield + figure)
 
 
 func _init(m: Main) -> void:
@@ -94,6 +95,15 @@ func build(hud: Control) -> void:
 	acts_lbl.custom_minimum_size = Vector2(250, 0)
 	acts_lbl.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
 	h.add_child(acts_lbl)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	h.add_child(gap)
+	scores = HBoxContainer.new()
+	scores.add_theme_constant_override("separation", UITheme.SP_3)
+	scores.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	scores.mouse_filter = Control.MOUSE_FILTER_PASS
+	h.add_child(scores)
 
 
 func _set_tip(pair: Array, t: String) -> void:
@@ -218,9 +228,34 @@ func fill() -> void:
 		frame.border_width_left = 5
 		frame.border_color = Look.col(main.acting_house) if not main._my_turn() else UITheme.GOLD_HI
 	acts_lbl.text = acts_text(P)
+	_fill_scores()
 	acts_lbl.tooltip_text = "Pastilles : Actions d'Autorité restantes (or) et activation de héros (violet).%s
 Clic : « Actions possibles », tout ce qui reste à jouer ce tour." % ("" if P.traded or P.acts < 1 else "
 Une Action peut devenir une activation de héros de plus.")
+
+
+## Every house's Prestige, leader first: its shield in its colour, then the figure.
+func _fill_scores() -> void:
+	main._clear(scores)
+	var g: Game = main.game
+	var ranked: Array = g.order.duplicate()
+	ranked.sort_custom(func(a, b): return g.players[a].pr > g.players[b].pr)
+	scores.tooltip_text = "Prestige de chaque maison, de la première à la dernière :
+" + "
+".join(ranked.map(func(pid): return "%s : %d" % [g.fname(pid), g.players[pid].pr]))
+	for pid in ranked:
+		var r := HBoxContainer.new()
+		r.add_theme_constant_override("separation", 2)
+		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var ic := TextureRect.new()
+		ic.texture = Icons.tex("shield", 14, Look.col(pid))
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_child(ic)
+		var l := Widgets.nowrap(Widgets.label(str(g.players[pid].pr), "BodyLabel", UITheme.GOLD_HI if pid == main.acting_house else null))
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_child(l)
+		scores.add_child(r)
 
 
 ## « Actions » block of the top bar: what remains (filled badges), then what

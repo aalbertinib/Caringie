@@ -830,7 +830,7 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Déplacer", "b": "« Déplacer », puis cliquez une province en vert. Échap : annuler. N : prochaine compagnie qui peut marcher.", "todo": "Déplacez la compagnie cochée.",
 		"target": func(): return _rect(sel_card.panel), "panel": "ctx", "wait": func(): return moved.call() > moved0 or game.turn != turn0})
 	st.append({"t": "Batailles", "b": "Avec l'ennemi dans la province, « Attaquer » apparaît avec vos chances. Vous choisissez les compagnies et le héros engagés.", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
-	st.append({"t": "Vos héros", "b": "Un portrait ouvre la fiche du héros et ses actions : déplacer, quête, Influence, duel.", "todo": "Cliquez sur un portrait de héros.",
+	st.append({"t": "Vos héros", "b": "Un héros ouvre sa fiche et ses actions : déplacer, quête, Influence, duel.", "todo": "Cliquez sur un de vos héros.",
 		"target": func(): return _rect(hero_bar.panel), "panel": "heroes", "wait": func(): return sel_card.kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "L'Influence (paliers, alliances) et la Partie (classement, quêtes, événements).", "todo": "Ouvrez la fenêtre Influence.",
 		"target": func(): return _dock_pair("inf", "info"), "wait": func(): return open_center_window == "inf"})
