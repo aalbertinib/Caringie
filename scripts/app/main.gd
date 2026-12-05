@@ -2171,6 +2171,9 @@ func _hide_covered(key: String) -> void:
 		return
 	var r: Rect2 = center_windows[key].get_global_rect().grow(-4)
 	for p in [journal_panel.panel, hero_bar.panel]:
+		# a pinned column beside the window area stays (the window's first, wider size would hide it)
+		if is_instance_valid(p) and p.pinned() and not p.get_global_rect().intersects(center_host.get_global_rect().grow(-4)):
+			continue
 		if is_instance_valid(p) and p.visible and p.get_global_rect().intersects(r):
 			p.visible = false
 			_hid_by_pop.append(p)
