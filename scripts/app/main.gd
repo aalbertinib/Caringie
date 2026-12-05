@@ -846,7 +846,7 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Déplacer", "b": "« Déplacer », puis cliquez une province en vert. Échap : annuler. N : prochaine compagnie qui peut marcher.", "todo": "Déplacez la compagnie cochée.",
 		"target": func(): return _rect(sel_card.panel), "panel": "ctx", "wait": func(): return moved.call() > moved0 or game.turn != turn0})
 	st.append({"t": "Batailles", "b": "Avec l'ennemi dans la province, « Attaquer » apparaît avec vos chances. Vous choisissez les compagnies et le héros engagés.", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
-	st.append({"t": "Vos héros", "b": "Un héros ouvre sa fiche et ses actions : déplacer, quête, Influence, duel. Épées croisées : sa Combativité, cœur : ses Points de vie.", "todo": "Cliquez sur un de vos héros.",
+	st.append({"t": "Vos héros", "b": "Un héros ouvre sa fiche et ses actions : déplacer, quête, Influence, duel. Casque : sa Combativité, cœur : ses Points de vie.", "todo": "Cliquez sur un de vos héros.",
 		"target": func(): return _rect(hero_bar.panel), "panel": "heroes", "wait": func(): return sel_card.kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "L'Influence (paliers, alliances) et la Partie (classement, quêtes, événements).", "todo": "Ouvrez la fenêtre Influence.",
 		"target": func(): return _dock_pair("inf", "info"), "wait": func(): return open_center_window == "inf"})
@@ -1276,7 +1276,7 @@ func _bbh(text: String, key: String) -> String:
 
 
 ## Icon of each unit and hero stat: shown in place of its abbreviation (Att, Déf, Comb, PV).
-const STAT_ICONS := {"att": "attack", "def": "shield", "comb": "duel", "pv": "heart"}
+const STAT_ICONS := {"att": "attack", "def": "shield", "comb": "helm", "pv": "heart"}
 
 
 ## Stat for a rich text: its icon and value, the rule term as hover hint;
