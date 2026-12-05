@@ -298,6 +298,35 @@ func hero(id: int) -> Dictionary:
 	return {}
 
 
+## Renaming a hero: cosmetic, free, on your turn, your own heroes only.
+const HERO_NAME_MAX := 24
+
+
+func rename_hero_reason(pid: String, hid: int, name: String) -> String:
+	if over:
+		return "La partie est finie."
+	var h := hero(hid)
+	if h.is_empty() or ctrl(h.fac) != pid:
+		return "Ce héros n'est pas à vous."
+	var n := name.strip_edges()
+	if n == "":
+		return "Le nom est vide."
+	if n.length() > HERO_NAME_MAX:
+		return "Nom trop long (%d caractères au plus)." % HERO_NAME_MAX
+	return ""
+
+
+func rename_hero(pid: String, hid: int, name: String) -> bool:
+	if rename_hero_reason(pid, hid, name) != "":
+		return false
+	var h := hero(hid)
+	var old: String = h.name
+	h.name = name.strip_edges()
+	if h.name != old:
+		log_msg("%s se nomme désormais %s." % [old, h.name], pid)
+	return true
+
+
 func units_in(p: int) -> Array:
 	return units.filter(func(u): return u.prov == p)
 
@@ -394,7 +423,9 @@ func log_msg(m: String, who: String = "", p := -1, k := "", d := "") -> void:
 ## prov: province concerned (-1 if none).
 ## to: houses the message is addressed to ([]: all human players).
 func popup(title: String, text: String, popup_kind := "info", prov := -1, to: Array = []) -> void:
-	popups.append({"title": title, "text": text, "kind": popup_kind, "prov": prov, "to": to})
+	var mood := Flavour.pick(popup_kind, "%d %s" % [turn, text])
+	popups.append({"title": title, "text": text + ("
+" + mood if mood != "" else ""), "kind": popup_kind, "prov": prov, "to": to})
 
 
 func involves_human(a: String, b: String = "") -> bool:
@@ -659,19 +690,50 @@ func _quest_pool() -> Array:
 
 func _new_quest() -> void:
 	@warning_ignore("integer_division")
-	var q := {"ann": turn, "closed": false, "done": [], "kind": "prov" if (turn / 3) % 2 == 1 else "duel", "prov": -1, "req": ""}
+	var q := {"ann": turn, "closed": false, "done": [], "kind": "prov" if (turn / 3) % 2 == 1 else "duel", "prov": -1, "req": "", "title": "", "text": ""}
 	if q.kind == "prov":
-		var pool := _quest_pool()
-		q.prov = pool[rng.randi_range(0, pool.size() - 1)]
-		q.req = ["dip", "str", "cha"][rng.randi_range(0, 2)]
-		var t := "Quête de province : un %s doit se rendre à %s (2 actions de héros). 1er : +3 Prestige, 2e : +2." % [GameData.HERO_TYPES[q.req].n, provinces[q.prov].name]
+		# a named quest (GameData.QUESTS) in a province with no open quest; else a plain one
+		var named := []
+		for pr in provinces:
+			if GameData.QUESTS.has(pr.name) and not quests.any(func(o): return o.kind == "prov" and not o.closed and o.prov == pr.id):
+				for nq in GameData.QUESTS[pr.name]:
+					named.append([pr.id, nq])
+		if not named.is_empty():
+			var pick: Array = named[rng.randi_range(0, named.size() - 1)]
+			q.prov = pick[0]
+			q.title = pick[1][0]
+			q.text = pick[1][1]
+			q.req = pick[1][2]
+		else:
+			var pool := _quest_pool()
+			q.prov = pool[rng.randi_range(0, pool.size() - 1)]
+			q.req = ["dip", "str", "cha"][rng.randi_range(0, 2)]
+		var t := "%sQuête de province : %s doit se rendre à %s (2 actions de héros). 1er : +3 Prestige, 2e : +2." % [quest_head(q), quest_who(q.req), provinces[q.prov].name]
 		log_msg(t, "", q.prov, "quest")
 		popup("Tour %d · Nouvelle quête" % turn, t, "quest", q.prov)
 	else:
-		var t := "Quête de duel : le premier héros qui remporte un duel gagne +2 Prestige."
+		q.title = GameData.DUEL_QUEST[0]
+		q.text = GameData.DUEL_QUEST[1] % GameData.DUEL_QUEST_MIN_COMB
+		var t := "%sQuête de duel : le premier héros qui bat un héros de Combativité %d au moins gagne +2 Prestige." % [quest_head(q), GameData.DUEL_QUEST_MIN_COMB]
 		log_msg(t, "", -1, "quest")
 		popup("Tour %d · Nouvelle quête" % turn, t, "quest")
 	quests.append(q)
+
+
+## « Title » — text, then a space; "" for a quest without a name (older saves).
+func quest_head(q: Dictionary) -> String:
+	if q.get("title", "") == "":
+		return ""
+	return "« %s » — %s " % [q.title, q.get("text", "")] if q.get("text", "") != "" else "« %s » " % q.title
+
+
+## Who may do it: "un Diplomate", or "n'importe quel héros".
+func quest_who(req: String) -> String:
+	return "n'importe quel héros" if req == "any" else "un %s" % GameData.HERO_TYPES[req].n
+
+
+func quest_fits(q: Dictionary, h: Dictionary) -> bool:
+	return q.req == "any" or q.req == h.type
 
 
 func _event_routiers() -> void:
@@ -1410,7 +1472,7 @@ func hero_move(pid: String, hid: int, dest: int) -> bool:
 
 func quest_here(h: Dictionary) -> Dictionary:
 	for q in quests:
-		if q.kind == "prov" and not q.closed and q.prov == h.prov and q.req == h.type and not q.done.has(h.fac):
+		if q.kind == "prov" and not q.closed and q.prov == h.prov and quest_fits(q, h) and not q.done.has(h.fac):
 			return q
 	return {}
 
@@ -1442,7 +1504,7 @@ func do_quest(pid: String, hid: int, bonus: String) -> bool:
 	if q.done.size() >= 2:
 		q.closed = true
 	var b := _hero_bonus_gain(h, bonus)
-	var t := "%s accomplit la quête de %s (+%d Prestige)%s." % [h.name, provinces[h.prov].name, gain, b]
+	var t := "%s accomplit la quête %s(+%d Prestige)%s." % [h.name, "« %s » à %s " % [q.title, provinces[h.prov].name] if q.get("title", "") != "" else "de %s " % provinces[h.prov].name, gain, b]
 	log_msg(t, pid, h.prov, "quest")
 	if humans.get(pid, false):
 		popup("Quête accomplie", t, "quest", h.prov, [pid])
@@ -1503,6 +1565,7 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 	var lines := ["Duel à %s : %s (%d + %d = %d) contre %s (%d + %d = %d)." % [provinces[h.prov].name, h.name, da, comb(h), ta, o.name, db, comb(o), tb]]
 	var won := false
 	var victor := ""   # player house that commands the winning hero ("": draw, or a lone neutral)
+	var loser_comb := 0   # the duel quest needs a beaten hero of Combativity 2 or more
 	if gap <= 3:
 		lines.append("Écart %d : les deux héros perdent 1 PV." % gap)
 		lines.append(_hurt_hero(h, 1))
@@ -1510,6 +1573,7 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 	else:
 		var w := h if ta > tb else o
 		var l := o if ta > tb else h
+		loser_comb = comb(l)
 		won = w == h
 		victor = ctrl(w.fac) if players.has(ctrl(w.fac)) else ""
 		_count(ctrl(w.fac), "dw")
@@ -1531,12 +1595,12 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 			if dest >= 0:
 				l.prov = dest
 				lines.append("%s doit reculer vers %s." % [l.name, provinces[dest].name])
-	if victor != "":   # duel quest: to the first winner, whether they issued the challenge or received it
+	if victor != "" and loser_comb >= GameData.DUEL_QUEST_MIN_COMB:   # duel quest: to the first winner, challenger or not
 		for q in quests:
 			if q.kind == "duel" and not q.closed:
 				q.closed = true
 				_gain_pr(victor, 2, "Quêtes")
-				lines.append("Quête de duel remportée : +2 Prestige pour %s." % fname(victor))
+				lines.append("Quête %sremportée : +2 Prestige pour %s." % ["« %s » " % q.title if q.get("title", "") != "" else "de duel ", fname(victor)])
 				break
 	var txt := "\n".join(lines.filter(func(s): return s != ""))
 	log_msg(lines[0] + " " + lines[1], pid, where, "duel", txt)

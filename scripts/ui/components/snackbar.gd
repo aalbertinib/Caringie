@@ -10,6 +10,7 @@ func _kinds() -> Dictionary:
 		"error": ["warn", UITheme.DANGER], "copy": ["copy", UITheme.SUCCESS]}
 
 var bottom := 90.0       # distance from the canvas bottom (above the bottom bar)
+var right_limit := INF   # canvas x the banner must stay left of (the notification column)
 var anim := true
 var _pc: PanelContainer
 var _icon: TextureRect
@@ -92,4 +93,5 @@ func show_msg(text: String, kind := "info") -> void:
 func _place() -> void:
 	if _pc == null or not _pc.visible:
 		return
-	_pc.position = Vector2(roundf((size.x - _pc.size.x) / 2.0), roundf(size.y - bottom - _pc.size.y))
+	var x := minf((size.x - _pc.size.x) / 2.0, right_limit - 8.0 - _pc.size.x)
+	_pc.position = Vector2(roundf(maxf(12.0, x)), roundf(size.y - bottom - _pc.size.y))

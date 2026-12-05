@@ -18,6 +18,7 @@ var house_btns := {}
 var hint_lbl: Label
 var pick_mj := false        # online: game master, without a house
 var pick_ready := false     # client: ready (the host starts when all are)
+var ai_style := ""          # computer houses' AI.PROFILES key; "": one at random per house
 
 
 func _init(m: Main) -> void:
@@ -163,6 +164,22 @@ func build() -> void:
 			row.add_child(b)
 			gender_btns[k + "_" + gd] = b
 		v.add_child(row)
+	var ai_row := HBoxContainer.new()
+	ai_row.add_theme_constant_override("separation", UITheme.SP_2)
+	ai_row.add_child(Widgets.label("4 · Style de l'ordinateur", "HeadingLabel"))
+	var ai_opt := OptionButton.new()
+	ai_opt.tooltip_text = "Comment jouent les maisons de l'ordinateur. Au hasard : un style par maison, tiré au début de la partie."
+	ai_opt.add_item("Au hasard (un par maison)")
+	ai_opt.set_item_metadata(0, "")
+	for k in AI.PROFILES:
+		ai_opt.add_item(AI.PROFILES[k].n)
+		ai_opt.set_item_metadata(ai_opt.item_count - 1, k)
+	for i in ai_opt.item_count:   # rebuilt screen: keeps the last choice
+		if ai_opt.get_item_metadata(i) == ai_style:
+			ai_opt.select(i)
+	ai_opt.item_selected.connect(func(i): ai_style = ai_opt.get_item_metadata(i))
+	ai_row.add_child(ai_opt)
+	v.add_child(ai_row)
 	v.add_child(HSeparator.new())
 	hint_lbl = Widgets.label("", "MutedLabel")
 	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

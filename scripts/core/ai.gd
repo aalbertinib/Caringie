@@ -1,9 +1,35 @@
 class_name AI
 extends RefCounted
 ## Simple AI for the houses nobody plays: attacks when favourable, recruits,
-## marches on the most accessible capital, buys Influence.
+## marches on the most accessible capital, buys Influence. Its weights come from a
+## profile per house (players[pid].ai, set by AI.assign).
+
+## edge: lowest strength edge to attack; units: army size to stop recruiting at; rich: Richesses
+## from which Influence comes before marching; inf_min: lowest R to buy Influence; dist: weight
+## of the distance against the defence when picking a capital; stack: companies per march;
+## duel: a Champion challenges equals (true) or only weaker heroes.
+const PROFILES := {
+	"equilibre": {"n": "Équilibré", "edge": 0, "units": 12, "rich": 8, "inf_min": 4, "dist": 2.0, "stack": 3, "duel": true},
+	"conquerant": {"n": "Conquérant", "edge": 0, "units": 15, "rich": 12, "inf_min": 6, "dist": 1.5, "stack": 4, "duel": true},
+	"diplomate": {"n": "Diplomate", "edge": 1, "units": 9, "rich": 5, "inf_min": 3, "dist": 3.0, "stack": 3, "duel": false},
+	"prudent": {"n": "Prudent", "edge": 1, "units": 14, "rich": 10, "inf_min": 5, "dist": 2.5, "stack": 3, "duel": false},
+}
+
+
+## Gives every house a profile: style (a PROFILES key), or "" for one at random each.
+static func assign(game: Game, style := "") -> void:
+	var keys := PROFILES.keys()
+	for pid in game.order:
+		game.players[pid].ai = style if PROFILES.has(style) else keys[game.rng.randi_range(0, keys.size() - 1)]
+
+
+static func prof(game, pid: String) -> Dictionary:
+	return PROFILES.get(game.players[pid].get("ai", "equilibre"), PROFILES.equilibre)
+
+
 static func play_turn(game: Game, pid: String) -> void:
 	var P: Dictionary = game.players[pid]
+	var pf := prof(game, pid)
 	var guard := 0
 	while P.acts > 0 and not game.over and guard < 10:
 		guard += 1
@@ -11,7 +37,7 @@ static func play_turn(game: Game, pid: String) -> void:
 			continue
 		if _try_recruit(game, pid):
 			continue
-		if P.r >= 8 and _try_influence(game, pid):
+		if P.r >= pf.rich and _try_influence(game, pid):
 			continue
 		if _try_move(game, pid):
 			continue
@@ -35,7 +61,7 @@ static func _try_battle(game, pid: String) -> bool:
 			var mine: Array = game.units_in(u.prov).filter(func(x): return game.ctrl(x.fac) == pid)
 			var theirs: Array = game.units_in(u.prov).filter(func(x): return game.ctrl(x.fac) == t)
 			var edge: int = game.strength(mine, "a") + game.hero_bonus(pid, u.prov).b - game.strength(theirs, "d") - game.hero_bonus(t, u.prov).b
-			if edge >= 0 and game.battle_reason(pid, u.prov, t) == "":
+			if edge >= prof(game, pid).edge and game.battle_reason(pid, u.prov, t) == "":
 				game.battle(pid, u.prov, [], t)
 				return true
 	return false
@@ -43,7 +69,7 @@ static func _try_battle(game, pid: String) -> bool:
 
 static func _try_recruit(game, pid: String) -> bool:
 	var P: Dictionary = game.players[pid]
-	if game.own_units(pid).size() >= 12 or P.r < 3:
+	if game.own_units(pid).size() >= prof(game, pid).units or P.r < 3:
 		return false
 	var prefs := ["varh", "garde", "arch", "dhuir", "levee"] if game.rng.randf() < 0.6 else ["dhuir", "arch", "garde", "levee"]
 	for c in game.owned_capitals(pid):
@@ -61,7 +87,7 @@ static func _target_capital(game, pid: String, from: int) -> int:
 		if not p.capital or p.owner == pid or game.ctrl(p.owner) == pid or not dist.has(p.id):
 			continue
 		var def: int = game.strength(game.hostile_in(p.id, pid), "d")
-		var score: float = dist[p.id] * 2.0 + def
+		var score: float = dist[p.id] * prof(game, pid).dist + def
 		if score < best_score:
 			best_score = score
 			best = p.id
@@ -84,7 +110,7 @@ static func _try_move(game, pid: String) -> bool:
 			if here <= 1:
 				continue
 			movable = movable.slice(0, mini(movable.size(), here - 1))  # leave a garrison
-		movable = movable.slice(0, 3)
+		movable = movable.slice(0, prof(game, pid).stack)
 		if movable.is_empty():
 			continue
 		var target := _target_capital(game, pid, p)
@@ -111,7 +137,7 @@ static func _try_move(game, pid: String) -> bool:
 
 static func _try_influence(game, pid: String) -> bool:
 	var P: Dictionary = game.players[pid]
-	if P.r < 4:
+	if P.r < prof(game, pid).inf_min:
 		return false
 	var best := ""
 	var best_n := -1
@@ -140,7 +166,8 @@ static func _hero_turn(game, pid: String) -> void:
 	for h in mine:
 		if h.type == "cha":
 			for o in game.duel_targets(h):
-				if game.comb(h) >= game.comb(o) and game.duel_reason(pid, h.id, o.id, true) == "":
+				var bold: bool = prof(game, pid).duel
+				if (game.comb(h) >= game.comb(o) if bold else game.comb(h) > game.comb(o)) and game.duel_reason(pid, h.id, o.id, true) == "":
 					game.duel(pid, h.id, o.id, true)
 					break
 	var h: Dictionary = mine[game.rng.randi_range(0, mine.size() - 1)]
@@ -148,7 +175,7 @@ static func _hero_turn(game, pid: String) -> void:
 		return
 	var goal := -1
 	for q in game.quests:
-		if q.kind == "prov" and not q.closed and q.req == h.type and not q.done.has(pid):
+		if q.kind == "prov" and not q.closed and game.quest_fits(q, h) and not q.done.has(pid):
 			goal = q.prov
 	if goal < 0 and game.ether_prov >= 0 and game.turn >= 10 and not game.players[pid].ether_used:
 		goal = game.ether_prov

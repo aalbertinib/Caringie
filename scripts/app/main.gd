@@ -107,18 +107,16 @@ var turn_btn: Button
 var turn_badge: Label          # badge « reste N Actions » (N Actions left) on the end-of-turn button
 var turn_hint: Label
 var popup_dlg: AcceptDialog
-var end_dlg: ConfirmationDialog
-var end_msg: Label
 var end_ask := true       # ask for confirmation if Actions remain
 var _enter_at := -10000   # ms of the last Enter press that had no effect (see _enter_end_turn)
 var undo_stack: Array = []   # solo: [{s: Game.to_state(), what}] before each undoable action
 var _undo_open_move := false # the last kept state is the one from before the move order in progress
 var undo_btn: Button
 var end_v: VBoxContainer       # bottom right corner: undo, « Reste / possibles » box, end of turn
+var end_row: HBoxContainer     # its last row: notifications bell, end of turn
 var todo_pc: PanelContainer
 var todo_box: VBoxContainer
 var todo_list: VBoxContainer   # possible actions (click: the province or the window)
-var todo_btn: Button           # left of the end of turn: opens « Actions possibles », with their count
 ## Dice-free actions that can be undone (solo) -> what the button shows.
 const UNDO_WHAT := {"start_move": "déplacement", "move_units": "déplacement", "recruit": "recrutement",
 	"resupply": "ravitaillement", "influence": "Influence", "levy": "levée", "curie_dhuir": "Dhuir de la Curie",
@@ -366,6 +364,7 @@ func _snack(text: String, kind := "info") -> void:
 	if snackbar == null:
 		return
 	snackbar.bottom = DOCK_H + 26.0 if game != null else 36.0
+	snackbar.right_limit = toasts.get_global_rect().position.x if is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0 else INF
 	snackbar.show_msg(text, kind)
 	if kind == "ok" or kind == "copy":
 		sfx.play("copy" if kind == "copy" else "confirm")
@@ -407,6 +406,12 @@ func _input(ev: InputEvent) -> void:
 	if keys_win.capturing != "":
 		keys_win.capture_input(ev)
 		return
+	# Enter after clicking an order: the order button keeps focus and would replay it; drop
+	# that focus so Enter reaches its shortcut (end of turn) instead
+	if ev is InputEventKey and ev.pressed and Keybinds.find(ev) == "end_turn" and is_instance_valid(sel_card.panel):
+		var fo := get_viewport().gui_get_focus_owner()
+		if fo is BaseButton and sel_card.panel.is_ancestor_of(fo):
+			fo.release_focus()
 	var mb := ev as InputEventMouseButton
 	if mb == null or not mb.pressed:
 		return
@@ -485,7 +490,7 @@ func _escape() -> void:
 		else:
 			_open_menu()
 		return
-	if popup_dlg.visible or end_dlg.visible:
+	if popup_dlg.visible:
 		return
 	if ai_running and not ai_fast:
 		ai_fast = true
@@ -824,7 +829,7 @@ func _tutorial_steps() -> Array:
 		"target": func(): return _dock_pair("inf", "info"), "wait": func(): return open_center_window == "inf"})
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé. Un clic sur une ligne montre la province.", "target": func(): return _rect(journal_panel.panel), "panel": "journal"})
 	st.append({"t": "La barre du bas", "b": "Elle ouvre chaque panneau (raccourci au survol). %s masque tout, %s coupe les sons. Règles%s ici." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.hint("p_rules")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
-	st.append({"t": "Finir le tour", "b": "Le bouton dit ce qu'il reste%s. %s annule une action sans dé." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")], "target": func(): return _rect(end_v)})
+	st.append({"t": "Finir le tour", "b": "Le bouton dit ce qu'il reste%s ; s'il reste des actions possibles, il les liste d'abord. %s annule une action sans dé." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")], "target": func(): return _rect(end_v)})
 	st.append({"t": "Le menu", "b": "Échap : règles, paramètres, sauvegarde, ce tutoriel, quitter.\n\nÀ vous de jouer !", "target": func(): return _rect(menu_btn)})
 	return st
 
@@ -1598,6 +1603,7 @@ func _start_game() -> void:
 			Look.assign(pid, sets[pid])
 		game = Game.new()
 		game.setup(hh, 0, true)   # turn order: die by die, at the dice table (_show_dice)
+		AI.assign(game, setup.ai_style)
 		for h in game.heroes:
 			if claimed.has(h.fac):
 				Look.genders[h.id] = picks[claimed[h.fac]].genders.get(h.type, "m")
@@ -1715,8 +1721,8 @@ func _build_game_ui() -> void:
 	toasts.custom_minimum_size = Vector2(JOURNAL_W, 0)
 	hud.add_child(toasts)
 	hud.move_child(toasts, 0)   # drawn first: rules, windows and panels go over them
-	toasts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 12)
-	toasts.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	_place_toasts()
 	influence_win.box = _build_pop(hud_layer, "inf", "Influence")
@@ -1860,20 +1866,13 @@ func _build_end(hud: Control) -> void:
 	turn_btn.custom_minimum_size = Vector2(96, 58)
 	turn_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	turn_btn.add_theme_font_size_override("font_size", UITheme.FS_H3)
-	# left of the button: the list of what is still possible (a click plays it or leads to it)
+	# one button: with something still possible it opens « Actions possibles » (_on_turn_btn)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", UITheme.SP_2)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(row)
-	todo_btn = _icon_btn("orders", "Actions possibles", "Tout ce qui reste possible ce tour : un clic le joue ou vous y amène.", "@todo")
-	todo_btn.custom_minimum_size = Vector2(64, 58)
-	todo_btn.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT   # the icon, then the number
-	todo_btn.add_theme_font_size_override("font_size", UITheme.FS_H3)
-	todo_btn.add_theme_constant_override("h_separation", UITheme.SP_1)
-	todo_btn.pressed.connect(todo_menu.toggle)
-	todo_btn.visible = false
-	row.add_child(todo_btn)
+	end_row = row
 	row.add_child(turn_btn)
 	turn_badge = Widgets.nowrap(Widgets.label("", "Badge"))
 	turn_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1941,7 +1940,11 @@ func _build_dock(hud: Control) -> void:
 		var b := _icon_btn(spec[1], spec[2], spec[3], spec[4])
 		b.toggle_mode = true
 		b.toggled.connect(func(on): _set_panel(spec[0], on))
-		h.add_child(b)
+		if spec[0] == "notifs":   # bottom right, beside « Fin du tour »: its list and the toasts open there
+			end_row.add_child(b)
+			end_row.move_child(b, 0)
+		else:
+			h.add_child(b)
 		dock_btns[spec[0]] = b
 	h.add_child(VSeparator.new())
 	var hide_btn := _icon_btn("hide", "Masquer les panneaux", "Masque ou réaffiche tous les panneaux : la carte seule.", "@hide")
@@ -2099,23 +2102,6 @@ func _build_dialogs() -> void:
 	popup_dlg.confirmed.connect(_next_popup)
 	popup_dlg.canceled.connect(_next_popup)
 	add_child(popup_dlg)
-	end_dlg = ConfirmationDialog.new()
-	end_dlg.title = "Fin du tour"
-	end_dlg.ok_button_text = "Terminer le tour"
-	end_dlg.cancel_button_text = "Continuer à jouer"
-	var ev := VBoxContainer.new()
-	ev.add_theme_constant_override("separation", UITheme.SP_3)
-	end_msg = Widgets.label("")
-	end_msg.custom_minimum_size = Vector2(420, 0)
-	ev.add_child(end_msg)
-	var ask := CheckBox.new()
-	ask.text = "Ne plus demander pendant cette partie"
-	ev.add_child(ask)
-	end_dlg.add_child(ev)
-	end_dlg.confirmed.connect(func():
-		if ask.button_pressed: end_ask = false
-		_end_turn())
-	add_child(end_dlg)
 	# veil over the map while a window waits for an answer
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.45)
@@ -2124,9 +2110,8 @@ func _build_dialogs() -> void:
 	dim.visible = false
 	add_child(dim)
 	move_child(dim, popup_dlg.get_index())
-	var sync := func(): dim.visible = is_instance_valid(popup_dlg) and (popup_dlg.visible or end_dlg.visible)
+	var sync := func(): dim.visible = is_instance_valid(popup_dlg) and popup_dlg.visible
 	popup_dlg.visibility_changed.connect(sync)
-	end_dlg.visibility_changed.connect(sync)
 
 
 ## A central window takes the place of the selection card (hidden, not
@@ -2383,21 +2368,13 @@ func _fill_end() -> void:
 		turn_btn.remove_theme_color_override("font_disabled_color")
 	turn_hint.text = ""
 	turn_hint.visible = false
-	turn_badge.visible = false
 	_turn_glow(not game.over and _my_turn() and not ai_running and left.is_empty())
 	_clear(todo_list)
 	var poss: Array = todo_menu.possible() if not left.is_empty() else []
 	var n_todo: int = todo_menu.items().size() if not left.is_empty() else 0
-	# always there, for every player: greyed out outside their turn or when nothing is possible any more
-	todo_btn.visible = not game.over
-	todo_btn.text = str(n_todo)
-	todo_btn.disabled = n_todo == 0
-	if not _my_turn():
-		todo_btn.tooltip_text = "Actions possibles : pas votre tour (%s joue). Le bouton s'allume à votre tour." % _player_label(game.cur_pid())
-	elif n_todo == 0:
-		todo_btn.tooltip_text = "Actions possibles : plus rien ce tour. Il reste à finir le tour."
-	else:
-		todo_btn.tooltip_text = "Actions possibles (%d) : tout ce qui reste possible ce tour ; un clic le joue ou vous y amène%s" % [n_todo, Keybinds.hint("todo")]
+	# badge: how many actions are still possible (the button lists them before ending the turn)
+	turn_badge.text = str(n_todo)
+	turn_badge.visible = n_todo > 0 and _my_turn() and not ai_running and not game.over
 	var head := "Nouvelle partie" if game.over else ("Fin du tour · l'ordinateur joue…" if ai_running else "Fin du tour")
 	if not turn_btn.disabled:   # greyed out: the « who is playing » tooltip set above stays
 		turn_btn.tooltip_text = head + Keybinds.hint("end_turn") + ("
@@ -2515,9 +2492,19 @@ func _on_view_resized() -> void:
 ## central window (rules, Influence…) hides them while it stays open.
 func _place_toasts() -> void:
 	if is_instance_valid(toasts):
-		toasts.offset_left = -JOURNAL_W / 2.0
-		toasts.offset_right = JOURNAL_W / 2.0
-		toasts.offset_bottom = -(DOCK_H + 8.0)
+		# bottom right, above the end-of-turn corner (its height changes with « Reste ») and the bar,
+		# left of the Selection panel when it is open
+		var vp := get_viewport_rect().size
+		var top := vp.y - DOCK_H
+		if is_instance_valid(end_v) and end_v.size.y > 0:
+			top = minf(top, end_v.get_global_rect().position.y)
+		var right := vp.x - 12.0
+		var sp: Control = sel_card.panel
+		if is_instance_valid(sp) and sp.is_visible_in_tree() and sp.get_global_rect().end.y > top - 80.0:
+			right = minf(right, sp.get_global_rect().position.x - 8.0)
+		toasts.offset_left = right - vp.x - JOURNAL_W
+		toasts.offset_right = right - vp.x
+		toasts.offset_bottom = top - vp.y - 8.0
 		toasts.visible = open_center_window == ""
 
 
@@ -2658,8 +2645,8 @@ func _on_map_hover(id: int) -> void:
 	for q in game.quests:   # the map's golden circle: what it asks for
 		if q.kind == "prov" and not q.closed and q.prov == id:
 			var by: Array = q.done.map(func(f): return game.fname(f))
-			lines.append("Quête (cercle doré) : un %s doit venir ici et y faire 2 actions de héros. 1er : +3 Prestige, 2e : +2.%s" % [
-				GameData.HERO_TYPES[q.req].n, ("\n  Déjà faite par " + ", ".join(by) + ".") if not by.is_empty() else ""])
+			lines.append("Quête%s (cercle doré) : %s doit venir ici et y faire 2 actions de héros. 1er : +3 Prestige, 2e : +2.%s" % [
+				" « %s »" % q.title if q.get("title", "") != "" else "", game.quest_who(q.req),("\n  Déjà faite par " + ", ".join(by) + ".") if not by.is_empty() else ""])
 	if game.ether_prov == id and game.ether_open(acting_house):
 		lines.append("Émanation d'Éther (cercle violet) : un de vos héros présent ici peut y puiser, une fois par partie : +3 R ou +2 paliers auprès d'une maison neutre.")
 	var ids: Array = _sel_here() if id == sel_prov else []
@@ -2742,7 +2729,7 @@ func _run_action(id: String) -> bool:
 		return true
 	match id:
 		"end_turn":
-			if not turn_btn.disabled and not end_dlg.visible and not popup_dlg.visible:
+			if not turn_btn.disabled and not popup_dlg.visible:
 				_enter_end_turn()
 		"p_ctx":
 			_set_panel("ctx", not sel_card.panel.visible)
@@ -2834,31 +2821,16 @@ func _on_turn_btn() -> void:
 		net.leave()
 		setup.build()
 		return
-	var left := _turn_left()
-	if end_ask and not left.is_empty():
-		var more := _turn_left_detail()
-		end_msg.text = "Il vous reste %s.%s
-Terminer le tour quand même ?" % [" et ".join(left), ("
-• " + "
-• ".join(more)) if not more.is_empty() else ""]
-		end_dlg.popup_centered(Vector2i(480, 0))
+	# something still possible: the list opens, its last row ends the turn anyway
+	if end_ask and not _turn_left().is_empty() and not todo_menu.items().is_empty():
+		if todo_menu.menu and is_instance_valid(todo_menu.menu):
+			todo_menu.close()
+			_end_turn()   # second press with the list open: end the turn
+		else:
+			todo_menu.open()
 		return
+	todo_menu.close()
 	_end_turn()
-
-
-## What would concretely be left to do: companies that can march, heroes ready.
-func _turn_left_detail() -> Array:
-	var out := []
-	var ready_units: Array = game.units.filter(func(u): return game.ctrl(u.fac) == acting_house and game.move_reason(acting_house, [u.id], -1) == "")
-	if not ready_units.is_empty():
-		var ps := {}
-		for u in ready_units:
-			ps[game.provinces[u.prov].name] = true
-		out.append("%d compagnie(s) peuvent encore marcher (%s)" % [ready_units.size(), ", ".join(ps.keys())])
-	var free: Array = game.heroes.filter(func(h): return h.fac == acting_house and game.hero_ready_reason(acting_house, h.id) == "")
-	if game.players[acting_house].activ > 0 and not free.is_empty():
-		out.append("héros sans activation ce tour : %s" % ", ".join(free.map(func(h): return h.name)))
-	return out
 
 
 ## What is left to play this turn (empty: nothing).
@@ -3307,6 +3279,8 @@ func _refusal(method: String, a: Array) -> String:
 			return game.start_move_reason(acting_house)
 		"move_units":
 			return game.move_reason(acting_house, a[0], a[1])
+		"rename_hero":
+			return game.rename_hero_reason(acting_house, a[0], a[1])
 	return ""
 
 
