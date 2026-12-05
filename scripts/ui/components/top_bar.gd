@@ -14,6 +14,7 @@ var turn_bar: TurnBar     # top bar: game progress (turn / 20), notches at the e
 var frame: StyleBoxFlat   # top bar frame: its left edge marks whose turn it is
 var _acts_meta := false   # the click on « Actions » (top bar) targeted a rules link
 var scores: HBoxContainer # every house's Prestige, leader first (shield + figure)
+var _row: HBoxContainer   # the bar's content (scores hide when it is wider than the window)
 
 
 func _init(m: Main) -> void:
@@ -32,8 +33,9 @@ func build(hud: Control) -> void:
 	bar.add_theme_stylebox_override("panel", sb)
 	frame = sb
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", UITheme.SP_5)
+	h.add_theme_constant_override("separation", UITheme.SP_4)
 	bar.add_child(h)
+	_row = h
 	var who := VBoxContainer.new()
 	who.add_theme_constant_override("separation", 0)
 	h.add_child(who)
@@ -49,25 +51,25 @@ func build(hud: Control) -> void:
 		sv.add_theme_constant_override("separation", 0)
 		h.add_child(sv)
 		main._hintify(sv, key)
-		var hd := HBoxContainer.new()
-		hd.add_theme_constant_override("separation", UITheme.SP_1)
-		hd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		sv.add_child(hd)
-		if key in ["turn", "cap"]:   # Resources and Prestige: the coloured icon is in front of the figure
-			var hi := TextureRect.new()
-			hi.texture = Icons.tex({"turn": "hourglass", "cap": "crown"}[key], 14, UITheme.FAINT)
-			hi.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-			hi.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			hd.add_child(hi)
-		hd.add_child(Widgets.nowrap(Widgets.label({"turn": "Tour", "r": "Richesses", "pr": "Prestige", "cap": "Capitales"}[key], "SectionLabel")))
+		sv.alignment = BoxContainer.ALIGNMENT_CENTER
+		# one line: icon (and the word for Tour), figure, precision; the hint names the rest
 		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", UITheme.SP_1)
+		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		sv.add_child(row)
+		var ic := TextureRect.new()
 		if key in ["r", "pr"]:
 			var rk := "R" if key == "r" else "Prestige"
-			var ic := TextureRect.new()
 			ic.texture = Icons.tex(Icons.RES[rk][0], 22, Icons.res_col(rk))
-			ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-			row.add_child(ic)
+		else:
+			ic.texture = Icons.tex({"turn": "hourglass", "cap": "crown"}[key], 18, UITheme.FAINT)
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		row.add_child(ic)
+		if key == "turn":
+			var tw := Widgets.nowrap(Widgets.label("Tour", "MutedLabel"))
+			tw.size_flags_vertical = Control.SIZE_SHRINK_END
+			row.add_child(tw)
 		var val := Widgets.nowrap(Widgets.label("", "StatValue", Icons.res_col("R") if key == "r" else Widgets.color_if(key == "pr", Icons.res_col("Prestige"))))
 		row.add_child(val)
 		var sub := Widgets.nowrap(Widgets.label("", "MutedLabel"))
@@ -100,7 +102,7 @@ func build(hud: Control) -> void:
 	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_child(gap)
 	scores = HBoxContainer.new()
-	scores.add_theme_constant_override("separation", UITheme.SP_3)
+	scores.add_theme_constant_override("separation", UITheme.SP_2)
 	scores.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	scores.mouse_filter = Control.MOUSE_FILTER_PASS
 	h.add_child(scores)
@@ -256,6 +258,16 @@ func _fill_scores() -> void:
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r.add_child(l)
 		scores.add_child(r)
+	_fit_scores.call_deferred()
+
+
+## Narrow window: the scores give way to the rest of the bar (the Partie window has them).
+func _fit_scores() -> void:
+	if not is_instance_valid(scores):
+		return
+	scores.visible = true
+	var room: float = main.get_viewport_rect().size.x - 20.0 - 2.0 * UITheme.SP_3
+	scores.visible = _row.get_combined_minimum_size().x <= room
 
 
 ## « Actions » block of the top bar: what remains (filled badges), then what

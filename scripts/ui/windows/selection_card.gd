@@ -21,6 +21,7 @@ var hero_id := -1
 var orders_box: VBoxContainer
 ## Most recent journal entry at the end of my turn: the recap starts from there.
 var recap_since = null
+var d10_open := false       # battle: the D10 table under the odds is unfolded
 var steps_fold := -1         # « Premiers pas »: -1 by turn (unfolded on the 1st only), 0 unfolded, 1 folded
 var recap: Array = []   # journal entries of the other houses since my last turn
 
@@ -272,6 +273,7 @@ func _fill_province() -> void:
 			ol.mouse_default_cursor_shape = Control.CURSOR_HELP
 			box.add_child(ol)
 			box.add_child(Widgets.outcome_bar(battle_parts(od)))
+			d10_table(box, od)
 	if p.capital and p.owner == main.acting_house:
 		Widgets.section(foot, "Recruter · arrive au prochain tour")
 		var rr := []
@@ -413,6 +415,45 @@ func _duel_detail(hid: int, tid: int) -> String:
 		"• Gagner (vous menez de 4 ou plus) : %s, dont de 7 ou plus (−2 PV et recul adverse) %s" % [pc.call(od.win1 + od.win2), pc.call(od.win2)],
 		"• Écart de 0 à 3 (−1 PV chacun) : %s" % pc.call(od.both),
 		"• Perdre (il mène de 4 ou plus) : %s, dont de 7 ou plus %s" % [pc.call(od.lose1 + od.lose2), pc.call(od.lose2)]])
+
+
+## The battle table read for these odds, folded by default: each result (2 to 10),
+## what it does, and which D10 rolls give it; results no roll reaches are faded.
+func d10_table(parent: Node, od: Dictionary) -> void:
+	var d: int = od.A - od.Df
+	var fold := Widgets.btn(("▾ " if d10_open else "▸ ") + "Table du D10 · écart %+d : résultat de %d à %d" % [d, 1 + d, 10 + d], func():
+		d10_open = not d10_open
+		main._refresh(), "", "Ce que donne chaque face du D10 avec ces compagnies", "FlatButton")
+	fold.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	parent.add_child(fold)
+	if not d10_open:
+		return
+	var by := {}   # result -> rolls
+	for roll in range(1, 11):
+		var eff := clampi(roll + d, 2, 10)
+		by[eff] = by.get(eff, []) + [roll]
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", UITheme.SP_2)
+	grid.add_theme_constant_override("v_separation", 2)
+	parent.add_child(grid)
+	for eff in range(2, 11):
+		var rolls: Array = by.get(eff, [])
+		var col: Color = UITheme.DANGER if eff <= 4 else (UITheme.GOLD if eff <= 6 else UITheme.SUCCESS)
+		var a := 1.0 if not rolls.is_empty() else 0.4
+		var n := Widgets.nowrap(Widgets.label(str(eff), "BodyLabel", Color(col, a)))
+		grid.add_child(n)
+		var o: Array = GameData.OUTCOMES[eff]
+		var t := Widgets.label("%s : %s" % [o[0], o[1]], "MutedLabel")
+		t.custom_minimum_size = Vector2(200, 0)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.modulate.a = a
+		grid.add_child(t)
+		var j := "—" if rolls.is_empty() else (("jet %d" % rolls[0]) if rolls.size() == 1 else "jets %d–%d" % [rolls[0], rolls[-1]])
+		var jl := Widgets.nowrap(Widgets.label(j, "MutedLabel"))
+		jl.modulate.a = a
+		grid.add_child(jl)
+	parent.add_child(Widgets.label("Chaque face du D10 vaut 10 %.", "MutedLabel"))
 
 
 ## Segments of the outcome bar of a battle (game.battle_odds).
