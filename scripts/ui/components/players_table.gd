@@ -75,7 +75,8 @@ func fill() -> void:
 		row.add_child(wl)
 		bar.add_child(chip)
 	# like the alerts: not during an order (map banner) nor under a centre window
-	bar.visible = main.mode == "" and main.open_center_window == "" and not (is_instance_valid(main.away_panel) and main.away_panel.visible)
+	# solo: the top bar's Prestige figures and « Maison X joue… » say it already
+	bar.visible = (main.net.in_game or main.is_mj) and main.mode == "" and main.open_center_window == "" and not (is_instance_valid(main.away_panel) and main.away_panel.visible)
 	bar.reset_size()
 	bar.offset_left = -bar.size.x / 2.0
 	bar.offset_right = bar.size.x / 2.0
