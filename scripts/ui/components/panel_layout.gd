@@ -31,6 +31,7 @@ var _rail_btns := {}
 ## Héros / Journal split of the left column, as a fraction of its height (0: Héros at its natural height).
 var split := 0.0
 var _split: Control   # drag handle between the two stacked panels
+var _col_span := Vector2.ZERO   # top and bottom of the pinned columns (last apply)
 
 
 func _init(m: Main) -> void:
@@ -212,7 +213,10 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 	var jp := _panel("journal")
 	left = 0.0
 	right = 0.0
-	_split.visible = false
+	# shown once at the end: hiding it, even for a moment, drops its mouse grab mid-drag
+	# (the rest of the drag then went to the map)
+	var split_on := false
+	_col_span = Vector2(top, bot)
 	match m:
 		"tabs":
 			var shown := [sp, hp, jp].filter(func(p): return p.visible)
@@ -254,10 +258,11 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 					var want: float = (bot - top) * split if split > 0.0 else minf(main.hero_bar.want_h(), (bot - top) * 0.5)
 					h = hp.get_combined_minimum_size().y if hp.collapsed else clampf(want, 120.0, bot - top - 160.0)
 					if on and not hp.collapsed and not jp.collapsed:
-						_split.visible = true
+						split_on = true
 						_split.position = Vector2(0, y + h - 5.0)
 						_split.size = Vector2(cw, 10.0)
-						_split.move_to_front.call_deferred()
+						if _split.get_index() != _split.get_parent().get_child_count() - 1:
+							_split.move_to_front.call_deferred()
 				p.set_pin(Rect2(0, y, cw, h))
 				if p.visible:
 					y += h
@@ -266,17 +271,23 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 					p.set_pin(Rect2())
 			if on and not shown.is_empty():
 				left = cw
+	_split.visible = split_on
 
 
 ## Dragging the Héros / Journal handle; a double click returns to the natural height.
+## The handle follows the mouse itself (not summed moves), within the heights apply() allows.
 func _on_split(ev: InputEvent) -> void:
-	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and ev.double_click:
-		split = 0.0
-		apply()
+	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+		_split.accept_event()   # never reaches the map under it
+		if ev.double_click:
+			split = 0.0
+			apply()
 	elif ev is InputEventMouseMotion and ev.button_mask & MOUSE_BUTTON_MASK_LEFT:
-		var top: float = main.TOP_H
-		split = clampf((_split.position.y + 5.0 + ev.relative.y - top) / (main.get_viewport_rect().size.y - top), 0.15, 0.85)
-		apply()
+		_split.accept_event()
+		var span := _col_span.y - _col_span.x
+		if span > 280.0:
+			split = clampf(ev.global_position.y - _col_span.x, 120.0, span - 160.0) / span
+			apply()
 
 
 ## Column width: the chosen one, or more if a panel's content cannot be narrower.

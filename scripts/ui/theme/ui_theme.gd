@@ -351,13 +351,13 @@ static func build() -> Theme:
 	th.set_font("font", "TabContainer", serif_bold)
 	th.set_font_size("font_size", "TabContainer", FS_BODY)
 
-	# thin scrollbars
+	# thin scrollbars: a 4 px line, with a 4 px clear gap on the content side so nothing
+	# seems to run under it; the groove stays visible: the player sees at once that a panel scrolls
 	for t in ["VScrollBar", "HScrollBar"]:
-		# a visible groove: the player sees at once that a panel scrolls
-		th.set_stylebox("scroll", t, box(Color(0, 0, 0, 0.3), 4, Vector4(3, 3, 3, 3)))
-		th.set_stylebox("grabber", t, box(GOLD.darkened(0.45), R_CTRL, Vector4(3, 3, 3, 3)))
-		th.set_stylebox("grabber_highlight", t, box(BORDER.lightened(0.25), R_CTRL, Vector4(3, 3, 3, 3)))
-		th.set_stylebox("grabber_pressed", t, box(GOLD, R_CTRL, Vector4(3, 3, 3, 3)))
+		th.set_stylebox("scroll", t, _bar_box(Color(0, 0, 0, 0.3), t == "VScrollBar"))
+		th.set_stylebox("grabber", t, _bar_box(GOLD.darkened(0.45), t == "VScrollBar"))
+		th.set_stylebox("grabber_highlight", t, _bar_box(BORDER.lightened(0.25), t == "VScrollBar"))
+		th.set_stylebox("grabber_pressed", t, _bar_box(GOLD, t == "VScrollBar"))
 
 	# rich text (header, log)
 	th.set_color("default_color", "RichTextLabel", TEXT)
@@ -472,6 +472,28 @@ static func _check_icon(on: bool, col: Color) -> ImageTexture:
 		img.fill_rect(Rect2i(1, 1, 2, n - 2), col)
 		img.fill_rect(Rect2i(n - 3, 1, 2, n - 2), col)
 	return ImageTexture.create_from_image(img)
+
+
+## Scrollbar part: 4 px of colour, after 4 transparent px on the content side
+## (left of a vertical bar, above a horizontal one).
+static func _bar_box(col: Color, vertical: bool) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = col
+	sb.set_corner_radius_all(2)
+	sb.border_color = Color(0, 0, 0, 0)
+	if vertical:
+		sb.border_width_left = 4
+		sb.content_margin_left = 4
+		sb.content_margin_right = 4
+		sb.content_margin_top = 2
+		sb.content_margin_bottom = 2
+	else:
+		sb.border_width_top = 4
+		sb.content_margin_top = 4
+		sb.content_margin_bottom = 4
+		sb.content_margin_left = 2
+		sb.content_margin_right = 2
+	return sb
 
 
 ## Radio icon: a 2 px ring, with a dot when chosen (anti-aliased by distance).
