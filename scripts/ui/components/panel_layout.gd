@@ -1,0 +1,223 @@
+class_name PanelLayout
+extends RefCounted
+## Where the three side panels (Sélection, Héros, Journal) sit around the map,
+## from the « Disposition des panneaux » setting:
+## - "float": today's floating panels; each can still be pinned by its pin button;
+## - "pinned": Héros and Journal pinned in a left column, Sélection in a right one;
+## - "tabs": one right column, Sélection / Héros / Journal as tabs, one at a time;
+## - "rail": a thin left rail (hero portraits, panel buttons), Sélection pinned on the right.
+## A pinned panel is a column beside the map: the map view shrinks instead of being
+## covered, and the bottom bar, the end-of-turn button and the central windows stay
+## inside what is left of it. Display only; main.gd saves the pins with the layout.
+
+const TAB_H := 40.0
+const RAIL_W := 64.0
+## Rail buttons: [panel key, icon, name] (the same panels as the bottom bar).
+const RAIL_PANELS := [["heroes", "heroes", "Héros"], ["journal", "journal", "Journal"], ["inf", "influence", "Influence"],
+	["info", "game", "Partie"], ["stats", "chart", "Statistiques"], ["rules", "rules", "Règles"]]
+
+var main: Main
+## Panel key -> pinned (float / pinned / rail modes); reset when the mode changes.
+var pins := {}
+## Width the pinned columns take from the map (main.gd reads it for the toasts).
+var left := 0.0
+var right := 0.0
+var _tabs_pc: PanelContainer
+var _tabs: TabBar
+var _rail: PanelContainer
+var _rail_heroes: VBoxContainer
+var _rail_btns := {}
+
+
+func _init(m: Main) -> void:
+	main = m
+
+
+func mode() -> String:
+	return main.settings.layout
+
+
+## Pins each mode starts with (also after « Réinitialiser la disposition »).
+func reset_pins() -> void:
+	var on: bool = mode() != "float"
+	pins = {"ctx": on, "heroes": on and mode() == "pinned", "journal": on and mode() == "pinned"}
+
+
+func _panel(k: String) -> HudPanel:
+	match k:
+		"ctx": return main.sel_card.panel
+		"heroes": return main.hero_bar.panel
+	return main.journal_panel.panel
+
+
+func build(parent: Control) -> void:
+	if pins.is_empty():
+		reset_pins()
+	for k in ["ctx", "heroes", "journal"]:
+		var p := _panel(k)
+		p.pin_toggled.connect(func(on):
+			pins[k] = on
+			apply()
+			main._save_layout())
+	# tab strip of the « tabs » column
+	_tabs_pc = PanelContainer.new()
+	_tabs_pc.add_theme_stylebox_override("panel", UITheme.box(UITheme.SURFACE, 0, Vector4(6, 4, 6, 0), UITheme.BORDER, 1))
+	parent.add_child(_tabs_pc)
+	_tabs = TabBar.new()
+	_tabs.focus_mode = Control.FOCUS_NONE
+	for t in ["Sélection", "Héros", "Journal"]:
+		_tabs.add_tab(t)
+	_tabs.set_tab_icon(0, Icons.tex("target", 16))
+	_tabs.set_tab_icon(1, Icons.tex("heroes", 16))
+	_tabs.set_tab_icon(2, Icons.tex("journal", 16))
+	_tabs.tab_clicked.connect(func(i): main._set_panel(["ctx", "heroes", "journal"][i], true))
+	_tabs_pc.add_child(_tabs)
+	# rail: hero portraits, then the panel buttons
+	_rail = PanelContainer.new()
+	_rail.add_theme_stylebox_override("panel", UITheme.box(UITheme.SURFACE, 0, Vector4(8, 10, 8, 10), UITheme.BORDER, 1))
+	parent.add_child(_rail)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", UITheme.SP_1)
+	_rail.add_child(v)
+	_rail_heroes = VBoxContainer.new()
+	_rail_heroes.add_theme_constant_override("separation", UITheme.SP_1)
+	v.add_child(_rail_heroes)
+	v.add_child(HSeparator.new())
+	for spec in RAIL_PANELS:
+		var b: Button = main._icon_btn(spec[1], spec[2], "Ouvre ou ferme le panneau " + spec[2] + ".")
+		b.toggle_mode = true
+		b.toggled.connect(func(on): main._set_panel(spec[0], on))
+		v.add_child(b)
+		_rail_btns[spec[0]] = b
+	apply()
+
+
+## Hero portraits of the rail, with their hit points (main._refresh).
+func fill_rail() -> void:
+	if not is_instance_valid(_rail) or not _rail.visible:
+		return
+	main._clear(_rail_heroes)
+	for h in main.game.heroes.filter(func(x): return x.fac == main.acting_house):
+		var b := Button.new()
+		b.theme_type_variation = "FlatButton"
+		b.icon = Look.hero_tex(h)
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(44, 44)
+		b.focus_mode = Control.FOCUS_NONE
+		b.tooltip_text = "%s · PV %d/%d\nClic : sa fiche." % [h.name, h.pv, main.game.max_pv(h)]
+		b.pressed.connect(main._show_hero.bind(h.id))
+		_rail_heroes.add_child(b)
+		var pv := Widgets.nowrap(Widgets.label("%d/%d" % [h.pv, main.game.max_pv(h)], "MutedLabel", Widgets.color_if(h.pv < main.game.max_pv(h), UITheme.DANGER)))
+		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_rail_heroes.add_child(pv)
+
+
+func sync_buttons() -> void:
+	for k in _rail_btns:
+		_rail_btns[k].set_pressed_no_signal(main._panel_open(k))
+
+
+## Places the columns and the panels in them, then shrinks the map view and moves
+## what lives in it (bottom bar, end of turn, central windows) to its new centre.
+func apply() -> void:
+	if not is_instance_valid(_tabs_pc) or main.map == null:
+		return
+	var vp: Vector2 = main.get_viewport_rect().size
+	var on: bool = main.hud_layer.visible
+	var cw := minf(float(main.settings.col_w), vp.x * 0.3)
+	var top: float = main.TOP_H
+	var sp := _panel("ctx")
+	var hp := _panel("heroes")
+	var jp := _panel("journal")
+	var m := mode()
+	left = 0.0
+	right = 0.0
+	for k in ["ctx", "heroes", "journal"]:
+		_panel(k).set_pinnable(m == "float" or m == "pinned" or (m == "rail" and k == "ctx"))
+	_tabs_pc.visible = false
+	_rail.visible = m == "rail" and on
+	for p in [sp, hp, jp]:
+		p.left_min = RAIL_W if m == "rail" and on else 0.0
+		if not p.pinned():
+			p.place()
+	match m:
+		"tabs":
+			var shown := [sp, hp, jp].filter(func(p): return p.visible)
+			cw = _fit_w(cw, [sp, hp, jp])
+			var r := Rect2(vp.x - cw, top + TAB_H, cw, vp.y - top - TAB_H)
+			for p in [sp, hp, jp]:
+				p.set_pin(r)
+			if on and not shown.is_empty():
+				right = cw
+				_tabs_pc.visible = true
+				_tabs_pc.position = Vector2(vp.x - cw, top)
+				_tabs_pc.size = Vector2(cw, TAB_H)
+				_tabs.current_tab = [sp, hp, jp].find(shown[0])
+		"rail":
+			hp.set_pin(Rect2())
+			jp.set_pin(Rect2())
+			if on:
+				left = RAIL_W
+				_rail.position = Vector2(0, top)
+				_rail.size = Vector2(RAIL_W, vp.y - top)
+			var rw := _fit_w(cw, [sp])
+			_side(sp, pins.get("ctx", true), vp.x - rw, rw, top, vp.y - top)
+			if on and sp.visible and sp.pinned():
+				right = rw
+			fill_rail()
+		_:
+			var rw := _fit_w(cw, [sp])
+			_side(sp, pins.get("ctx", false), vp.x - rw, rw, top, vp.y - top)
+			if on and sp.visible and sp.pinned():
+				right = rw
+			# left column: Héros on top (its natural height, at most half), Journal below
+			var col := [hp, jp].filter(func(p): return pins.get(p.key, false))
+			var shown := col.filter(func(p): return p.visible)
+			cw = _fit_w(cw, col)
+			var y := top
+			for p in col:
+				var h := vp.y - y
+				if p == hp and shown.size() == 2:
+					h = hp.get_combined_minimum_size().y if hp.collapsed else clampf(hp.chosen().y, 120.0, (vp.y - top) * 0.5)
+				p.set_pin(Rect2(0, y, cw, h))
+				if p.visible:
+					y += h
+			for p in [hp, jp]:
+				if not pins.get(p.key, false):
+					p.set_pin(Rect2())
+			if on and not shown.is_empty():
+				left = cw
+	for spec in RAIL_PANELS:   # rail: its buttons leave the bottom bar
+		if main.dock_btns.has(spec[0]):
+			main.dock_btns[spec[0]].visible = m != "rail"
+	main.map.offset_left = left
+	main.map.offset_right = -right
+	if is_instance_valid(main.center_host):
+		main.center_host.offset_left = left
+		main.center_host.offset_right = -right
+	if is_instance_valid(main.end_v):
+		main.end_v.offset_right = -12.0 - right
+		main.end_v.offset_left = main.end_v.offset_right
+	if is_instance_valid(main.dock_pc):
+		# centred in the map view; moved left if it would run under the end-of-turn button
+		var w: float = main.dock_pc.get_combined_minimum_size().x
+		var c := (left + vp.x - right) / 2.0
+		var end_l: float = vp.x - right - 12.0 - main.END_W
+		if c + w / 2.0 > end_l - UITheme.SP_2:
+			c = maxf(left + w / 2.0 + UITheme.SP_2, end_l - UITheme.SP_2 - w / 2.0)
+		main.dock_pc.offset_left = c - vp.x / 2.0 - w / 2.0
+		main.dock_pc.offset_right = c - vp.x / 2.0 + w / 2.0
+	sync_buttons()
+	main._place_toasts()
+	main._sync_view_offset.call_deferred()
+
+
+## Column width: the chosen one, or more if a panel's content cannot be narrower.
+func _fit_w(w: float, panels: Array) -> float:
+	for p in panels:
+		w = maxf(w, p.get_combined_minimum_size().x)
+	return w
+
+
+func _side(p: HudPanel, pin: bool, x: float, w: float, top: float, h: float) -> void:
+	p.set_pin(Rect2(x, top, w, h) if pin else Rect2())

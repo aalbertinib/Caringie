@@ -122,6 +122,13 @@ func shot() -> void:
 		main.map.queue_redraw()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game.png")
+	# the other panel layouts (Paramètres › Disposition), then back to the default one
+	for lay in ["tabs", "rail", "float", "pinned"]:
+		main._set_cfg("layout", lay)
+		await _frames(4)
+		if lay != "pinned":
+			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_layout_%s.png" % lay)
+		print("disposition %s : carte %s" % [lay, main.map.get_rect()])
 	# undo: the move shown, then Ctrl+Z restores the positions and the Action
 	main._cancel_mode()
 	main.sel_units.clear()   # ticks now survive a change of province: start from none
