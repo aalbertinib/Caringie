@@ -147,9 +147,9 @@ func _fill_province() -> void:
 	var p: Dictionary = main.game.provinces[main.sel_prov]
 	var reg: Dictionary = main.game.regions[p.region]
 	var head := Widgets.card(box, Look.col(p.owner))
-	main._faction_title(head, p.owner, "%s%s" % [p.name, "  ·  capitale" if p.capital else ""])
+	main._faction_title(head, p.owner, p.name)   # the name alone: one line in the narrow column
 	var st: String = main.game.status(main.sel_prov, main.acting_house)
-	head.add_child(main._rich("Région %s  ·  [color=%s]%s[/color]  ·  %s  ·  %s" % [reg.name, main._hex(main._fc(p.owner)), main.game.fname(p.owner), main._bbh(st, st), main._bbh("rapporte", "r") + " " + Icons.res("R", "%d R" % p.inc)]))
+	head.add_child(main._rich(("[b]Capitale[/b]  ·  " if p.capital else "") + "Région %s  ·  [color=%s]%s[/color]  ·  %s  ·  %s" % [reg.name, main._hex(main._fc(p.owner)), main.game.fname(p.owner), main._bbh(st, st), main._bbh("rapporte", "r") + " " + Icons.res("R", "%d R" % p.inc)]))
 	head.add_child(main._rich(main._owner_who(p.owner)))
 	for q in main.game.quests:
 		if q.kind == "prov" and not q.closed and q.prov == main.sel_prov:
@@ -510,6 +510,7 @@ func _fill_hero(h: Dictionary) -> void:
 	var top := HBoxContainer.new()
 	card.add_child(top)
 	var nm := Widgets.label(h.name, "TitleLabel", UITheme.GOLD_HI if act else UITheme.TEXT)   # wraps: narrow column
+	nm.add_theme_font_size_override("font_size", UITheme.FS_H2)   # « Stratège de Ceste » and « Renommer » on one line
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nm)
 	if main._my_turn():   # optional: a name of your own (free, logged)

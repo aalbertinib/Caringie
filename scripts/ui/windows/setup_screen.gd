@@ -428,21 +428,24 @@ func check() -> void:
 		hero_cards[k].add_theme_stylebox_override("panel", UITheme.box(UITheme.RAISED if on else UITheme.CARD, UITheme.R_CARD, Vector4(12, 10, 12, 10), UITheme.GOLD if on else UITheme.BORDER, 2 if on else 1))
 	for f in ai_shields:
 		ai_shields[f].texture = Icons.tex("shield", 22, Look.col(f) if f != pick_house else Color(Look.SETS[s]))
-	# house cards: shield and edging in their colour, the chosen one in a flat fill
+	# house cards: shield and edging in their colour; the chosen one framed in gold on a
+	# lighter ground (a fill in its colour looked disabled with grey or dark sets)
 	for pid in house_btns:
 		var hb: Button = house_btns[pid]
 		var c := Look.col(pid) if pid != pick_house else Color(Look.SETS[s])
-		hb.icon = Icons.tex("shield", 30, UITheme.ink_on(c) if pid == pick_house else c)
+		hb.icon = Icons.tex("shield", 30, c)
 		var n := UITheme.box(UITheme.RAISED, UITheme.R_CTRL, Vector4(10, 8, 10, 8))
 		n.border_width_bottom = 4
 		n.border_color = c
 		hb.add_theme_stylebox_override("normal", n)
 		hb.add_theme_stylebox_override("hover", n)
-		var p := UITheme.box(c, UITheme.R_CTRL, Vector4(10, 8, 10, 8), UITheme.GOLD_HI, 2)
+		var p := UITheme.box(UITheme.RAISED_HI, UITheme.R_CTRL, Vector4(10, 8, 10, 8), UITheme.GOLD_HI, 2)
+		p.border_width_bottom = 6
+		p.border_color = UITheme.GOLD_HI
 		hb.add_theme_stylebox_override("pressed", p)
 		hb.add_theme_stylebox_override("hover_pressed", p)
-		hb.add_theme_color_override("font_pressed_color", UITheme.ink_on(c))
-		hb.add_theme_color_override("font_hover_pressed_color", UITheme.ink_on(c))
+		hb.add_theme_color_override("font_pressed_color", UITheme.GOLD_HI)
+		hb.add_theme_color_override("font_hover_pressed_color", UITheme.GOLD_HI)
 
 
 ## Name of an AI style ("": at random).
