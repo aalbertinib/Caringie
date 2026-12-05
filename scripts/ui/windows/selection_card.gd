@@ -141,7 +141,7 @@ func _fill_province() -> void:
 		fs.add_child(Widgets.label("1. %s : votre capitale. Recrutez plus bas dans cette colonne (la compagnie arrive au tour suivant).
 2. Cochez des compagnies ici, cliquez sur « Déplacer » juste en dessous, puis sur une province en vert. %s : la prochaine compagnie qui peut marcher.
 3. Un portrait de héros ouvre ses actions ; sa première action l'active.
-4. %s : fin du tour. %s annule une action sans dé. Échap : menu (tutoriel complet)." % [Keybinds.first_label("home"), Keybinds.first_label("next_ready"), Keybinds.first_label("end_turn"), Keybinds.first_label("undo")], "ParchmentLabel"))
+4. %s : fin du tour. %s annule une action sans dé. Échap : menu ; tutoriel complet dans Paramètres, section Aide." % [Keybinds.first_label("home"), Keybinds.first_label("next_ready"), Keybinds.first_label("end_turn"), Keybinds.first_label("undo")], "ParchmentLabel"))
 		var fr := HBoxContainer.new()
 		fs.add_child(fr)
 		fr.add_child(main._wrap_btn(Widgets.btn("Compris, ne plus montrer", func(): main._set_cfg("first_steps", false); main._refresh(), "", "", "ParchmentButton")))

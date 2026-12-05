@@ -149,7 +149,7 @@ func build(hud: Control) -> void:
 	acts_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	acts_lbl.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
 	h.add_child(acts_lbl)
-	var mb: Button = main._icon_btn("menu", "Menu", "Règles, paramètres, sauvegarde, tutoriel, quitter.", "Échap")
+	var mb: Button = main._icon_btn("menu", "Menu", "Règles, paramètres, sauvegarde, quitter.", "Échap")
 	mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mb.pressed.connect(main._open_menu)
 	main.menu_btn = mb   # the tutorial points at it
