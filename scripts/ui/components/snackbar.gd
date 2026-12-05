@@ -38,7 +38,7 @@ func _ready() -> void:
 	_lbl = Label.new()
 	_lbl.add_theme_font_size_override("font_size", UITheme.FS_BODY)
 	h.add_child(_lbl)
-	resized.connect(_place)
+	resized.connect(place)
 
 
 ## Shows text; kind: key of _kinds(). Duration: depends on the text length.
@@ -68,7 +68,7 @@ func show_msg(text: String, kind := "info") -> void:
 		_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		_lbl.custom_minimum_size.x = 540.0
 	_pc.reset_size()
-	_place()
+	place()
 	var y := _pc.position.y
 	if anim:
 		_pc.modulate.a = 0.0
@@ -91,7 +91,8 @@ func show_msg(text: String, kind := "info") -> void:
 		_tw.chain().tween_callback(func(): if gen == _gen: _pc.visible = false))
 
 
-func _place() -> void:
+## Puts the banner shown at `bottom` / `top` (main sets them; again when a centre window opens or closes).
+func place() -> void:
 	if _pc == null or not _pc.visible:
 		return
 	var x := minf((size.x - _pc.size.x) / 2.0, right_limit - 8.0 - _pc.size.x)
