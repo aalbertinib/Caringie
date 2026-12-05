@@ -217,7 +217,7 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 			for p in col:
 				var h := bot - y
 				if p == hp and shown.size() == 2:
-					h = hp.get_combined_minimum_size().y if hp.collapsed else clampf(hp.chosen().y, 120.0, (bot - top) * 0.5)
+					h = hp.get_combined_minimum_size().y if hp.collapsed else clampf(main.hero_bar.want_h(), 120.0, (bot - top) * 0.5)
 				p.set_pin(Rect2(0, y, cw, h))
 				if p.visible:
 					y += h
