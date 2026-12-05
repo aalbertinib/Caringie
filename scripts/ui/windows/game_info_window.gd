@@ -33,14 +33,16 @@ func fill() -> void:
 		if q.closed:
 			continue
 		if q.kind == "prov":
-			var b := Widgets.btn("%s · pour un %s · retirée T%d · réussie par : %s" % [main.game.provinces[q.prov].name, GameData.HERO_TYPES[q.req].n, q.ann + 4, ", ".join(q.done.map(func(x): return main.game.fname(x))) if not q.done.is_empty() else "personne"],
-				func(): main._close_pop(); main._select_prov(q.prov, true), "", "Voir sur la carte", "FlatButton")
+			var b := Widgets.btn("%s%s · pour %s · retirée T%d · réussie par : %s" % ["« %s » · " % q.title if q.get("title", "") != "" else "", main.game.provinces[q.prov].name, main.game.quest_who(q.req), q.ann + 4, ", ".join(q.done.map(func(x): return main.game.fname(x))) if not q.done.is_empty() else "personne"],
+				func(): main._close_pop(); main._select_prov(q.prov, true), "", (q.get("text", "") + "
+
+" if q.get("text", "") != "" else "") + "Voir sur la carte", "FlatButton")
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			b.add_theme_color_override("font_color", UITheme.GOLD_HI)
 			box.add_child(b)
 		else:
-			box.add_child(Widgets.label("Duel : le premier héros qui gagne un duel prend +2 Prestige (retirée T%d)." % (q.ann + 4), "BodyLabel", UITheme.GOLD_HI))
+			box.add_child(Widgets.label("%sDuel : le premier héros qui en bat un de Combativité %d au moins prend +2 Prestige (retirée T%d)." % ["« %s » · " % q.title if q.get("title", "") != "" else "", GameData.DUEL_QUEST_MIN_COMB, q.ann + 4], "BodyLabel", UITheme.GOLD_HI))
 
 	Widgets.section(box, "Événements")
 	for t in GameData.EVENTS:

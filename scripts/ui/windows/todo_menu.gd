@@ -21,12 +21,11 @@ func _init(m: Main) -> void:
 func items() -> Array:
 	var out := []
 	var P: Dictionary = main.game.players[main.acting_house]
-	for p in main.game.owned_capitals(main.acting_house):
-		for t in GameData.RECRUITABLE:
-			if main.game.recruit_reason(main.acting_house, p, t) == "":
-				var ut: Dictionary = GameData.UNITS[t]
-				out.append(["Recruter", "%s à %s · %d R" % [ut.s, main.game.provinces[p].name, ut.c], "recruit",
-					func(): main._act("recruit", [p, t]), true, "1 Action ; arrive au prochain tour. En jeu : %d/%d" % [main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t)]])
+	for p in main.game.owned_capitals(main.acting_house):   # one row per capital: its orders list the unit types
+		var types: Array = GameData.RECRUITABLE.filter(func(t): return main.game.recruit_reason(main.acting_house, p, t) == "")
+		if not types.is_empty():
+			out.append(["Recruter", "À %s · %d type%s possible%s" % [main.game.provinces[p].name, types.size(), "s" if types.size() > 1 else "", "s" if types.size() > 1 else ""], "recruit",
+				_go.bind(p), false, "Ouvre les ordres de %s : %s ; 1 Action, arrive au prochain tour" % [main.game.provinces[p].name, ", ".join(types.map(func(t): return "%s %d R" % [GameData.UNITS[t].s, GameData.UNITS[t].c]))]])
 	var ready := {}   # province -> companies that can march
 	for u in main.game.units:
 		if main.game.ctrl(u.fac) == main.acting_house and main.game.move_reason(main.acting_house, [u.id], -1) == "":
@@ -54,10 +53,10 @@ func items() -> Array:
 			var cost: String = {"action": "déjà activé", "free": "activation gratuite", "act": "1 Action"}.get(main.game.hero_cost(main.acting_house, h.id), "")
 			out.append(["Héros", "%s%s · %s" % [h.name, " · quête ici" if quest else "", cost], "quest" if quest else "heroes",
 				_hero.bind(h.id), false, "Ouvre sa fiche et ses ordres"])
-	for f in main.game.alive:
-		if main.game.influence_reason(main.acting_house, f) == "":
-			out.append(["Influence", "+1 palier %s · %d R" % [main.game.fname(f), main.game.infl_cost(main.acting_house, f)], "influence",
-				func(): main._act("influence", [f]), true, "1 Action. Palier actuel : %d" % int(P.inf.get(f, 0))])
+	var inf: Array = main.game.alive.keys().filter(func(f): return main.game.influence_reason(main.acting_house, f) == "")
+	if not inf.is_empty():   # one row: the window shows every house's tiers and costs
+		out.append(["Influence", "+1 palier possible auprès de %d maison%s" % [inf.size(), "s" if inf.size() > 1 else ""], "influence",
+			func(): close(); main._open_pop("inf"), false, "Ouvre la fenêtre Influence. " + " · ".join(inf.map(func(f): return "%s : palier %d, %d R" % [main.game.fname(f), int(P.inf.get(f, 0)), main.game.infl_cost(main.acting_house, f)]))])
 	return out
 
 
@@ -156,7 +155,9 @@ func open() -> void:
 		list.add_child(b)
 	if entries.is_empty():
 		list.add_child(Widgets.label("Plus rien à jouer ce tour.", "BodyLabel"))
-		list.add_child(Widgets.btn("Fin du tour" + Keybinds.hint("end_turn"), func(): close(); main._enter_end_turn(), "", "", "PrimaryButton"))
+		list.add_child(Widgets.btn("Fin du tour" + Keybinds.hint("end_turn"), func(): close(); main._end_turn(), "", "", "PrimaryButton"))
+	else:
+		v.add_child(Widgets.btn("Passer le tour quand même" + Keybinds.hint("end_turn"), func(): close(); main._end_turn(), "", "Finit le tour sans jouer ce qui reste", "DangerButton"))
 	var foot := Widgets.label("Les actions marquées › vous amènent sur place ; les autres se jouent d'un clic.", "MutedLabel")
 	foot.custom_minimum_size = Vector2(WIDTH - 28, 0)
 	v.add_child(foot)
