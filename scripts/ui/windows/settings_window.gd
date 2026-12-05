@@ -204,6 +204,10 @@ func _nav(p: HudPanel, root: VBoxContainer) -> void:
 	nav.add_child(Control.new())
 	var hint := Widgets.label("%s · Échap : fermer" % Keybinds.first_label("p_settings"), "MutedLabel")
 	nav.add_child(hint)
+	var foot := Widgets.label("Les réglages s'appliquent tout de suite et sont gardés. Même fenêtre avant la partie, dans le salon et en partie.", "MutedLabel")
+	foot.custom_minimum_size = Vector2(400, 0)
+	p.body.add_child(foot)
+	p.body.move_child(foot, 1)
 
 
 ## The five « Carte » sliders and « Valeurs d'origine » in parent; returns setting -> slider.

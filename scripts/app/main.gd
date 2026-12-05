@@ -163,7 +163,7 @@ const END_W := 284.0      # width of the end-of-turn button (margins included): 
 const MIN_CANVAS := Vector2(1280, 720)
 ## Smallest window (pixels): below that, the text becomes too small to read.
 const MIN_WINDOW := Vector2i(1280, 720)
-const SETUP_W := 1340.0   # canvas width below which the setup frames stack
+const SETUP_W := 1460.0   # canvas width below which the setup frames stack
 const SMALL_H := 800.0     # canvas height below which the journal starts folded (without a saved layout)
 const CTX_W := 480.0
 const CTX_H := 410.0
@@ -1759,7 +1759,7 @@ func _build_game_ui() -> void:
 	_notif_menu = null
 	notif_log = []
 	notif_seen = 0
-	end_screen.box = _build_pop(center_host, "end", "Fin de partie")
+	end_screen.box = _build_pop(center_host, "end", "Fin de partie", Vector2(1120, 720))
 	away_panel = Widgets.float_panel(hud)
 	away_panel.custom_minimum_size = Vector2(560, 0)
 	away_box = VBoxContainer.new()
@@ -1917,11 +1917,11 @@ func _build_end(hud: Control) -> void:
 
 ## Central window (Influence, « Partie »): only one open at a time, Escape closes,
 ## resizable by its bottom right corner.
-func _build_pop(parent: Control, key: String, title: String) -> VBoxContainer:
+func _build_pop(parent: Control, key: String, title: String, sz := Vector2(720, 600)) -> VBoxContainer:
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build(key, title, Vector2i(0, 0), Vector2(0, TOP_H / 2.0), Vector2(720, 600), Vector2(420, 260), UITheme.GOLD)
+	p.build(key, title, Vector2i(0, 0), Vector2(0, TOP_H / 2.0), sz, Vector2(420, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	p.changed.connect(_on_panel_changed)

@@ -101,12 +101,6 @@ func _ready() -> void:
 	_all.focus_mode = Control.FOCUS_NONE
 	_all.pressed.connect(func(): _check_all(_all.button_pressed))
 	bar.add_child(_all)
-	_del = Button.new()
-	_del.theme_type_variation = "DangerButton"
-	_del.icon = Icons.tex("trash", 18, UITheme.DANGER)
-	_del.focus_mode = Control.FOCUS_NONE
-	_del.pressed.connect(_ask_delete)
-	bar.add_child(_del)
 	v.add_child(bar)
 
 	var well := PanelContainer.new()
@@ -129,6 +123,30 @@ func _ready() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(hint)
+	# footer: how saves happen, delete the selection, close
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", UITheme.SP_2)
+	var note := Label.new()
+	note.text = "Les parties s'enregistrent automatiquement à chaque tour ; en ligne, chaque joueur en reçoit une copie."
+	note.theme_type_variation = "MutedLabel"
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(300, 0)
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(note)
+	_del = Button.new()
+	_del.theme_type_variation = "DangerButton"
+	_del.icon = Icons.tex("trash", 18, UITheme.DANGER)
+	_del.focus_mode = Control.FOCUS_NONE
+	_del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_del.pressed.connect(_ask_delete)
+	foot.add_child(_del)
+	var cl := Button.new()
+	cl.text = "Fermer"
+	cl.focus_mode = Control.FOCUS_NONE
+	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cl.pressed.connect(close)
+	foot.add_child(cl)
+	v.add_child(foot)
 
 	_confirm = ConfirmationDialog.new()
 	_confirm.title = "Supprimer des sauvegardes"
@@ -234,7 +252,7 @@ func _fill(animate: bool) -> void:
 	_sub.text = "Aucune sauvegarde sur cet ordinateur." if _rows.is_empty() else "%d partie%s · %d en cours · %d terminée%s" % [_rows.size(), "s" if _rows.size() > 1 else "", live, over, "s" if over > 1 else ""]
 	for k in _chips:
 		var n: int = {"all": _rows.size(), "live": live, "over": over}[k]
-		_chips[k][0].text = "%s (%d)" % [_chips[k][1], n]
+		_chips[k][0].text = "%s · %d" % [_chips[k][1], n]
 	var shown := _shown()
 	var made := []
 	if shown.is_empty():
@@ -299,6 +317,15 @@ func _row(r: Dictionary) -> Control:
 		sl.add_theme_color_override("font_color", UITheme.GOLD_HI)
 	tv.add_child(sl)
 	h.add_child(tv)
+	if not r.bad:   # state of the game, as a chip
+		var st := Label.new()
+		st.text = "Terminée" if r.over else "En cours"
+		st.theme_type_variation = "MutedLabel" if r.over else "BodyLabel"
+		if not r.over:
+			st.add_theme_color_override("font_color", UITheme.SUCCESS)
+		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(st)
 	if r.has("details"):
 		var info := Button.new()
 		info.icon = Icons.tex("info", 18, UITheme.TEXT)
@@ -322,7 +349,7 @@ func _row(r: Dictionary) -> Control:
 			if on and fx:
 				fx.pop_in(box, 0.98, 0.14))
 	if not r.bad and not r.over:
-		h.add_child(_act("Seul", r.solo_reason, "Reprendre seul : les autres maisons passent à l'ordinateur", "PrimaryButton", func(): load_solo.emit(r.d)))
+		h.add_child(_act("Reprendre seul", r.solo_reason, "Reprendre seul : les autres maisons passent à l'ordinateur", "PrimaryButton", func(): load_solo.emit(r.d)))
 		h.add_child(_act("Héberger", r.host_reason, "Reprendre en ligne : chacun reprend sa maison dans le salon", "", func(): load_host.emit(r.d)))
 	pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -462,7 +489,7 @@ func _sync_bar() -> void:
 	var n := _visible_sel().size()
 	_all.disabled = shown.is_empty()
 	_all.set_pressed_no_signal(n > 0 and n == shown.size())
-	_del.text = "  Supprimer (%d)" % n if n > 0 else "  Supprimer"
+	_del.text = ("  Supprimer %d partie%s" % [n, "s" if n > 1 else ""]) if n > 0 else "  Supprimer"
 	_del.disabled = n == 0
 	var why := "Cochez d'abord les parties à effacer (clic sur une ligne)."
 	_del.tooltip_text = why if n == 0 else "Efface les %d partie%s cochée%s de cet ordinateur (Suppr)" % [n, "s" if n > 1 else "", "s" if n > 1 else ""]
