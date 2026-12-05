@@ -964,7 +964,10 @@ func _stat_delta(key: String, d: int, suffix: String) -> void:
 ## the same twice in a row, at most one every VOICE_GAP house turns (all houses
 ## together). Draw derived from the game id and the turn rank:
 ## online, every screen hears the same voice at the same moment, with no network message.
-const VOICE_FILES := ["res://assets/sounds/voix_1.wav", "res://assets/sounds/voix_2.wav", "res://assets/sounds/voix_3.wav"]
+const VOICE_FILES := [
+	"res://assets/sounds/voix_1.wav", "res://assets/sounds/voix_2.wav", "res://assets/sounds/voix_3.wav",
+	 "res://assets/sounds/abattez_citadelle.wav"
+	]
 const VOICE_GAP := 2
 var _voices: Array = []
 var _voice_n := -1             # last house turn already handled
