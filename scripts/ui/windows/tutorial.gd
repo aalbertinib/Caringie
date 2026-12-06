@@ -46,7 +46,7 @@ func _ready() -> void:
 	var x := Button.new()
 	x.icon = Icons.tex("close", 16, UITheme.MUTED)
 	x.theme_type_variation = "FlatButton"
-	x.tooltip_text = "Quitter le tutoriel (vous pourrez le relancer depuis le menu Échap ou les Paramètres)"
+	x.tooltip_text = "Quitter le tutoriel (vous pourrez le relancer depuis Paramètres, section Aide)"
 	x.focus_mode = Control.FOCUS_NONE
 	x.pressed.connect(func(): stop(false))
 	top.add_child(x)

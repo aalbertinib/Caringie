@@ -38,6 +38,8 @@ const BOX_MIN_PX := 17.0   # minimum on-screen height (canvas) of the company-co
 const ZOOM_MAX := 4.5
 const ZOOM_MIN := 0.8   # a bit farther than « the whole map »: some air around
 const PAN_PAD := 0.45   # margin around the map, as a share of the half-view: an edge province can be centred (even next to the right column)
+## Margin in use per axis (main._sync_view_offset): only what panels and bars cover, so pinned columns leave no empty band.
+var pan_pad := Vector2(PAN_PAD, PAN_PAD)
 const DRAG_PX := 6.0   # beyond this, a press becomes a drag
 const KEY_PAN := 900.0 # screen pixels per second
 const SEL_ZOOM := 1.7  # minimum zoom when choosing a province or a hero
@@ -151,6 +153,7 @@ func _add_labels() -> void:
 		l.add_theme_constant_override("outline_size", 5)
 		l.size = Vector2(220, 28)
 		l.position = info.label - l.size / 2.0
+		l.pivot_offset = l.size / 2.0   # grows from its centre when the map is small (_layout)
 		labels.add_child(l)
 		name_labels[p.id] = [l, null]
 		if p.inc == 2 and not p.capital:
@@ -177,7 +180,7 @@ func _update_label_colors() -> void:
 			continue
 		_label_owner[p.id] = p.owner
 		var fg := UITheme.ink_on(Look.col(p.owner))
-		var outline := Color(UITheme.IVORY, 0.55) if fg == UITheme.INK else Color(UITheme.INK, 0.7)
+		var outline := Color(UITheme.IVORY, 0.8) if fg == UITheme.INK else Color(UITheme.INK, 0.9)   # firm: names stay readable over terrain and hatching
 		for l in name_labels[p.id]:
 			if l:
 				l.add_theme_color_override("font_color", fg)
@@ -217,7 +220,7 @@ func _scale() -> float:
 func _clamp_center() -> void:
 	var half := size / (2.0 * _scale())
 	for ax in 2:
-		var pad: float = half[ax] * PAN_PAD
+		var pad: float = half[ax] * pan_pad[ax]
 		if MapData.SIZE[ax] > 2.0 * half[ax]:
 			center[ax] = clampf(center[ax], half[ax] - pad, MapData.SIZE[ax] - half[ax] + pad)
 		else:
@@ -233,6 +236,10 @@ func _layout() -> void:
 	board.position = size / 2.0 - center * s + _shake_off
 	for l in small_labels:
 		l.visible = s >= 0.75
+	# names: at least ~13 px on screen when the whole map shows (20 px font × scale), at most 1.6× their size
+	var grow := clampf(13.0 / (20.0 * s), 1.0, 1.6)
+	for pid in name_labels:
+		name_labels[pid][0].scale = Vector2(grow, grow)
 	if marks:
 		marks.queue_redraw()   # the box size follows the zoom
 	if banner and banner.visible:
@@ -581,7 +588,7 @@ func _draw() -> void:
 		_hi[info.idx] = [hi, p.id == selected or reach.has(p.id)]
 		# hatching: the owner has enemies on the spot (contested province)
 		var contested: bool = p.owner != "" and not game.hostile_in(p.id, game.ctrl(p.owner)).is_empty()
-		pal_img.set_pixel(info.idx, 3, Color(INK, 0.45) if contested else Color(0, 0, 0, 0))
+		pal_img.set_pixel(info.idx, 3, Color(INK, 0.3) if contested else Color(0, 0, 0, 0))   # lighter: the stripes no longer outshout names and pieces
 	pal_tex.update(pal_img)
 	marks.queue_redraw()
 

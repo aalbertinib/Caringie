@@ -8,6 +8,7 @@ extends PanelContainer
 ## window size) and stays on screen. Display only. main.gd saves
 ## the state (open, folded, size, place) on each `changed` signal.
 signal changed   # open/closed, folded, size or place changed
+signal pin_toggled(on: bool)   # pin button of the title bar (only when pinnable)
 
 ## Opacity of the panel background (setting « Opacité des panneaux »).
 static var opacity := 0.96
@@ -29,8 +30,13 @@ var pfrac := Vector2.ZERO   # size chosen by the player, as a share of the scree
 var fit := Callable()       # natural height of the content (-1: unknown); the panel is not taller
 var grow_fit := false       # … and as long as the player has not resized it, it grows up to it (nothing hidden)
 var max_frac := Vector2(0.9, 1.0)   # at most this share of the screen (width, height): a size kept from a large screen does not fill this one
+var left_min := 0.0     # width reserved at the left (icon rail): the panel does not go into it
 var bottom_min := 0.0   # height reserved at the bottom (end-of-turn button): the panel does not go down into it
 var opaque := false     # centre window: solid background whatever the set opacity (text readable over the map)
+## Pinned: main.gd gives the panel a fixed rect (a column beside the map); it is
+## neither dragged nor resized, and the map shrinks to leave it room.
+var pin_rect := Rect2()
+var _pin: Button
 
 var _side := Vector2i(-1, 1)   # -1 left/top, 0 centre, +1 right/bottom
 var _margin := Vector2(10, 10)
@@ -88,6 +94,11 @@ func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vec
 	extra.add_theme_constant_override("separation", UITheme.SP_1)
 	header.add_child(extra)
 	header.add_child(_tool("✕", "Fermer (la barre du bas le rouvre)", func(): set_open(false)))
+	_pin = _tool("", "", func(): pin_toggled.emit(not pinned()))
+	_pin.icon = Icons.tex("pin", 16, Color.WHITE)
+	_pin.visible = false
+	header.add_child(_pin)
+	header.move_child(_pin, header.get_child_count() - 2)
 	body = VBoxContainer.new()
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	v.add_child(body)
@@ -110,6 +121,19 @@ func _ready() -> void:
 
 ## Background and border, from the common opacity of the panels.
 func restyle() -> void:
+	if pinned():
+		# a column flush with the screen edge: square, framed in bronze on the map side only
+		var sb := UITheme.box(UITheme.SURFACE, 0, Vector4(14, 8, 14, 14))
+		sb.border_color = UITheme.GOLD.darkened(0.55)
+		sb.border_width_top = 2
+		if pin_rect.position.x < 1.0:
+			sb.border_width_right = 3
+		else:
+			sb.border_width_left = 3
+		sb.shadow_color = Color(0, 0, 0, 0.45)
+		sb.shadow_size = 8
+		add_theme_stylebox_override("panel", sb)
+		return
 	add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 1.0 if opaque else opacity), UITheme.R_CARD, Vector4(14, 8, 14, 14), _accent, 1))
 
 
@@ -135,6 +159,27 @@ func _tool(t: String, tip: String, cb: Callable) -> Button:
 	return b
 
 
+func pinned() -> bool:
+	return pin_rect.has_area()
+
+
+## Shows the pin button in the title bar (side panels only).
+func set_pinnable(on: bool) -> void:
+	_pin.visible = on
+
+
+## Pins the panel into rect r (parent coordinates); an empty rect unpins it.
+func set_pin(r: Rect2) -> void:
+	if r == pin_rect:
+		return
+	pin_rect = r
+	var on := pinned()
+	_pin.tooltip_text = "Détacher : le panneau flotte sur la carte" if on else "Épingler : une colonne à côté de la carte, qui se réduit"
+	_pin.modulate = UITheme.GOLD if on else UITheme.MUTED
+	restyle()
+	place(true)
+
+
 func set_open(on: bool) -> void:
 	if visible == on:
 		return
@@ -156,8 +201,18 @@ func place(snap := false) -> void:
 		return
 	body.visible = not collapsed
 	_fold.text = "▸" if collapsed else "▾"
-	_grip.visible = not collapsed
-	_clamp()
+	_grip.visible = not collapsed and not pinned()
+	if pinned():
+		anchor_left = 0.0
+		anchor_right = 0.0
+		anchor_top = 0.0
+		anchor_bottom = 0.0
+		grow_horizontal = Control.GROW_DIRECTION_END
+		grow_vertical = Control.GROW_DIRECTION_END
+		var h := 0.0 if collapsed else pin_rect.size.y
+		_set_offsets(Vector4(pin_rect.position.x, pin_rect.position.y, pin_rect.end.x, pin_rect.position.y + h), snap)
+		return
+	var mg := _clamped()   # the kept _margin returns once the screen allows it
 	var e := _eff()
 	var a := Vector2(_anchor(_side.x), _anchor(_side.y))
 	anchor_left = a.x
@@ -169,29 +224,29 @@ func place(snap := false) -> void:
 	var o := Vector4.ZERO   # left, top, right, bottom
 	match _side.x:
 		-1:
-			o.x = _margin.x
-			o.z = _margin.x + w
+			o.x = mg.x
+			o.z = mg.x + w
 			grow_horizontal = Control.GROW_DIRECTION_END
 		1:
-			o.z = -_margin.x
-			o.x = -_margin.x - w
+			o.z = -mg.x
+			o.x = -mg.x - w
 			grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		_:
-			o.x = _margin.x - w / 2.0
-			o.z = _margin.x + w / 2.0
+			o.x = mg.x - w / 2.0
+			o.z = mg.x + w / 2.0
 			grow_horizontal = Control.GROW_DIRECTION_BOTH
 	match _side.y:
 		-1:
-			o.y = _margin.y
-			o.w = _margin.y + h
+			o.y = mg.y
+			o.w = mg.y + h
 			grow_vertical = Control.GROW_DIRECTION_END
 		1:
-			o.w = -_margin.y
-			o.y = -_margin.y - h
+			o.w = -mg.y
+			o.y = -mg.y - h
 			grow_vertical = Control.GROW_DIRECTION_BEGIN
 		_:
-			o.y = _margin.y - h / 2.0
-			o.w = _margin.y + h / 2.0
+			o.y = mg.y - h / 2.0
+			o.w = mg.y + h / 2.0
 			grow_vertical = Control.GROW_DIRECTION_BOTH
 	_set_offsets(o, snap)
 
@@ -271,16 +326,16 @@ func _shown_size() -> Vector2:
 
 ## Keeps the panel on screen, between top_min and bottom_min, even after a change
 ## of window size.
-func _clamp() -> void:
+func _clamped() -> Vector2:
 	if not is_inside_tree():
-		return
+		return _margin
 	var a := _area()
 	var tl := _top_left(_side, _margin)
 	var s := _shown_size()
 	var y_max := maxf(0.0, a.y - bottom_min - s.y)
-	tl.x = clampf(tl.x, 0.0, maxf(0.0, a.x - s.x))
+	tl.x = clampf(tl.x, left_min, maxf(left_min, a.x - s.x))
 	tl.y = clampf(tl.y, minf(top_min, y_max), y_max)
-	_margin = _margin_for(_side, tl)
+	return _margin_for(_side, tl)
 
 
 ## Top left corner, in the parent, for a given side and margin.
@@ -315,14 +370,17 @@ func _head_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
 		if ev.pressed:
 			move_to_front()
-			if ev.double_click:
+			if ev.double_click or pinned():   # pinned: the title bar only folds
+				if not ev.double_click:
+					header.accept_event()
+					return
 				_moving = false
 				set_collapsed(not collapsed)
 			else:
 				_moving = true
 				_moved = false
 				_from = ev.global_position
-				_pos_from = _top_left(_side, _margin)
+				_pos_from = position   # where it is shown, clamped
 		elif _moving:
 			_moving = false
 			if _moved:
@@ -401,7 +459,7 @@ func _has_point(p: Vector2) -> bool:
 ## Edges under point p (local): x and y are -1 (left/top), +1 (right/bottom) or 0.
 ## Folded, only the left and right sides resize.
 func _edges_at(p: Vector2) -> Vector2i:
-	if body == null:
+	if body == null or pinned():
 		return Vector2i.ZERO
 	var s := size
 	var e := Vector2i.ZERO
@@ -438,7 +496,7 @@ func _gui_input(ev: InputEvent) -> void:
 			_drag = true
 			_edges = e
 			_from = ev.global_position
-			_rect_from = Rect2(_top_left(_side, _margin), _shown_size())
+			_rect_from = Rect2(position, _shown_size())
 			_grip.queue_redraw()
 			accept_event()
 		elif _drag:

@@ -45,6 +45,7 @@ func build(parent: Control) -> void:
 	text.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	text.meta_underlined = false
 	text.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
+	text.add_theme_constant_override("paragraph_separation", UITheme.SP_1)   # a little air between entries
 	text.meta_clicked.connect(_on_meta)
 	text.meta_hover_started.connect(func(m): peek(m, true))
 	text.meta_hover_ended.connect(func(m): peek(m, false))
@@ -104,6 +105,8 @@ func fill() -> void:
 		shown.append(l)
 		var c: Color = UITheme.TEXT if l.f == main.acting_house else (main._fc(l.f) if l.f != "" else UITheme.MUTED)
 		var mark := "[color=%s]●[/color] " % main._hex(main.KIND_COL[l.k]) if main.KIND_COL.has(l.k) else ""
+		if l.f != "" and main.settings.emblems:   # the house's shape: houses told apart without colour
+			mark += Icons.img(Look.emblem_icon(l.f), 12, main._fc(l.f)) + " "
 		var more := " [color=%s]›[/color]" % main._hex(UITheme.FAINT) if l.d != "" else ""
 		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [main._hex(UITheme.FAINT), l.t, mark, main._hex(c), Icons.rich(str(l.m).replace("[", "[lb]"), 15), more]
 		if selected != null and l == selected:

@@ -93,26 +93,24 @@ func fill() -> void:
 		for l in card.get_children():   # « ✕ reason » lines: wrap at the card's width, never letter by letter
 			if l is Label:
 				l.custom_minimum_size.x = 240
-	# factions taken or integrated: kept, greyed, flag at half-mast and who brought them down
-	for f in fallen:
-		var card := Widgets.card(grid, UITheme.FAINT)
-		card.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		card.get_parent().modulate.a = 0.6
-		var top := HBoxContainer.new()
-		top.add_theme_constant_override("separation", UITheme.SP_2)
-		card.add_child(top)
-		var flag := TextureRect.new()
-		flag.texture = Icons.tex("flag_down", 20, UITheme.MUTED)
-		flag.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-		top.add_child(flag)
-		var nm := Widgets.nowrap(Widgets.label(main.game.fname(f), "HeadingLabel", UITheme.MUTED))
-		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		top.add_child(nm)
-		top.add_child(Widgets.nowrap(Widgets.label("tombée", "MutedLabel")))
-		top.add_child(_focus_btn(f))
-		var by: String = main.game.fallen.get(f, "")
-		var how := "Faction détruite par la maison %s." % main.game.fname(by) if by != "" else "Faction détruite."
-		var hl := Widgets.label(how, "MutedLabel", main._fc(by) if by != "" else null)
-		hl.custom_minimum_size.x = 240
-		card.add_child(hl)
+	# factions taken or integrated: one short line each (flag at half-mast, who brought them
+	# down), so the live ones keep the room
+	if not fallen.is_empty():
+		box.add_child(Widgets.label("Tombées", "SectionLabel"))
+		var flow := main._flow()
+		flow.add_theme_constant_override("h_separation", UITheme.SP_5)
+		box.add_child(flow)
+		for f in fallen:
+			var row := HBoxContainer.new()
+			row.add_theme_constant_override("separation", UITheme.SP_1)
+			flow.add_child(row)
+			var flag := TextureRect.new()
+			flag.texture = Icons.tex("flag_down", 16, UITheme.MUTED)
+			flag.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+			row.add_child(flag)
+			row.add_child(Widgets.nowrap(Widgets.label(main.game.fname(f), "MutedLabel")))
+			var by: String = main.game.fallen.get(f, "")
+			if by != "":
+				row.add_child(Widgets.nowrap(Widgets.label("par " + main.game.fname(by), "MutedLabel", main._fc(by))))
+			row.add_child(_focus_btn(f))
 	box.add_child(Widgets.label("Crans : 3 · 5 · 10. Triangles : paliers des autres maisons ; en rouge, une rivale vous devance.", "MutedLabel"))

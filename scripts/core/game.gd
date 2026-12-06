@@ -438,6 +438,17 @@ func humans_among(list: Array) -> Array:
 
 
 ## Is message p addressed to house pid?
+## « 1 compagnie », « 3 compagnies »: n, then each word of `words` with an « s » when n > 1
+## (words already ending in s, x or z, and « déjà », stay as they are).
+static func nb(n: int, words: String) -> String:
+	if n <= 1:
+		return "%d %s" % [n, words]
+	var out := []
+	for w in words.split(" "):
+		out.append(w if w == "déjà" or w[-1] in ["s", "x", "z"] else w + "s")
+	return "%d %s" % [n, " ".join(out)]
+
+
 static func popup_for(p: Dictionary, pid: String) -> bool:
 	var to: Array = p.get("to", [])
 	return to.is_empty() or to.has(pid)
@@ -929,7 +940,7 @@ func move_units(pid: String, ids: Array, dest: int) -> bool:
 		u.moves += 1
 		u.abroad = false
 		move_order.ids[id] = true
-	log_msg("%s déplace %d compagnie(s) de %s vers %s." % [fname(pid), ids.size(), provinces[from].name, provinces[dest].name], pid, dest, "move")
+	log_msg("%s déplace %s de %s vers %s." % [fname(pid), nb(ids.size(), "compagnie"), provinces[from].name, provinces[dest].name], pid, dest, "move")
 	check_capture(dest, pid)
 	if move_order.ids.size() >= 3:
 		move_order = {}
@@ -1053,7 +1064,7 @@ func battle(pid: String, p: int, att_ids: Array, target: String, hid := -2) -> D
 				units.erase(u)
 				dead += 1
 		if dead:
-			lines.append("%s : %d compagnie(s) déjà désorganisée(s) détruite(s)." % [fname(loser), dead])
+			lines.append("%s : %s." % [fname(loser), nb(dead, "compagnie déjà désorganisée détruite")])
 		var left: Array = losers.filter(func(u): return units.has(u))
 		if (eff == 2 or eff == 10) and not left.is_empty():
 			left.sort_custom(func(a, b): return GameData.UNITS[a.type].c > GameData.UNITS[b.type].c)
@@ -1153,7 +1164,7 @@ func _retreat(list: Array, c: String, from: int) -> String:
 	if best < 0:
 		for u in list:
 			units.erase(u)
-		return "Aucun repli possible : %s perd %d compagnie(s)." % [fname(c), list.size()]
+		return "Aucun repli possible : %s perd %s." % [fname(c), nb(list.size(), "compagnie")]
 	for u in list:
 		u.prov = best
 		u.abroad = false
@@ -1198,7 +1209,7 @@ func resupply(pid: String, p: int, ids: Array = []) -> bool:
 		u.dis = false
 		if provinces[p].owner != pid:
 			u.abroad = true
-	log_msg("%s ravitaille %d compagnie(s) à %s." % [fname(pid), t.size(), provinces[p].name], pid, p, "supply")
+	log_msg("%s ravitaille %s à %s." % [fname(pid), nb(t.size(), "compagnie"), provinces[p].name], pid, p, "supply")
 	return true
 
 

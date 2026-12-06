@@ -12,6 +12,8 @@ var scale_note: Label          # Settings: interface size actually applied
 var look_mats: Array = []      # previews of the « Carte » settings (card, full map)
 var look_sliders := {}         # « Carte » setting -> its slider in the card
 var full_preview: CanvasLayer  # full map preview, open from the « Carte » card
+var _heights := {}             # section -> its height when last shown (panel fit: the tallest)
+var section := 0               # card shown (left nav of « Paramètres »), kept across rebuilds
 
 
 func _init(m: Main) -> void:
@@ -103,7 +105,7 @@ func build(parent: Control, y := 0.0):
 	var p = HudPanel.new()
 	p.opaque = true
 	parent.add_child(p)
-	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(540, 620), Vector2(420, 260), UITheme.GOLD)
+	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(980, 760), Vector2(600, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
 	var root := main._fit_scroll(p)
@@ -143,20 +145,83 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	var tb := Widgets.btn("Lancer le tutoriel" if main.game != null else "Partie d'apprentissage (tutoriel)", main._tutorial_from_settings, "", "Visite guidée pas à pas de l'interface et des gestes du jeu")
 	tb.icon = Icons.tex("tutorial", 18)
 	v.add_child(tb)
+	var lb := Widgets.btn("Licences…", func(): main._on_menu("licences"), "", "Licences de la police Alegreya et du moteur Godot", "FlatButton")
+	lb.icon = Icons.tex("info", 18)
+	v.add_child(lb)
 	v = card(root, "Partie", "game")
 	_option(v, "ai_pause", "Vitesse de l'ordinateur", "Pause après chaque maison jouée par l'ordinateur (Échap pendant son tour : accélère)", true)
 	_option(v, "dice", "Dés de l'ordre du tour", "En début de partie, chaque maison lance un dé autour de la table pour savoir qui commence.\nJe lance mon dé : vous cliquez sur votre dé (ou Entrée) ; les autres maisons lancent le leur d'elles-mêmes.\nAutomatique : tous les dés roulent seuls.\nÉchap passe l'animation.", true)
 	_option(v, "toast", "Durée des notifications", "Temps avant qu'une notification se ferme seule (clic droit : la fermer)")
 	_check(v, "confirm_end", "Montrer les actions possibles avant de finir le tour", "« Fin du tour » ouvre d'abord la liste de ce qui reste possible ; « Passer le tour quand même » la termine")
-	v = card(root, "Disposition", "map")
+	v = card(root, "Disposition", "pin")
+	_option(v, "layout", "Disposition des panneaux", "Deux colonnes épinglées : Héros et Journal à gauche, Sélection à droite ; la carte se réduit entre les deux au lieu d'être cachée.
+Une colonne à onglets : Sélection, Héros et Journal à droite, un à la fois ; la carte la plus large.
+Rail d'icônes : vos héros et les panneaux dans un rail à gauche, Sélection à droite.
+Panneaux flottants : comme avant, par-dessus la carte.
+La punaise d'un panneau l'épingle ou le détache.")
+	_option(v, "col_w", "Largeur des colonnes", "Place que prennent les colonnes épinglées (au plus 30 % de l'écran)")
 	v.add_child(Widgets.label("Glisser la barre de titre d'un panneau le déplace ; son coin le redimensionne ; double clic sur le titre : replier. H masque tous les panneaux ; Tab passe d'un bouton à l'autre (Entrée ou Espace l'active).", "MutedLabel"))
 	v.add_child(Widgets.btn("Réinitialiser la disposition des panneaux", main._reset_layout, "", "Remet chaque panneau à sa place et à sa taille d'origine"))
 	v = card(root, "Raccourcis", "keys")
 	var kb := Widgets.btn("Changer les raccourcis…", main.keys_win.open, "", "Ouvre la fenêtre Raccourcis" + Keybinds.hint("p_keys"))
 	kb.icon = Icons.tex("keys", 18)
 	v.add_child(kb)
+	_nav(p, root)
+	# one section shown at a time: the window fits the tallest section shown so far, so
+	# it keeps no empty band below a short one and does not shrink from one to the next.
+	# shortcut: hidden sections cannot be measured (their wrapped labels have no width),
+	# so a taller section grows it the first time it is opened; pre-measure if that jars
+	var nav: Control = p.body.get_child(0).get_child(0)
+	var foot: Control = p.body.get_child(1)
+	p.fit = func() -> float:
+		if root.size.x < 10.0:
+			return -1.0
+		_heights[section] = maxf(nav.get_combined_minimum_size().y, root.get_combined_minimum_size().y)   # re-measured each time: an early, unsettled value does not stick
+		return _heights.values().max() + foot.get_combined_minimum_size().y + float(UITheme.SP_3 + UITheme.SP_2)
 	panel = p
 	return p
+
+
+## Left column of section names: one card shown at a time, as in a settings page.
+func _nav(p: HudPanel, root: VBoxContainer) -> void:
+	var sc: Control = root.get_parent()
+	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", UITheme.SP_4)
+	hb.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	p.body.add_child(hb)
+	p.body.move_child(hb, 0)
+	var nav := VBoxContainer.new()
+	nav.add_theme_constant_override("separation", UITheme.SP_1)
+	nav.custom_minimum_size = Vector2(170, 0)   # nav + side (380) + gaps fit the 600 minimum
+	hb.add_child(nav)
+	sc.reparent(hb)
+	sc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var cards := root.get_children()
+	section = clampi(section, 0, cards.size() - 1)
+	var group := ButtonGroup.new()
+	for i in cards.size():
+		var head: Label = cards[i].get_child(0).get_child(0).get_child(1)
+		var b := Button.new()
+		b.text = head.text
+		b.icon = cards[i].get_child(0).get_child(0).get_child(0).texture
+		b.toggle_mode = true
+		b.button_group = group
+		b.theme_type_variation = "FlatButton"
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.custom_minimum_size = Vector2(0, 40)
+		b.set_pressed_no_signal(i == section)
+		b.pressed.connect(func():
+			section = i
+			for j in cards.size():
+				cards[j].visible = j == i)
+		nav.add_child(b)
+		cards[i].visible = i == section
+	# the keys go in the footer: under the nav they floated mid-column
+	var foot := Widgets.label("Les réglages s'appliquent tout de suite et sont gardés. Même fenêtre avant la partie, dans le salon et en partie. %s · Échap : fermer." % Keybinds.first_label("p_settings"), "MutedLabel")
+	foot.custom_minimum_size = Vector2(400, 0)
+	p.body.add_child(foot)
+	p.body.add_theme_constant_override("separation", UITheme.SP_3)   # a gap between the last setting and the footer
+	p.body.move_child(foot, 1)
 
 
 ## The five « Carte » sliders and « Valeurs d'origine » in parent; returns setting -> slider.

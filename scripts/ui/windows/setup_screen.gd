@@ -15,13 +15,18 @@ var pick_gender := {"dip": "m", "str": "m", "cha": "m"}
 var set_btns := {}
 var gender_btns := {}
 var house_btns := {}
-var hint_lbl: Label
+var hint_lbl: Label     # footer, left of the start button: online status (waiting, ready, a name to give)
+var leave_btn: Button   # footer « Quitter le salon », online only
 var pick_mj := false        # online: game master, without a house
 var pick_ready := false     # client: ready (the host starts when all are)
 var ai_styles := {}         # solo: house -> AI.PROFILES key; missing: one at random (online: net.ai_styles)
 var ai_box: Control         # solo: the « style de l'ordinateur » section, hidden online
 var ai_rows := {}           # house -> its row, hidden for your own house
 var ai_btns := {}           # house -> its style picker; "*": the one for every house
+var ai_shields := {}        # house -> its shield on the AI card
+var hero_cards := {}        # hero profile -> its card (gold edge when chosen)
+var set_lbl: Label          # name of the chosen colour set
+var swap_lbl: Label         # which house gives its colour up
 
 
 func _init(m: Main) -> void:
@@ -50,49 +55,68 @@ func build() -> void:
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
 	panel.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG, 0))
 	main.add_child(panel)
+	var page := VBoxContainer.new()   # scrolling frames, then a fixed footer: back and start always in view
+	page.add_theme_constant_override("separation", 0)
+	panel.add_child(page)
 	var sc := ScrollContainer.new()   # short window or enlarged interface: the content scrolls
-	panel.add_child(sc)
-	var center := CenterContainer.new()
+	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(sc)
+	# the frames fill the window (margins only), instead of a fixed block centred in it
+	var center := MarginContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	for side in ["left", "right", "top", "bottom"]:
+		center.add_theme_constant_override("margin_" + side, 48 if side in ["left", "right"] else 32)
 	sc.add_child(center)
+	var root := VBoxContainer.new()
+	root.add_theme_constant_override("separation", UITheme.SP_3)
+	center.add_child(root)
+	# header: kingdom line and title, the right frame's tabs, then the named buttons
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", UITheme.SP_4)
+	root.add_child(head)
+	var tb := VBoxContainer.new()
+	tb.add_theme_constant_override("separation", 0)
+	head.add_child(tb)
+	var eb := Widgets.nowrap(Widgets.label("Royaume de Caringie · le trône vacant d'Almyr · v%s" % Version.current(), "MutedLabel"))
+	eb.tooltip_text = "Version du jeu ; en ligne, tous les joueurs doivent avoir la même."
+	eb.mouse_filter = Control.MOUSE_FILTER_STOP
+	tb.add_child(eb)
+	var title := Widgets.nowrap(Widgets.label(str(ProjectSettings.get_setting("application/config/name")), "TitleLabel"))
+	title.add_theme_font_size_override("font_size", UITheme.FS_HERO)
+	tb.add_child(title)
+	var gap := Control.new()
+	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(gap)
+	var tools := HBoxContainer.new()
+	tools.add_theme_constant_override("separation", UITheme.SP_1)
+	tools.size_flags_vertical = Control.SIZE_SHRINK_END
+	head.add_child(tools)
+	# saves, tutorial and quit live on the title screen (TitleMenu); here only what helps to choose
+	for spec in [["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): main.rules_win.open()],
+			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "@p_settings", func(): main.settings_win.panel.set_open(not main.settings_win.panel.visible)],
+			["keys", "Raccourcis", "Touches et boutons de la souris de chaque commande, à changer.", "@p_keys", func(): main.keys_win.panel.set_open(not main.keys_win.panel.visible)]]:
+		var ib := main._icon_btn(spec[0], spec[1], spec[2], spec[3])
+		ib.pressed.connect(spec[4])
+		ib.text = {"rules": "Règles", "settings": "Paramètres", "keys": "Raccourcis"}[spec[0]]   # named: found without hovering
+		ib.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		tools.add_child(ib)
 	var cols := BoxContainer.new()   # side by side; one under the other if the canvas is narrow
 	cols.add_theme_constant_override("separation", UITheme.SP_4)
-	center.add_child(cols)
+	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	root.add_child(cols)
 	columns = cols
 	main._stack_setup()
 	var v := Widgets.card(cols)
-	v.custom_minimum_size = Vector2(820, 0)
+	v.custom_minimum_size = Vector2(960, 0)
+	v.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.get_parent().size_flags_stretch_ratio = 2.0
 	v.add_theme_constant_override("separation", UITheme.SP_3)
-	var eyebrow := HBoxContainer.new()
-	v.add_child(eyebrow)
-	var eb := Widgets.label("Royaume de Caringie · le trône vacant d'Almyr", "SectionLabel")
-	eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	eyebrow.add_child(eb)
-	var ver := Widgets.nowrap(Widgets.label("Version %s" % Version.current(), "MutedLabel"))
-	ver.tooltip_text = "Version du jeu ; en ligne, tous les joueurs doivent avoir la même."
-	ver.mouse_filter = Control.MOUSE_FILTER_STOP
-	ver.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	eyebrow.add_child(ver)
-	for spec in [["tutorial", "Partie d'apprentissage", "Une partie en solo, guidée pas à pas par le tutoriel.", "", main._learning_game],
-			["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): main.rules_win.open()],
-			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "@p_settings", func(): main.settings_win.panel.set_open(not main.settings_win.panel.visible)],
-			["keys", "Raccourcis", "Touches et boutons de la souris de chaque commande, à changer.", "@p_keys", func(): main.keys_win.panel.set_open(not main.keys_win.panel.visible)],
-			["menu", "Menu", "Règles, paramètres, tutoriel, quitter le jeu.", "Échap", main._open_menu]]:
-		var ib := main._icon_btn(spec[0], spec[1], spec[2], spec[3])
-		ib.pressed.connect(spec[4])
-		eyebrow.add_child(ib)
-		if spec[0] == "settings":
-			eyebrow.add_child(main._mute_btn())
-			eyebrow.add_child(main._music_btn())
-	var title := Widgets.label(str(ProjectSettings.get_setting("application/config/name")), "TitleLabel")
-	title.add_theme_font_size_override("font_size", UITheme.FS_HERO)
-	v.add_child(title)
-	v.add_child(Widgets.label("Vous dirigez une maison noble. Vous avez 20 tours pour prouver qu'elle mérite le trône : le plus de Prestige au tour 20, ou la majorité des capitales (7 sur 12) pour une victoire immédiate. Les autres maisons sont jouées par l'ordinateur, ou par d'autres joueurs en ligne (à droite).", "MutedLabel"))
-	v.add_child(HSeparator.new())
+	v.add_child(Widgets.label("20 tours pour mériter le trône : le plus de Prestige au tour 20, ou 7 capitales pour une victoire immédiate.", "MutedLabel"))
 
-	v.add_child(Widgets.label("1 · Votre maison", "HeadingLabel"))
+	v.add_child(Widgets.label("1 · Votre maison et sa couleur", "HeadingLabel"))
 	var hb := HBoxContainer.new()
+	hb.add_theme_constant_override("separation", UITheme.SP_2)
 	var grp := ButtonGroup.new()
 	grp.allow_unpress = true
 	for pid in GameData.PLAYERS:
@@ -101,7 +125,9 @@ func build() -> void:
 		b.toggle_mode = true
 		b.button_group = grp
 		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		b.custom_minimum_size = Vector2(0, 46)
+		b.custom_minimum_size = Vector2(0, 96)
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.toggled.connect(func(on):
 			if on:
 				pick_house = pid
@@ -112,40 +138,101 @@ func build() -> void:
 		hb.add_child(b)
 		house_btns[pid] = b
 	v.add_child(hb)
-	v.add_child(Widgets.label("Seule la couleur et la région changent : les maisons n'ont pas de bonus propre dans les règles.", "MutedLabel"))
-
-	v.add_child(Widgets.label("2 · Vos couleurs", "HeadingLabel"))
-	v.add_child(Widgets.label("La maison qui les portait prend les vôtres.", "MutedLabel"))
-	var sets := HFlowContainer.new()
-	sets.add_theme_constant_override("h_separation", 6)
+	# colour: round swatches, the set's name, what the change does
+	var crow := HBoxContainer.new()
+	crow.add_theme_constant_override("separation", UITheme.SP_2)
+	crow.add_child(Widgets.nowrap(Widgets.label("Couleur", "MutedLabel")))
+	var sets := HBoxContainer.new()
+	sets.add_theme_constant_override("separation", 6)
+	sets.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var sgrp := ButtonGroup.new()
 	for s in Look.SETS:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_group = sgrp
-		b.theme_type_variation = "ChipButton"
-		b.icon = Look.set_tex(s, "levee")
-		b.expand_icon = true
-		b.custom_minimum_size = Vector2(56, 56)
+		b.focus_mode = Control.FOCUS_NONE
+		b.custom_minimum_size = Vector2(26, 26)
 		b.tooltip_text = Look.SET_NAMES[s]
+		var c := Color(Look.SETS[s])
+		var n := UITheme.box(c, 13, Vector4.ZERO)
+		var p := UITheme.box(c, 16, Vector4.ZERO, UITheme.GOLD, 2)
+		p.set_expand_margin_all(3)
+		var d := UITheme.box(Color(c, 0.25), 13, Vector4.ZERO)
+		for st in ["normal", "hover", "focus"]:
+			b.add_theme_stylebox_override(st, n)
+		b.add_theme_stylebox_override("pressed", p)
+		b.add_theme_stylebox_override("hover_pressed", p)
+		b.add_theme_stylebox_override("disabled", d)
 		b.toggled.connect(func(on): if on: pick_set = s; check())
 		sets.add_child(b)
 		set_btns[s] = b
-	v.add_child(sets)
+	crow.add_child(sets)
+	set_lbl = Widgets.nowrap(Widgets.label("", "BodyLabel", UITheme.GOLD_HI))
+	crow.add_child(set_lbl)
+	swap_lbl = Widgets.label("", "MutedLabel")
+	swap_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	swap_lbl.custom_minimum_size = Vector2(260, 0)
+	crow.add_child(swap_lbl)
+	v.add_child(crow)
 
-	v.add_child(Widgets.label("3 · Vos 2 héros (profils différents)", "HeadingLabel"))
+	var h2 := HBoxContainer.new()
+	h2.add_theme_constant_override("separation", UITheme.SP_2)
+	h2.add_child(Widgets.nowrap(Widgets.label("2 · Vos 2 héros", "HeadingLabel")))
+	var h2n := Widgets.nowrap(Widgets.label("profils différents · figurines aux couleurs choisies", "MutedLabel"))
+	h2n.size_flags_vertical = Control.SIZE_SHRINK_END
+	h2.add_child(h2n)
+	v.add_child(h2)
+	var hrow := HBoxContainer.new()
+	hrow.add_theme_constant_override("separation", UITheme.SP_2)
+	v.add_child(hrow)
+	hero_cards = {}
 	for k in ["dip", "str", "cha"]:
-		var row := HBoxContainer.new()
-		var cb := CheckBox.new()
-		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		var ht: Dictionary = GameData.HERO_TYPES[k]
-		cb.text = "%s · Combativité %d · %s" % [ht.n, ht.c, ht.tal]
+		var hc := PanelContainer.new()
+		hc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		hrow.add_child(hc)
+		hero_cards[k] = hc
+		# text on top, the two looks under it: beside it they squeezed the text to ~150 px
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", UITheme.SP_1)
+		hc.add_child(stack)
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", UITheme.SP_1)
+		# the whole text block is the toggle; a third pick drops the first one
+		var cb := Button.new()
+		cb.toggle_mode = true
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cb.custom_minimum_size = Vector2(150, 92)
+		for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
+			cb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		cb.tooltip_text = Widgets.wrap_tip("%s\nCombativité %d, 3 PV. %s.\n\n%s" % [ht.n, ht.c, ht.tal, main._term_index().get("Combativité", [""])[0]])
+		var tv := VBoxContainer.new()
+		tv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		tv.add_theme_constant_override("separation", 2)
+		tv.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cb.add_child(tv)
+		for spec in [[ht.n, "HeadingLabel"], ["", ""], [ht.tal, "BodyLabel"]]:
+			if spec[0] == "":   # its icon with the word: the icon used in the game
+				var st: Control = main._stat_chip("comb", "Combativité %d" % ht.c, UITheme.MUTED)
+				st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				tv.add_child(st)
+				continue
+			var l := Widgets.label(spec[0], spec[1])
+			l.custom_minimum_size = Vector2(140, 0)
+			l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			tv.add_child(l)
 		cb.toggled.connect(func(on):
-			if on: pick_heroes[k] = true
-			else: pick_heroes.erase(k)
+			if on:
+				if pick_heroes.size() >= 2:
+					var first: String = pick_heroes.keys()[0]
+					pick_heroes.erase(first)
+					main.hero_cbs[first].set_pressed_no_signal(false)
+				pick_heroes[k] = true
+			else:
+				pick_heroes.erase(k)
 			check())
-		row.add_child(cb)
+		stack.add_child(cb)
+		stack.add_child(row)
 		main.hero_cbs[k] = cb
 		var ggrp := ButtonGroup.new()
 		for gd in ["m", "f"]:
@@ -155,7 +242,8 @@ func build() -> void:
 			b.theme_type_variation = "ChipButton"
 			b.button_pressed = pick_gender[k] == gd
 			b.expand_icon = true
-			b.custom_minimum_size = Vector2(48, 48)
+			b.custom_minimum_size = Vector2(52, 52)
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.tooltip_text = "Homme" if gd == "m" else "Femme"
 			b.toggled.connect(func(on):
 				if not on:
@@ -163,17 +251,18 @@ func build() -> void:
 				pick_gender[k] = gd
 				# choosing a look also chooses the hero, if a seat remains
 				if not pick_heroes.has(k) and pick_heroes.size() < 2 and main.hero_cbs.has(k):
-					main.hero_cbs[k].button_pressed = true)
+					main.hero_cbs[k].button_pressed = true
+				check())
 			row.add_child(b)
 			gender_btns[k + "_" + gd] = b
-		v.add_child(row)
 	var ai_v := VBoxContainer.new()
-	ai_v.add_theme_constant_override("separation", UITheme.SP_1)
+	ai_v.add_theme_constant_override("separation", UITheme.SP_2)
 	var ai_head := HBoxContainer.new()
 	ai_head.add_theme_constant_override("separation", UITheme.SP_2)
-	var ah := Widgets.nowrap(Widgets.label("4 · Style de l'ordinateur, par maison", "HeadingLabel"))
-	ah.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	ai_head.add_child(ah)
+	ai_head.add_child(Widgets.nowrap(Widgets.label("3 · Les maisons de l'ordinateur", "HeadingLabel")))
+	var ahn := Widgets.nowrap(Widgets.label("un style par maison", "MutedLabel"))
+	ahn.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	ai_head.add_child(ahn)
 	ai_head.add_child(Widgets.nowrap(Widgets.label("Tout mettre à :", "MutedLabel")))
 	ai_btns = {}
 	ai_btns["*"] = ai_style_button(common_ai_style(ai_styles), func(k):
@@ -183,48 +272,93 @@ func build() -> void:
 	ai_btns["*"].tooltip_text = "Donne ce style à toutes les maisons de l'ordinateur."
 	ai_head.add_child(ai_btns["*"])
 	ai_v.add_child(ai_head)
-	var ai_flow := HFlowContainer.new()
-	ai_flow.add_theme_constant_override("h_separation", UITheme.SP_4)
-	ai_flow.add_theme_constant_override("v_separation", UITheme.SP_1)
+	var ai_grid := GridContainer.new()   # one card per house: shield, name, style
+	ai_grid.columns = 2
+	ai_grid.add_theme_constant_override("h_separation", UITheme.SP_2)
+	ai_grid.add_theme_constant_override("v_separation", UITheme.SP_2)
 	ai_rows = {}
+	ai_shields = {}
 	for f in GameData.PLAYERS:
+		var pc := PanelContainer.new()
+		pc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		pc.add_theme_stylebox_override("panel", UITheme.box(UITheme.RAISED, UITheme.R_CARD, Vector4(12, 8, 12, 8), UITheme.BORDER, 1))
 		var ar := HBoxContainer.new()
 		ar.add_theme_constant_override("separation", UITheme.SP_2)
-		var al := Widgets.nowrap(Widgets.label(GameData.FACTIONS[f].n, "BodyLabel", UITheme.fac_text(Look.col(f))))
-		al.custom_minimum_size = Vector2(96, 0)
+		pc.add_child(ar)
+		var sh := TextureRect.new()
+		sh.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		sh.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		ar.add_child(sh)
+		ai_shields[f] = sh
+		var al := Widgets.nowrap(Widgets.label(GameData.FACTIONS[f].n, "BodyLabel"))
+		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ar.add_child(al)
 		ai_btns[f] = ai_style_button(str(ai_styles.get(f, "")), func(k):
 			ai_styles[f] = k
 			ai_btns["*"].select(style_index(common_ai_style(ai_styles))))
 		ar.add_child(ai_btns[f])
-		ai_flow.add_child(ar)
-		ai_rows[f] = ar
-	ai_v.add_child(ai_flow)
+		ai_grid.add_child(pc)
+		ai_rows[f] = pc
+	ai_v.add_child(ai_grid)
 	ai_box = ai_v
 	v.add_child(ai_v)
-	v.add_child(HSeparator.new())
+	ai_v.add_child(Widgets.label("« Au hasard » : un style tiré au début de la partie.", "MutedLabel"))
+	main.lobby_card.build(cols)
+	main.lobby_card.fill_saves()
+	# fixed footer, as in most strategy games: back at the left, start at the right (solo and in the salon)
+	var bar := PanelContainer.new()
+	var bar_sb := UITheme.box(UITheme.SURFACE, 0, Vector4(48, 12, 48, 12))
+	bar_sb.border_color = UITheme.BORDER
+	bar_sb.border_width_top = 1
+	bar.add_theme_stylebox_override("panel", bar_sb)
+	page.add_child(bar)
+	var bar_row := HBoxContainer.new()
+	bar_row.add_theme_constant_override("separation", UITheme.SP_3)
+	bar.add_child(bar_row)
+	# framed and as tall as the start button: its left edge lines up with the frames above
+	var back := Widgets.btn("Menu principal", _back, "", "Retour à l'écran titre (en ligne : quitte aussi le salon).")
+	back.icon = Icons.tex("prev", 20)
+	back.custom_minimum_size = Vector2(0, 52)
+	back.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar_row.add_child(back)
+	leave_btn = Widgets.btn("Quitter le salon", main.lobby_card.leave, "", "Quitte le salon et reste sur cet écran : vos choix sont gardés.", "DangerButton")
+	leave_btn.icon = Icons.tex("exit", 20)
+	leave_btn.custom_minimum_size = Vector2(0, 52)
+	leave_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	leave_btn.visible = false
+	bar_row.add_child(leave_btn)
+	var push := Control.new()
+	push.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	bar_row.add_child(push)
 	hint_lbl = Widgets.label("", "MutedLabel")
-	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(hint_lbl)
+	hint_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	hint_lbl.custom_minimum_size = Vector2(320, 0)
+	hint_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hint_lbl.visible = false
+	bar_row.add_child(hint_lbl)
+	var foot: VBoxContainer = main.lobby_card.ui.foot
+	foot.reparent(bar_row)
+	foot.custom_minimum_size = Vector2(420, 0)
+	foot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	var start := Widgets.btn("Commencer la partie", main._start_game, "", "", "PrimaryButton")
 	start.custom_minimum_size = Vector2(0, 52)
-	v.add_child(start)
+	foot.add_child(start)
 	main.set_meta("start_btn", start)
-	main.lobby_card.build(cols)
-	main.rules_win.build(main)
-	main.settings_win.build(main)
-	main.keys_win.build(main)
-	main.settings_win.build_licences(main)
-	main._pop_on_show(main.settings_win.licences_panel)
-	main._pop_on_show(main.rules_win.panel)
-	main._pop_on_show(main.settings_win.panel)
-	main._pop_on_show(main.keys_win.panel)
+	main.build_menu_windows()
 	if main.tutorial:
 		main.tutorial.stop(false)
 	if main.dice_table:
 		main.dice_table.close(false)
 	check()
 	main.fx.pop_in(v.get_parent(), 0.98, 0.3)
+
+
+## Footer « Menu principal »: leaves the salon if online, then the title screen.
+func _back() -> void:
+	main.reconnect.stop()
+	main.net.leave()
+	main.net_msg = ""
+	main.title.build()
 
 
 ## Is my name already that of a player who arrived before me in the lobby? (exact
@@ -256,8 +390,12 @@ func check() -> void:
 			missing.append("une maison jouée dans la partie sauvegardée")
 		if not resuming and pick_heroes.size() != 2:
 			missing.append("2 héros (%d choisi%s)" % [pick_heroes.size(), "s" if pick_heroes.size() > 1 else ""])
-	var hint := "Il reste à choisir : " + " et ".join(missing) + "." if not missing.is_empty() else "Prêt."
+	var hint := ""   # solo: the button itself names what is missing
 	b.text = "Reprendre la partie" if resuming else "Commencer la partie"
+	if not missing.is_empty():   # solo: the button names what is left to choose
+		b.text = "Choisissez encore %d héros" % (2 - pick_heroes.size()) if pick_house != "" or resuming else "Choisissez une maison"
+		if resuming and pick_house != "":
+			b.text = "Choisissez " + missing[0]
 	if online:
 		# a name, and not another player's (exact comparison, case included)
 		if main.player_name == "":
@@ -295,7 +433,10 @@ func check() -> void:
 				hint = "En attente : " + " ; ".join(pb) + "."
 				missing.append(hint)
 	b.disabled = not missing.is_empty()
+	b.tooltip_text = ("Il manque : %s." % ", ".join(missing)) if not missing.is_empty() else ""
 	hint_lbl.text = hint
+	hint_lbl.visible = online and hint != "" and main.lobby_card.ui.foot.visible
+	leave_btn.visible = online
 	# look of an unchosen hero: faded, so it does not seem selected
 	for key in gender_btns:
 		gender_btns[key].modulate.a = 1.0 if pick_heroes.has(key.get_slice("_", 0)) else 0.45
@@ -317,20 +458,36 @@ func check() -> void:
 		set_btns[k].set_pressed_no_signal(k == s)
 	for key in gender_btns:
 		gender_btns[key].icon = Look.set_tex(s, key)
-	# house buttons: edging in their colour, the chosen one in a flat fill
+	set_lbl.text = Look.SET_NAMES.get(s, "")
+	var swapped := ""
+	for pid in house_btns:
+		if pid != pick_house and pick_set != "" and Look.DEFAULT.get(pid, "") == pick_set:
+			swapped = pid
+	swap_lbl.text = ("%s portait cette couleur : elle prend la vôtre." % GameData.FACTIONS[swapped].n) if swapped != "" else "La couleur ne change que l'apparence."
+	# hero cards: gold edge when chosen
+	for k in hero_cards:
+		var on: bool = pick_heroes.has(k)
+		hero_cards[k].add_theme_stylebox_override("panel", UITheme.box(UITheme.RAISED if on else UITheme.CARD, UITheme.R_CARD, Vector4(12, 10, 12, 10), UITheme.GOLD if on else UITheme.BORDER, 2 if on else 1))
+	for f in ai_shields:
+		ai_shields[f].texture = Icons.tex("shield", 22, Look.col(f) if f != pick_house else Color(Look.SETS[s]))
+	# house cards: shield and edging in their colour; the chosen one framed in gold on a
+	# lighter ground (a fill in its colour looked disabled with grey or dark sets)
 	for pid in house_btns:
 		var hb: Button = house_btns[pid]
 		var c := Look.col(pid) if pid != pick_house else Color(Look.SETS[s])
+		hb.icon = Icons.tex("shield", 30, c)
 		var n := UITheme.box(UITheme.RAISED, UITheme.R_CTRL, Vector4(10, 8, 10, 8))
 		n.border_width_bottom = 4
 		n.border_color = c
 		hb.add_theme_stylebox_override("normal", n)
 		hb.add_theme_stylebox_override("hover", n)
-		var p := UITheme.box(c, UITheme.R_CTRL, Vector4(10, 8, 10, 8), UITheme.GOLD_HI, 2)
+		var p := UITheme.box(UITheme.RAISED_HI, UITheme.R_CTRL, Vector4(10, 8, 10, 8), UITheme.GOLD_HI, 2)
+		p.border_width_bottom = 6
+		p.border_color = UITheme.GOLD_HI
 		hb.add_theme_stylebox_override("pressed", p)
 		hb.add_theme_stylebox_override("hover_pressed", p)
-		hb.add_theme_color_override("font_pressed_color", UITheme.ink_on(c))
-		hb.add_theme_color_override("font_hover_pressed_color", UITheme.ink_on(c))
+		hb.add_theme_color_override("font_pressed_color", UITheme.GOLD_HI)
+		hb.add_theme_color_override("font_hover_pressed_color", UITheme.GOLD_HI)
 
 
 ## Name of an AI style ("": at random).

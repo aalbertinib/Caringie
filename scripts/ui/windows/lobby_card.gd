@@ -8,6 +8,11 @@ extends RefCounted
 ## The main screen.
 var main: Main
 var ui := {}   # elements of the « Jouer en ligne » frame
+## Header button opening the saves window (set by SetupScreen); its label counts them.
+var saves_btn: Button
+var _was_online := false
+## Tab of the right frame: "new" (Partie locale) or "online" (En ligne); in a lobby, always "online".
+var tab := "new"
 
 
 func _init(m: Main) -> void:
@@ -15,9 +20,52 @@ func _init(m: Main) -> void:
 
 
 func build(parent: Node) -> void:
-	var v := Widgets.card(parent)
-	v.custom_minimum_size = Vector2(420, 0)
-	v.add_child(Widgets.label("À plusieurs", "SectionLabel"))
+	var card := Widgets.card(parent)
+	card.custom_minimum_size = Vector2(420, 0)
+	card.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL   # a third of the width beside the setup frame
+	# two tabs: your game, or online (most launches are solo: local first); saves are in
+	# the header's window. Pages scroll on their own: the start button under them stays in view
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", UITheme.SP_1)
+	card.add_child(tabs)
+	var grp := ButtonGroup.new()
+	var tab_btns := {}
+	for t in [["new", "Partie locale", "bot", "Contre l'ordinateur, sur ce PC"], ["online", "En ligne", "link", "Héberger un salon ou rejoindre celui d'un ami"]]:
+		var tb := Widgets.btn(t[1], func(): tab = t[0]; fill(), "", t[3], "ChipButton")
+		tb.toggle_mode = true
+		tb.button_group = grp
+		tb.icon = Icons.tex(t[2], 18, UITheme.TEXT)
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.custom_minimum_size.y = 36
+		tabs.add_child(tb)
+		tab_btns[t[0]] = tb
+	var psc := ScrollContainer.new()
+	psc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	psc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	psc.custom_minimum_size = Vector2(0, 360)   # the columns fill the window height; this is the floor
+	card.add_child(psc)
+	var pbox := VBoxContainer.new()
+	pbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	psc.add_child(pbox)
+	var pages := {}
+	pbox.add_theme_constant_override("separation", UITheme.SP_4)
+	for k in ["new", "online"]:
+		var pg := VBoxContainer.new()
+		pg.add_theme_constant_override("separation", UITheme.SP_2)
+		pbox.add_child(pg)
+		pages[k] = pg
+	# « Nouvelle partie »: what you chose on the left
+	var sum := GridContainer.new()
+	sum.columns = 2
+	sum.add_theme_constant_override("h_separation", UITheme.SP_4)
+	sum.add_theme_constant_override("v_separation", UITheme.SP_2)
+	pages.new.add_child(Widgets.label("Votre partie", "HeadingLabel"))
+	var figs := HBoxContainer.new()   # the chosen heroes, in the chosen colours
+	figs.add_theme_constant_override("separation", UITheme.SP_4)
+	figs.alignment = BoxContainer.ALIGNMENT_CENTER
+	pages.new.add_child(figs)
+	pages.new.add_child(sum)
+	var v: VBoxContainer = pages.online
 	# update offered (latest published version, or that of a newer host)
 	var up := HBoxContainer.new()
 	var up_lbl := Widgets.label("", "BodyLabel", UITheme.GOLD_HI)
@@ -25,7 +73,8 @@ func build(parent: Node) -> void:
 	up.add_child(up_lbl)
 	var up_btn := Widgets.btn("Mettre à jour", func(): main.updater.install(), "", "Télécharge la nouvelle version, l'installe à la place de celle-ci et relance le jeu", "PrimaryButton")
 	up.add_child(up_btn)
-	v.add_child(up)
+	card.add_child(up)
+	card.move_child(up, 0)
 	v.add_child(Widgets.label("Jouer en ligne", "HeadingLabel"))
 	var nr := HBoxContainer.new()
 	nr.add_child(Widgets.nowrap(Widgets.label("Votre nom", "MutedLabel")))
@@ -54,6 +103,9 @@ func build(parent: Node) -> void:
 	intro.custom_minimum_size = Vector2(400, 0)
 	off.add_child(intro)
 	var hr := HBoxContainer.new()
+	var port_lbl := Widgets.nowrap(Widgets.label("Port", "MutedLabel"))
+	port_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hr.add_child(port_lbl)
 	var port := LineEdit.new()
 	port.text = str(Net.PORT)
 	port.custom_minimum_size = Vector2(110, 0)
@@ -73,27 +125,19 @@ func build(parent: Node) -> void:
 	jr.add_child(Widgets.btn("Rejoindre", main._net_join))
 	off.add_child(jr)
 	var resume_row := HBoxContainer.new()
+	pages.new.add_child(resume_row)
 	var resume_lbl := Widgets.label("", "BodyLabel", UITheme.GOLD_HI)
 	resume_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	resume_row.add_child(resume_lbl)
 	resume_row.add_child(Widgets.btn("Annuler", func(): main.resume_data = {}; main.setup.pick_house = ""; main.setup.check(), "", "Revenir à une nouvelle partie", "FlatButton"))
-	off.add_child(resume_row)
-	off.add_child(HSeparator.new())
-	var sh := HBoxContainer.new()
-	var shl := Widgets.label("Parties sauvegardées · seul ou en ligne", "HeadingLabel")
-	shl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sh.add_child(shl)
-	var all_btn := Widgets.btn("  Toutes…", main.save_store.open_window, "", "Toutes les sauvegardes, terminées comprises : reprendre, ou en supprimer plusieurs à la fois", "FlatButton")
-	all_btn.icon = Icons.tex("folder", 18, UITheme.TEXT)
-	sh.add_child(all_btn)
-	off.add_child(sh)
-	var saves_box := VBoxContainer.new()
-	off.add_child(saves_box)
 
-	# status (offline errors, state of the online connection)
+	# status (offline errors, state of the online connection), then the start button (setup)
+	var foot := VBoxContainer.new()
+	foot.add_theme_constant_override("separation", UITheme.SP_2)
+	card.add_child(foot)
 	var st := Widgets.label("", "MutedLabel")
 	st.custom_minimum_size = Vector2(400, 0)
-	v.add_child(st)
+	v.add_child(st)   # online page: host and join errors, connection state
 
 	# online: invitation, players, chat
 	var on := VBoxContainer.new()
@@ -111,8 +155,15 @@ func build(parent: Node) -> void:
 	var cp := Widgets.btn("  Copier le lien", func(): main._copy(main.net.link(), "Lien d'invitation copié : envoyez-le aux autres joueurs."), "", "Copie le lien d'invitation : cliquable dans Discord et les autres messageries, il ouvre le jeu. L'adresse n'y est pas en clair ; sans son jeton, personne n'entre", "PrimaryButton")
 	cp.icon = Icons.tex("copy", 18, UITheme.GOLD_INK)
 	lr.add_child(cp)
+	# rarely needed: other address, relay; folded so the salon and the start button fit
+	var more := VBoxContainer.new()
+	more.visible = false
+	var mb := Widgets.btn("Options du lien…", func(): more.visible = not more.visible, "", "Autre adresse pour le lien, serveur relais : seulement si le lien ne fonctionne pas depuis chez vos amis", "FlatButton")
+	mb.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	cr.add_child(mb)
+	cr.add_child(more)
 	var ar := HBoxContainer.new()
-	cr.add_child(ar)
+	more.add_child(ar)
 	var pub := LineEdit.new()
 	pub.placeholder_text = "Autre adresse pour le lien (facultatif)"
 	pub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -129,7 +180,7 @@ func build(parent: Node) -> void:
 	ar.add_child(Widgets.btn("Appliquer", apply_pub, "", "Recréer le lien d'invitation avec cette adresse", "FlatButton"))
 	# relay: optional, for whoever runs one (scripts/net/relay_server.gd, tools/relay/README.md)
 	var rr := HBoxContainer.new()
-	cr.add_child(rr)
+	more.add_child(rr)
 	var rel := LineEdit.new()
 	rel.placeholder_text = "Serveur relais (facultatif)"
 	rel.text = main.net.saved_relay()
@@ -155,11 +206,14 @@ func build(parent: Node) -> void:
 	mjc.text = "Je suis le maître du jeu"
 	mjc.tooltip_text = "Un seul par partie. Voit tout, retouche la partie, met en pause, décide qui joue les maisons libres. Il peut aussi prendre une maison à gauche (un second clic la rend)."
 	mjc.toggled.connect(func(b): main.setup.pick_mj = b; main.setup.pick_ready = false; main.setup.check())
-	on.add_child(mjc)
+	mjc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var mr := HBoxContainer.new()
+	mr.add_child(mjc)
+	on.add_child(mr)
 	var chat := RichTextLabel.new()
 	chat.bbcode_enabled = true
 	chat.scroll_following = true
-	chat.custom_minimum_size = Vector2(400, 150)
+	chat.custom_minimum_size = Vector2(400, 100)
 	chat.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
 	on.add_child(chat)
 	var sr := HBoxContainer.new()
@@ -174,40 +228,19 @@ func build(parent: Node) -> void:
 	sr.add_child(say)
 	sr.add_child(Widgets.btn("Envoyer", send))
 	on.add_child(sr)
-	on.add_child(Widgets.btn("Quitter le salon", func(): main.reconnect.stop(); main.net.leave(); main.net_msg = ""; main.net_sync._pick_sent = {}; main.resume_data = {}; main.setup.pick_mj = false; main.setup.pick_ready = false; main.setup.check(), "", "", "FlatButton"))
 	ui = {"off": off, "on": on, "port": port, "addr": addr, "status": st, "code_row": cr, "code": code,
 		"lobby": lob, "seats": seats, "mj": mjc, "chat": chat, "resume_row": resume_row, "resume_lbl": resume_lbl,
-		"saves": saves_box, "saves_all": all_btn, "up": up, "up_lbl": up_lbl, "up_btn": up_btn}
+		"up": up, "up_lbl": up_lbl, "up_btn": up_btn,
+		"foot": foot, "pages": pages, "sum": sum, "figs": figs, "tabs": tab_btns}
+	_was_online = false
 	fill_chat()
 	fill_saves()
 
 
 func fill_saves() -> void:
-	var box = ui.get("saves")
-	if not is_instance_valid(box):
-		return
-	main._clear(box)
-	var saves := main.save_store.list_all()
-	var n_all := main.save_store.list_all(true).size()
-	ui.saves_all.text = "  Toutes (%d)…" % n_all if n_all > 0 else "  Toutes…"
-	if saves.is_empty():
-		box.add_child(Widgets.label("Aucune en cours. La partie s'enregistre à chaque tour ; en ligne, chaque joueur en reçoit une copie.", "MutedLabel"))
-	var rows := []
-	for d in saves.slice(0, 5):
-		var row := HBoxContainer.new()
-		var l := Widgets.label("%s\n%s" % [save_title(d), save_when(d.at)], "BodyLabel")
-		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.add_child(l)
-		row.add_child(Widgets.btn("Seul", func(): main._resume_solo(d), "", "Reprendre seul : les autres maisons passent à l'ordinateur"))
-		row.add_child(Widgets.btn("Héberger", func(): main._resume_host(d), "", "Reprendre en ligne : chacun reprend sa maison dans le salon"))
-		row.add_child(Widgets.btn("Supprimer", func(): _confirm_delete(d), "", "Effacer cette sauvegarde de cet ordinateur", "DangerButton"))
-		box.add_child(row)
-		rows.append(row)
-	if saves.size() > 5:
-		var more := Widgets.label("… et %d autre%s en cours : « Toutes… »." % [saves.size() - 5, "s" if saves.size() > 6 else ""], "MutedLabel")
-		box.add_child(more)
-		rows.append(more)
-	main.fx.stagger(rows, 0.04, 0.22)
+	if is_instance_valid(saves_btn):
+		var n := main.save_store.list_all().size()
+		saves_btn.text = "Sauvegardes · %d" % n if n > 0 else "Sauvegardes"
 
 
 ## « Tour 5 / 20 · Ceste (Aubin), Framée »: houses played, with the player's name if known.
@@ -278,21 +311,6 @@ func save_when(at) -> String:
 	return "le %s/%s/%s à %s" % [day.substr(8, 2), day.substr(5, 2), day.left(4), hm]
 
 
-## Asks for confirmation, then deletes the file (on this computer only).
-func _confirm_delete(d: Dictionary) -> void:
-	var c := ConfirmationDialog.new()
-	c.title = "Supprimer la sauvegarde"
-	c.dialog_text = "Supprimer la partie du tour %d (%s) ?\nLe fichier est effacé de cet ordinateur ; on ne peut pas revenir en arrière.\nLes copies des autres joueurs restent chez eux." % [d.turn, ", ".join(main._save_houses(d).map(func(f): return GameData.FACTIONS[f].n))]
-	c.ok_button_text = "Supprimer"
-	c.cancel_button_text = "Garder"
-	c.dialog_autowrap = true
-	c.min_size = Vector2i(480, 0)
-	main.add_child(c)
-	c.confirmed.connect(func(): main.save_store.delete_files([d.file]))
-	c.visibility_changed.connect(func(): if not c.visible: c.queue_free())
-	c.popup_centered()
-
-
 # --- Saved games window (scripts/ui/windows/saves_menu.gd) -------------------
 
 ## « Update » line of the online frame: the version offered, or the step in progress.
@@ -311,10 +329,56 @@ func _fill_update_row() -> void:
 	ui.up_btn.text = "Mettre à jour" if main.updater.state == "" else "Réessayer"
 
 
+
+## « Votre partie »: house and colour, heroes, opponents, length.
+func _fill_summary() -> void:
+	var g: GridContainer = ui.sum
+	main._clear(g)
+	var st: SetupScreen = main.setup
+	var rows := []
+	var s: String = st.pick_set if st.pick_set != "" else Look.DEFAULT.get(st.pick_house, "")
+	rows.append(["Maison", "%s · %s" % [GameData.FACTIONS[st.pick_house].n, Look.SET_NAMES[s]] if st.pick_house != "" else "à choisir"])
+	var hn := st.pick_heroes.keys().map(func(k): return GameData.HERO_TYPES[k].n)
+	rows.append(["Héros", ", ".join(hn) + ("" if hn.size() == 2 else " (%d sur 2)" % hn.size()) if not hn.is_empty() else "à choisir (2)"])
+	rows.append(["Adversaires", "%d ordinateurs" % (GameData.PLAYERS.size() - 1)])
+	rows.append(["Durée", "20 tours"])
+	main._clear(ui.figs)
+	for k in st.pick_heroes:
+		var fv := VBoxContainer.new()
+		var tr := TextureRect.new()
+		tr.texture = Look.set_tex(s if s != "" else "gray", k + "_" + st.pick_gender[k])
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.custom_minimum_size = Vector2(104, 104)
+		fv.add_child(tr)
+		var fl := Widgets.nowrap(Widgets.label(GameData.HERO_TYPES[k].n, "MutedLabel"))
+		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		fv.add_child(fl)
+		ui.figs.add_child(fv)
+	ui.figs.visible = not st.pick_heroes.is_empty()
+	for r in rows:
+		g.add_child(Widgets.nowrap(Widgets.label(r[0], "MutedLabel")))
+		var val := Widgets.label(r[1], "BodyLabel", UITheme.MUTED if r[1].begins_with("à choisir") else null)
+		val.custom_minimum_size = Vector2(280, 0)
+		val.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		g.add_child(val)
+
+
 func fill() -> void:
 	if ui.is_empty():
 		return
 	var on: bool = main.net.is_online()
+	if on != _was_online:   # joining or leaving a lobby shows (or leaves) the salon
+		_was_online = on
+		tab = "online" if on else tab
+	if on:
+		tab = "online"   # the salon is the online tab
+	for k in ui.pages:
+		ui.pages[k].visible = k == tab
+		ui.tabs[k].set_pressed_no_signal(k == tab)
+	ui.tabs.new.disabled = on
+	ui.foot.visible = tab == "new" or on   # the start button: a local game, or the lobby's; none before hosting or joining
+	_fill_summary()
 	ui.off.visible = not on
 	ui.on.visible = on
 	_fill_update_row()
@@ -329,7 +393,7 @@ func fill() -> void:
 	ui.mj.set_pressed_no_signal(main.setup.pick_mj)
 	ui.mj.disabled = other_mj != 0 and other_mj != main.net.my_id()
 	var n: int = main.net.lobby.size()
-	var title := "Salon · %d joueur%s" % [n, "s" if n > 1 else ""]
+	var title := "Salon · %d joueur%s · %s" % [n, "s" if n > 1 else "", "vous êtes l'hôte" if main.net.role == "host" else "invité"]
 	if not main.net.resume.is_empty():
 		title += " · partie reprise au tour %d" % main.net.resume.turn
 	ui.lobby.text = title
@@ -337,10 +401,11 @@ func fill() -> void:
 	_fill_seats()
 
 
-## Lobby table: one line per house, the same for everyone. A house is held by
-## a player (the host is one like the others, marked ★), free (anyone takes
-## it) or reserved by the lead (the game master, otherwise the host). For each house
-## without a player, the lead chooses who plays it at launch; the host can remove a player.
+## Lobby table: one line per house, the same for everyone: the house's shield in
+## the colour it plays with, its name, who plays it, then one control. House,
+## colour and heroes are chosen on the left, as in a solo game; here only
+## what the others see. The lead (game master, otherwise the host) says who plays
+## a house nobody took; the host can remove a player.
 func _fill_seats() -> void:
 	var box: VBoxContainer = ui.seats
 	main._clear(box)
@@ -349,8 +414,8 @@ func _fill_seats() -> void:
 	var lead: bool = main.net.i_lead()
 	var lead_name: String = "vous" if lead else main.net.name_of(main.net.lead_peer())
 	var rh := main._resume_houses()
-	_lobby_roster(box)
 	var styles_on: bool = main.net.resume.is_empty()   # a resumed game keeps its saved styles
+	box.add_child(Widgets.label("Maison, couleur et héros : à gauche. Ici, ce que tout le salon voit.", "MutedLabel"))
 	if lead and styles_on:
 		var ar := HBoxContainer.new()
 		var al := Widgets.nowrap(Widgets.label("Tous les ordinateurs :", "MutedLabel"))
@@ -363,17 +428,19 @@ func _fill_seats() -> void:
 	for f in GameData.PLAYERS:
 		var holder: int = main.net.peer_of(f)
 		var mine: bool = holder != 0 and holder == main.net.my_id()
+		var gone: bool = not rh.is_empty() and not f in rh
+		var locked: bool = main.net.is_locked(f)
 		var card := PanelContainer.new()
-		var sb := UITheme.box(UITheme.CARD if mine else Color(UITheme.SUNKEN, 0.6), 6, Vector4(10, 6, 8, 6), UITheme.GOLD if mine else UITheme.BORDER, 1)
-		sb.border_width_left = 5
-		sb.border_color = Look.col(f) if not mine else UITheme.GOLD
-		card.add_theme_stylebox_override("panel", sb)
+		card.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD if mine else Color(UITheme.SUNKEN, 0.6), 6, Vector4(10, 6, 8, 6), UITheme.GOLD if mine else UITheme.BORDER, 1))
 		box.add_child(card)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", UITheme.SP_1)
-		card.add_child(v)
 		var r := HBoxContainer.new()
-		v.add_child(r)
+		r.add_theme_constant_override("separation", UITheme.SP_2)
+		card.add_child(r)
+		var sh := TextureRect.new()
+		sh.texture = Icons.tex("shield", 22, Look.col(f))
+		sh.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		sh.tooltip_text = "Couleur de la maison dans cette partie"
+		r.add_child(sh)
 		var nm := Widgets.nowrap(Widgets.label(GameData.FACTIONS[f].n, "BodyLabel", UITheme.fac_text(Look.col(f))))
 		nm.custom_minimum_size = Vector2(96, 0)
 		r.add_child(nm)
@@ -381,78 +448,73 @@ func _fill_seats() -> void:
 		who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		who.clip_text = true
 		r.add_child(who)
-		var gone: bool = not rh.is_empty() and not f in rh
 		if holder != 0:
 			var p: Dictionary = main.net.lobby[holder]
 			who.text = main.net.name_of(holder) + (" ★" if holder == 1 else "") + (" (vous)" if mine else "") + (" · MJ" if p.get("mj", false) else "")
 			who.tooltip_text = "★ : l'hôte, qui lance la partie" if holder == 1 else ""
-			var st: String
-			if holder == 1:
-				st = "hôte"
-			elif p.get("ready", false):
-				st = "prêt ✓"
-			else:
-				st = "pas prêt"
 			var heroes_ok: bool = not main.net.resume.is_empty() or p.get("heroes", []).size() == 2
-			var sl := Widgets.nowrap(Widgets.label(st if heroes_ok else "choisit ses héros…", "MutedLabel", Widgets.color_if(st == "prêt ✓", UITheme.SUCCESS)))
-			r.add_child(sl)
-			if mine:
-				r.add_child(Widgets.btn("Rendre", func(): main.setup.house_btns[f].button_pressed = false, "", "Laisser cette maison libre (vous restez dans le salon)", "FlatButton"))
-			elif main.net.role == "host":
-				r.add_child(Widgets.btn("Faire sortir", _confirm_exclude.bind(holder), "", "Faire sortir ce joueur du salon", "FlatButton"))
+			var st := "hôte" if holder == 1 else ("prêt ✓" if p.get("ready", false) else ("pas prêt" if heroes_ok else "choisit…"))
+			if not heroes_ok and holder == 1:
+				st = "choisit…"
+			r.add_child(Widgets.nowrap(Widgets.label(st, "MutedLabel", Widgets.color_if(st == "prêt ✓", UITheme.SUCCESS))))
+			if main.net.role == "host" and not mine:
+				var x := Widgets.btn("✕", _confirm_exclude.bind(holder), "", "Faire sortir ce joueur du salon", "FlatButton")
+				r.add_child(x)
 			continue
-		var locked: bool = main.net.is_locked(f)
-		who.text = "Pas dans la partie sauvegardée" if gone else ("Réservée" if locked else "Libre")
-		who.add_theme_color_override("font_color", UITheme.FAINT if gone or locked else UITheme.SUCCESS)
-		if not gone and not locked:
-			var take := Widgets.btn("Prendre", func(): main.setup.house_btns[f].button_pressed = true, "", "Jouer cette maison", "ChipButton")
-			r.add_child(take)
 		if gone:
+			who.text = "Pas dans la partie sauvegardée"
+			who.add_theme_color_override("font_color", UITheme.FAINT)
 			continue
-		# at launch, if nobody took it
-		var r2 := HBoxContainer.new()
-		v.add_child(r2)
-		var al := Widgets.nowrap(Widgets.label("Sans joueur au lancement :", "MutedLabel"))
-		al.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		r2.add_child(al)
-		var opts := [["ai", "Ordinateur", "L'ordinateur joue cette maison."],
-			["mj", "Jouée par %s" % lead_name, "%s joue cette maison, en plus de la sienne s'il en a une." % ("Le maître du jeu" if main.net.mj_peer() != 0 else "L'hôte")],
+		who.text = "Réservée" if locked else "Libre"
+		who.add_theme_color_override("font_color", UITheme.MUTED if locked else UITheme.SUCCESS)
+		who.tooltip_text = "Libre : un joueur peut la prendre à gauche. Sinon, au lancement, elle est jouée comme indiqué à droite."
+		# who plays it if nobody takes it: one menu for the lead, its text for the others
+		var opts := [["mj", "Jouée par %s" % lead_name, "%s joue cette maison, en plus de la sienne s'il en a une." % ("Le maître du jeu" if main.net.mj_peer() != 0 else "L'hôte")],
 			["idle", "Vide", "Personne ne la joue : elle passe tous ses tours."]]
 		if lead:
 			var ob := OptionButton.new()
-			for i in opts.size():
-				ob.add_item(opts[i][1], i)
-				ob.set_item_tooltip(i, opts[i][2])
-				if main.net.seat(f) == opts[i][0]:
-					ob.select(i)
 			ob.tooltip_text = "Qui joue cette maison si aucun joueur ne la prend"
-			ob.item_selected.connect(func(i): main.net.set_seat(f, opts[i][0]))
-			r2.add_child(ob)
+			if styles_on:
+				for k in [""] + AI.PROFILES.keys():
+					ob.add_item("Ordinateur · " + SetupScreen.ai_style_name(k))
+					ob.set_item_metadata(ob.item_count - 1, ["ai", k])
+					if main.net.seat(f) == "ai" and main.net.ai_style(f) == k:
+						ob.select(ob.item_count - 1)
+			else:
+				ob.add_item("Ordinateur")
+				ob.set_item_metadata(0, ["ai", ""])
+				if main.net.seat(f) == "ai":
+					ob.select(0)
+			for o in opts:
+				ob.add_item(o[1])
+				ob.set_item_tooltip(ob.item_count - 1, o[2])
+				ob.set_item_metadata(ob.item_count - 1, [o[0], ""])
+				if main.net.seat(f) == o[0]:
+					ob.select(ob.item_count - 1)
+			ob.item_selected.connect(func(i):
+				var md: Array = ob.get_item_metadata(i)
+				main.net.set_seat(f, md[0])
+				if md[0] == "ai" and styles_on:
+					main.net.set_ai_style(f, md[1]))
+			r.add_child(ob)
 			var lk := Button.new()
-			lk.text = "Réservée" if locked else "Réserver"
+			lk.icon = Icons.tex("lock", 16)
 			lk.toggle_mode = true
 			lk.theme_type_variation = "ChipButton"
 			lk.set_pressed_no_signal(locked)
-			lk.tooltip_text = "Réservée : aucun joueur ne peut la prendre ; elle va à « %s »." % opts[main.SEATS_IDX[main.net.seat(f)]][1]
+			lk.tooltip_text = "Réserver : aucun joueur ne peut la prendre ; elle est jouée comme choisi à côté."
 			lk.toggled.connect(func(on): main.net.set_lock(f, on))
-			r2.add_child(lk)
-			if main.net.seat(f) == "ai" and styles_on:
-				var r3 := HBoxContainer.new()
-				var sl := Widgets.nowrap(Widgets.label("Style de l'ordinateur :", "MutedLabel"))
-				sl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-				r3.add_child(sl)
-				r3.add_child(SetupScreen.ai_style_button(main.net.ai_style(f), func(k): main.net.set_ai_style(f, k)))
-				v.add_child(r3)
+			r.add_child(lk)
 		else:
-			for o in opts:
-				if o[0] == main.net.seat(f):
-					var txt: String = o[1]
-					if o[0] == "ai" and styles_on:
-						txt += " · " + SetupScreen.ai_style_name(main.net.ai_style(f))
-					var ol := Widgets.nowrap(Widgets.label(txt, "MutedLabel", UITheme.TEXT))
-					ol.tooltip_text = "%s · choisi par %s" % [o[2], lead_name]
-					ol.mouse_filter = Control.MOUSE_FILTER_STOP
-					r2.add_child(ol)
+			var txt := "Vide"
+			if main.net.seat(f) == "ai":
+				txt = "Ordinateur" + (" · " + SetupScreen.ai_style_name(main.net.ai_style(f)) if styles_on else "")
+			elif main.net.seat(f) == "mj":
+				txt = opts[0][1]
+			var ol := Widgets.nowrap(Widgets.label(txt, "MutedLabel", UITheme.TEXT))
+			ol.tooltip_text = "Au lancement, si personne ne la prend · choisi par %s" % lead_name
+			ol.mouse_filter = Control.MOUSE_FILTER_STOP
+			r.add_child(ol)
 	# players without a house: game master alone, or still choosing
 	var mj: int = main.net.mj_peer()
 	var loose := []
@@ -468,52 +530,6 @@ func _fill_seats() -> void:
 		box.add_child(Widgets.label(" · ".join(foot), "MutedLabel"))
 
 
-## Lobby: a badge per connected player (initial in the colour of their house),
-## their name, their role (host, GM, house) and whether they are ready; you, gold edging.
-func _lobby_roster(box: Node) -> void:
-	var flow := main._flow()
-	flow.add_theme_constant_override("h_separation", UITheme.SP_2)
-	flow.add_theme_constant_override("v_separation", UITheme.SP_1)
-	box.add_child(flow)
-	for id in main.net.lobby:
-		var p: Dictionary = main.net.lobby[id]
-		var house: String = p.get("house", "")
-		var you: bool = id == main.net.my_id()
-		var col: Color = Look.col(house) if house != "" else UITheme.RAISED_HI
-		var chip := PanelContainer.new()
-		var sb := UITheme.box(UITheme.CARD, 16, Vector4(4, 3, 10, 3), UITheme.GOLD if you else UITheme.BORDER, 2 if you else 1)
-		chip.add_theme_stylebox_override("panel", sb)
-		flow.add_child(chip)
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", UITheme.SP_2)
-		chip.add_child(h)
-		var nm: String = main.net.name_of(id)
-		var av := Widgets.nowrap(Widgets.label(nm.left(1).to_upper(), "BodyLabel", UITheme.ink_on(col)))
-		av.add_theme_stylebox_override("normal", UITheme.box(col, 13, Vector4(0, 0, 0, 0)))
-		av.custom_minimum_size = Vector2(26, 26)
-		av.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		av.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		h.add_child(av)
-		var v := VBoxContainer.new()
-		v.add_theme_constant_override("separation", 0)
-		h.add_child(v)
-		var top := Widgets.nowrap(Widgets.label(nm + (" (vous)" if you else ""), "BodyLabel", UITheme.GOLD_HI if you else UITheme.TEXT))
-		top.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
-		v.add_child(top)
-		var role := []
-		if id == 1:
-			role.append("hôte")
-		if p.get("mj", false):
-			role.append("maître du jeu")
-		role.append(GameData.FACTIONS[house].n if house != "" else ("sans maison" if not p.get("mj", false) else ""))
-		role = role.filter(func(x): return x != "")
-		var ready: bool = id == 1 or p.get("ready", false)
-		var sub := Widgets.nowrap(Widgets.label(" · ".join(role) + (" · prêt ✓" if ready and id != 1 else ("" if id == 1 else " · pas prêt")), "MutedLabel", Widgets.color_if(ready and id != 1, UITheme.SUCCESS)))
-		sub.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
-		v.add_child(sub)
-		chip.tooltip_text = "%s%s\n%s" % [nm, " (vous)" if you else "", " · ".join(role)]
-
-
 ## Host: asks before removing a player from the lobby.
 func _confirm_exclude(id: int) -> void:
 	var c := ConfirmationDialog.new()
@@ -521,6 +537,7 @@ func _confirm_exclude(id: int) -> void:
 	c.dialog_text = "Faire sortir %s du salon ?\nIl pourra revenir avec votre lien ; pour l'en empêcher, changez de partie (Quitter, puis Héberger)." % main.net.name_of(id)
 	c.ok_button_text = "Faire sortir"
 	c.cancel_button_text = "Annuler"
+	Widgets.dialog_buttons(c, "DangerButton")
 	c.confirmed.connect(func(): main.net.exclude(id))
 	c.visibility_changed.connect(func(): if not c.visible: c.queue_free())
 	main.add_child(c)
@@ -539,3 +556,15 @@ func fill_chat() -> void:
 		else:
 			out.append("[color=%s][b]%s[/b][/color] : %s" % [main._hex(UITheme.GOLD_HI), str(e.who).replace("[", "[lb]"), t])
 	ui.chat.text = "\n".join(out)
+
+
+## « Quitter le salon » (setup footer): leaves the lobby, stays on the setup screen.
+func leave() -> void:
+	main.reconnect.stop()
+	main.net.leave()
+	main.net_msg = ""
+	main.net_sync._pick_sent = {}
+	main.resume_data = {}
+	main.setup.pick_mj = false
+	main.setup.pick_ready = false
+	main.setup.check()

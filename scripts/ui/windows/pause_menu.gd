@@ -32,7 +32,7 @@ func _ready() -> void:
 	add_child(center)
 	_panel = PanelContainer.new()
 	restyle()
-	_panel.custom_minimum_size = Vector2(360, 0)
+	_panel.custom_minimum_size = Vector2(440, 0)
 	center.add_child(_panel)
 	var v := VBoxContainer.new()
 	_panel.add_child(v)

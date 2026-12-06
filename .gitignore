@@ -38,3 +38,6 @@ build/
 /validate.py
 /CLAUDE.md.before-icm-adapt
 !.claude/skills/
+
+# temporary, written by tools/godot_quiet.sh
+/override.cfg
