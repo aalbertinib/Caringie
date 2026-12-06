@@ -594,12 +594,21 @@ func _fill_hero(h: Dictionary) -> void:
 			row.add_child(main._obtn("Terminer l'activation", "check", func(): main._act("close_orders"); main.mode = ""; main._refresh(), "", "Rend la main sans utiliser l'action qui reste", "FlatButton"))
 		Widgets.why(obox, row.get_children())
 		for o in main.game.duel_targets(h):
-			var dl := Widgets.label("Contre %s : %s · survol : le calcul" % [o.name, _duel_text(hid, o.id)], "MutedLabel")
-			dl.tooltip_text = _duel_detail(hid, o.id)
+			# bar, then three numbers (as for a battle); the sub-cases and the calculation in the tooltip
+			var dod: Dictionary = main.game.duel_odds(hid, o.id)
+			var pc := func(x: int) -> int: return roundi(x * 100.0 / 36.0)
+			box.add_child(Widgets.outcome_bar([[dod.win1 + dod.win2, UITheme.SUCCESS, "Gagner"], [dod.both, UITheme.GOLD, "Les deux −1 PV"], [dod.lose1 + dod.lose2, UITheme.DANGER, "Perdre"]]))
+			var dl := Widgets.label("Contre %s : gagner %d %% · les deux −1 PV %d %% · perdre %d %%" % [o.name, pc.call(dod.win1 + dod.win2), pc.call(dod.both), pc.call(dod.lose1 + dod.lose2)], "MutedLabel")
+			dl.tooltip_text = _duel_text(hid, o.id) + ".
+
+" + _duel_detail(hid, o.id)
 			dl.mouse_filter = Control.MOUSE_FILTER_STOP
 			dl.mouse_default_cursor_shape = Control.CURSOR_HELP
 			box.add_child(dl)
-			var dod: Dictionary = main.game.duel_odds(hid, o.id)
-			box.add_child(Widgets.outcome_bar([[dod.win1 + dod.win2, UITheme.SUCCESS, "Gagner"], [dod.both, UITheme.GOLD, "Les deux −1 PV"], [dod.lose1 + dod.lose2, UITheme.DANGER, "Perdre"]]))
-	box.add_child(Widgets.label("1 activation de héros par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine.", "MutedLabel"))
+	# the rule in one line; the whole of it on hover (CK3: rules live in tooltips, not in the panel)
+	var rule := Widgets.label("1 activation = 2 actions · survol : la règle", "MutedLabel")
+	rule.tooltip_text = "1 activation de héros par tour, +1 contre une Action d'Autorité. Une activation donne 2 actions de héros à la suite ; toute autre action la termine."
+	rule.mouse_filter = Control.MOUSE_FILTER_STOP
+	rule.mouse_default_cursor_shape = Control.CURSOR_HELP
+	box.add_child(rule)
 	box.add_child(main._wrap_btn(Widgets.btn("Voir la province (%s)" % main.game.provinces[h.prov].name, main._select_prov.bind(h.prov, true), "", "", "ChipButton")))
