@@ -65,7 +65,10 @@ func build() -> void:
 		sub.custom_minimum_size = Vector2(380, 0)
 		sub.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		col.add_child(sub)
-	_entry(col, "bot", "Nouvelle partie", main.setup.build, "" if not saves.is_empty() else "PrimaryButton").tooltip_text = "Contre l'ordinateur, sur ce PC."
+		var after := Control.new()   # the save line belongs to Continuer: more room below it than above
+		after.custom_minimum_size = Vector2(0, UITheme.SP_2)
+		col.add_child(after)
+	_entry(col, "game", "Nouvelle partie", main.setup.build, "" if not saves.is_empty() else "PrimaryButton").tooltip_text = "Contre l'ordinateur, sur ce PC."
 	_entry(col, "link", "En ligne", _online).tooltip_text = "Héberger un salon ou rejoindre celui d'un ami."
 	_entry(col, "folder", "Parties sauvegardées · %d" % saves.size() if not saves.is_empty() else "Parties sauvegardées", main.save_store.open_window).tooltip_text = "Reprendre une partie, seul ou en ligne, ou en supprimer."
 	_entry(col, "tutorial", "Partie d'apprentissage", _learning).tooltip_text = "Une partie en solo, guidée pas à pas par le tutoriel."
@@ -74,8 +77,7 @@ func build() -> void:
 	sep.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(sep)
 	_entry(col, "rules", "Règles du jeu", func(): main.rules_win.open()).tooltip_text = "Toutes les règles, par section, avec recherche (F1)."
-	_entry(col, "settings", "Paramètres", func(): main.settings_win.panel.set_open(true)).tooltip_text = "Affichage, texte, sons, animations, raccourcis."
-	_entry(col, "keys", "Raccourcis", func(): main.keys_win.open()).tooltip_text = "Touches et boutons de la souris de chaque commande, à changer."
+	_entry(col, "settings", "Paramètres", func(): main.settings_win.panel.set_open(true)).tooltip_text = "Affichage, texte, sons, animations, raccourcis clavier et souris."
 	_entry(col, "quit", "Quitter le jeu", func(): main.get_tree().quit(), "DangerButton")
 	var ver := Widgets.nowrap(Widgets.label("v%s" % Version.current(), "MutedLabel"))
 	ver.tooltip_text = "Version du jeu ; en ligne, tous les joueurs doivent avoir la même."

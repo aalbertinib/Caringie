@@ -101,7 +101,7 @@ ACTIVÉ : %s" % Game.nb(g.hap, "action") if act else ""]
 			seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			pr.add_child(seg)
 		var pv := Widgets.nowrap(Widgets.label(" %d/%d" % [h.pv, mx], "MutedLabel"))   # the bar says what it is (card tooltip)
-		pv.add_theme_font_size_override("font_size", 12)
+		pv.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		pv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pr.add_child(pv)
 		var ready: bool = g.hero_ready_reason(main.acting_house, h.id) == ""
@@ -111,7 +111,7 @@ ACTIVÉ : %s" % Game.nb(g.hap, "action") if act else ""]
 		sl.autowrap_mode = TextServer.AUTOWRAP_OFF
 		sl.clip_text = true
 		sl.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		sl.add_theme_font_size_override("font_size", 12)
+		sl.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(sl)
 
@@ -119,7 +119,7 @@ ACTIVÉ : %s" % Game.nb(g.hap, "action") if act else ""]
 ## The heroes panel grows to show every row, without going down onto the selection
 ## card when it is below; beyond that, it scrolls. It does not shrink by itself.
 func fit() -> void:
-	var row: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 14.0
+	var row: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 18.0   # +4: HP and status lines at FS_SMALL (were 12 px)
 	var vp := main.get_viewport_rect().size
 	var ch: Vector2 = panel.chosen()
 	if ch.x < 260.0 and 260.0 <= vp.x * 0.3:
@@ -139,5 +139,5 @@ func fit() -> void:
 
 ## Height that shows every row (title bar included).
 func want_h(rows := 0) -> float:
-	var row: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 14.0
+	var row: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 18.0   # +4: HP and status lines at FS_SMALL (were 12 px)
 	return maxf(1.0, rows if rows > 0 else _shown_count) * (row + 6.0) + 30.0 + 6.0 + 36.0

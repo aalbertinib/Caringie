@@ -1849,6 +1849,7 @@ func _build_game_ui() -> void:
 	influence_win.box = _build_pop(center_host, "inf", "Influence")
 	info_win.box = _build_pop(center_host, "info", "Partie")
 	stats_box = _build_pop(center_host, "stats", "Statistiques", Vector2(1120, 780))
+	Widgets.scroll_fade(stats_box.get_parent(), center_windows.stats, UITheme.SURFACE)   # long page: show there is more below
 	if _notif_open():   # list from a previous game
 		_notif_menu.queue_free()
 	_notif_menu = null
@@ -2672,7 +2673,8 @@ func _attack(t: String) -> void:
 	var p := sel_prov
 	var own: Array = game.units_in(p).filter(func(u): return game.ctrl(u.fac) == acting_house)
 	var my_heroes: Array = game.heroes_in(p).filter(func(h): return h.fac == acting_house)
-	if own.size() <= 1 and my_heroes.is_empty():
+	# no choice to make: attack at once, unless it cannot be won (the dialog then shows the odds before anything happens)
+	if own.size() <= 1 and my_heroes.is_empty() and game.battle_odds(acting_house, p, [], t, -1).win > 0:
 		_do_attack(p, [], t, -1)
 		return
 	var hero := [-1]   # hero who declares: none unless chosen

@@ -263,8 +263,7 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 						split_on = true
 						_split.position = Vector2(0, y + h - 5.0)
 						_split.size = Vector2(cw, 10.0)
-						if _split.get_index() != _split.get_parent().get_child_count() - 1:
-							_split.move_to_front.call_deferred()
+						_raise_split.call_deferred(hp, jp)
 				p.set_pin(Rect2(0, y, cw, h))
 				if p.visible:
 					y += h
@@ -274,6 +273,20 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 			if on and not shown.is_empty():
 				left = cw
 	_split.visible = split_on
+
+
+## The handle goes just above the higher of the two panels, not to the front: on top
+## of everything it showed through the centre windows (a gold dash over Statistiques).
+func _raise_split(hp: HudPanel, jp: HudPanel) -> void:
+	var par := _split.get_parent()
+	if hp.get_parent() != par or jp.get_parent() != par:
+		_split.move_to_front()   # shortcut: panels elsewhere in the tree, the old behaviour
+		return
+	var want := maxi(hp.get_index(), jp.get_index())
+	if _split.get_index() < want:
+		par.move_child(_split, want)   # moving it up shifts the panel one place down: the handle lands just above it
+	elif _split.get_index() > want + 1:
+		par.move_child(_split, want + 1)
 
 
 ## Dragging the Héros / Journal handle; a double click returns to the natural height.

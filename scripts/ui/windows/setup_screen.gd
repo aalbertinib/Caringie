@@ -192,14 +192,17 @@ func build() -> void:
 		hc.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hrow.add_child(hc)
 		hero_cards[k] = hc
+		# text on top, the two looks under it: beside it they squeezed the text to ~150 px
+		var stack := VBoxContainer.new()
+		stack.add_theme_constant_override("separation", UITheme.SP_1)
+		hc.add_child(stack)
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", UITheme.SP_1)
-		hc.add_child(row)
 		# the whole text block is the toggle; a third pick drops the first one
 		var cb := Button.new()
 		cb.toggle_mode = true
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		cb.custom_minimum_size = Vector2(150, 112)
+		cb.custom_minimum_size = Vector2(150, 92)
 		for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
 			cb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
 		cb.tooltip_text = Widgets.wrap_tip("%s\nCombativité %d, 3 PV. %s.\n\n%s" % [ht.n, ht.c, ht.tal, main._term_index().get("Combativité", [""])[0]])
@@ -228,7 +231,8 @@ func build() -> void:
 			else:
 				pick_heroes.erase(k)
 			check())
-		row.add_child(cb)
+		stack.add_child(cb)
+		stack.add_child(row)
 		main.hero_cbs[k] = cb
 		var ggrp := ButtonGroup.new()
 		for gd in ["m", "f"]:
@@ -238,7 +242,7 @@ func build() -> void:
 			b.theme_type_variation = "ChipButton"
 			b.button_pressed = pick_gender[k] == gd
 			b.expand_icon = true
-			b.custom_minimum_size = Vector2(64, 64)
+			b.custom_minimum_size = Vector2(52, 52)
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.tooltip_text = "Homme" if gd == "m" else "Femme"
 			b.toggled.connect(func(on):
@@ -459,7 +463,7 @@ func check() -> void:
 	for pid in house_btns:
 		if pid != pick_house and pick_set != "" and Look.DEFAULT.get(pid, "") == pick_set:
 			swapped = pid
-	swap_lbl.text = ("%s portait cette couleur : elle prend la vôtre." % GameData.FACTIONS[swapped].n) if swapped != "" else "Seules la couleur et la région changent."
+	swap_lbl.text = ("%s portait cette couleur : elle prend la vôtre." % GameData.FACTIONS[swapped].n) if swapped != "" else "La couleur ne change que l'apparence."
 	# hero cards: gold edge when chosen
 	for k in hero_cards:
 		var on: bool = pick_heroes.has(k)

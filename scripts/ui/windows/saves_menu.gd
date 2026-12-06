@@ -110,6 +110,7 @@ func _ready() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.custom_minimum_size = Vector2(0, 360)
 	well.add_child(_scroll)
+	Widgets.scroll_fade(_scroll, well, UITheme.SUNKEN)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", UITheme.SP_1)
@@ -267,6 +268,11 @@ func _fill(animate: bool) -> void:
 		e.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_list.add_child(e)
 		made.append(e)
+	_primary_file = ""   # gold « Reprendre seul » on the first resumable row only, not on every row
+	for r in shown:
+		if not r.bad and not r.over:
+			_primary_file = r.file
+			break
 	for r in shown:
 		var row := _row(r)
 		_list.add_child(row)
@@ -275,6 +281,9 @@ func _fill(animate: bool) -> void:
 	_fit.call_deferred()
 	if animate and fx:
 		fx.stagger(made, 0.03, 0.2)
+
+
+var _primary_file := ""
 
 
 func _row(r: Dictionary) -> Control:
@@ -351,8 +360,16 @@ func _row(r: Dictionary) -> Control:
 			if on and fx:
 				fx.pop_in(box, 0.98, 0.14))
 	if not r.bad and not r.over:
-		h.add_child(_act("Reprendre seul", r.solo_reason, "Reprendre seul : les autres maisons passent à l'ordinateur", "PrimaryButton", func(): load_solo.emit(r.d)))
+		h.add_child(_act("Reprendre seul", r.solo_reason, "Reprendre seul : les autres maisons passent à l'ordinateur", "PrimaryButton" if r.file == _primary_file else "", func(): load_solo.emit(r.d)))
 		h.add_child(_act("Héberger", r.host_reason, "Reprendre en ligne : chacun reprend sa maison dans le salon", "", func(): load_host.emit(r.d)))
+	else:   # invisible stand-ins: « Terminée » and « Détails » stay in the same columns as the other rows
+		for t in ["Reprendre seul", "Héberger"]:
+			var ghost := _act(t, "", "", "", func(): pass)
+			ghost.modulate.a = 0.0
+			ghost.disabled = true
+			ghost.focus_mode = Control.FOCUS_NONE
+			ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.add_child(ghost)
 	pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_click(r.file, ev.shift_pressed)
@@ -373,6 +390,8 @@ func _act(t: String, reason: String, tip: String, variation: String, cb: Callabl
 	if variation != "":
 		b.theme_type_variation = variation
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if t == "Reprendre seul":   # gold (serif) on one row only: a fixed width keeps the columns aligned
+		b.custom_minimum_size.x = 150.0
 	b.pressed.connect(func(): if _open: cb.call())
 	return b
 
