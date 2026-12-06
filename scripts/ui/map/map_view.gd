@@ -682,7 +682,7 @@ func _draw() -> void:
 		if hi.a == 0.0 and mode != "":
 			hi = _mode_tint(p)
 		pal_img.set_pixel(info.idx, 0, info.base)
-		pal_img.set_pixel(info.idx, 1, Look.col(p.owner))
+		pal_img.set_pixel(info.idx, 1, Look.map_col(p.owner))
 		pal_img.set_pixel(info.idx, 2, hi)
 		_hi[info.idx] = [hi, p.id == selected or reach.has(p.id)]
 		# hatching: the owner has enemies on the spot (contested province)

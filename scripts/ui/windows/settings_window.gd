@@ -123,6 +123,7 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_option(v, "opacity", "Opacité des panneaux", "Plus bas, la carte se devine sous les panneaux")
 	_check(v, "emblems", "Repères de forme des maisons sur la carte", "Une forme par maison (rond, carré, triangle…) près de ses pions : les maisons se distinguent sans la couleur")
 	_option(v, "portrait", "Portraits des héros", "Petits portraits : plus de héros tiennent dans le panneau Héros")
+	_check(v, "map_cb", "Couleurs des territoires pour daltoniens", "Provinces de la carte dans des couleurs qui restent distinctes avec un daltonisme (palette Okabe-Ito). Les pions, blasons et le journal gardent les couleurs des maisons.")
 	v = card(root, "Carte", "map")
 	_map_preview(v)
 	look_sliders = _look_sliders(v)
@@ -247,7 +248,7 @@ func _look_pal() -> Texture2D:
 		return main.map.pal_tex
 	var img := Image.create(64, 4, false, Image.FORMAT_RGBA8)
 	for n in MapData.PROV:
-		img.set_pixel(MapData.PROV[n].idx, 1, Look.col(MapData.PROV[n].fac))
+		img.set_pixel(MapData.PROV[n].idx, 1, Look.map_col(MapData.PROV[n].fac))
 	return ImageTexture.create_from_image(img)
 
 

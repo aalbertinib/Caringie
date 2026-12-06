@@ -157,6 +157,12 @@ func shot() -> void:
 		print("menaces (%s) : %s" % [pid, threats])
 	main.map.viewer = me
 	main.map.set_mode("")
+	Look.cb = true   # colour-blind territory fills (Paramètres › Affichage), not saved
+	main.map.queue_redraw()
+	await _frames(3)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_map_cb.png")
+	Look.cb = false
+	main.map.queue_redraw()
 	# the other panel layouts (Paramètres › Disposition), then back to the default one
 	for lay in ["tabs", "rail", "float", "pinned"]:
 		main._set_cfg("layout", lay)

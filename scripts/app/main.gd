@@ -62,7 +62,7 @@ var layout_io := true          # read and write LAYOUT_FILE (not during --shot)
 # rules (setup and game)
 ## Player settings (SETTINGS_FILE); default values here.
 var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
-	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
+	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "map_cb": false, "first_steps": true,
 	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.5, "mute_music": false,
 	"anim": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 340}.merged(MapView.LOOK_DEFAULT)
 const MUSIC_DIR := "res://assets/musics/"   # every track in it is the game's playlist
@@ -1453,6 +1453,9 @@ func _apply_settings() -> void:
 		if settings.fullscreen != fs:
 			w.mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 	HudPanel.opacity = settings.opacity
+	Look.cb = settings.map_cb
+	if map:
+		map.queue_redraw()
 	HudPanel.animate = settings.anim and settings_io   # tests (--shot…): sizes set at once
 	if UITheme.text_mode != settings.text:
 		UITheme.apply_text(settings.text)

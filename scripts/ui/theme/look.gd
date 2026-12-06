@@ -107,6 +107,24 @@ static func assign(f: String, s: String) -> void:
 	sets[f] = s
 
 
+## Territory fills for colour-blind players, per colour set: Okabe-Ito first (the five
+## default houses get grey, sky blue, reddish purple, blue, orange), then Paul Tol's.
+## shortcut: map fills only; tokens, shields and the journal keep the set colours (baked sprites).
+const CB_SETS := {
+	"gray": "#bbbbbb", "lblue": "#56b4e9", "pink": "#cc79a7", "blue": "#0072b2",
+	"orange": "#e69f00", "lgreen": "#f0e442", "yellow": "#ddcc77", "violet": "#882255",
+	"green": "#009e73", "olive": "#999933", "dgreen": "#44aa99", "red": "#d55e00",
+}
+static var cb := false   # settings.map_cb
+
+
+## Colour of house f's provinces on the map: col(f), or its colour-blind counterpart.
+static func map_col(f: String) -> Color:
+	if cb and sets.has(f):
+		return Color(CB_SETS[sets[f]])
+	return col(f)
+
+
 static func col(f: String) -> Color:
 	if sets.has(f):
 		return Color(SETS[sets[f]])
