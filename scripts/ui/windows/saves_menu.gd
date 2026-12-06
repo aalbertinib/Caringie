@@ -400,9 +400,10 @@ func _style_row(pc: Control, hover: bool) -> void:
 	if not is_instance_valid(pc):
 		return
 	var on := _sel.has(pc.get_meta("file"))
-	var bg := UITheme.CARD if on else (UITheme.RAISED if hover else Color(UITheme.CARD, 0.0))
-	var border := UITheme.GOLD if on else (UITheme.BORDER if hover else Color(UITheme.BORDER, 0.0))
-	pc.add_theme_stylebox_override("panel", UITheme.box(bg, UITheme.R_CTRL, Vector4(10, 6, 10, 6), border, 2 if on else 1))
+	# checked: a lighter ground, no gold (gold is for the primary button and selection)
+	var bg := UITheme.RAISED_HI if on else (UITheme.RAISED if hover else Color(UITheme.CARD, 0.0))
+	var border := UITheme.MUTED if on else (UITheme.BORDER if hover else Color(UITheme.BORDER, 0.0))
+	pc.add_theme_stylebox_override("panel", UITheme.box(bg, UITheme.R_CTRL, Vector4(10, 6, 10, 6), border, 1))
 
 
 ## Block unfolded under a row: facts (date, mode, GM, result, version), then a

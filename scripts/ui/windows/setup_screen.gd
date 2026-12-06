@@ -468,6 +468,14 @@ func check() -> void:
 	for k in hero_cards:
 		var on: bool = pick_heroes.has(k)
 		hero_cards[k].add_theme_stylebox_override("panel", UITheme.box(UITheme.RAISED if on else UITheme.CARD, UITheme.R_CARD, Vector4(12, 10, 12, 10), UITheme.GOLD if on else UITheme.BORDER, 2 if on else 1))
+		# the chosen look of a hero not picked: a neutral edge, gold would read as « chosen »
+		for gd in ["m", "f"]:
+			var gb: Button = gender_btns[k + "_" + gd]
+			for st in ["pressed", "hover_pressed"]:
+				if on:
+					gb.remove_theme_stylebox_override(st)
+				else:
+					gb.add_theme_stylebox_override(st, UITheme.box(UITheme.CARD, UITheme.R_CTRL, Vector4(6, 4, 6, 4), UITheme.MUTED, 2))
 	for f in ai_shields:
 		ai_shields[f].texture = Icons.tex("shield", 22, Look.col(f) if f != pick_house else Color(Look.SETS[s]))
 	# house cards: shield and edging in their colour; the chosen one framed in gold on a
