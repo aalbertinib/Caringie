@@ -34,7 +34,7 @@ var quit_dlg: ConfirmationDialog
 var _quit_action := ""     # "main", "quit" or "load" (see _pending_load): what quit_dlg confirms
 var _seen := {}            # last state seen by _feedback: positions, owners, resources
 var turn_banner: PanelContainer
-const END_BANNER_S := 2.2   # banner shown before the results window (_banner: 0.35 + 1.3 + 0.4 s)
+const END_BANNER_S := 2.8   # victory moment before the results window (EndScreen.ceremony: 0.4 + 2.0 + 0.4 s)
 var acting_house := ""
 var map
 var sel_prov := -1
@@ -3160,8 +3160,7 @@ func _show_popups() -> void:
 	var p: Dictionary = game.popups.pop_front()
 	if p.kind == "end":
 		end_screen.reason = p.text
-		var won: bool = game.winner == acting_house
-		_banner("Victoire" if won else "Fin de la partie", "%s monte sur le trône d'Almyr" % game.fname(game.winner), UITheme.GOLD_HI if won else _fc(game.winner), "victory" if won else "defeat")
+		end_screen.ceremony()
 		# the results window opens once the banner is gone, so it does not cover its title
 		var g := game
 		get_tree().create_timer(END_BANNER_S).timeout.connect(func(): if game == g: _open_pop("end"))

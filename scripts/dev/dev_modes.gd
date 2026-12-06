@@ -409,7 +409,9 @@ func shot() -> void:
 	main.todo_menu.close()
 	main.game._win(main.acting_house, "Victoire d'essai (--shot).")
 	main._refresh()
-	await main.get_tree().create_timer(Main.END_BANNER_S + 0.1).timeout   # the results window waits for the banner
+	await main.get_tree().create_timer(1.2).timeout   # the victory moment, at full opacity
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_victory.png")
+	await main.get_tree().create_timer(Main.END_BANNER_S - 1.1).timeout   # the results window waits for it
 	await _frames(3)
 	print("fin : fenêtre « %s » ouverte, bouton « %s »" % [main.open_center_window, main.turn_btn.text])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_end.png")

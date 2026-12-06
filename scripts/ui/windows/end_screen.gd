@@ -13,6 +13,56 @@ func _init(m: Main) -> void:
 	main = m
 
 
+## The moment before the results window: the whole screen dims, the winner's shield and
+## the title alone in the middle, with the fanfare. Lasts Main.END_BANNER_S.
+func ceremony() -> void:
+	var g: Game = main.game
+	var won: bool = g.winner == main.acting_house
+	var col: Color = UITheme.GOLD_HI if won else main._fc(g.winner)
+	if is_instance_valid(main.turn_banner):
+		main.turn_banner.queue_free()
+	var scrim := ColorRect.new()
+	scrim.color = Color(UITheme.BG, 0.86)
+	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scrim.add_child(cc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", UITheme.SP_2)
+	cc.add_child(v)
+	var sh := TextureRect.new()
+	sh.texture = Icons.tex("shield", 128, Look.col(g.winner))
+	sh.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	v.add_child(sh)
+	var kick := Widgets.nowrap(Widgets.label("Victoire" if won else "Fin de la partie", "TitleLabel", col))
+	kick.add_theme_font_size_override("font_size", UITheme.FS_H1)
+	kick.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(kick)
+	var t := Widgets.nowrap(Widgets.label("%s monte sur le trône d'Almyr" % g.fname(g.winner), "TitleLabel", col))
+	t.add_theme_font_size_override("font_size", UITheme.FS_HERO + 12)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	if reason != "":
+		var r := Widgets.nowrap(Widgets.label(reason, "MutedLabel", UITheme.TEXT))
+		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		v.add_child(r)
+	main.overlay_root.add_child(scrim)
+	main.overlay_root.move_child(scrim, 0)   # under the menu and the tutorial, like _banner
+	main.sfx.play("victory" if won else "defeat")
+	if not main.settings.anim:
+		main.get_tree().create_timer(Main.END_BANNER_S).timeout.connect(func(): if is_instance_valid(scrim): scrim.queue_free())
+		return
+	scrim.modulate.a = 0.0
+	var tw := scrim.create_tween()
+	tw.tween_property(scrim, "modulate:a", 1.0, 0.4)
+	tw.tween_interval(Main.END_BANNER_S - 0.8)
+	tw.tween_property(scrim, "modulate:a", 0.0, 0.4)
+	tw.tween_callback(scrim.queue_free)
+	main.fx.pop_in(v, 0.92, 0.5)
+
+
 ## End of game: winner and reason, then the ranking with Prestige bars and the curves
 ## on the left, how to win and the key moments on the right.
 func fill() -> void:
