@@ -88,11 +88,24 @@ func _flat(b: BaseButton) -> bool:
 	return b is CheckBox or b is CheckButton
 
 
+## Hover scale for b: at most 2 px of growth per side, and none when the grown
+## rect would be cut by a clipping ancestor (scroll lists, clipped panels).
+func _hover_scale(b: Control) -> float:
+	var s := minf(1.06, 1.0 + 4.0 / maxf(maxf(b.size.x, b.size.y), 1.0))
+	var r := b.get_global_rect().grow(2.0 * b.get_global_transform().get_scale().x)
+	var p := b.get_parent()
+	while p:
+		if p is Control and p.clip_contents and not p.get_global_rect().encloses(r):
+			return 1.0
+		p = p.get_parent()
+	return s
+
+
 func _hover(b: BaseButton, on: bool) -> void:
 	if not anim or not is_instance_valid(b) or _flat(b):
 		return
 	b.pivot_offset = b.size / 2.0
-	var s := (1.02 if _big(b) else 1.06) if on else 1.0
+	var s := _hover_scale(b) if on else 1.0
 	var tw := _tw(b, "scale").set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	tw.tween_property(b, "scale", Vector2(s, s), 0.09 if on else 0.14)
 
@@ -101,7 +114,7 @@ func _squash(b: BaseButton) -> void:
 	if not anim or _flat(b):
 		return
 	b.pivot_offset = b.size / 2.0
-	var rest := (1.02 if _big(b) else 1.06) if b.is_hovered() else 1.0
+	var rest := _hover_scale(b) if b.is_hovered() else 1.0
 	var tw := _tw(b, "scale")
 	b.scale = Vector2(0.94, 0.94) if not _big(b) else Vector2(0.97, 0.97)
 	tw.tween_property(b, "scale", Vector2(rest, rest), 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
@@ -217,8 +230,8 @@ func shake(c: Control) -> void:
 		tw.tween_property(c, "position:x", x + d, 0.04)
 
 
-## Text that rises and fades above a point (canvas coordinates).
-func float_text(at: Vector2, text: String, col: Color, size := UITheme.FS_H3, icon: Texture2D = null) -> void:
+## Text that drifts from a point (canvas coordinates) by `rise` px vertically and fades.
+func float_text(at: Vector2, text: String, col: Color, size := UITheme.FS_H3, icon: Texture2D = null, rise := -34.0) -> void:
 	if layer == null or not anim:
 		return
 	var t := Label.new()
@@ -247,6 +260,6 @@ func float_text(at: Vector2, text: String, col: Color, size := UITheme.FS_H3, ic
 	l.scale = Vector2(0.6, 0.6)
 	var tw := l.create_tween().set_parallel()
 	tw.tween_property(l, "scale", Vector2.ONE, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_property(l, "position:y", l.position.y - 34.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position:y", l.position.y + rise, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.6)
 	tw.chain().tween_callback(l.queue_free)

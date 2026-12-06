@@ -101,12 +101,6 @@ func _ready() -> void:
 	_all.focus_mode = Control.FOCUS_NONE
 	_all.pressed.connect(func(): _check_all(_all.button_pressed))
 	bar.add_child(_all)
-	_del = Button.new()
-	_del.theme_type_variation = "DangerButton"
-	_del.icon = Icons.tex("trash", 18, UITheme.DANGER)
-	_del.focus_mode = Control.FOCUS_NONE
-	_del.pressed.connect(_ask_delete)
-	bar.add_child(_del)
 	v.add_child(bar)
 
 	var well := PanelContainer.new()
@@ -116,6 +110,7 @@ func _ready() -> void:
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.custom_minimum_size = Vector2(0, 360)
 	well.add_child(_scroll)
+	Widgets.scroll_fade(_scroll, well, UITheme.SUNKEN)
 	_list = VBoxContainer.new()
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_list.add_theme_constant_override("separation", UITheme.SP_1)
@@ -129,11 +124,36 @@ func _ready() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(hint)
+	# footer: how saves happen, delete the selection, close
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", UITheme.SP_2)
+	var note := Label.new()
+	note.text = "Les parties s'enregistrent automatiquement à chaque tour ; en ligne, chaque joueur en reçoit une copie."
+	note.theme_type_variation = "MutedLabel"
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.custom_minimum_size = Vector2(300, 0)
+	note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	foot.add_child(note)
+	_del = Button.new()
+	_del.theme_type_variation = "DangerButton"
+	_del.icon = Icons.tex("trash", 18, UITheme.DANGER)
+	_del.focus_mode = Control.FOCUS_NONE
+	_del.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_del.pressed.connect(_ask_delete)
+	foot.add_child(_del)
+	var cl := Button.new()
+	cl.text = "Fermer"
+	cl.focus_mode = Control.FOCUS_NONE
+	cl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cl.pressed.connect(close)
+	foot.add_child(cl)
+	v.add_child(foot)
 
 	_confirm = ConfirmationDialog.new()
 	_confirm.title = "Supprimer des sauvegardes"
 	_confirm.ok_button_text = "Supprimer"
 	_confirm.cancel_button_text = "Garder"
+	Widgets.dialog_buttons(_confirm, "DangerButton")
 	_confirm.dialog_autowrap = true
 	_confirm.min_size = Vector2i(480, 0)
 	_confirm.confirmed.connect(func(): delete_files.emit(_visible_sel()))
@@ -195,12 +215,13 @@ func close() -> void:
 	closed.emit()
 
 
-## Fixed width; the list takes the height of its rows, at most what the screen
-## allows (beyond that, it scrolls).
+## Wide enough for a row on one line (title, chip, Détails, two actions); the list
+## takes the height of its rows, up to the screen's height less the header and
+## footer (beyond that, it scrolls).
 func _fit() -> void:
 	var vp := get_viewport_rect().size
-	_panel.custom_minimum_size = Vector2(minf(820.0, vp.x - 32.0), 0)
-	var most := clampf(vp.y - 300.0, 160.0, 560.0)
+	_panel.custom_minimum_size = Vector2(minf(1100.0, vp.x - 64.0), 0)
+	var most := maxf(vp.y - 260.0, 160.0)
 	_scroll.custom_minimum_size.y = clampf(_list.get_combined_minimum_size().y, 96.0, most)
 	_panel.reset_size()
 
@@ -234,7 +255,7 @@ func _fill(animate: bool) -> void:
 	_sub.text = "Aucune sauvegarde sur cet ordinateur." if _rows.is_empty() else "%d partie%s · %d en cours · %d terminée%s" % [_rows.size(), "s" if _rows.size() > 1 else "", live, over, "s" if over > 1 else ""]
 	for k in _chips:
 		var n: int = {"all": _rows.size(), "live": live, "over": over}[k]
-		_chips[k][0].text = "%s (%d)" % [_chips[k][1], n]
+		_chips[k][0].text = "%s · %d" % [_chips[k][1], n]
 	var shown := _shown()
 	var made := []
 	if shown.is_empty():
@@ -247,6 +268,11 @@ func _fill(animate: bool) -> void:
 		e.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		_list.add_child(e)
 		made.append(e)
+	_primary_file = ""   # gold « Reprendre seul » on the first resumable row only, not on every row
+	for r in shown:
+		if not r.bad and not r.over:
+			_primary_file = r.file
+			break
 	for r in shown:
 		var row := _row(r)
 		_list.add_child(row)
@@ -255,6 +281,9 @@ func _fill(animate: bool) -> void:
 	_fit.call_deferred()
 	if animate and fx:
 		fx.stagger(made, 0.03, 0.2)
+
+
+var _primary_file := ""
 
 
 func _row(r: Dictionary) -> Control:
@@ -299,6 +328,15 @@ func _row(r: Dictionary) -> Control:
 		sl.add_theme_color_override("font_color", UITheme.GOLD_HI)
 	tv.add_child(sl)
 	h.add_child(tv)
+	if not r.bad:   # state of the game, as a chip
+		var st := Label.new()
+		st.text = "Terminée" if r.over else "En cours"
+		st.theme_type_variation = "MutedLabel" if r.over else "BodyLabel"
+		if not r.over:
+			st.add_theme_color_override("font_color", UITheme.SUCCESS)
+		st.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		st.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(st)
 	if r.has("details"):
 		var info := Button.new()
 		info.icon = Icons.tex("info", 18, UITheme.TEXT)
@@ -322,8 +360,16 @@ func _row(r: Dictionary) -> Control:
 			if on and fx:
 				fx.pop_in(box, 0.98, 0.14))
 	if not r.bad and not r.over:
-		h.add_child(_act("Seul", r.solo_reason, "Reprendre seul : les autres maisons passent à l'ordinateur", "PrimaryButton", func(): load_solo.emit(r.d)))
+		h.add_child(_act("Reprendre seul", r.solo_reason, "Reprendre seul : les autres maisons passent à l'ordinateur", "PrimaryButton" if r.file == _primary_file else "", func(): load_solo.emit(r.d)))
 		h.add_child(_act("Héberger", r.host_reason, "Reprendre en ligne : chacun reprend sa maison dans le salon", "", func(): load_host.emit(r.d)))
+	else:   # invisible stand-ins: « Terminée » and « Détails » stay in the same columns as the other rows
+		for t in ["Reprendre seul", "Héberger"]:
+			var ghost := _act(t, "", "", "", func(): pass)
+			ghost.modulate.a = 0.0
+			ghost.disabled = true
+			ghost.focus_mode = Control.FOCUS_NONE
+			ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			h.add_child(ghost)
 	pc.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			_click(r.file, ev.shift_pressed)
@@ -344,6 +390,8 @@ func _act(t: String, reason: String, tip: String, variation: String, cb: Callabl
 	if variation != "":
 		b.theme_type_variation = variation
 	b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if t == "Reprendre seul":   # gold (serif) on one row only: a fixed width keeps the columns aligned
+		b.custom_minimum_size.x = 150.0
 	b.pressed.connect(func(): if _open: cb.call())
 	return b
 
@@ -462,7 +510,7 @@ func _sync_bar() -> void:
 	var n := _visible_sel().size()
 	_all.disabled = shown.is_empty()
 	_all.set_pressed_no_signal(n > 0 and n == shown.size())
-	_del.text = "  Supprimer (%d)" % n if n > 0 else "  Supprimer"
+	_del.text = ("  Supprimer %d partie%s" % [n, "s" if n > 1 else ""]) if n > 0 else "  Supprimer"
 	_del.disabled = n == 0
 	var why := "Cochez d'abord les parties à effacer (clic sur une ligne)."
 	_del.tooltip_text = why if n == 0 else "Efface les %d partie%s cochée%s de cet ordinateur (Suppr)" % [n, "s" if n > 1 else "", "s" if n > 1 else ""]

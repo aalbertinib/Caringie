@@ -18,8 +18,11 @@ func _init(m: Main) -> void:
 func shot() -> void:
 	main.layout_io = false
 	var dir := OS.get_user_data_dir()
-	await main.get_tree().process_frame
-	await main.get_tree().process_frame
+	main.title.build()
+	await _frames(3)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_title.png")
+	main.setup.build()
+	await _frames(3)
 	# check: a colour chosen then a change of house leaves a single pressed set
 	main.setup.set_btns["red"].button_pressed = true
 	main.setup.house_btns["contus"].button_pressed = true
@@ -27,6 +30,20 @@ func shot() -> void:
 	main.setup.house_btns["ceste"].button_pressed = true
 	await main.get_tree().process_frame
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_setup.png")
+	main.lobby_card.tab = "online"   # the « En ligne » tab, not connected
+	main.lobby_card.fill()
+	await _frames(2)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_setup_online.png")
+	main.lobby_card.tab = "new"
+	main.lobby_card.fill()
+	# heroes: a third pick drops the first one
+	for k in ["dip", "str", "cha"]:
+		main.hero_cbs[k].button_pressed = true
+	print("setup: héros choisis ", main.setup.pick_heroes.keys())
+	main.setup.set_btns["blue"].button_pressed = true
+	await _frames(2)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_setup_heroes.png")
+	main.setup.set_btns["gray"].button_pressed = true
 	main.rules_win.open("Bataille")
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_setup.png")
@@ -122,6 +139,13 @@ func shot() -> void:
 		main.map.queue_redraw()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game.png")
+	# the other panel layouts (Paramètres › Disposition), then back to the default one
+	for lay in ["tabs", "rail", "float", "pinned"]:
+		main._set_cfg("layout", lay)
+		await _frames(4)
+		if lay != "pinned":
+			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_layout_%s.png" % lay)
+		print("disposition %s : carte %s" % [lay, main.map.get_rect()])
 	# undo: the move shown, then Ctrl+Z restores the positions and the Action
 	main._cancel_mode()
 	main.sel_units.clear()   # ticks now survive a change of province: start from none
@@ -311,6 +335,21 @@ func shot() -> void:
 		for c in main.overlay_root.get_children():
 			if c is ConfirmationDialog and c.title.begins_with("Bataille"):
 				c.queue_free()
+		# a big stack (12 more): the list scrolls, title and buttons stay on screen
+		await main.get_tree().process_frame   # the first dialog gone: one exclusive child at a time
+		var big := []
+		for i in 12:
+			big.append(main.game._spawn("arch" if i % 2 else "dhuir", main.acting_house, bp))
+		main._attack(foe)
+		await _frames(4)
+		for c in main.overlay_root.get_children():
+			if c is ConfirmationDialog and c.title.begins_with("Bataille") and not c.is_queued_for_deletion():
+				var r := Rect2(c.position - Vector2i(0, 30), c.size + Vector2i(0, 30))   # 30: embedded title bar
+				print("bataille, grande pile : fenêtre %s dans l'écran %s" % [r, Rect2(Vector2.ZERO, main.get_viewport_rect().size).encloses(r)])
+				main.get_viewport().get_texture().get_image().save_png(dir + "/shot_battle_big.png")
+				c.queue_free()
+		for u in big:
+			main.game.units.erase(u)
 		main.game.units.erase(tmp)
 		if not tmp_own.is_empty():
 			main.game.units.erase(tmp_own)
@@ -328,6 +367,7 @@ func shot() -> void:
 		if misfit != "":
 			found[-1] += "(fiche %s)" % misfit
 		if i in [4, 6, 10]:
+			await main.get_tree().create_timer(0.3).timeout   # the card's pop-in fade (0.18 s) is over
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_tuto_%d.png" % (i + 1))
 	print("tutoriel : %d étapes · %s" % [main.tutorial.steps.size(), " ".join(found)])
 	main.tutorial.stop(false)
@@ -372,6 +412,12 @@ func shot_sizes() -> void:
 		await _frames(5)
 		print("mise en place, fenêtre %s → %s : canevas %s" % [sz, w.size, main.get_viewport_rect().size.round()])
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_size_setup_%dx%d.png" % [sz.x, sz.y])
+		var start: Button = main.get_meta("start_btn")
+		print("  bouton Commencer %s" % ("visible" if main.get_viewport_rect().encloses(start.get_global_rect()) else "HORS DE L'ÉCRAN"))
+		main.title.build()
+		await _frames(3)
+		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_size_title_%dx%d.png" % [sz.x, sz.y])
+		main.setup.build()
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true
@@ -441,7 +487,14 @@ func shot_panels() -> void:
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true
 	await main._start_game()
-	for f in [0.5, 1.0, 1.5]:
+	var lay0: String = main.settings.layout
+	var runs := []   # every layout (Paramètres › Disposition); the default one at every size
+	for lay in ["pinned", "tabs", "rail", "float"]:
+		for f in ([0.5, 1.0, 1.5] if lay == lay0 else [1.0, 1.5]):
+			runs.append([lay, f])
+	for run in runs:
+		var f: float = run[1]
+		main._set_cfg("layout", run[0])
 		main.settings.scale = f
 		main._apply_settings()
 		await _frames(5)
@@ -461,12 +514,13 @@ func shot_panels() -> void:
 				var e: Vector2 = p._eff()
 				if not main.get_viewport_rect().encloses(r.grow(-1)):
 					bad.append("%s hors de l'écran %s" % [p.key, r])
-				if not p.collapsed and (r.size.x > e.x + 1 or r.size.y > e.y + 1):
+				if not p.collapsed and not p.pinned() and (r.size.x > e.x + 1 or r.size.y > e.y + 1):
 					bad.append("%s %s au lieu de %s (min %s : %s)" % [p.key, r.size.round(), e.round(), p.get_combined_minimum_size(), p.body.get_children().map(func(c): return "%s %s" % [c.get_class(), c.get_combined_minimum_size()])])
-			print("×%.2f %s : %s" % [f, vw[0], ", ".join(bad) if not bad.is_empty() else "ok"])
-			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_%d_%s.png" % [int(f * 100), vw[0]])
+			print("%s ×%.2f %s : %s" % [run[0], f, vw[0], ", ".join(bad) if not bad.is_empty() else "ok"])
+			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_%s_%d_%s.png" % [run[0], int(f * 100), vw[0]])
 			if main.open_center_window != "":
 				main._close_pop()
+	main._set_cfg("layout", lay0)
 	# Statistics mid-game: the computer plays to turn 9, curves filled
 	while not main.game.over and main.game.turn < 9:
 		AI.play_turn(main.game, main.game.cur_pid())
@@ -1024,7 +1078,7 @@ func nettest(kind: String, addr: String) -> void:
 	var mj_logs: int = main.game.logs.filter(func(l): return str(l.m).begins_with("MJ :")).size()
 	var idle: int = main.game.logs.filter(func(l): return str(l.m).contains("maison inactive")).size()
 	print("nettest %s : %d tours passés par une maison inactive, meneur %d" % [kind, idle, main.lead_peer])
-	print("nettest %s : tour %d, fini %s, %d tours joués, %d lignes MJ au journal, maisons %s, %d sauvegarde(s) · %s" % [kind, main.game.turn, main.game.over, mine, mj_logs, main.house_control, DirAccess.get_files_at(SaveStore.SAVE_DIR).size() if DirAccess.dir_exists_absolute(SaveStore.SAVE_DIR) else 0, main.game.win_reason.split("\n")[0]])
+	print("nettest %s : tour %d, fini %s, %d tours joués, %d lignes MJ au journal, maisons %s, %d sauvegarde(s) · %s" % [kind, main.game.turn, main.game.over, mine, mj_logs, main.house_control, DirAccess.get_files_at(SaveStore.save_dir).size() if DirAccess.dir_exists_absolute(SaveStore.save_dir) else 0, main.game.win_reason.split("\n")[0]])
 	# same fingerprint on the host and each client: journal and map well followed (lighter sends)
 	print("nettest %s : empreinte journal %s (%d entrées), carte %s" % [kind, var_to_bytes(main.game.logs).hex_encode().sha256_text().left(12), main.game.logs.size(),
 		var_to_bytes(main.game.provinces).hex_encode().sha256_text().left(12)])

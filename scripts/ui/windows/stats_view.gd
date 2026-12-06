@@ -37,7 +37,8 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 		return
 
 	Widgets.section(box, "Évolution tour par tour")
-	var chips := HFlowContainer.new()
+	var chips := GridContainer.new()   # 5 per row: two balanced rows, never one chip alone
+	chips.columns = 5
 	chips.add_theme_constant_override("h_separation", UITheme.SP_1)
 	chips.add_theme_constant_override("v_separation", UITheme.SP_1)
 	box.add_child(chips)
@@ -46,11 +47,15 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 		b.text = s[1]
 		b.tooltip_text = s[2]
 		b.theme_type_variation = "ChipButton"
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		b.toggle_mode = true
 		b.focus_mode = Control.FOCUS_NONE
 		b.set_pressed_no_signal(s[0] == stat)
 		b.pressed.connect(func(): stat = s[0]; fill(m, box, game, me))
 		chips.add_child(b)
+	var readings: int = Dictionary(game.hist.get("pr", {})).values().reduce(func(a, v): return maxi(a, v.size()), 0)
+	if readings < 2 and not game.over:   # start of turn 1 and « now »: a straight line that reads as a trend
+		box.add_child(Widgets.label("Premier tour : la courbe relie le début du tour à maintenant ; elle prend forme dès le tour 2.", "MutedLabel"))
 	var ch := LineChart.new()
 	ch.custom_minimum_size = Vector2(0, 260)
 	ch.over = game.over
@@ -115,7 +120,7 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 	for pid in game.order:
 		var t: Dictionary = game.tally.get(pid, {})
 		var you: bool = pid == me
-		var nm: Label = Widgets.nowrap(Widgets.label(game.fname(pid) + (" (vous)" if you else ""), "HeadingLabel" if you else "BodyLabel", m._fc(pid)))
+		var nm: Label = Widgets.nowrap(Widgets.label(game.fname(pid) + (" (vous)" if you else ""), "BodyLabel", m._fc(pid)))   # same face as the other rows; your row stands out by its gold values
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.add_child(nm)
 		for c in TALLY_COLS:
@@ -137,7 +142,7 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 			other += 1
 	share.parts.append({"n": other, "col": UITheme.RAISED, "name": "Neutres et Curie"})
 	share.custom_minimum_size = Vector2(0, 28)
-	share.tooltip_text = "\n".join(share.parts.map(func(q): return "%s : %d province(s)" % [q.name, q.n]))
+	share.tooltip_text = "\n".join(share.parts.map(func(q): return "%s : %s" % [q.name, Game.nb(q.n, "province")]))
 	box.add_child(share)
 	box.add_child(Widgets.label("  ·  ".join(share.parts.map(func(q): return "%s %d" % [q.name, q.n])), "MutedLabel"))
 

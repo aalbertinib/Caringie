@@ -43,8 +43,8 @@ func fill() -> void:
 		chip.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		chip.modulate.a = 0.62 if done else 1.0
 		var Q: Dictionary = main.game.players[pid]
-		chip.tooltip_text = "Ordre du tour : %d sur %d\n%s · %s\nPrestige %d · %d R · %d capitale(s)\n%s\nClic : sa capitale sur la carte" % [
-			i + 1, main.game.order.size(), main.game.fname(pid), who[0], Q.pr, Q.r, main.game.owned_capitals(pid).size(),
+		chip.tooltip_text = "Ordre du tour : %d sur %d\n%s · %s\nPrestige %d · %d R · %s\n%s\nClic : sa capitale sur la carte" % [
+			i + 1, main.game.order.size(), main.game.fname(pid), who[0], Q.pr, Q.r, Game.nb(main.game.owned_capitals(pid).size(), "capitale"),
 			"Joue en ce moment" if now else ("A joué ce tour" if done else "Joue plus tard ce tour")]
 		chip.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -75,7 +75,8 @@ func fill() -> void:
 		row.add_child(wl)
 		bar.add_child(chip)
 	# like the alerts: not during an order (map banner) nor under a centre window
-	bar.visible = main.mode == "" and main.open_center_window == "" and not (is_instance_valid(main.away_panel) and main.away_panel.visible)
+	# solo: the top bar's Prestige figures and « Maison X joue… » say it already
+	bar.visible = (main.net.in_game or main.is_mj) and main.mode == "" and main.open_center_window == "" and not (is_instance_valid(main.away_panel) and main.away_panel.visible)
 	bar.reset_size()
 	bar.offset_left = -bar.size.x / 2.0
 	bar.offset_right = bar.size.x / 2.0

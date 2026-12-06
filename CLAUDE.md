@@ -57,7 +57,7 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 | Tutorial stress test; prints failures, exit 1 if any | `godot --headless --path . -- --tutotest` |
 | Screenshots / layout overflow at ×1 and ×1.5 / palette catalogue (user data dir) | `godot --path . -- --shot` / `--shot-sizes`, `--shot-panels` / `--shot-catalog` |
 | Online, relay, resume and self-update tests | in `.claude/rules/net/online.md` |
-
+| **Any windowed run (`--shot*`, `--trailer`, `--nettest*` without `--headless`)** | `GODOT=<exe> tools/godot_quiet.sh -- <args>`: the window never takes focus and opens on the second monitor (`QUIET_SCREEN=<n>` picks another; off-screen with one monitor). Never launch a window with plain `godot`. |
 `godot` stands for your Godot 4.7 executable (not on PATH here). `--autotest` ran clean with 4.7.1 on 2026-11-29 (5 games to turn 20, exit 0); the others were not tried.
 
 ## Working agreements

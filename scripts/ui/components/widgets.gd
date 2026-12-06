@@ -73,6 +73,13 @@ static func btn(t: String, cb: Callable, reason := "", tip := "", variation := "
 	return b
 
 
+## Confirmation dialog buttons as in the windows: the action filled (DangerButton when
+## it destroys or leaves), the way back flat.
+static func dialog_buttons(d: ConfirmationDialog, variation := "PrimaryButton") -> void:
+	d.get_ok_button().theme_type_variation = variation
+	d.get_cancel_button().theme_type_variation = "FlatButton"
+
+
 ## Under a row of buttons: why the greyed-out buttons are so (one line per
 ## reason; the button name first when the reasons differ).
 static func why(box: Node, buttons: Array) -> void:
@@ -101,3 +108,59 @@ static func wrap_tip(s: String, n := 60) -> String:
 				line = w if line == "" else line + " " + w
 		out.append(line)
 	return "\n".join(out)
+
+
+## Outcome bar of a roll: one coloured segment per result, as wide as its odds;
+## parts: [[weight, colour, name]…] (weight 0: no segment). set_outcomes() refills it.
+static func outcome_bar(parts: Array) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 1)
+	h.custom_minimum_size = Vector2(0, 10)
+	set_outcomes(h, parts)
+	return h
+
+
+static func set_outcomes(h: HBoxContainer, parts: Array) -> void:
+	for c in h.get_children():
+		c.queue_free()
+	var total := 0.0
+	for p in parts:
+		total += float(p[0])
+	for p in parts:
+		if float(p[0]) <= 0.0:
+			continue
+		var r := ColorRect.new()
+		r.color = p[1]
+		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		r.size_flags_stretch_ratio = float(p[0])
+		r.tooltip_text = "%s : %d %%" % [p[2], roundi(float(p[0]) * 100.0 / total)]
+		r.mouse_filter = Control.MOUSE_FILTER_STOP
+		h.add_child(r)
+
+
+## A fade over the last 28 px of sc while there is more below: a row cut at the edge then
+## reads as « more to scroll », not as clipped. holder: a container sc fills (PanelContainer,
+## MarginContainer); col: the colour behind sc.
+static func scroll_fade(sc: ScrollContainer, holder: Container, col: Color) -> void:
+	var g := Gradient.new()
+	g.set_color(0, Color(col, 0.0))
+	g.set_color(1, Color(col, 0.95))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill_from = Vector2(0, 0)
+	tex.fill_to = Vector2(0, 1)
+	tex.width = 4
+	tex.height = 32
+	var fade := TextureRect.new()
+	fade.texture = tex
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.stretch_mode = TextureRect.STRETCH_SCALE
+	fade.custom_minimum_size = Vector2(0, 28)
+	fade.size_flags_vertical = Control.SIZE_SHRINK_END
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(fade)
+	var bar := sc.get_v_scroll_bar()
+	var sync := func(_x = 0.0): fade.visible = bar.max_value - bar.page - bar.value > 1.0
+	bar.changed.connect(sync)
+	bar.value_changed.connect(sync)
+	sync.call()
