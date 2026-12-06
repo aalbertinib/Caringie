@@ -2052,7 +2052,8 @@ func _build_dock(hud: Control) -> void:
 	h.add_theme_constant_override("separation", UITheme.SP_1)
 	pc.add_child(h)
 	for spec in [["home", "Votre capitale", "Recentre la carte sur votre capitale et la sélectionne.", "@home", _go_capital],
-			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all", func(): map.reset_view()]]:
+			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all", func(): map.reset_view()],
+			["eye", "Mode de carte", "Royaumes → Influence → Menaces : colore la carte selon vos paliers d'Influence ou les attaques possibles contre vos provinces.", "@map_mode", func(): map.cycle_mode()]]:
 		var b := _icon_btn(spec[0], spec[1], spec[2], spec[3])
 		b.pressed.connect(spec[4])
 		h.add_child(b)

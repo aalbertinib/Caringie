@@ -20,6 +20,9 @@ uniform float dim = 1.0;         // out of play: darker and greyer
 
 const vec3 LW = vec3(0.3, 0.59, 0.11);
 const float BAND = 3.0;          // width of the light band along a house edge (map pixels)
+// Saturation of the house colour inside a province: muted so units and names read over it;
+// the edge band keeps the full colour (CK3 / Humankind: the border carries the house).
+const float FILL_SAT = 0.55;
 
 // The colour col at the lightness l of the terrain (keeps its light and shade).
 vec3 wash(vec3 col, float l) {
@@ -52,7 +55,8 @@ vec3 shade(vec3 c, float l, vec4 t, vec2 px) {
 		return o;
 	}
 	vec3 col = owner(id);
-	vec3 o = mix(mix(c, vec3(l), min(1.0, tint * 1.45)), wash(col, l), tint);
+	vec3 fill = mix(vec3(dot(col, LW)), col, FILL_SAT);
+	vec3 o = mix(mix(c, vec3(l), min(1.0, tint * 1.45)), wash(fill, l), tint);
 	vec4 hi = texelFetch(pal_tex, ivec2(id, 2), 0);
 	o = mix(o, mix(hi.rgb, wash(hi.rgb, l), 0.5), hi.a);
 	vec4 hatch = texelFetch(pal_tex, ivec2(id, 3), 0);
@@ -68,9 +72,9 @@ vec3 shade(vec3 c, float l, vec4 t, vec2 px) {
 		// edge of the house (another house, the sea, outside or a mountain):
 		// a light band of its own colour, then a glow fading inward
 		float band = 1.0 - smoothstep(BAND - 0.5, BAND + 0.5, d);
-		float fade = 0.75 * exp(-max(d - BAND, 0.0) / 5.0) * (1.0 - band);
+		float fade = 0.5 * exp(-max(d - BAND, 0.0) / 5.0) * (1.0 - band);
 		o = mix(o, glow_col(col), clamp(glow * fade, 0.0, 1.0));
-		o = mix(o, mix(col, vec3(1.0), 0.35), clamp(glow * band, 0.0, 1.0));
+		o = mix(o, mix(col, vec3(1.0), 0.12), clamp(glow * band, 0.0, 1.0));
 		o *= 1.0 - 0.2 * min(glow, 1.0) * (1.0 - smoothstep(1.0, 1.8, d));   // crisp seam on the edge
 	}
 	return o;

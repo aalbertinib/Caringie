@@ -139,6 +139,24 @@ func shot() -> void:
 		main.map.queue_redraw()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game.png")
+	# map modes (Influence, Menaces), then back to the houses
+	var reach: Dictionary = main.map.reach
+	main.map.reach = {}   # the move range would cover the tints
+	for m in ["inf", "threat"]:
+		main.map.set_mode(m)
+		await _frames(3)
+		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_mode_%s.png" % m)
+	main.map.reach = reach
+	var me: String = main.map.viewer
+	for pid in main.game.players:   # every house's view: the shot's own house may hold nothing
+		main.map.viewer = pid
+		var threats := {}
+		for p in main.game.provinces:
+			if p.owner != "" and main.game.ctrl(p.owner) == pid and main.map.threat(p.id) > 0.0:
+				threats[p.name] = main.map.threat(p.id)
+		print("menaces (%s) : %s" % [pid, threats])
+	main.map.viewer = me
+	main.map.set_mode("")
 	# the other panel layouts (Paramètres › Disposition), then back to the default one
 	for lay in ["tabs", "rail", "float", "pinned"]:
 		main._set_cfg("layout", lay)

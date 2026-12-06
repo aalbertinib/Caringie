@@ -22,6 +22,18 @@ var emblems := true    # shape marker per house near the tokens (colour blindnes
 var ready_pid := ""    # house whose companies that can still march are marked ("": none)
 var viewer := ""       # house of the local player (Ether marker hidden once it has used it)
 var anim := true       # animations (setting « Animations »)
+## Map mode (CK3 map modes / Civ lenses): "" houses, "inf" your Influence on the neutrals,
+## "threat" how likely a neighbour wins attacking your provinces. Seen from `viewer`.
+var mode := ""
+const MODES := ["", "inf", "threat"]
+const MODE_NAMES := {"": "Royaumes", "inf": "Influence", "threat": "Menaces"}
+const MODE_HELP := {
+	"inf": "Influence · or : vos paliers auprès des maisons neutres, plein : votre alliée · rouge : une rivale vous devance ou s'en est alliée",
+	"threat": "Menaces · de l'ambre au rouge : chances qu'un voisin prenne votre province en attaquant avec tout ce qu'il a autour (héros non comptés)"}
+const THREAT_LOW := Color("#e0a030")
+const THREAT_HIGH := Color("#e03a2a")
+var legend: PanelContainer
+var legend_label: Label
 var _mark_t := 0.0     # clock of the objectives (quests, Ether)
 var _mark_wait := 0.0
 ## Offset (view pixels) of the point where focus() places the province: the left
@@ -34,7 +46,8 @@ const GOLD := UITheme.GOLD
 var ETHER: Color = UITheme.ETHER
 const SPRITE := 55.0   # sprite size, in map pixels
 const BURST_QUEUE := 2.0   # maximum wait (s) of a burst behind the previous ones; beyond that, rays only
-const BOX_MIN_PX := 17.0   # minimum on-screen height (canvas) of the company-count box
+const BOX_MIN_PX := 20.0   # minimum on-screen height (canvas) of the company-count box
+const BOX := Vector2(26, 20)   # company-count box at zoom 1, map pixels
 const ZOOM_MAX := 4.5
 const ZOOM_MIN := 0.8   # a bit farther than « the whole map »: some air around
 const PAN_PAD := 0.45   # margin around the map, as a share of the half-view: an edge province can be centred (even next to the right column)
@@ -198,6 +211,87 @@ func _add_overlay() -> void:
 	banner.add_child(banner_label)
 	banner.visible = false
 	add_child(banner)
+	legend = PanelContainer.new()
+	legend.theme_type_variation = "Overlay"
+	legend.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	legend_label = Label.new()
+	legend_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	legend_label.custom_minimum_size.x = 640
+	legend.add_child(legend_label)
+	legend.visible = false
+	add_child(legend)
+
+
+## Next map mode (dock button, key « map_mode »).
+func cycle_mode() -> void:
+	set_mode(MODES[(MODES.find(mode) + 1) % MODES.size()])
+
+
+func set_mode(m: String) -> void:
+	mode = m
+	legend_label.text = MODE_HELP.get(m, "")
+	legend.visible = m != ""
+	_place_legend()
+	queue_redraw()
+
+
+## Under the banner (move orders) and the alert strip, in the middle of the free part of the map.
+func _place_legend() -> void:
+	if legend == null or not legend.visible:
+		return
+	legend.reset_size()
+	legend.position = Vector2((size.x - legend.size.x) / 2.0 + view_offset.x, banner_y + 52.0)
+
+
+## Highlight of province p in the current map mode (pal_tex row 2).
+func _mode_tint(p: Dictionary) -> Color:
+	var dim := Color(BG, 0.6)
+	if not game.players.has(viewer):
+		return Color(0, 0, 0, 0)
+	if mode == "inf":
+		var f: String = p.owner
+		if not game.allies.has(f) or not game.alive.get(f, false):
+			return dim
+		var ally: String = game.allies[f]
+		if ally == viewer:
+			return Color(GOLD, 0.7)
+		if ally != "":
+			return Color(THREAT_HIGH, 0.55)
+		var mine: int = game.players[viewer].inf.get(f, 0)
+		var rival := 0
+		for pid in game.players:
+			if pid != viewer:
+				rival = maxi(rival, int(game.players[pid].inf.get(f, 0)))
+		if rival > mine:
+			return Color(THREAT_HIGH, 0.2 + 0.035 * rival)
+		return Color(GOLD, 0.1 + 0.045 * mine)
+	if mode == "threat":
+		if p.owner == "" or game.ctrl(p.owner) != viewer:
+			return dim
+		var w := threat(p.id)
+		return Color(THREAT_LOW.lerp(THREAT_HIGH, w), 0.15 + 0.5 * w) if w > 0.0 else Color(0, 0, 0, 0)
+	return Color(0, 0, 0, 0)
+
+
+## Best win chance (0..1) of one other side attacking province p with all its companies in the
+## neighbouring provinces, against the viewer's companies in p. Same die as Game.battle_odds.
+## shortcut: no hero bonus and only one step of march; use the engine when a threat rule exists.
+func threat(p: int) -> float:
+	var df: int = game.strength(game.units_in(p).filter(func(u): return game.ctrl(u.fac) == viewer), "d")
+	var att := {}
+	for n in game.provinces[p].adj:
+		for u in game.units_in(n):
+			var c: String = game.ctrl(u.fac)
+			if c != viewer:
+				att[c] = att.get(c, 0) + GameData.UNITS[u.type].a
+	var best := 0.0
+	for c in att:
+		var wins := 0
+		for roll in range(1, 11):
+			if clampi(roll + att[c] - df, 2, 10) >= 7:
+				wins += 1
+		best = maxf(best, wins / 10.0)
+	return best
 
 
 func set_banner(t: String) -> void:
@@ -244,6 +338,7 @@ func _layout() -> void:
 		marks.queue_redraw()   # the box size follows the zoom
 	if banner and banner.visible:
 		banner.position = Vector2((size.x - banner.size.x) / 2.0, banner_y)
+	_place_legend()
 
 
 func _zoom_at(screen: Vector2, z: float) -> void:
@@ -471,6 +566,8 @@ func key_action(id: String) -> bool:
 			_zoom_at(size / 2.0, zoom * 1.25)
 		"zoom_out":
 			_zoom_at(size / 2.0, zoom / 1.25)
+		"map_mode":
+			cycle_mode()
 		_:
 			return false
 	return true
@@ -582,6 +679,8 @@ func _draw() -> void:
 			hi = Color(1, 1, 1, 0.45)
 		if p.id == peek:
 			hi = Color(GOLD, 0.7)
+		if hi.a == 0.0 and mode != "":
+			hi = _mode_tint(p)
 		pal_img.set_pixel(info.idx, 0, info.base)
 		pal_img.set_pixel(info.idx, 1, Look.col(p.owner))
 		pal_img.set_pixel(info.idx, 2, hi)
@@ -701,13 +800,14 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 	var coming: Array = game.players[viewer].pending.filter(func(pd): return pd.cap == p.id) if game.players.has(viewer) else []
 	var n := groups.size() + (1 if not coming.is_empty() else 0)
 	var i := 0
-	var k := maxf(1.0, BOX_MIN_PX / (17.0 * _scale()))   # zoomed-out map: the box keeps a readable size
+	var k := maxf(1.0, BOX_MIN_PX / (BOX.y * _scale()))   # zoomed-out map: the box keeps a readable size
+	var step := maxf(SPRITE - 6, (BOX.x + 20) * k)   # boxes grow when zoomed out: spread the stacks so they never overlap
 	var row_y: float = _rows(p.id)[0]
 	var sides := {}
 	for f in groups:
 		sides[game.ctrl(f)] = true
 	for f in groups:
-		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * (SPRITE - 6), row_y)
+		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * step, row_y)
 		var tex := Look.unit_tex(f, groups[f].best)
 		# facing the enemy here (left half looks right, right half left), else the last march
 		var dir: float = (1.0 if i < (groups.size() - 1) / 2.0 else -1.0) if sides.size() > 1 else facing.get(p.id, 1.0)
@@ -716,27 +816,27 @@ func _draw_units(p: Dictionary, font: Font) -> void:
 		var label := "%d" % groups[f].n
 		if groups[f].dis > 0:
 			label += "*"
-		var box := Rect2(c + Vector2(8, 10), Vector2(22, 17) * k)
+		var box := Rect2(c + Vector2(8, 10), BOX * k)
 		marks.draw_rect(box, Look.col(f))
 		marks.draw_rect(box, BG, false, 1.5 * k)
 		var ink := UITheme.ink_on(Look.col(f))
-		marks.draw_string(font, box.position + Vector2(0, 14 * k), label, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(round(14 * k)), ink)
+		marks.draw_string(font, box.position + Vector2(0, 16 * k), label, HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(round(17 * k)), ink)
 		if emblems:  # shape of the house, left of the box
-			Look.draw_emblem(marks, f, box.position + Vector2(-7 * k, box.size.y / 2.0), 6.0 * k, Look.col(f), BG)
+			Look.draw_emblem(marks, f, box.position + Vector2(-8 * k, box.size.y / 2.0), 7.0 * k, Look.col(f), BG)
 		if groups[f].go:  # can still march this turn: green badge at the corner
 			var dot := box.position + Vector2(box.size.x, 0)
 			marks.draw_circle(dot, 6.5 * k, BG)
 			marks.draw_circle(dot, 5.0 * k, UITheme.SUCCESS)
 		i += 1
 	if not coming.is_empty():
-		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * (SPRITE - 6), row_y)
+		var c: Vector2 = p.pos + Vector2((i - (n - 1) / 2.0) * step, row_y)
 		var tex := Look.unit_tex(viewer, coming[0].type)
 		if tex:
 			_draw_token(tex, c, 1.0, Color(1, 1, 1, 0.38))
-		var box := Rect2(c + Vector2(8, 10), Vector2(22, 17) * k)
+		var box := Rect2(c + Vector2(8, 10), BOX * k)
 		marks.draw_rect(box, Color(BG, 0.75))
 		marks.draw_rect(box, Color(Look.col(viewer), 0.6), false, 1.5 * k)
-		marks.draw_string(font, box.position + Vector2(0, 14 * k), "+%d" % coming.size(), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(round(14 * k)), Color(UITheme.TEXT, 0.7))
+		marks.draw_string(font, box.position + Vector2(0, 16 * k), "+%d" % coming.size(), HORIZONTAL_ALIGNMENT_CENTER, box.size.x, int(round(17 * k)), Color(UITheme.TEXT, 0.7))
 
 
 func _draw_heroes(p: Dictionary) -> void:
