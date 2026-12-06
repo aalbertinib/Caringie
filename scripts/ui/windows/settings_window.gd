@@ -153,7 +153,7 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_option(v, "dice", "Dés de l'ordre du tour", "En début de partie, chaque maison lance un dé autour de la table pour savoir qui commence.\nJe lance mon dé : vous cliquez sur votre dé (ou Entrée) ; les autres maisons lancent le leur d'elles-mêmes.\nAutomatique : tous les dés roulent seuls.\nÉchap passe l'animation.", true)
 	_option(v, "toast", "Durée des notifications", "Temps avant qu'une notification se ferme seule (clic droit : la fermer)")
 	_check(v, "confirm_end", "Montrer les actions possibles avant de finir le tour", "« Fin du tour » ouvre d'abord la liste de ce qui reste possible ; « Passer le tour quand même » la termine")
-	v = card(root, "Disposition", "map")
+	v = card(root, "Disposition", "pin")
 	_option(v, "layout", "Disposition des panneaux", "Deux colonnes épinglées : Héros et Journal à gauche, Sélection à droite ; la carte se réduit entre les deux au lieu d'être cachée.
 Une colonne à onglets : Sélection, Héros et Journal à droite, un à la fois ; la carte la plus large.
 Rail d'icônes : vos héros et les panneaux dans un rail à gauche, Sélection à droite.
@@ -216,10 +216,8 @@ func _nav(p: HudPanel, root: VBoxContainer) -> void:
 				cards[j].visible = j == i)
 		nav.add_child(b)
 		cards[i].visible = i == section
-	nav.add_child(Control.new())
-	var hint := Widgets.label("%s · Échap : fermer" % Keybinds.first_label("p_settings"), "MutedLabel")
-	nav.add_child(hint)
-	var foot := Widgets.label("Les réglages s'appliquent tout de suite et sont gardés. Même fenêtre avant la partie, dans le salon et en partie.", "MutedLabel")
+	# the keys go in the footer: under the nav they floated mid-column
+	var foot := Widgets.label("Les réglages s'appliquent tout de suite et sont gardés. Même fenêtre avant la partie, dans le salon et en partie. %s · Échap : fermer." % Keybinds.first_label("p_settings"), "MutedLabel")
 	foot.custom_minimum_size = Vector2(400, 0)
 	p.body.add_child(foot)
 	p.body.add_theme_constant_override("separation", UITheme.SP_3)   # a gap between the last setting and the footer

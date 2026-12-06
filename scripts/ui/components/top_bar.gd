@@ -317,9 +317,14 @@ func _fill_scores() -> void:
 	scores.tooltip_text = "Prestige de chaque maison, de la première à la dernière :
 " + "
 ".join(ranked.map(func(pid): return "%s : %d" % [g.fname(pid), g.players[pid].pr]))
+	var lead := TextureRect.new()   # names the row: these figures are Prestige
+	lead.texture = Icons.tex("prestige", 16, Icons.res_col("Prestige"))
+	lead.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+	lead.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scores.add_child(lead)
 	for pid in ranked:
 		var r := HBoxContainer.new()
-		r.add_theme_constant_override("separation", 2)
+		r.add_theme_constant_override("separation", UITheme.SP_1)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ic := TextureRect.new()
 		ic.texture = Icons.tex(Look.emblem_icon(pid) if main.settings.emblems else "shield", 14, Look.col(pid))
@@ -344,6 +349,7 @@ func _fit_scores() -> void:
 		c.visible = true
 	event_chip.visible = event_lbl.text != ""
 	quest_lbl.visible = quest_lbl.text != ""
+	left_lbl.visible = GameData.MAX_TURN - main.game.turn <= 3   # « Tour 7 / 20 » already says it; the countdown matters at the end
 	for c in drop:
 		if _row_w() <= room:
 			return

@@ -136,3 +136,31 @@ static func set_outcomes(h: HBoxContainer, parts: Array) -> void:
 		r.tooltip_text = "%s : %d %%" % [p[2], roundi(float(p[0]) * 100.0 / total)]
 		r.mouse_filter = Control.MOUSE_FILTER_STOP
 		h.add_child(r)
+
+
+## A fade over the last 28 px of sc while there is more below: a row cut at the edge then
+## reads as « more to scroll », not as clipped. holder: a container sc fills (PanelContainer,
+## MarginContainer); col: the colour behind sc.
+static func scroll_fade(sc: ScrollContainer, holder: Container, col: Color) -> void:
+	var g := Gradient.new()
+	g.set_color(0, Color(col, 0.0))
+	g.set_color(1, Color(col, 0.95))
+	var tex := GradientTexture2D.new()
+	tex.gradient = g
+	tex.fill_from = Vector2(0, 0)
+	tex.fill_to = Vector2(0, 1)
+	tex.width = 4
+	tex.height = 32
+	var fade := TextureRect.new()
+	fade.texture = tex
+	fade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	fade.stretch_mode = TextureRect.STRETCH_SCALE
+	fade.custom_minimum_size = Vector2(0, 28)
+	fade.size_flags_vertical = Control.SIZE_SHRINK_END
+	fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	holder.add_child(fade)
+	var bar := sc.get_v_scroll_bar()
+	var sync := func(_x = 0.0): fade.visible = bar.max_value - bar.page - bar.value > 1.0
+	bar.changed.connect(sync)
+	bar.value_changed.connect(sync)
+	sync.call()

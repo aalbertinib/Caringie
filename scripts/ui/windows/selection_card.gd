@@ -121,7 +121,8 @@ func _fill_province() -> void:
 	if main.sel_prov < 0:
 		box.add_child(Widgets.label("Cliquez sur une province de la carte.", "MutedLabel"))
 		return
-	var folded: bool = steps_fold == 1 or (steps_fold == -1 and main.game.turn > 1)
+	# automatic: unfolded on the 1st turn only, and never on a short screen, where it pushed the province off the column
+	var folded: bool = steps_fold == 1 or (steps_fold == -1 and (main.game.turn > 1 or main.get_viewport_rect().size.y < 800.0))
 	if main.settings.first_steps and main.game.turn <= 3 and main._my_turn() and folded:
 		# folded (by the player, or automatically after the first turn): one line, the province first
 		box.add_child(Widgets.btn("Premiers pas ›", func(): steps_fold = 0; main._refresh(), "", "Déplier les gestes de base", "FlatButton"))
@@ -269,11 +270,13 @@ func _fill_province() -> void:
 			foot.add_child(Widgets.label("Engagées : %s." % ("les %d cochées" % ids_here.size() if not ids_here.is_empty() else "toutes vos compagnies ici (aucune n'est cochée)"), "MutedLabel"))
 		for t in main.game.battle_targets(main.acting_house, main.sel_prov):
 			var od: Dictionary = main.game.battle_odds(main.acting_house, main.sel_prov, ids_here, t, -1)
-			var att := main._obtn("Attaquer %s  ·  %d %% de victoire" % [main.game.fname(t), od.win * 10], "attack", main._attack.bind(t), main.game.battle_reason(main.acting_house, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "DangerButton")
+			var hopeless: bool = od.win == 0   # still possible, but no longer the button that catches the eye
+			var att := main._obtn("Attaquer %s  ·  %s" % [main.game.fname(t), "aucune chance de victoire" if hopeless else "%d %% de victoire" % (od.win * 10)], "attack", main._attack.bind(t), main.game.battle_reason(main.acting_house, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "" if hopeless else "DangerButton")
 			foot.add_child(att)
 			Widgets.why(foot, [att])
-			var ol := Widgets.label("%s · survol : le calcul" % _odds_text(od), "MutedLabel")
-			ol.tooltip_text = odds_detail(od)
+			# short under the bar; the full line (forces, losses) and the calculation in its tooltip
+			var ol := Widgets.label("Victoire %d %% · statu quo %d %% · repli %d %% · survol : le calcul" % [od.win * 10, od.draw * 10, od.lose * 10], "MutedLabel")
+			ol.tooltip_text = _odds_text(od) + ".\n\n" + odds_detail(od)
 			ol.mouse_filter = Control.MOUSE_FILTER_STOP
 			ol.mouse_default_cursor_shape = Control.CURSOR_HELP
 			foot.add_child(Widgets.outcome_bar(battle_parts(od)))
@@ -350,10 +353,20 @@ func _fill_recap() -> void:
 		var card := Widgets.card(box, Look.col(f) if f != "" else UITheme.GOLD)
 		card.add_child(Widgets.label(main.game.fname(f) if f != "" else "Événements", "HeadingLabel", main._fc(f) if f != "" else UITheme.GOLD_HI))
 		card.add_child(Widgets.label(" · ".join(parts), "MutedLabel"))
+		# the same sentence repeated (3 Influence steps with the same neutral): one line, the latest, « ×3 »
+		var groups := {}   # sentence without its figures in brackets -> [latest line, count]
 		for l in ls:
 			if not l.k in RECAP_SHOW and not mine_name in l.m:
 				continue
-			var b := Widgets.btn(l.m, recap_go.bind(int(l.p)), "", "Clic : centre la carte sur la province" if l.p >= 0 else "", "FlatButton")
+			var key: String = l.m.get_slice(" (", 0)
+			if groups.has(key):
+				groups[key] = [l, groups[key][1] + 1]
+			else:
+				groups[key] = [l, 1]
+		for key in groups:
+			var l: Dictionary = groups[key][0]
+			var times: int = groups[key][1]
+			var b := Widgets.btn(l.m + ("  ×%d" % times if times > 1 else ""), recap_go.bind(int(l.p)), "", "Clic : centre la carte sur la province" if l.p >= 0 else "", "FlatButton")
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			b.add_theme_font_size_override("font_size", UITheme.FS_SMALL)

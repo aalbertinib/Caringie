@@ -53,6 +53,9 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 		b.set_pressed_no_signal(s[0] == stat)
 		b.pressed.connect(func(): stat = s[0]; fill(m, box, game, me))
 		chips.add_child(b)
+	var readings: int = Dictionary(game.hist.get("pr", {})).values().reduce(func(a, v): return maxi(a, v.size()), 0)
+	if readings < 2 and not game.over:   # start of turn 1 and « now »: a straight line that reads as a trend
+		box.add_child(Widgets.label("Premier tour : la courbe relie le début du tour à maintenant ; elle prend forme dès le tour 2.", "MutedLabel"))
 	var ch := LineChart.new()
 	ch.custom_minimum_size = Vector2(0, 260)
 	ch.over = game.over

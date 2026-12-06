@@ -103,6 +103,9 @@ func build(parent: Node) -> void:
 	intro.custom_minimum_size = Vector2(400, 0)
 	off.add_child(intro)
 	var hr := HBoxContainer.new()
+	var port_lbl := Widgets.nowrap(Widgets.label("Port", "MutedLabel"))
+	port_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	hr.add_child(port_lbl)
 	var port := LineEdit.new()
 	port.text = str(Net.PORT)
 	port.custom_minimum_size = Vector2(110, 0)
