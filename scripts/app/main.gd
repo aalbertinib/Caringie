@@ -2312,6 +2312,13 @@ func _sync_scrim() -> void:
 		return
 	scrim.visible = open_center_window != "" and center_windows.has(open_center_window)
 	if scrim.visible:
+		# center_host is the map area between the pinned columns; at the end of the game the
+		# scrim also dims the columns (and sits above them), so the result stands alone
+		scrim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		if open_center_window == "end":
+			hud_layer.move_child(center_host, -1)
+			scrim.global_position = hud_layer.global_position
+			scrim.size = hud_layer.size
 		scrim.move_to_front()
 		center_windows[open_center_window].move_to_front()
 
