@@ -157,10 +157,6 @@ func apply() -> void:
 		_panel(k).set_pinnable(m == "float" or m == "pinned" or (m == "rail" and k == "ctx"))
 	_tabs_pc.visible = false
 	_rail.visible = m == "rail" and on
-	for p in [sp, hp, jp]:
-		p.left_min = RAIL_W if m == "rail" and on else 0.0
-		if not p.pinned():
-			p.place()
 	# the columns always run the whole height of the screen
 	_columns(m, vp, on, cw, top, vp.y)
 	# small screen: the map view between the columns is narrower than the bottom bar and
@@ -202,6 +198,15 @@ func apply() -> void:
 			p.bottom_min = maxf(main.DOCK_H, 10.0 + lift + dh + UITheme.SP_2)
 			if p.visible:
 				p.place()
+	# a side panel taken out of its column floats between the columns and above the bottom
+	# bar: the pinned columns and the bar are drawn over it, so it could vanish under them
+	for p in [sp, hp, jp]:
+		p.left_min = left
+		p.right_min = right
+		var dock_clear: float = maxf(main.DOCK_H, 10.0 + lift + main.dock_pc.get_combined_minimum_size().y + UITheme.SP_2) if is_instance_valid(main.dock_pc) else 0.0
+		p.bottom_min = maxf(dock_clear, main.END_RESERVE if p == sp else 0.0)   # Sélection: nor the end-of-turn button
+		if not p.pinned():
+			p.place()
 	sync_buttons()
 	main._place_toasts()
 	main._sync_view_offset.call_deferred()

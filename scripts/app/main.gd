@@ -231,7 +231,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(_peek_palette(targs))
 	get_window().theme = UITheme.build()
-	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	if not settings_io:
 		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
@@ -291,6 +291,8 @@ func _ready() -> void:
 		setup.build()   # test and shot modes start on the setup screen
 	if "--shot" in args:
 		dev.shot()
+	if "--shot-mine" in args:
+		dev.shot_mine()
 	if "--shot-sizes" in args:
 		dev.shot_sizes()
 	if "--shot-panels" in args:

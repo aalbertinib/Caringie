@@ -31,6 +31,7 @@ var fit := Callable()       # natural height of the content (-1: unknown); the p
 var grow_fit := false       # … and as long as the player has not resized it, it grows up to it (nothing hidden)
 var max_frac := Vector2(0.9, 1.0)   # at most this share of the screen (width, height): a size kept from a large screen does not fill this one
 var left_min := 0.0     # width reserved at the left (icon rail): the panel does not go into it
+var right_min := 0.0    # width reserved at the right (pinned column): the panel does not go into it
 var bottom_min := 0.0   # height reserved at the bottom (end-of-turn button): the panel does not go down into it
 var opaque := false     # centre window: solid background whatever the set opacity (text readable over the map)
 ## Pinned: main.gd gives the panel a fixed rect (a column beside the map); it is
@@ -333,7 +334,7 @@ func _clamped() -> Vector2:
 	var tl := _top_left(_side, _margin)
 	var s := _shown_size()
 	var y_max := maxf(0.0, a.y - bottom_min - s.y)
-	tl.x = clampf(tl.x, left_min, maxf(left_min, a.x - s.x))
+	tl.x = clampf(tl.x, left_min, maxf(left_min, a.x - right_min - s.x))
 	tl.y = clampf(tl.y, minf(top_min, y_max), y_max)
 	return _margin_for(_side, tl)
 
