@@ -1880,6 +1880,8 @@ func _build_game_ui() -> void:
 		p.max_frac.x = 0.4   # side panels: the map stays visible
 		p.changed.connect(_sync_view_offset.call_deferred)
 	sel_card.panel.max_frac.x = RAIL_FRAC
+	for p in [hero_bar.panel, journal_panel.panel]:
+		p.max_frac.y = PanelLayout.MAX_FRAC
 	sel_card.panel.bottom_min = END_RESERVE   # the end-of-turn button does not cover the orders
 	for p in center_windows.values():
 		p.bottom_min = DOCK_H   # central windows: the bottom bar does not cover their last lines

@@ -290,11 +290,16 @@ func _eff() -> Vector2:
 	if fit.is_valid() and body != null and not collapsed:
 		var n: float = fit.call()
 		if n >= 0.0:
-			var chrome := get_theme_stylebox("panel").get_minimum_size().y + header.get_combined_minimum_size().y + float(UITheme.SP_2)
+			var chrome := chrome_h()
 			# never resized by the player (grow_fit): the whole content, up to the screen ceiling
 			var top := m.y if grow_fit and pfrac == Vector2.ZERO else e.y
 			e.y = clampf(n + chrome, min_sz.y, top)
 	return e
+
+
+## Height around the body: panel margins, title bar, the gap under it.
+func chrome_h() -> float:
+	return get_theme_stylebox("panel").get_minimum_size().y + header.get_combined_minimum_size().y + float(UITheme.SP_2)
 
 
 ## Chosen size (before the screen ceilings): as a share of the screen if the player set it.

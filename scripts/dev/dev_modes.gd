@@ -498,6 +498,8 @@ func shot_panels() -> void:
 		main.settings.scale = f
 		main._apply_settings()
 		await _frames(5)
+		if run[0] == "pinned":
+			await _hero_column_check(f)
 		var views := [["province", func(): main._go_capital()],
 			["héros", func(): main._show_hero(main.game.heroes.filter(func(h): return h.fac == main.acting_house)[0].id)],
 			["résumé", func(): main.sel_card.kind = "recap"; main._refresh()]]
@@ -614,6 +616,28 @@ func shot_panels() -> void:
 	await main.get_tree().create_timer(0.5).timeout
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_menu_sombre.png")
 	main.get_tree().quit()
+
+
+## Pinned Héros / Journal column: every hero shown without a scroll bar, the
+## handle stopping at half the column (prints « colonne Héros ×scale : … »).
+func _hero_column_check(f: float) -> void:
+	var pl: PanelLayout = main.panel_layout
+	var sc := main.hero_bar.grid.get_parent() as ScrollContainer
+	var span := pl._col_span.y - pl._col_span.x
+	var bad := []
+	for sp in [0.0, 1.0]:   # natural height, then the handle dragged to the bottom
+		pl.split = sp
+		pl.apply()
+		await _frames(6)
+		var hh: float = main.hero_bar.panel.size.y
+		if sc.get_v_scroll_bar().visible and hh < span * PanelLayout.MAX_FRAC - 1.0:
+			bad.append("barre de défilement à %d px (%d héros)" % [hh, main.hero_bar._shown_count])
+		if hh > span * PanelLayout.MAX_FRAC + 1.0:
+			bad.append("Héros %d px, plus que la moitié de %d" % [hh, span])
+	pl.split = 0.0
+	pl.apply()
+	await _frames(6)
+	print("colonne Héros ×%.2f : %s" % [f, ", ".join(bad) if not bad.is_empty() else "ok"])
 
 
 ## Design system catalogue (godot -- --shot-catalog): colour tokens, text sizes,
