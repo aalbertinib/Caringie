@@ -293,7 +293,7 @@ En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if 
 		q_t += 1
 	quest_lbl.text = "Quête au tour %d" % q_t if q_t <= GameData.MAX_TURN else ""
 	quest_lbl.tooltip_text = "Prochaine quête annoncée au tour %d (dans %d)." % [q_t, q_t - main.game.turn]
-	shield.texture = Icons.tex("shield", 26, Look.col(main.acting_house))
+	shield.texture = Icons.crest(main.acting_house, 30, Look.col(main.acting_house))
 	if is_instance_valid(turn_bar):
 		turn_bar.turn = main.game.turn
 		turn_bar.marks = GameData.EVENTS.keys()
@@ -308,7 +308,7 @@ Clic : « Actions possibles », tout ce qui reste à jouer ce tour (leur nombre 
 Une Action peut devenir une activation de héros de plus.")
 
 
-## Every house's Prestige, leader first: its shape marker (shield when markers are off) in its colour, then the figure.
+## Every house's Prestige, leader first: its crest, then the figure.
 func _fill_scores() -> void:
 	main._clear(scores)
 	var g: Game = main.game
@@ -327,7 +327,7 @@ func _fill_scores() -> void:
 		r.add_theme_constant_override("separation", UITheme.SP_1)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var ic := TextureRect.new()
-		ic.texture = Icons.tex(Look.emblem_icon(pid) if main.settings.emblems else "shield", 14, Look.col(pid))
+		ic.texture = Icons.crest(pid, 18, Look.col(pid))
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r.add_child(ic)

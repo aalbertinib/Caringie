@@ -148,6 +148,48 @@ static func rich(t: String, px := 16) -> String:
 	return out + t.substr(at)
 
 
+## House crest: shield in col, the house's emblem (assets/houses/<f>.png) inked on it;
+## plain shield for a house without one.
+static func crest(f: String, px := 20, col := UITheme.TEXT) -> Texture2D:
+	var path := "res://assets/houses/%s.png" % f
+	if not Look.has_crest(f):
+		return tex("shield", px, col)
+	var key := "crest|%s|%d|%s|%.2f" % [f, px, col.to_html(), oversample]
+	if _cache.has(key):
+		return _cache[key]
+	var ink := UITheme.ink_on(col)
+	var svg := '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M4 3h16v10c0 4-4 7-8 8-4-1-8-4-8-8z" fill="#%s" stroke="#%s" stroke-width="1.2" stroke-linejoin="round"/></svg>' % [col.to_html(false), ink.to_html(false)]
+	var image := Image.new()
+	var s := px * oversample / 24.0
+	if image.load_svg_from_string(svg, s) != OK:
+		image = Image.create(px, px, false, Image.FORMAT_RGBA8)
+	image.convert(Image.FORMAT_RGBA8)
+	var mark: Image = (load(path) as Texture2D).get_image()
+	if mark.is_compressed():
+		mark.decompress()
+	mark.convert(Image.FORMAT_RGBA8)
+	var side := maxi(1, roundi(15.0 * s))
+	mark.resize(side, side, Image.INTERPOLATE_LANCZOS)
+	for y in side:
+		for x in side:
+			mark.set_pixel(x, y, Color(ink, mark.get_pixel(x, y).a))
+	image.blend_rect(mark, Rect2i(0, 0, side, side), Vector2i(roundi(12.0 * s - side / 2.0), roundi(11.5 * s - side / 2.0)))
+	image.generate_mipmaps()
+	var t := ImageTexture.create_from_image(image)
+	t.set_size_override(Vector2i(px, px))
+	_cache[key] = t
+	return t
+
+
+## The crest as BBCode for a RichTextLabel (see img()).
+static func crest_img(f: String, px := 16, col := UITheme.TEXT) -> String:
+	var t := crest(f, px, col)
+	var path := "res://__icones/%s.png" % ("crest|%s|%d|%s|%.2f" % [f, px, col.to_html(), oversample]).md5_text()
+	if t.resource_path != path:
+		t.take_over_path(path)
+	return "[img=%dx%d]%s[/img]" % [px, px, path]
+
+
 ## Clears the cache (after an oversampling change).
 static func clear() -> void:
 	_cache.clear()

@@ -1158,17 +1158,17 @@ func _clear(n: Node) -> void:
 		c.queue_free()
 
 
-## House header: the house emblem (shape, colour) before the title;
+## House header: the house crest before the title;
 ## without a house (neutral province), the title alone.
 func _faction_title(parent: Node, fid: String, text: String) -> void:
 	var h := HBoxContainer.new()
 	parent.add_child(h)
 	if fid != "" and game != null and game.players.has(fid):
-		var em := Control.new()
-		em.custom_minimum_size = Vector2(26, 26)
+		var em := TextureRect.new()
+		em.texture = Icons.crest(fid, 28, Look.col(fid))
+		em.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		em.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		em.tooltip_text = "Maison %s" % game.fname(fid)
-		em.draw.connect(func(): Look.draw_emblem(em, fid, em.size / 2.0, 11.0, Look.col(fid), UITheme.BG))
 		h.add_child(em)
 	var t := Widgets.label(text, "TitleLabel")
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL

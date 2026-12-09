@@ -437,7 +437,7 @@ func _fill_seats() -> void:
 		r.add_theme_constant_override("separation", UITheme.SP_2)
 		card.add_child(r)
 		var sh := TextureRect.new()
-		sh.texture = Icons.tex("shield", 22, Look.col(f))
+		sh.texture = Icons.crest(f, 22, Look.col(f))
 		sh.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		sh.tooltip_text = "Couleur de la maison dans cette partie"
 		r.add_child(sh)

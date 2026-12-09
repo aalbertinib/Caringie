@@ -305,7 +305,10 @@ func _draw() -> void:
 	draw_polyline(rim, UITheme.GOLD, 2.0, true)
 	for pid in _houses:
 		if _seat.has(pid):
-			Look.draw_emblem(self, pid, _seat[pid], 20.0, Look.col(pid), UITheme.BG)
+			if Look.has_crest(pid):
+				draw_texture_rect(Icons.crest(pid, 44, Look.col(pid)), Rect2(_seat[pid] - Vector2(22, 22), Vector2(44, 44)), false)
+			else:
+				Look.draw_emblem(self, pid, _seat[pid], 20.0, Look.col(pid), UITheme.BG)
 
 
 func _ellipse(c: Vector2, rx: float, ry: float) -> PackedVector2Array:

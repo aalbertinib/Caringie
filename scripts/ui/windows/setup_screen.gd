@@ -475,13 +475,13 @@ func check() -> void:
 		shown[swapped] = Color(Look.SETS[Look.DEFAULT.get(pick_house, "gray")])
 	shown[pick_house] = Color(Look.SETS[s])
 	for f in ai_shields:
-		ai_shields[f].texture = Icons.tex("shield", 22, shown.get(f, Look.col(f)))
+		ai_shields[f].texture = Icons.crest(f, 22, shown.get(f, Look.col(f)))
 	# house cards: shield and edging in their colour; the chosen one framed in gold on a
 	# lighter ground (a fill in its colour looked disabled with grey or dark sets)
 	for pid in house_btns:
 		var hb: Button = house_btns[pid]
 		var c: Color = shown[pid]
-		hb.icon = Icons.tex("shield", 30, c)
+		hb.icon = Icons.crest(pid, 44, c)
 		var n := UITheme.box(UITheme.RAISED, UITheme.R_CTRL, Vector4(10, 8, 10, 8))
 		n.border_width_bottom = 4
 		n.border_color = c

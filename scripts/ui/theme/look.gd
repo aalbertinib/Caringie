@@ -32,6 +32,11 @@ const EMBLEM_NAMES := {
 }
 
 
+## True when house f has a crest emblem (assets/houses/<f>.png).
+static func has_crest(f: String) -> bool:
+	return f != "" and ResourceLoader.exists("res://assets/houses/%s.png" % f)
+
+
 ## Icon name (Icons.SHAPES) of house f's shape marker, for text and small icons.
 static func emblem_icon(f: String) -> String:
 	return "em_" + EMBLEM.get(f, "dot")

@@ -23,7 +23,7 @@ func fill() -> void:
 	head.add_theme_constant_override("separation", UITheme.SP_3)
 	box.add_child(head)
 	var sh := TextureRect.new()
-	sh.texture = Icons.tex("shield", 48, Look.col(g.winner))
+	sh.texture = Icons.crest(g.winner, 48, Look.col(g.winner))
 	sh.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	head.add_child(sh)
 	var tv := VBoxContainer.new()
@@ -122,7 +122,7 @@ func ranking(parent: Node) -> void:
 		var nh := HBoxContainer.new()
 		nh.custom_minimum_size = Vector2(150, 0)
 		var si := TextureRect.new()
-		si.texture = Icons.tex("shield", 18, Look.col(pid))
+		si.texture = Icons.crest(pid, 18, Look.col(pid))
 		si.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 		nh.add_child(si)
 		nh.add_child(Widgets.nowrap(Widgets.label(g.fname(pid) + (" (vous)" if you else ""), "BodyLabel")))

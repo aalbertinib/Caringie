@@ -22,7 +22,7 @@ run/flush_stdout_on_print=true
 run/low_processor_mode=true
 boot_splash/bg_color=Color(0.05882353, 0.07058824, 0.09803922, 1)
 boot_splash/show_image=false
-config/icon="res://icon.svg"
+config/icon="res://icon.png"
 config/windows_native_icon="res://icon.ico"
 
 [caringie]
