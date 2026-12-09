@@ -60,6 +60,10 @@ NAMES = {
     "seurin": [("Rochecastel", 1362, 1056), ("Adour", 1465, 954), ("Genteau", 1460, 1135)],
 }
 
+# Adjacencies of map_source.png that the drawn map (map_regions.png) contradicts.
+ADJ_DROP = [("Barante", "Calande")]   # mountain between them: through Haguerue or Rambures
+ADJ_ADD = [("Barante", "Rambures")]
+
 EIGHT = np.ones((3, 3), bool)
 
 
@@ -139,6 +143,9 @@ def main() -> None:
             if not (ndi.binary_dilation(other["filled"], EIGHT, iterations=4) & p["filled"]).any():
                 continue
             adj.add(tuple(sorted((i, int(j) - 1))))
+    ids = {p["name"]: i for i, p in enumerate(provs)}
+    adj -= {tuple(sorted((ids[a], ids[b]))) for a, b in ADJ_DROP}
+    adj |= {tuple(sorted((ids[a], ids[b]))) for a, b in ADJ_ADD}
 
     # 6. Onto the new layers: province index, border fields, labels, tokens.
     P, mount = _retarget(idx)
