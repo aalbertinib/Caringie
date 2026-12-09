@@ -66,7 +66,7 @@ var layout_io := true          # read and write LAYOUT_FILE (not during --shot)
 var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
 	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.5, "mute_music": false,
-	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 340}.merged(MapView.LOOK_DEFAULT)
+	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 280}.merged(MapView.LOOK_DEFAULT)
 const MUSIC_DIR := "res://assets/musics/"   # every track in it is the game's playlist
 ## « Paramètres » and « Licences » windows (scripts/ui/windows/settings_window.gd).
 var settings_win := SettingsWindow.new(self)
@@ -104,6 +104,7 @@ var sel_card := SelectionCard.new(self)
 var top_bar := TopBar.new(self)
 ## HeroBar (scripts/ui/components/hero_bar.gd).
 var hero_bar := HeroBar.new(self)
+var command_bar := CommandBar.new(self)   # bottom bar: hero medallions and the orders of the selection
 ## NetSync (scripts/net/net_sync.gd).
 var net_sync := NetSync.new(self)
 ## ProtocolUtility (scripts/net/protocol_utility.gd). Network protocol with versioning, actions, rate limiting. Static utility class (not a WindowComponent).
@@ -198,7 +199,7 @@ const OPT := {
 	"dice": [["manual", "Je lance mon dé"], ["auto", "Automatique"]],
 	"toast": [[5.0, "5 s"], [9.0, "9 s"], [15.0, "15 s"], [30.0, "30 s"]],
 	"layout": [["pinned", "Deux colonnes épinglées"], ["tabs", "Une colonne à onglets"], ["rail", "Rail d'icônes et colonne"], ["float", "Panneaux flottants"]],
-	"col_w": [[300, "Étroites"], [340, "Moyennes"], [400, "Larges"]],
+	"col_w": [[280, "Étroites"], [320, "Moyennes"], [380, "Larges"]],
 }
 
 ## Terms explained on hover: key -> [index entry, rules section].
@@ -849,13 +850,13 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Déplacer", "b": "« Déplacer », puis cliquez une province en vert. Échap : annuler. N : prochaine compagnie qui peut marcher.", "todo": "Déplacez la compagnie cochée.",
 		"target": func(): return _rect(sel_card.panel), "panel": "ctx", "wait": func(): return moved.call() > moved0 or game.turn != turn0})
 	st.append({"t": "Batailles", "b": "Avec l'ennemi dans la province, « Attaquer » apparaît avec vos chances. Vous choisissez les compagnies et le héros engagés.", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
-	st.append({"t": "Vos héros", "b": "Un héros ouvre sa fiche et ses actions : déplacer, quête, Influence, duel. Casque : sa Combativité, cœur : ses Points de vie.", "todo": "Cliquez sur un de vos héros.",
-		"target": func(): return _rect(hero_bar.panel), "panel": "heroes", "wait": func(): return sel_card.kind == "hero"})
+	st.append({"t": "Vos héros", "b": "Vos héros sont en bas à gauche. Un clic ouvre sa fiche et ses actions : déplacer, quête, Influence, duel. Casque : sa Combativité, cœur : ses Points de vie.", "todo": "Cliquez sur un de vos héros.",
+		"target": func(): return _rect(command_bar.heroes), "wait": func(): return sel_card.kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "L'Influence (paliers, alliances) et la Partie (classement, quêtes, événements).", "todo": "Ouvrez la fenêtre Influence.",
 		"target": func(): return _dock_pair("inf", "info"), "wait": func(): return open_center_window == "inf"})
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé. Un clic sur une ligne montre la province.", "target": func(): return _rect(journal_panel.panel), "panel": "journal"})
 	st.append({"t": "La barre du bas", "b": "Elle ouvre chaque panneau (raccourci au survol). %s masque tout, %s coupe les sons. Règles%s ici." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.hint("p_rules")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
-	st.append({"t": "Finir le tour", "b": "Le bouton dit ce qu'il reste%s ; s'il reste des actions possibles, il les liste d'abord. %s annule une action sans dé." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")], "target": func(): return _rect(end_v)})
+	st.append({"t": "Finir le tour", "b": "Le bouton dit ce qu'il reste%s ; s'il reste des actions possibles, il les liste d'abord. %s annule une action sans dé." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")], "target": func(): return _rect(end_row)})
 	st.append({"t": "Le menu", "b": "Échap : règles, paramètres (ce tutoriel y reste, section Aide), sauvegarde, quitter.\n\nÀ vous de jouer.", "target": func(): return _rect(menu_btn)})
 	return st
 
@@ -1667,12 +1668,11 @@ func _reset_layout() -> void:
 		return
 	for p in _panels():
 		p.reset()
-	for p in [sel_card.panel, hero_bar.panel]:
-		p.visible = true
+	sel_card.panel.visible = true
+	hero_bar.panel.visible = false   # the medallions of the bottom bar stand for it
 	journal_panel.panel.visible = settings.layout == "pinned"
-	if settings.layout == "tabs":
-		hero_bar.panel.visible = false
 	hud_layer.visible = true
+	panel_layout.folded = {}
 	panel_layout.reset_pins()
 	panel_layout.apply()
 	_sync_dock()
@@ -2014,7 +2014,7 @@ func _build_end(hud: Control) -> void:
 	turn_btn.icon = Icons.tex("end_arrow", 26, Color.WHITE)
 	turn_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	turn_btn.add_theme_constant_override("h_separation", UITheme.SP_2)
-	turn_btn.custom_minimum_size = Vector2(96, 58)
+	turn_btn.custom_minimum_size = Vector2(96, 44)
 	turn_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	turn_btn.add_theme_font_size_override("font_size", UITheme.FS_H3)
 	# one button: with something still possible it opens « Actions possibles » (_on_turn_btn)
@@ -2032,8 +2032,8 @@ func _build_end(hud: Control) -> void:
 	# top right corner of the button, straddling its edge
 	turn_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
 	turn_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	turn_badge.offset_right = -8.0
-	turn_badge.offset_top = -10.0
+	turn_badge.offset_right = -4.0
+	turn_badge.offset_top = 2.0   # inside the button: nothing sticks out of the bottom bar
 	v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	v.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -2071,17 +2071,26 @@ func _panels() -> Array:
 	return [sel_card.panel, hero_bar.panel, journal_panel.panel] + center_windows.values()
 
 
-## Bottom bar, in the centre: map views, panels to open or close.
+## Bottom bar, one row along the bottom of the map view (between the columns): hero
+## medallions and orders (CommandBar), map views and windows, bell and « Fin du tour ».
 func _build_dock(hud: Control) -> void:
 	var pc := PanelContainer.new()
-	pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.96), 10, Vector4(8, 6, 8, 6), UITheme.BORDER, 1))
+	var sb := UITheme.box(UITheme.SURFACE, 0, Vector4(8, 6, 8, 6), UITheme.BORDER, 0)
+	sb.border_width_top = 1
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud.add_child(pc)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", UITheme.SP_2)
+	pc.add_child(bar)
+	command_bar.build(bar)
 	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", UITheme.SP_1)
-	pc.add_child(h)
+	h.add_theme_constant_override("separation", 0)
+	bar.add_child(h)
 	for spec in [["home", "Votre capitale", "Recentre la carte sur votre capitale et la sélectionne.", "@home", _go_capital],
 			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all", func(): map.reset_view()]]:
 		var b := _icon_btn(spec[0], spec[1], spec[2], spec[3])
+		b.custom_minimum_size = Vector2(34, 44)
 		b.pressed.connect(spec[4])
 		h.add_child(b)
 	h.add_child(VSeparator.new())
@@ -2089,24 +2098,27 @@ func _build_dock(hud: Control) -> void:
 		if spec[0] in DOCK_MENU_ONLY:
 			continue   # settings and shortcuts: keys and menu (Escape), the bar stays short
 		var b := _icon_btn(spec[1], spec[2], spec[3], spec[4])
+		b.custom_minimum_size = Vector2(34, 44)
 		b.toggle_mode = true
 		b.toggled.connect(func(on): _set_panel(spec[0], on))
-		if spec[0] == "notifs":   # bottom right, beside « Fin du tour »: its list and the toasts open there
+		if spec[0] == "notifs":   # beside « Fin du tour »: its list and the toasts open there
 			end_row.add_child(b)
 			end_row.move_child(b, 0)
 		else:
 			h.add_child(b)
+		b.visible = spec[0] != "heroes"   # the medallions of the bar open the heroes
 		dock_btns[spec[0]] = b
 	h.add_child(VSeparator.new())
 	var hide_btn := _icon_btn("hide", "Masquer les panneaux", "Masque ou réaffiche tous les panneaux : la carte seule.", "@hide")
+	hide_btn.custom_minimum_size = Vector2(34, 44)
 	hide_btn.toggle_mode = true
 	hide_btn.toggled.connect(func(on): hud_layer.visible = not on; _sync_dock(); panel_layout.apply())
 	h.add_child(hide_btn)
 	dock_btns["hide"] = hide_btn
-	# sound and music: Escape menu and keys; the menu: top bar (shorter bar)
-	# always at the centre of the screen: anchored in the middle, it grows on both sides
-	pc.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 10)
-	pc.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	# « Fin du tour » and the bell end the row; undo and « Actions possibles » stay above it (end_v)
+	end_row.get_parent().remove_child(end_row)
+	bar.add_child(end_row)
+	pc.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE)
 	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	dock_pc = pc
 
@@ -2226,6 +2238,7 @@ func _save_layout() -> void:
 	cf.set_value("meta", "version", LAYOUT_VERSION)
 	cf.set_value("meta", "layout", settings.layout)
 	cf.set_value("meta", "pins", panel_layout.pins)
+	cf.set_value("meta", "folded", panel_layout.folded)
 	cf.save(LAYOUT_FILE)
 
 
@@ -2238,6 +2251,8 @@ func _load_layout() -> void:
 		var pins = cf.get_value("meta", "pins", {})
 		if not old and cf.get_value("meta", "layout", "") == settings.layout and pins is Dictionary:
 			panel_layout.pins = pins   # pins chosen by hand, for this same mode
+			var fo = cf.get_value("meta", "folded", {})
+			panel_layout.folded = fo if fo is Dictionary else {}
 		if old and settings.layout == "pinned":
 			journal_panel.panel.visible = true   # older layout: back to the two default columns
 		for p in _panels():
@@ -2252,6 +2267,7 @@ func _load_layout() -> void:
 		journal_panel.panel.set_collapsed(true)   # small screen, first game: the map first
 	elif settings.layout == "pinned":
 		journal_panel.panel.visible = true   # first game: the left column holds Héros and Journal
+	hero_bar.panel.visible = false   # the bottom bar's medallions stand for it
 	for p in center_windows.values():
 		p.visible = false
 	_sync_dock()
@@ -2453,6 +2469,7 @@ func _refresh() -> void:
 	net_sync.push()
 	top_bar.fill()
 	hero_bar.fill()
+	command_bar.fill()
 	panel_layout.fill_rail()
 	players_table.fill()
 	_fill_end()
@@ -2552,15 +2569,15 @@ func _fill_end() -> void:
 	_turn_glow(not game.over and _my_turn() and not ai_running and left.is_empty())
 	_clear(todo_list)
 	var poss: Array = todo_menu.possible() if not left.is_empty() else []
-	var n_todo: int = todo_menu.items().size() if not left.is_empty() else 0
-	# badge: how many actions are still possible (the button lists them before ending the turn)
+	# badge: orders still possible, idle heroes left out (a hero with nothing to do kept it from ever reaching 0)
+	var n_todo: int = todo_menu.items().filter(func(it): return it[2] != "heroes").size() if not left.is_empty() else 0
 	turn_badge.text = str(n_todo)
 	turn_badge.visible = n_todo > 0 and _my_turn() and not ai_running and not game.over
 	var head := "Nouvelle partie" if game.over else ("Fin du tour · l'ordinateur joue…" if ai_running else "Fin du tour")
 	if not turn_btn.disabled:   # greyed out: the « who is playing » tooltip set above stays
 		turn_btn.tooltip_text = head + Keybinds.hint("end_turn") + ("
 Reste : " + " · ".join(left) if not left.is_empty() else "") + ("
-La pastille %d : ordres encore possibles ce tour." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "
+La pastille %d : ordres encore possibles ce tour (héros sans ordre utile non comptés)." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "
 • " + it[0]))
 	_fill_alerts(poss)
 	todo_pc.visible = turn_hint.visible
@@ -2570,7 +2587,7 @@ La pastille %d : ordres encore possibles ce tour." % n_todo if turn_badge.visibl
 	if not get_viewport().size_changed.is_connected(_on_view_resized):
 		get_viewport().size_changed.connect(_on_view_resized)
 	var end_h := end_v.get_combined_minimum_size().y
-	undo_btn.visible = _can_undo()
+	undo_btn.visible = _can_undo() and mode != "move"   # during a march the Selection's « Annuler le déplacement » does it
 	if undo_btn.visible:
 		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
 	if end_v.get_combined_minimum_size().y != end_h:

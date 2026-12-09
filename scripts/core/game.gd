@@ -1622,7 +1622,8 @@ func duel(pid: String, hid: int, tid: int, free: bool) -> Dictionary:
 				lines.append("Quête %sremportée : +2 Prestige pour %s." % ["« %s » " % q.title if q.get("title", "") != "" else "de duel ", fname(victor)])
 				break
 	var txt := "\n".join(lines.filter(func(s): return s != ""))
-	log_msg(lines[0] + " " + lines[1], pid, where, "duel", txt)
+	# journal line: who and the outcome; the dice and the gap stay in its detail
+	log_msg("Duel à %s : %s contre %s. %s" % [provinces[where].name, h.name, o.name, lines[1].get_slice(" : ", 1)], pid, where, "duel", txt)
 	if involves_human(pid, o.fac):
 		popup("Duel", txt, "duel", where, humans_among([pid, o.fac]))
 	return {"txt": txt, "won": won}

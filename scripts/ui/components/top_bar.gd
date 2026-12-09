@@ -302,6 +302,10 @@ En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if 
 	if frame:
 		frame.border_color = UITheme.GOLD if main._my_turn() and not main.game.over else UITheme.BORDER
 	acts_lbl.text = acts_text(P, true)
+	acts_lbl.visible = not main.game.over
+	if main.game.over:   # nothing comes next: no countdowns left over from the last turn
+		event_lbl.text = ""
+		quest_lbl.text = ""
 	_fill_scores()
 	acts_lbl.tooltip_text = "Pastilles : Actions d'Autorité restantes (or) et activation de héros (violet).%s
 Clic : « Actions possibles », tout ce qui reste à jouer ce tour (leur nombre est sur le bouton de fin du tour)." % ("" if P.traded or P.acts < 1 else "
@@ -349,7 +353,7 @@ func _fit_scores() -> void:
 		c.visible = true
 	event_chip.visible = event_lbl.text != ""
 	quest_lbl.visible = quest_lbl.text != ""
-	left_lbl.visible = GameData.MAX_TURN - main.game.turn <= 3   # « Tour 7 / 20 » already says it; the countdown matters at the end
+	left_lbl.visible = GameData.MAX_TURN - main.game.turn <= 3 and not main.game.over   # « Tour 7 / 20 » already says it; the countdown matters at the end
 	for c in drop:
 		if _row_w() <= room:
 			return

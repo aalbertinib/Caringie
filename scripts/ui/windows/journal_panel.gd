@@ -24,10 +24,13 @@ func build(parent: Control) -> void:
 	panel = HudPanel.new()
 	parent.add_child(panel)
 	# bottom left (the right is for the selection), closed by default: the bottom bar opens it
-	panel.build("journal", "Journal", Vector2i(-1, 1), Vector2(10, main.DOCK_H), Vector2(main.JOURNAL_W, main.JOURNAL_H), Vector2(300, 160))
+	panel.build("journal", "Journal", Vector2i(-1, 1), Vector2(10, main.DOCK_H), Vector2(main.JOURNAL_W, main.JOURNAL_H), Vector2(260, 160))
 	panel.visible = false
 	panel.changed.connect(main._on_panel_changed)
 	var grp := ButtonGroup.new()
+	var tabs := HBoxContainer.new()   # filters under the title, not in it: the column can be narrow
+	tabs.add_theme_constant_override("separation", UITheme.SP_1)
+	panel.body.add_child(tabs)
 	for f in [["all", "Tout"], ["me", "Moi"], ["war", "Combats"]]:
 		var b := Button.new()
 		b.text = f[1]
@@ -38,7 +41,7 @@ func build(parent: Control) -> void:
 		b.button_pressed = filter == f[0]
 		b.add_theme_color_override("font_pressed_color", UITheme.GOLD_HI)
 		b.toggled.connect(func(on): if on: filter = f[0]; fill())
-		panel.extra.add_child(b)
+		tabs.add_child(b)
 	text = RichTextLabel.new()
 	text.bbcode_enabled = true
 	text.custom_minimum_size = Vector2(0, 60)
@@ -103,12 +106,13 @@ func fill() -> void:
 			continue
 		var i := shown.size()
 		shown.append(l)
-		var c: Color = UITheme.TEXT if l.f == main.acting_house else (main._fc(l.f) if l.f != "" else UITheme.MUTED)
+		# house colour on its mark only: whole lines in colour outshouted the map
+		var c: Color = UITheme.TEXT if l.f == main.acting_house else UITheme.MUTED
 		var mark := "[color=%s]●[/color] " % main._hex(main.KIND_COL[l.k]) if main.KIND_COL.has(l.k) else ""
 		if Look.has_crest(l.f):
 			mark += Icons.crest_img(l.f, 16, Look.col(l.f)) + " "
-		elif l.f != "" and main.settings.emblems:   # the house's shape: houses told apart without colour
-			mark += Icons.img(Look.emblem_icon(l.f), 12, main._fc(l.f)) + " "
+		elif l.f != "":
+			mark += (Icons.img(Look.emblem_icon(l.f), 12, main._fc(l.f)) if main.settings.emblems else "[color=%s]■[/color]" % main._hex(main._fc(l.f))) + " "
 		var more := " [color=%s]›[/color]" % main._hex(UITheme.FAINT) if l.d != "" else ""
 		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [main._hex(UITheme.FAINT), l.t, mark, main._hex(c), Icons.rich(Widgets.lore(str(l.m).replace("[", "[lb]")), 15), more]
 		if selected != null and l == selected:
