@@ -34,6 +34,8 @@ var quit_dlg: ConfirmationDialog
 var _quit_action := ""     # "main", "quit" or "load" (see _pending_load): what quit_dlg confirms
 var _seen := {}            # last state seen by _feedback: positions, owners, resources
 var turn_banner: PanelContainer
+const FOLLOW_ZOOM := 1.3   # the camera follows another house's action (_follow) at least this close
+const FOLLOW_GLIDE := 0.7  # s, glide to it; then settings.ai_pause to read it
 const END_BANNER_S := 2.2   # banner shown before the results window (_banner: 0.35 + 1.3 + 0.4 s)
 var acting_house := ""
 var map
@@ -64,7 +66,7 @@ var layout_io := true          # read and write LAYOUT_FILE (not during --shot)
 var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
 	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.5, "mute_music": false,
-	"anim": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 340}.merged(MapView.LOOK_DEFAULT)
+	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 340}.merged(MapView.LOOK_DEFAULT)
 const MUSIC_DIR := "res://assets/musics/"   # every track in it is the game's playlist
 ## « Paramètres » and « Licences » windows (scripts/ui/windows/settings_window.gd).
 var settings_win := SettingsWindow.new(self)
@@ -865,7 +867,7 @@ func _tutorial_steps() -> Array:
 ## Works for everything that changes the game (its orders, the computer, the online host).
 func _feedback() -> void:
 	var P: Dictionary = game.players[acting_house]
-	var now := {"u": {}, "h": {}, "own": [], "r": P.r, "pr": P.pr, "me": acting_house}
+	var now := {"u": {}, "h": {}, "own": [], "r": P.r, "pr": P.pr, "me": acting_house, "cur": "" if game.over else game.cur_pid()}
 	for u in game.units:
 		now.u[u.id] = [u.prov, u.fac, u.type]
 	for h in game.heroes:
@@ -877,29 +879,52 @@ func _feedback() -> void:
 	if old.is_empty() or old.me != acting_house or ai_fast or map == null or old.own.size() != now.own.size():
 		return
 	var moves := 0
+	var spots := {}   # provinces where something happened
 	for id in now.u:
-		if old.u.has(id) and old.u[id][0] != now.u[id][0] and moves < 16:
-			map.travel(old.u[id][0], now.u[id][0], Look.unit_tex(now.u[id][1], now.u[id][2]), Look.col(now.u[id][1]))
-			moves += 1
+		if not old.u.has(id):
+			spots[now.u[id][0]] = true
+		elif old.u[id][0] != now.u[id][0]:
+			spots[old.u[id][0]] = true
+			spots[now.u[id][0]] = true
+			if moves < 16:
+				map.travel(old.u[id][0], now.u[id][0], Look.unit_tex(now.u[id][1], now.u[id][2]), Look.col(now.u[id][1]))
+				moves += 1
 	for id in now.h:
 		if old.h.has(id) and old.h[id] != now.h[id]:
 			var h: Dictionary = game.hero(id)
 			map.travel(old.h[id], now.h[id], Look.hero_tex(h), Look.col(h.fac), true)
+			spots[old.h[id]] = true
+			spots[now.h[id]] = true
 			moves += 1
 	if moves > 0:
 		sfx.play("march")
 	var lost: Array = old.u.keys().filter(func(id): return not now.u.has(id))
+	for id in lost:
+		spots[old.u[id][0]] = true
 	for id in lost.slice(0, 8):
 		map.burst(old.u[id][0], UITheme.DANGER)
 	var taken := false
 	for i in now.own.size():
 		if old.own[i] != now.own[i]:
 			map.burst(i, Look.col(now.own[i]) if now.own[i] != "" else UITheme.GOLD, true)
+			spots[i] = true
 			taken = true
+	if old.get("cur", "") != acting_house:
+		_follow(spots)
 	if taken:
 		sfx.play("conquest")
 	_stat_delta("r", now.r - old.r, " R")
 	_stat_delta("pr", now.pr - old.pr, " Prestige")
+
+
+## Another house acted (computer, other player): the camera glides to where it happened.
+var _followed := false
+func _follow(spots: Dictionary) -> void:
+	if spots.is_empty() or not settings.follow_others:
+		return
+	_sync_view_offset()
+	map.follow(spots.keys(), FOLLOW_ZOOM, FOLLOW_GLIDE)
+	_followed = true
 
 
 ## New combats in the journal (the same on every screen: the host sends it to all): sound
@@ -3100,6 +3125,19 @@ func _run_ai() -> void:
 		var before := _snapshot()
 		if house_control.get(pid, "ai") == "idle":
 			game.log_msg("%s passe son tour (maison inactive)." % game.fname(pid), pid, -1, "turn")
+		elif not ai_fast and settings.anim and settings.follow_others and settings.ai_pause > 0.0:
+			var g := game
+			map.flash = {}
+			var n := 0
+			while n < 10 and game == g and AI.step(game, pid):
+				n += 1
+				await _ai_beat()
+			if game != g or not is_inside_tree():
+				break
+			AI.finish(game, pid)
+			await _ai_beat()
+			if game != g or not is_inside_tree():
+				break
 		else:
 			AI.play_turn(game, pid)
 		var touched := _touched(before)
@@ -3120,6 +3158,16 @@ func _run_ai() -> void:
 	ai_fast = false
 	if map:
 		map.flash = {}
+
+
+## One computer order shown: the camera goes to it, then a pause to read it (Échap: no pause).
+func _ai_beat() -> void:
+	_followed = false
+	_refresh()
+	if _followed and not ai_fast:
+		await get_tree().create_timer(FOLLOW_GLIDE + settings.ai_pause).timeout
+	while is_inside_tree() and (_halted() or (not ai_fast and is_instance_valid(popup_dlg) and popup_dlg.visible)):
+		await get_tree().process_frame
 
 
 ## Owners and positions of companies and heroes, to see what changed.

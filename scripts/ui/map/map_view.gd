@@ -43,6 +43,7 @@ var pan_pad := Vector2(PAN_PAD, PAN_PAD)
 const DRAG_PX := 6.0   # beyond this, a press becomes a drag
 const KEY_PAN := 900.0 # screen pixels per second
 const SEL_ZOOM := 1.7  # minimum zoom when choosing a province or a hero
+const FOLLOW_FILL := 0.6  # share of the view the followed action may take
 
 var board: Control      # frame of the source map (MapData.SIZE), scaled
 var marks: Control      # tokens drawn over the names
@@ -265,11 +266,29 @@ func reset_view() -> void:
 func focus(p: int, zoom_to := 0.0) -> void:
 	if game == null or p < 0 or size.x <= 0:
 		return
+	var z1 := clampf(maxf(zoom, zoom_to), ZOOM_MIN, ZOOM_MAX)
+	_glide(game.provinces[p].pos, z1, 0.45 if z1 > zoom + 0.01 else 0.35)
+
+
+## Glides to the area of provinces ps (another house's action): zooms in up to zoom_to,
+## out if they do not fit in FOLLOW_FILL of the view.
+func follow(ps: Array, zoom_to: float, dur: float) -> void:
+	if game == null or ps.is_empty() or size.x <= 0:
+		return
+	var box := Rect2(game.provinces[ps[0]].pos, Vector2.ZERO)
+	for p in ps:
+		box = box.expand(game.provinces[p].pos)
+	box = box.grow(60.0)
+	var fits: Vector2 = size * FOLLOW_FILL / (box.size * _fit())
+	var z1 := clampf(minf(maxf(zoom, zoom_to), minf(fits.x, fits.y)), ZOOM_MIN, ZOOM_MAX)
+	_glide(box.get_center(), z1, dur)
+
+
+func _glide(m: Vector2, z1: float, dur: float) -> void:
 	_stop_tween()
 	var z0 := zoom
-	var z1 := clampf(maxf(zoom, zoom_to), ZOOM_MIN, ZOOM_MAX)
 	var c0 := center
-	var target: Vector2 = game.provinces[p].pos - view_offset / (_fit() * z1)
+	var target: Vector2 = m - view_offset / (_fit() * z1)
 	var step := func(t: float):
 		zoom = lerpf(z0, z1, t)
 		center = c0.lerp(target, t)
@@ -278,7 +297,7 @@ func focus(p: int, zoom_to := 0.0) -> void:
 		step.call(1.0)
 		return
 	_tween = create_tween().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	_tween.tween_method(step, 0.0, 1.0, 0.45 if z1 > z0 + 0.01 else 0.35)
+	_tween.tween_method(step, 0.0, 1.0, dur)
 
 
 ## After a click on the map: zooms in if the view is too far, re-centres
