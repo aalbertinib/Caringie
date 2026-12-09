@@ -8,7 +8,7 @@ var main: Main
 var panel: HudPanel
 var text: RichTextLabel
 var detail: PanelContainer
-var detail_lbl: Label
+var detail_lbl: RichTextLabel
 var filter := "all"    # "all", "me", "war"
 var shown: Array = []   # entries shown, in the order of the [url=i] links
 var selected = null     # chosen entry (Dictionary) or null
@@ -72,7 +72,7 @@ func build(parent: Control) -> void:
 	dsc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	dsc.custom_minimum_size = Vector2(0, 100)
 	dv.add_child(dsc)
-	detail_lbl = Widgets.label("", "MutedLabel", UITheme.TEXT)
+	detail_lbl = Widgets.lore_rich("", UITheme.FS_SMALL)
 	detail_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	dsc.add_child(detail_lbl)
 
@@ -108,7 +108,7 @@ func fill() -> void:
 		if l.f != "" and main.settings.emblems:   # the house's shape: houses told apart without colour
 			mark += Icons.img(Look.emblem_icon(l.f), 12, main._fc(l.f)) + " "
 		var more := " [color=%s]›[/color]" % main._hex(UITheme.FAINT) if l.d != "" else ""
-		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [main._hex(UITheme.FAINT), l.t, mark, main._hex(c), Icons.rich(str(l.m).replace("[", "[lb]"), 15), more]
+		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [main._hex(UITheme.FAINT), l.t, mark, main._hex(c), Icons.rich(Widgets.lore(str(l.m).replace("[", "[lb]")), 15), more]
 		if selected != null and l == selected:
 			body = "[bgcolor=%s]%s[/bgcolor]" % [main._hex(UITheme.RAISED_HI), body]
 		lines.append("[url=%d]%s[/url]" % [i, body])
@@ -120,7 +120,7 @@ func fill() -> void:
 	if selected != null:
 		var d: String = selected.d if selected.d != "" else selected.m
 		var where := (" · %s" % main.game.provinces[selected.p].name) if selected.p >= 0 else ""
-		detail_lbl.text = "Tour %d%s\n%s" % [selected.t, where, d]
+		detail_lbl.text = Widgets.lore(("Tour %d%s\n%s" % [selected.t, where, d]).replace("[", "[lb]"))
 
 
 func _on_meta(meta) -> void:

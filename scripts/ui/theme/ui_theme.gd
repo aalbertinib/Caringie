@@ -92,6 +92,7 @@ const FS_HERO := 44
 
 static var serif: Font
 static var serif_bold: Font
+static var serif_italic: Font   # lore text
 static var sans: Font          # font of regular text (Godot's own, set here)
 ## Text rendering (setting « Rendu du texte »): "net", "lisse", "lcd" or "msdf".
 static var text_mode := "net"
@@ -136,6 +137,8 @@ static func _fonts() -> void:
 	else:
 		serif = _system_serif(false)
 		serif_bold = _system_serif(true)
+	var it := _font_file(SERIF_ITALIC_FILE)
+	serif_italic = it if it else _system_serif(false, true)
 	sans = ThemeDB.fallback_font.duplicate()
 	apply_text(text_mode)
 
@@ -148,7 +151,7 @@ static func apply_text(mode: String) -> void:
 	text_mode = mode
 	if serif == null:
 		return
-	for f in [sans, serif, serif_bold]:
+	for f in [sans, serif, serif_bold, serif_italic]:
 		f.set("multichannel_signed_distance_field", mode == "msdf")
 		f.set("msdf_pixel_range", 8)
 		f.set("generate_mipmaps", mode == "msdf")
@@ -363,6 +366,7 @@ static func build() -> Theme:
 	th.set_color("default_color", "RichTextLabel", TEXT)
 	th.set_stylebox("normal", "RichTextLabel", box(Color(0, 0, 0, 0), 0, Vector4(0, 0, 0, 0)))
 	th.set_font("bold_font", "RichTextLabel", serif_bold)
+	th.set_font("italics_font", "RichTextLabel", serif_italic)
 
 	# input field (search in the rules)
 	th.set_stylebox("normal", "LineEdit", box(SUNKEN, R_CTRL, Vector4(10, 6, 10, 6), BORDER, 1))
@@ -396,6 +400,7 @@ static func build() -> Theme:
 	# rich text of the cards: small, secondary (underlined clickable terms)
 	th.set_type_variation("NoteRich", "RichTextLabel")
 	th.set_font_size("normal_font_size", "NoteRich", FS_SMALL)
+	th.set_font_size("italics_font_size", "NoteRich", FS_SMALL)
 	th.set_color("default_color", "NoteRich", MUTED)
 
 	# label variations

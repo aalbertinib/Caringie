@@ -114,6 +114,7 @@ var turn_btn: Button
 var turn_badge: Label          # badge « reste N Actions » (N Actions left) on the end-of-turn button
 var turn_hint: Label
 var popup_dlg: AcceptDialog
+var popup_rt: RichTextLabel   # popup_dlg text, lore in italics
 var end_ask := true       # ask for confirmation if Actions remain
 var _enter_at := -10000   # ms of the last Enter press that had no effect (see _enter_end_turn)
 var undo_stack: Array = []   # solo: [{s: Game.to_state(), what}] before each undoable action
@@ -2234,6 +2235,9 @@ func _load_layout() -> void:
 func _build_dialogs() -> void:
 	popup_dlg = AcceptDialog.new()
 	popup_dlg.min_size = Vector2i(540, 0)
+	popup_rt = Widgets.lore_rich("")
+	popup_rt.custom_minimum_size = Vector2(508, 0)   # known width: right height from the first layout
+	popup_dlg.add_child(popup_rt)
 	popup_dlg.confirmed.connect(_next_popup)
 	popup_dlg.canceled.connect(_next_popup)
 	add_child(popup_dlg)
@@ -3169,7 +3173,8 @@ func _show_popups() -> void:
 		_show_popups.call_deferred()
 		return
 	popup_dlg.title = p.title
-	popup_dlg.dialog_text = p.text
+	popup_rt.text = Widgets.lore(str(p.text).replace("[", "[lb]"))
+	popup_dlg.reset_size()
 	popup_dlg.popup_centered()
 	sfx.play("notify")
 	if p.prov >= 0:
@@ -3217,7 +3222,8 @@ func _toast(p: Dictionary) -> void:
 	rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	rt.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
 	rt.add_theme_font_size_override("bold_font_size", UITheme.FS_SMALL)
-	rt.text = "[b]%s[/b]\n%s" % [str(p.title).replace("[", "[lb]"), Icons.rich(str(p.text).replace("[", "[lb]"), 15)]
+	rt.add_theme_font_size_override("italics_font_size", UITheme.FS_SMALL)
+	rt.text = "[b]%s[/b]\n%s" % [str(p.title).replace("[", "[lb]"), Icons.rich(Widgets.lore(str(p.text).replace("[", "[lb]")), 15)]
 	row.add_child(rt)
 	var x := _icon_btn("close", "Fermer", "Ferme cette notification (elle reste dans la liste de la cloche).")
 	x.custom_minimum_size = Vector2(28, 28)
@@ -3367,7 +3373,7 @@ func _fill_notifs() -> void:
 		sb.border_color = KIND_COL.get(n.kind, UITheme.MUTED)
 		nc.add_theme_stylebox_override("panel", sb)
 		notif_box.add_child(nc)
-		var rt := _rich("[b]%s[/b]  %s" % [n.title.replace("[", "[lb]"), Icons.rich(n.text.replace("[", "[lb]").replace("\n", " · "), 15)])
+		var rt := _rich("[b]%s[/b]  %s" % [n.title.replace("[", "[lb]"), Icons.rich(Widgets.lore(n.text.replace("[", "[lb]").replace("\n", " · ")), 15)])
 		rt.custom_minimum_size = Vector2(NOTIF_W - 92, 0)   # known width: right height
 		rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rt.mouse_filter = Control.MOUSE_FILTER_IGNORE

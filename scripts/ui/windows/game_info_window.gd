@@ -88,7 +88,7 @@ func _events() -> void:
 		var soon := "" if past else (" · ce tour" if t == main.game.turn else " · dans %d tour%s" % [t - main.game.turn, "s" if t - main.game.turn > 1 else ""])
 		var known: bool = main.game.fired.has(t)
 		box.add_child(Widgets.label("T%d · %s%s%s" % [t, e[0] if known else "Événement inconnu", " · passé" if past else "", soon], "MutedLabel" if past else "HeadingLabel"))
-		var d := Widgets.label(e[1] if known else "Révélé quand il survient.", "MutedLabel")
+		var d := Widgets.lore_rich((e[1] if known else "Révélé quand il survient.").replace("[", "[lb]"), UITheme.FS_SMALL, UITheme.MUTED)
 		d.custom_minimum_size = Vector2(400, 0)
 		box.add_child(d)
 

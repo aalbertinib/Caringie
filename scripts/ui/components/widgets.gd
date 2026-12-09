@@ -5,6 +5,48 @@ extends RefCounted
 ## The styles themselves come from UITheme (type variations).
 
 
+static var _lore: Array = []
+
+
+## Lore passages (quest texts, mood lines, quoted event text), longest first.
+static func _lore_list() -> Array:
+	if _lore.is_empty():
+		for prov in GameData.QUESTS:
+			for q in GameData.QUESTS[prov]:
+				_lore.append(q[1])
+		for k in Flavour.PHRASES:
+			_lore.append_array(Flavour.PHRASES[k])
+		var re := RegEx.create_from_string("«[^»]*»")
+		for t in GameData.EVENTS:
+			for m in re.search_all(GameData.EVENTS[t][1]):
+				_lore.append(m.get_string())
+		_lore.sort_custom(func(a, b): return a.length() > b.length())
+	return _lore
+
+
+## BBCode text with its lore passages in italics.
+static func lore(t: String) -> String:
+	for p in _lore_list():
+		if t.contains(p) and not t.contains("[i]" + p):
+			t = t.replace(p, "[i]%s[/i]" % p)
+	return t
+
+
+## Wrapped rich text sized like a label (FS_SMALL or FS_BODY), lore in italics.
+static func lore_rich(bb: String, fs := UITheme.FS_BODY, col: Color = UITheme.TEXT) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	r.mouse_filter = Control.MOUSE_FILTER_PASS
+	for k in ["normal_font_size", "bold_font_size", "italics_font_size"]:
+		r.add_theme_font_size_override(k, fs)
+	r.add_theme_color_override("default_color", col)
+	r.text = lore(bb)
+	return r
+
+
 ## Label with theme variation (BodyLabel, MutedLabel, HeadingLabel…), optional colour.
 ## The colour if the condition holds, otherwise nothing (null: the theme colour), for the
 ## last argument of label().
