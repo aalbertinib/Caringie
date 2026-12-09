@@ -103,10 +103,11 @@ func fill() -> void:
 			continue
 		var i := shown.size()
 		shown.append(l)
-		var c: Color = UITheme.TEXT if l.f == main.acting_house else (main._fc(l.f) if l.f != "" else UITheme.MUTED)
+		# house colour on its mark only: whole lines in colour outshouted the map
+		var c: Color = UITheme.TEXT if l.f == main.acting_house else UITheme.MUTED
 		var mark := "[color=%s]●[/color] " % main._hex(main.KIND_COL[l.k]) if main.KIND_COL.has(l.k) else ""
-		if l.f != "" and main.settings.emblems:   # the house's shape: houses told apart without colour
-			mark += Icons.img(Look.emblem_icon(l.f), 12, main._fc(l.f)) + " "
+		if l.f != "":
+			mark += (Icons.img(Look.emblem_icon(l.f), 12, main._fc(l.f)) if main.settings.emblems else "[color=%s]■[/color]" % main._hex(main._fc(l.f))) + " "
 		var more := " [color=%s]›[/color]" % main._hex(UITheme.FAINT) if l.d != "" else ""
 		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [main._hex(UITheme.FAINT), l.t, mark, main._hex(c), Icons.rich(Widgets.lore(str(l.m).replace("[", "[lb]")), 15), more]
 		if selected != null and l == selected:

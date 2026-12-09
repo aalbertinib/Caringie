@@ -2525,15 +2525,15 @@ func _fill_end() -> void:
 	_turn_glow(not game.over and _my_turn() and not ai_running and left.is_empty())
 	_clear(todo_list)
 	var poss: Array = todo_menu.possible() if not left.is_empty() else []
-	var n_todo: int = todo_menu.items().size() if not left.is_empty() else 0
-	# badge: how many actions are still possible (the button lists them before ending the turn)
+	# badge: orders still possible, idle heroes left out (a hero with nothing to do kept it from ever reaching 0)
+	var n_todo: int = todo_menu.items().filter(func(it): return it[2] != "heroes").size() if not left.is_empty() else 0
 	turn_badge.text = str(n_todo)
 	turn_badge.visible = n_todo > 0 and _my_turn() and not ai_running and not game.over
 	var head := "Nouvelle partie" if game.over else ("Fin du tour · l'ordinateur joue…" if ai_running else "Fin du tour")
 	if not turn_btn.disabled:   # greyed out: the « who is playing » tooltip set above stays
 		turn_btn.tooltip_text = head + Keybinds.hint("end_turn") + ("
 Reste : " + " · ".join(left) if not left.is_empty() else "") + ("
-La pastille %d : ordres encore possibles ce tour." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "
+La pastille %d : ordres encore possibles ce tour (héros sans ordre utile non comptés)." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "
 • " + it[0]))
 	_fill_alerts(poss)
 	todo_pc.visible = turn_hint.visible
@@ -2543,7 +2543,7 @@ La pastille %d : ordres encore possibles ce tour." % n_todo if turn_badge.visibl
 	if not get_viewport().size_changed.is_connected(_on_view_resized):
 		get_viewport().size_changed.connect(_on_view_resized)
 	var end_h := end_v.get_combined_minimum_size().y
-	undo_btn.visible = _can_undo()
+	undo_btn.visible = _can_undo() and mode != "move"   # during a march the Selection's « Annuler le déplacement » does it
 	if undo_btn.visible:
 		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
 	if end_v.get_combined_minimum_size().y != end_h:

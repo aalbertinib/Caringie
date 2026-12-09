@@ -86,7 +86,7 @@ func _fill_sel() -> void:
 	if kind == "hero":
 		var h: Dictionary = main.game.hero(hero_id)
 		if not h.is_empty() and h.fac == main.acting_house:
-			panel.title_lbl.text = "Héros"   # the card heading below already names the hero
+			panel.title_lbl.text = "Fiche du héros"   # not « Héros »: that is the list panel's title
 			_fill_hero(h)
 			return
 		kind = "prov"
@@ -483,7 +483,7 @@ func battle_parts(od: Dictionary) -> Array:
 func _duel_text(hid: int, tid: int) -> String:
 	var o: Dictionary = main.game.duel_odds(hid, tid)
 	var pc := func(x: int) -> int: return roundi(x * 100.0 / 36.0)
-	return "Gagner %d %% (dont adversaire −2 PV et recul %d %%) · les deux −1 PV %d %% · perdre %d %% (dont −2 PV %d %%)" % [pc.call(o.win1 + o.win2), pc.call(o.win2), pc.call(o.both), pc.call(o.lose1 + o.lose2), pc.call(o.lose2)]
+	return "Gagner %d %% · les deux −1 PV %d %% · perdre %d %%" % [pc.call(o.win1 + o.win2), pc.call(o.both), pc.call(o.lose1 + o.lose2)]
 
 
 ## Price of a hero action, added to the button text.
@@ -587,9 +587,11 @@ func _fill_hero(h: Dictionary) -> void:
 				if main.game.ether_reason(main.acting_house, hid, f) == "" and main.game.players[main.acting_house].inf[f] < 10:
 					row.add_child(main._obtn("Éther : +2 %s%s" % [main.game.fname(f), tag], "ether", func(): main._act("ether", [hid, f]); main._refresh(), ""))
 		for o in main.game.duel_targets(h):
-			row.add_child(main._obtn("Duel : %s (Combativité %d)%s" % [o.name, main.game.comb(o), tag], "duel", func(): main._act("duel", [hid, o.id, false]); main._refresh(), main.game.duel_reason(main.acting_house, hid, o.id, false), "Chacun lance 1D6 + Combativité. Écart de 0 à 3 : −1 PV chacun ; de 4 à 6 : −1 PV au perdant ; 7 ou plus : −2 PV au perdant, qui recule.\n\n" + _duel_detail(hid, o.id), "DangerButton"))
+			var dd: Dictionary = main.game.duel_odds(hid, o.id)
+			var dstyle := "DangerButton" if dd.win1 + dd.win2 >= dd.lose1 + dd.lose2 else ""   # a duel more likely lost than won does not catch the eye
+			row.add_child(main._obtn("Duel : %s (Combativité %d)%s" % [o.name, main.game.comb(o), tag], "duel", func(): main._act("duel", [hid, o.id, false]); main._refresh(), main.game.duel_reason(main.acting_house, hid, o.id, false), "Chacun lance 1D6 + Combativité. Écart de 0 à 3 : −1 PV chacun ; de 4 à 6 : −1 PV au perdant ; 7 ou plus : −2 PV au perdant, qui recule.\n\n" + _duel_detail(hid, o.id), dstyle))
 			if h.type == "cha":
-				row.add_child(main._obtn("Défi gratuit : %s" % o.name, "duel", func(): main._act("duel", [hid, o.id, true]); main._refresh(), main.game.duel_reason(main.acting_house, hid, o.id, true), "1 duel gratuit par tour, sans activation.", "DangerButton"))
+				row.add_child(main._obtn("Défi gratuit : %s" % o.name, "duel", func(): main._act("duel", [hid, o.id, true]); main._refresh(), main.game.duel_reason(main.acting_house, hid, o.id, true), "1 duel gratuit par tour, sans activation.", dstyle))
 		if act:
 			row.add_child(main._obtn("Terminer l'activation", "check", func(): main._act("close_orders"); main.mode = ""; main._refresh(), "", "Rend la main sans utiliser l'action qui reste", "FlatButton"))
 		Widgets.why(obox, row.get_children())
