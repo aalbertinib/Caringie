@@ -139,6 +139,10 @@ func shot() -> void:
 		main.map.queue_redraw()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game.png")
+	main.command_bar.above(main.win_pop, main.win_btn)
+	await _frames(3)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game_windows.png")
+	main.win_pop.hide()
 	# pinned columns folded to their edge tabs, then the journal floating (unpinned)
 	main.panel_layout.folded = {"left": true, "right": true}
 	main.panel_layout.apply()
@@ -485,7 +489,7 @@ func shot_sizes() -> void:
 		for sz in sizes:
 			w.size = sz
 			await _frames(5)
-			var dock: Rect2 = main.dock_btns["ctx"].get_parent().get_parent().get_global_rect()
+			var dock: Rect2 = main.dock_pc.get_global_rect()
 			var bad := []
 			for p in main._panels():
 				if p.visible and not main.get_viewport_rect().encloses(p.get_global_rect().grow(-1)):

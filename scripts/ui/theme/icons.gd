@@ -31,6 +31,7 @@ const SHAPES := {
 	"crown": '<path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/><path d="M5 22h14"/>',
 	"flag_down": '<path d="M5 21V3"/><path d="M5 11h11l-2.5 3.5L16 18H5"/>',
 	"orders": '<path d="M5 21V4"/><path d="M5 4h12l-2.5 4L17 12H5"/>',
+	"panels": '<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
 	"menu": '<path d="M4 6h16M4 12h16M4 18h16"/>',
 	"help": '<circle cx="12" cy="12" r="10"/><path d="M9.2 9.2a3 3 0 1 1 4.2 2.7c-.9.4-1.4 1.1-1.4 2.1"/><circle cx="12" cy="17.5" r=".6" fill="FILL"/>',
 	"tutorial": '<path d="M2 9l10-5 10 5-10 5z"/><path d="M6 11v5c3.5 2.5 8.5 2.5 12 0v-5"/><path d="M22 9v6"/>',

@@ -52,6 +52,8 @@ var _hid_by_pop: Array = []    # side panels the central window covered: hidden,
 var _recap_flash_on := false   # the map tints the provinces of the recap
 var center_windows := {}                 # "inf" / "info" -> HudPanel in the centre
 var center_host: Control                 # parent of the central windows: the map view, between the pinned columns
+var win_btn: Button                     # « Fenêtres » of the bottom bar
+var win_pop: PopupPanel                 # its list of windows
 var dock_pc: PanelContainer              # bottom bar (centred in the map view)
 ## Pinned columns, tab column, icon rail (scripts/ui/components/panel_layout.gd).
 var panel_layout := PanelLayout.new(self)
@@ -852,10 +854,10 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Batailles", "b": "Avec l'ennemi dans la province, « Attaquer » apparaît avec vos chances. Vous choisissez les compagnies et le héros engagés.", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
 	st.append({"t": "Vos héros", "b": "Vos héros sont en bas à gauche. Un clic ouvre sa fiche et ses actions : déplacer, quête, Influence, duel. Casque : sa Combativité, cœur : ses Points de vie.", "todo": "Cliquez sur un de vos héros.",
 		"target": func(): return _rect(command_bar.heroes), "wait": func(): return sel_card.kind == "hero"})
-	st.append({"t": "Influence et Partie", "b": "L'Influence (paliers, alliances) et la Partie (classement, quêtes, événements).", "todo": "Ouvrez la fenêtre Influence.",
-		"target": func(): return _dock_pair("inf", "info"), "wait": func(): return open_center_window == "inf"})
+	st.append({"t": "Influence et Partie", "b": "L'Influence (paliers, alliances) et la Partie (classement, quêtes, événements) s'ouvrent par « Fenêtres », en bas.", "todo": "Ouvrez la fenêtre Influence.",
+		"target": func(): return _rect(win_btn), "wait": func(): return open_center_window == "inf"})
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé. Un clic sur une ligne montre la province.", "target": func(): return _rect(journal_panel.panel), "panel": "journal"})
-	st.append({"t": "La barre du bas", "b": "Elle ouvre chaque panneau (raccourci au survol). %s masque tout, %s coupe les sons. Règles%s ici." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.hint("p_rules")], "target": func(): return _rect(dock_btns["ctx"].get_parent().get_parent()) if dock_btns.has("ctx") else Rect2()})
+	st.append({"t": "La barre du bas", "b": "Vos héros, les ordres de la province choisie, puis « Fenêtres » : chaque panneau, avec son raccourci au survol. %s masque tout, %s coupe les sons. Les règles%s y sont aussi." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.hint("p_rules")], "target": func(): return _rect(dock_pc)})
 	st.append({"t": "Finir le tour", "b": "Le bouton dit ce qu'il reste%s ; s'il reste des actions possibles, il les liste d'abord. %s annule une action sans dé." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")], "target": func(): return _rect(end_row)})
 	st.append({"t": "Le menu", "b": "Échap : règles, paramètres (ce tutoriel y reste, section Aide), sauvegarde, quitter.\n\nÀ vous de jouer.", "target": func(): return _rect(menu_btn)})
 	return st
@@ -2084,36 +2086,52 @@ func _build_dock(hud: Control) -> void:
 	bar.add_theme_constant_override("separation", UITheme.SP_2)
 	pc.add_child(bar)
 	command_bar.build(bar)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 0)
-	bar.add_child(h)
+	# window icons: one « Fenêtres » button, their list opens above it
+	win_btn = _icon_btn("panels", "Fenêtres", "Sélection, journal, Influence, Partie, statistiques, règles ; chaque fenêtre garde son raccourci.")
+	win_btn.custom_minimum_size = Vector2(44, 44)
+	bar.add_child(win_btn)
+	win_pop = PopupPanel.new()
+	win_pop.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(8, 8, 8, 8), UITheme.BORDER, 1))
+	hud.add_child(win_pop)
+	var h := VBoxContainer.new()
+	h.add_theme_constant_override("separation", 2)
+	win_pop.add_child(h)
+	win_btn.pressed.connect(func(): command_bar.above(win_pop, win_btn))
+	var row := func(b: Button, name: String) -> void:
+		b.text = name
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.theme_type_variation = "FlatButton"
+		b.add_theme_constant_override("h_separation", UITheme.SP_2)
+		b.custom_minimum_size = Vector2(220, 36)
+		h.add_child(b)
 	for spec in [["home", "Votre capitale", "Recentre la carte sur votre capitale et la sélectionne.", "@home", _go_capital],
 			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all", func(): map.reset_view()]]:
 		var b := _icon_btn(spec[0], spec[1], spec[2], spec[3])
-		b.custom_minimum_size = Vector2(34, 44)
 		b.pressed.connect(spec[4])
-		h.add_child(b)
-	h.add_child(VSeparator.new())
+		b.pressed.connect(win_pop.hide)
+		row.call(b, spec[1])
+	h.add_child(HSeparator.new())
 	for spec in DOCK + mj_panel.dock():
 		if spec[0] in DOCK_MENU_ONLY:
-			continue   # settings and shortcuts: keys and menu (Escape), the bar stays short
+			continue   # settings and shortcuts: keys and menu (Escape)
 		var b := _icon_btn(spec[1], spec[2], spec[3], spec[4])
-		b.custom_minimum_size = Vector2(34, 44)
 		b.toggle_mode = true
 		b.toggled.connect(func(on): _set_panel(spec[0], on))
 		if spec[0] == "notifs":   # beside « Fin du tour »: its list and the toasts open there
+			b.custom_minimum_size = Vector2(34, 44)
 			end_row.add_child(b)
 			end_row.move_child(b, 0)
 		else:
-			h.add_child(b)
+			b.toggled.connect(func(_on): win_pop.hide())
+			row.call(b, spec[2])
 		b.visible = spec[0] != "heroes"   # the medallions of the bar open the heroes
 		dock_btns[spec[0]] = b
-	h.add_child(VSeparator.new())
+	h.add_child(HSeparator.new())
 	var hide_btn := _icon_btn("hide", "Masquer les panneaux", "Masque ou réaffiche tous les panneaux : la carte seule.", "@hide")
-	hide_btn.custom_minimum_size = Vector2(34, 44)
 	hide_btn.toggle_mode = true
-	hide_btn.toggled.connect(func(on): hud_layer.visible = not on; _sync_dock(); panel_layout.apply())
-	h.add_child(hide_btn)
+	hide_btn.toggled.connect(func(on): hud_layer.visible = not on; _sync_dock(); panel_layout.apply(); win_pop.hide())
+	row.call(hide_btn, "Masquer les panneaux")
 	dock_btns["hide"] = hide_btn
 	# « Fin du tour » and the bell end the row; undo and « Actions possibles » stay above it (end_v)
 	end_row.get_parent().remove_child(end_row)
