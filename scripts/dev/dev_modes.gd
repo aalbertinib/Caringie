@@ -433,6 +433,9 @@ func _shot_march(dir: String) -> void:
 			names.call(g.provinces[bar].adj), names.call(main.map.best_path(bar, cal, me, 2)), names.call(main.map._path_to(bar, cal))])
 		main.get_viewport().get_texture().get_image().save_png(dir + ("/shot_march.png" if k == 0 else "/shot_march_blocked.png"))
 		g._spawn(GameData.UNITS.keys()[0], foe, by["Rambures"])
+	g._spawn(GameData.UNITS.keys()[0], foe, by["Haguerue"])
+	print("marche Rambures et Haguerue tenues : Calande atteignable %s, Haguerue %s, Rambures %s" % [g.unit_reach(me, [u.id]).has(cal), g.unit_reach(me, [u.id]).has(by["Haguerue"]), g.unit_reach(me, [u.id]).has(by["Rambures"])])
+	g.units = g.units.filter(func(x): return x.fac != foe or (x.prov != by["Haguerue"] and x.prov != by["Rambures"]))
 	main._cancel_mode()
 	main.map.travel(bar, cal, Look.unit_tex(me, u.type), Look.col(me), false, me)
 	await main.get_tree().create_timer(0.45).timeout
