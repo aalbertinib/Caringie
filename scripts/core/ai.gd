@@ -30,24 +30,23 @@ static func prof(game, pid: String) -> Dictionary:
 
 
 static func play_turn(game: Game, pid: String) -> void:
-	var P: Dictionary = game.players[pid]
-	var pf := prof(game, pid)
 	var guard := 0
-	while P.acts > 0 and not game.over and guard < 10:
+	while guard < 10 and step(game, pid):
 		guard += 1
-		if _try_battle(game, pid):
-			continue
-		if _try_recruit(game, pid):
-			continue
-		if P.r >= pf.rich and _try_influence(game, pid):
-			continue
-		if _try_move(game, pid):
-			continue
-		if _try_influence(game, pid):
-			continue
-		if _try_resupply(game, pid):
-			continue
-		break
+	finish(game, pid)
+
+
+## One order of the house; false when it has nothing left to do.
+static func step(game: Game, pid: String) -> bool:
+	var P: Dictionary = game.players[pid]
+	if P.acts <= 0 or game.over:
+		return false
+	return _try_battle(game, pid) or _try_recruit(game, pid) or (P.r >= prof(game, pid).rich and _try_influence(game, pid)) \
+		or _try_move(game, pid) or _try_influence(game, pid) or _try_resupply(game, pid)
+
+
+## Heroes, then the orders are closed.
+static func finish(game: Game, pid: String) -> void:
 	if not game.over:
 		_hero_turn(game, pid)
 	game.close_orders()

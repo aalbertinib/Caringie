@@ -397,6 +397,7 @@ func shot() -> void:
 	await _frames(3)
 	print("toasts : %s, à droite jusqu'à x=%d, panneau Sélection à x=%d" % [main.toasts.get_global_rect(), main.toasts.get_global_rect().end.x, main.sel_card.panel.get_global_rect().position.x])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toast.png")
+	await _shot_march(dir)
 	main.end_ask = true
 	main._on_turn_btn()
 	await _frames(3)
@@ -411,6 +412,47 @@ func shot() -> void:
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_end.png")
 	print("shots: ", dir)
 	main.get_tree().quit()
+
+
+## March Barante → Calande: no jump over the mountain, the arrow and the figurine
+## cross Rambures, or Haguerue when Rambures is held. shot_march*.png.
+func _shot_march(dir: String) -> void:
+	var g: Game = main.game
+	var by := {}
+	for p in g.provinces:
+		by[p.name] = p.id
+	var bar: int = by["Barante"]
+	var cal: int = by["Calande"]
+	var me: String = main.acting_house
+	var foe: String = g.players.keys().filter(func(k): return k != me)[0]
+	for nm in ["Barante", "Haguerue", "Rambures", "Calande"]:
+		g.units = g.units.filter(func(u): return u.prov != by[nm])
+	var u: Dictionary = g._spawn(GameData.UNITS.keys()[0], me, bar)
+	g.players[me].acts = maxi(g.players[me].acts, 1)
+	main._cancel_mode()
+	main._select_prov(bar, false)
+	main.sel_units.clear()
+	main.sel_units[u.id] = true
+	main._begin_move()
+	main.map.center = (g.provinces[bar].pos + g.provinces[cal].pos) / 2.0
+	main.map._zoom_at(main.map.size / 2.0, 1.6)
+	var names := func(path: Array): return path.map(func(p): return g.provinces[p].name)
+	for k in 2:
+		main.map._compute_paths()
+		main.map.hover = cal
+		main.map.queue_redraw()
+		await _frames(3)
+		print("marche %s : voisins %s ; chemin %s ; flèche %s" % ["libre" if k == 0 else "Rambures tenue",
+			names.call(g.provinces[bar].adj), names.call(main.map.best_path(bar, cal, me, 2)), names.call(main.map._path_to(bar, cal))])
+		main.get_viewport().get_texture().get_image().save_png(dir + ("/shot_march.png" if k == 0 else "/shot_march_blocked.png"))
+		g._spawn(GameData.UNITS.keys()[0], foe, by["Rambures"])
+	g._spawn(GameData.UNITS.keys()[0], foe, by["Haguerue"])
+	print("marche Rambures et Haguerue tenues : Calande atteignable %s, Haguerue %s, Rambures %s" % [g.unit_reach(me, [u.id]).has(cal), g.unit_reach(me, [u.id]).has(by["Haguerue"]), g.unit_reach(me, [u.id]).has(by["Rambures"])])
+	g.units = g.units.filter(func(x): return x.fac != foe or (x.prov != by["Haguerue"] and x.prov != by["Rambures"]))
+	main._cancel_mode()
+	main.map.travel(bar, cal, Look.unit_tex(me, u.type), Look.col(me), false, me)
+	await main.get_tree().create_timer(0.45).timeout
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_march_travel.png")
 
 
 ## Check of the window sizes (godot -- --shot-sizes): canvas obtained, room

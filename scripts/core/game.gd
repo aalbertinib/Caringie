@@ -832,9 +832,10 @@ func blocks(p: int, c: String) -> bool:
 	return false
 
 
-func reach_from(start: int, rng_: int, c: String, ignore_units: bool) -> Dictionary:
+## Breadth-first march from start: {"dist": province -> steps, "from": province -> previous one}.
+func march_tree(start: int, rng_: int, c: String, ignore_units: bool) -> Dictionary:
 	var dist := {start: 0}
-	var out := {}
+	var from := {}
 	var q := [start]
 	while not q.is_empty():
 		var p: int = q.pop_front()
@@ -843,8 +844,15 @@ func reach_from(start: int, rng_: int, c: String, ignore_units: bool) -> Diction
 		for n in provinces[p].adj:
 			if not dist.has(n) and dist[p] + 1 <= rng_:
 				dist[n] = dist[p] + 1
-				out[n] = true
+				from[n] = p
 				q.push_back(n)
+	return {"dist": dist, "from": from}
+
+
+func reach_from(start: int, rng_: int, c: String, ignore_units: bool) -> Dictionary:
+	var out := {}
+	for n in march_tree(start, rng_, c, ignore_units).from:
+		out[n] = true
 	return out
 
 
