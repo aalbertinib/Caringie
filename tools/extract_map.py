@@ -14,8 +14,8 @@ Outputs:
                                 outside, mountain); out of play: index + 1 of the nearest province
                             B = distance to the province edge (out of play: to the nearest province),
                                 in 1/8 map pixels (255 = 31.9 px or more)
-  scripts/data/map_data.gd  names, label and token positions, adjacencies (shared borders of the
-                            drawn map, mountain ranges of map_terrain.png cut out)
+  assets/map/relief.png     255 = mountain range drawn on the terrain inside a province (marches go round)
+  scripts/data/map_data.gd  names, label and token positions, adjacencies (shared borders of the drawn map)
 
 Run from the project root:
   uv run --no-project --with scipy --with pillow --with numpy python tools/extract_map.py
@@ -60,7 +60,7 @@ NAMES = {
     "seurin": [("Rochecastel", 1362, 1056), ("Adour", 1465, 954), ("Genteau", 1460, 1135)],
 }
 
-# Mountain ranges drawn on map_terrain.png: rock blobs of at least this many pixels are impassable.
+# Mountain ranges drawn on map_terrain.png: rock blobs of at least this many pixels (relief.png).
 ROCK_MIN = 1500
 
 EIGHT = np.ones((3, 3), bool)
@@ -145,7 +145,7 @@ def main() -> None:
 
     # 6. Onto the new layers: province index, border fields, labels, tokens.
     P, mount = _retarget(idx)
-    P, mount = _cut_rock(P, mount, len(provs))
+    rock = _rock(P.shape)
     nh, nw = P.shape
     D = np.full(P.shape, 0.0)
     G = np.zeros(P.shape, np.uint8)
@@ -184,7 +184,9 @@ def main() -> None:
         lx, ly = p["label"]
         hw = (x1 - x0) / sx / 2 + 10
         free[max(0, int(ly - p["label_h"])):int(ly + p["label_h"]) + 1, max(0, int(lx - hw)):int(lx + hw) + 1] = False
-        d = ndi.distance_transform_edt(free)
+        d = ndi.distance_transform_edt(free & ~rock)   # on open land when there is room
+        if d.max() < 12:
+            d = ndi.distance_transform_edt(free)
         ty, tx = np.unravel_index(np.argmax(d), d.shape)
         p["token"] = (int(tx), int(ty))
 
@@ -194,32 +196,23 @@ def main() -> None:
     rgb[..., 1] = G
     rgb[..., 2] = np.clip(np.round(D * 8), 0, 255)
     Image.fromarray(rgb).save(ROOT / "assets" / "map" / "provinces.png", optimize=True)
+    Image.fromarray(np.where(rock & (P > 0), 255, 0).astype(np.uint8)).save(ROOT / "assets" / "map" / "relief.png", optimize=True)
     _write_gd(provs, adj, nw, nh)
     print(f"{len(provs)} provinces, {len(adj)} adjacences")
 
 
-## The drawn mountain ranges of map_terrain.png leave the provinces (impassable), and so do the
-## crumbs this leaves behind (a province keeps its largest piece and any piece of 150 px or more).
-def _cut_rock(P: np.ndarray, mount: np.ndarray, n: int):
+## Mountain ranges drawn on map_terrain.png (rock blobs of ROCK_MIN px or more). The provinces keep
+## the outlines of map_regions.png; marches are drawn around this relief (assets/map/relief.png).
+def _rock(shape) -> np.ndarray:
     t = np.array(Image.open(TERRAIN).convert("RGB")).astype(int)
     r, g, b = t[..., 0], t[..., 1], t[..., 2]
     rock = (g < r + 8) & ~((b > r + 10) & (b > g - 10))   # not green, not water
     rock = ndi.binary_closing(rock, np.ones((5, 5)), iterations=2)
     rock = ndi.binary_opening(rock, np.ones((3, 3)), iterations=2)
     lab, k = ndi.label(rock)
-    big = np.isin(lab, np.nonzero(ndi.sum(rock, lab, range(1, k + 1)) >= ROCK_MIN)[0] + 1) & (P > 0)
-    P = P.copy()
-    P[big] = 0
-    mount = mount | big
-    for i in range(1, n + 1):
-        lab, k = ndi.label(P == i)
-        if k < 2:
-            continue
-        sizes = ndi.sum(P == i, lab, range(1, k + 1))
-        crumbs = np.isin(lab, np.nonzero((sizes < 150) & (sizes < sizes.max()))[0] + 1)
-        P[crumbs] = 0
-        mount = mount | crumbs
-    return P, mount
+    rock = np.isin(lab, np.nonzero(ndi.sum(rock, lab, range(1, k + 1)) >= ROCK_MIN)[0] + 1)
+    assert rock.shape == shape
+    return rock
 
 
 ## Province index of map_source.png moved onto map_regions.png and snapped to its outlines.

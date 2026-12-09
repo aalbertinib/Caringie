@@ -622,7 +622,8 @@ func best_path(a: int, b: int, c: String, rng_: int) -> Array:
 ## March drawn on the map: {"line": smooth points from token to token, "stops": a point in the
 ## middle of each province crossed}. The line stays inside the provinces of the march, clear of
 ## their edges where there is room; it never crosses the sea or another province, and climbs a
-## mountain only where a province is itself cut in two by one.
+## mountain only where a province is itself cut in two by one, and goes round the ranges drawn inside
+## a province (relief.png) where it can.
 func route(path: Array, off := Vector2.ZERO) -> Dictionary:
 	var key := str(path)
 	if not _routes.has(key):
@@ -637,6 +638,7 @@ func route(path: Array, off := Vector2.ZERO) -> Dictionary:
 const GRID := 4   # map pixels per cell of the route grid
 var _cells := PackedByteArray()   # cell -> R of provinces.png (province index + 1, 255 mountain)
 var _edge := PackedByteArray()    # cell -> B (distance to the province edge, 1/8 px)
+var _relief := PackedByteArray()  # cell -> 255 on a mountain range drawn inside a province
 var _boxes := {}                  # R value -> Rect2i of its cells
 var _routes := {}                 # str(path) -> {"line", "stops"}
 
@@ -650,6 +652,10 @@ func _find_route(path: Array) -> Dictionary:
 		var data := img.get_data()
 		_cells.resize(data.size() / 3)
 		_edge.resize(data.size() / 3)
+		var rel: Image = (load("res://assets/map/relief.png") as Texture2D).get_image()
+		rel.convert(Image.FORMAT_L8)
+		rel.resize(w, int(MapData.SIZE.y) / GRID, Image.INTERPOLATE_NEAREST)
+		_relief = rel.get_data()
 		for c in _cells.size():
 			_cells[c] = data[c * 3]
 			_edge[c] = data[c * 3 + 2]
@@ -693,7 +699,7 @@ func _leg(pa: Vector2, pb: Vector2, ra: int, rb: int) -> PackedVector2Array:
 			for x in range(box.position.x, box.end.x):
 				var c := y * w + x
 				if _cells[c] == ra or _cells[c] == rb:
-					astar.set_point_weight_scale(Vector2i(x, y), 1.0 + 24.0 / (2.0 + _edge[c] / 8.0))   # keep off the edges
+					astar.set_point_weight_scale(Vector2i(x, y), (1.0 + 24.0 / (2.0 + _edge[c] / 8.0)) * (12.0 if _relief[c] else 1.0))   # off the edges and the peaks
 				elif climb and _cells[c] == 255:
 					astar.set_point_weight_scale(Vector2i(x, y), 80.0)
 				else:
