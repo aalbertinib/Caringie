@@ -85,7 +85,7 @@ func _fill_sel() -> void:
 	if kind == "hero":
 		var h: Dictionary = main.game.hero(hero_id)
 		if not h.is_empty() and h.fac == main.acting_house:
-			panel.title_lbl.text = "Fiche du héros"   # not « Héros »: that is the list panel's title
+			panel.title_lbl.text = "Fiche"   # not « Héros »: that is the list panel's title (and short for a narrow column)
 			_fill_hero(h)
 			return
 		kind = "prov"

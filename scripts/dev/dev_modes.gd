@@ -139,6 +139,19 @@ func shot() -> void:
 		main.map.queue_redraw()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game.png")
+	# pinned columns folded to their edge tabs, then the journal floating (unpinned)
+	main.panel_layout.folded = {"left": true, "right": true}
+	main.panel_layout.apply()
+	await _frames(4)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game_folded.png")
+	main.panel_layout.folded = {}
+	main.panel_layout.pins["journal"] = false
+	main.panel_layout.apply()
+	await _frames(4)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game_journal_float.png")
+	main.panel_layout.pins["journal"] = true
+	main.panel_layout.apply()
+	await _frames(2)
 	# the other panel layouts (Paramètres › Disposition), then back to the default one
 	for lay in ["tabs", "rail", "float", "pinned"]:
 		main._set_cfg("layout", lay)

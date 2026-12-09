@@ -34,6 +34,9 @@ var _rail_btns := {}
 var split := 0.0
 var _split: Control   # drag handle between the two stacked panels
 var _col_span := Vector2.ZERO   # top and bottom of the pinned columns (last apply)
+## Pinned column folded to its edge tab, by side ("left", "right"); saved with the layout.
+var folded := {}
+var _edge := {}   # side -> tab button on the inner edge of the column (fold / unfold)
 
 
 func _init(m: Main) -> void:
@@ -47,7 +50,7 @@ func mode() -> String:
 ## Pins each mode starts with (also after « Réinitialiser la disposition »).
 func reset_pins() -> void:
 	var on: bool = mode() != "float"
-	pins = {"ctx": on, "heroes": on and mode() == "pinned", "journal": on and mode() == "pinned"}
+	pins = {"ctx": on, "heroes": false, "journal": on and mode() == "pinned"}   # heroes: medallions of the bottom bar
 
 
 func _panel(k: String) -> HudPanel:
@@ -96,6 +99,19 @@ func build(parent: Control) -> void:
 	_split.gui_input.connect(_on_split)
 	_split.visible = false
 	parent.add_child(_split)
+	for side in ["left", "right"]:
+		var e := Button.new()
+		e.focus_mode = Control.FOCUS_NONE
+		e.theme_type_variation = "FlatButton"
+		e.custom_minimum_size = Vector2(18, 56)
+		e.add_theme_stylebox_override("normal", UITheme.box(UITheme.SURFACE, UITheme.R_CTRL, Vector4(2, 4, 2, 4), UITheme.BORDER, 1))
+		e.pressed.connect(func():
+			folded[side] = not folded.get(side, false)
+			apply()
+			main._save_layout())
+		e.visible = false
+		parent.add_child(e)
+		_edge[side] = e
 	# rail: hero portraits, then the panel buttons
 	_rail = PanelContainer.new()
 	_rail.add_theme_stylebox_override("panel", UITheme.box(UITheme.SURFACE, 0, Vector4(8, 10, 8, 10), UITheme.BORDER, 1))
@@ -164,16 +180,9 @@ func apply() -> void:
 			p.place()
 	# the columns always run the whole height of the screen
 	_columns(m, vp, on, cw, top, vp.y)
-	# small screen: the map view between the columns is narrower than the bottom bar and
-	# the end-of-turn button side by side; the bottom bar then rises above the button
-	var dw: float = main.dock_pc.get_combined_minimum_size().x if is_instance_valid(main.dock_pc) else 0.0
-	var narrow := vp.x - left - right < dw + main.END_W + UITheme.SP_6
-	var lift := 0.0
-	if narrow:
-		lift = maxf(main.END_RESERVE, main.end_v.get_combined_minimum_size().y + 12.0 + UITheme.SP_2) if is_instance_valid(main.end_v) else main.END_RESERVE
 	for spec in RAIL_PANELS:   # rail: its buttons leave the bottom bar
 		if main.dock_btns.has(spec[0]):
-			main.dock_btns[spec[0]].visible = m != "rail"
+			main.dock_btns[spec[0]].visible = m != "rail" and spec[0] != "heroes"
 	main.map.offset_left = left
 	main.map.offset_right = -right
 	if is_instance_valid(main.center_host):
@@ -181,28 +190,24 @@ func apply() -> void:
 		var roomy := vp.x - left - right >= CENTER_MIN_W
 		main.center_host.offset_left = left if roomy else 0.0
 		main.center_host.offset_right = -right if roomy else 0.0
-	var er := right   # width the end-of-turn corner keeps clear of
-	if is_instance_valid(main.end_v):
-		main.end_v.offset_right = -12.0 - er
-		main.end_v.offset_left = main.end_v.offset_right
+	# bottom bar: one row from column to column; undo and « Actions possibles » just above its right end
+	var dh := 0.0
 	if is_instance_valid(main.dock_pc):
-		# centred on the window, so opening a column does not move it; pushed only as far
-		# as needed to keep clear of the columns and the end-of-turn button
-		var w: float = main.dock_pc.get_combined_minimum_size().x
-		var lo := left + UITheme.SP_2 + w / 2.0
-		var hi := vp.x - er - UITheme.SP_2 - w / 2.0
-		if not narrow:   # when narrow the bar is lifted above the end-of-turn button
-			hi = minf(hi, vp.x - er - 12.0 - main.END_W - UITheme.SP_2 - w / 2.0)
-		var c := clampf(vp.x / 2.0, lo, hi) if lo <= hi else (left + vp.x - er) / 2.0
-		main.dock_pc.offset_left = c - vp.x / 2.0 - w / 2.0
-		main.dock_pc.offset_right = c - vp.x / 2.0 + w / 2.0
-		var dh: float = main.dock_pc.get_combined_minimum_size().y
-		main.dock_pc.offset_bottom = -10.0 - lift   # 10: the preset margin of _build_dock
-		main.dock_pc.offset_top = main.dock_pc.offset_bottom - dh
-		for p in main.center_windows.values():   # the bottom bar, lifted or not, never covers their last lines
-			p.bottom_min = maxf(main.DOCK_H, 10.0 + lift + dh + UITheme.SP_2)
+		dh = main.dock_pc.get_combined_minimum_size().y
+		main.dock_pc.offset_left = left
+		main.dock_pc.offset_right = -right
+		main.dock_pc.offset_top = -dh
+		main.dock_pc.offset_bottom = 0.0
+		for p in main.center_windows.values():   # the bottom bar never covers their last lines
+			p.bottom_min = maxf(main.DOCK_H, dh + UITheme.SP_2)
 			if p.visible:
 				p.place()
+	if is_instance_valid(main.end_v):
+		main.end_v.offset_right = -right - UITheme.SP_2
+		main.end_v.offset_left = main.end_v.offset_right
+		main.end_v.offset_bottom = -dh - UITheme.SP_2
+		main.end_v.offset_top = main.end_v.offset_bottom
+	_place_edges(vp, top, on)
 	sync_buttons()
 	main._place_toasts()
 	main._sync_view_offset.call_deferred()
@@ -246,13 +251,15 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 			fill_rail()
 		_:
 			var rw := _fit_w(cw, [sp])
-			_side(sp, pins.get("ctx", false), vp.x - rw, rw, top, bot - top)
-			if on and sp.visible and sp.pinned():
+			var rf: bool = folded.get("right", false) and pins.get("ctx", false)
+			_side(sp, pins.get("ctx", false), vp.x + 4.0 if rf else vp.x - rw, rw, top, bot - top)   # folded: just off screen
+			if on and sp.visible and sp.pinned() and not rf:
 				right = rw
 			# left column: Héros on top (its natural height, at most half), Journal below
 			var col := [hp, jp].filter(func(p): return pins.get(p.key, false))
 			var shown := col.filter(func(p): return p.visible)
 			cw = _fit_w(cw, col)
+			var lf: bool = folded.get("left", false) and not shown.is_empty()
 			var y := top
 			for p in col:
 				var h := bot - y
@@ -265,15 +272,41 @@ func _columns(m: String, vp: Vector2, on: bool, cw: float, top: float, bot: floa
 						_split.position = Vector2(0, y + h - 5.0)
 						_split.size = Vector2(cw, 10.0)
 						_raise_split.call_deferred(hp, jp)
-				p.set_pin(Rect2(0, y, cw, h))
+				p.set_pin(Rect2(-cw - 4.0 if lf else 0.0, y, cw, h))   # folded: just off screen
 				if p.visible:
 					y += h
 			for p in [hp, jp]:
 				if not pins.get(p.key, false):
 					p.set_pin(Rect2())
-			if on and not shown.is_empty():
+			if on and not shown.is_empty() and not lf:
 				left = cw
+			split_on = split_on and not lf
 	_split.visible = split_on
+
+
+## Edge tabs of the pinned columns: on the inner edge of an open column (‹ / › folds
+## it), on the screen edge of a folded one (unfolds it, named after its panels).
+func _place_edges(vp: Vector2, top: float, on: bool) -> void:
+	var m := mode()
+	var lp: Array = [_panel("heroes"), _panel("journal")].filter(func(p): return p.pinned() and p.visible)
+	var rp: Array = [_panel("ctx")].filter(func(p): return p.pinned() and p.visible)
+	var specs := {"left": [lp, left], "right": [rp, right]}
+	for side in _edge:
+		var e: Button = _edge[side]
+		var ps: Array = specs[side][0]
+		e.visible = on and not ps.is_empty() and (m == "pinned" or m == "float")
+		if not e.visible:
+			continue
+		var f: bool = folded.get(side, false)
+		var names := ", ".join(ps.map(func(p): return p.title_lbl.text))
+		var to_right: bool = (side == "left") == f   # the arrow points where the column goes
+		e.icon = Icons.tex("next" if to_right else "prev", 14, UITheme.GOLD_HI if f else UITheme.MUTED)
+		e.tooltip_text = ("Ouvrir la colonne : " if f else "Replier la colonne : ") + names
+		var w: float = e.custom_minimum_size.x
+		var x: float = (0.0 if f else left) if side == "left" else (vp.x - w if f else vp.x - right - w)
+		e.position = Vector2(x, top + 8.0)
+		e.size = e.custom_minimum_size
+		e.move_to_front()
 
 
 ## The handle goes just above the higher of the two panels, not to the front: on top
