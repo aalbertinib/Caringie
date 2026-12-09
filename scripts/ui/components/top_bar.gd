@@ -410,9 +410,8 @@ func next_events() -> Array:
 		if t >= main.game.turn and (ev_t < 0 or t < ev_t):
 			ev_t = t
 	if ev_t >= 0:
-		var name: String = GameData.EVENTS[ev_t][0]
-		short = ("%s ce tour" % name) if ev_t == main.game.turn else "%s dans %d" % [name, ev_t - main.game.turn]
-		lines.append("Événement au tour %d : %s." % [ev_t, name])
+		short = "Événement ce tour" if ev_t == main.game.turn else "Prochain événement dans %d" % (ev_t - main.game.turn)
+		lines.append("Prochain événement au tour %d." % ev_t)
 	var q_t := main.game.turn + 1
 	while q_t % 3 != 0:
 		q_t += 1
