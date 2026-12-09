@@ -25,7 +25,12 @@ func _focus_btn(f: String) -> Button:
 
 func fill() -> void:
 	main._clear(box)
-	box.add_child(main._rich("[color=%s]%s[/color]" % [main._hex(UITheme.MUTED), Icons.rich("Palier : 2 R (1–5), 3 R (6–10), −1 R avec votre Diplomate dans leur capitale. Neutres : 3 = compagnie offerte, 5 = alliance (+3 Prestige), 10 = intégration. Curie : 3 = passage, 5+ = Dhuir de la Curie, 10 = alliance sacrée.")]))
+	# costs and rewards on hover: the bars and their buttons say the rest
+	var legend := Widgets.label("Paliers : coûts et récompenses au survol", "MutedLabel")
+	legend.tooltip_text = "Palier : 2 R (1–5), 3 R (6–10), −1 R avec votre Diplomate dans leur capitale.\nNeutres : 3 = compagnie offerte, 5 = alliance (+3 Prestige), 10 = intégration.\nCurie : 3 = passage, 5+ = Dhuir de la Curie, 10 = alliance sacrée."
+	legend.mouse_filter = Control.MOUSE_FILTER_STOP
+	legend.mouse_default_cursor_shape = Control.CURSOR_HELP
+	box.add_child(legend)
 	var P: Dictionary = main.game.players[main.acting_house]
 	var grid := GridContainer.new()
 	grid.columns = 2
