@@ -3,10 +3,11 @@ extends Control
 ## Title screen background: the map with a slow looping drift and a mouse parallax, under
 ## two fog layers (assets/fx/brume.gdshader). Still when « Animations » is off. Display only.
 
-const LOOP := 90.0          # seconds of one drift loop (figure eight, ends where it starts)
-const DRIFT := Vector2(28, 16)
-const BREATHE := 0.025      # zoom swing over a loop
-const PARALLAX := 22.0      # map shift at the screen edge, px; fog layers move more
+# Lengths are fractions of the screen height, so the motion looks the same at any window size.
+const LOOP := 30.0          # seconds of one drift loop (figure eight, ends where it starts)
+const DRIFT := Vector2(0.06, 0.035)
+const BREATHE := 0.04       # zoom swing over a loop
+const PARALLAX := 0.025     # map shift at the screen edge; fog layers move more
 const FOG_DEPTH := [1.8, 3.0]
 const EASE := 2.5           # mouse follow, 1/s
 
@@ -55,18 +56,19 @@ func _step(dt: float) -> void:
 		var aim := mp.clamp(-Vector2.ONE, Vector2.ONE) if get_viewport_rect().has_point(get_global_mouse_position()) else Vector2.ZERO
 		look = look.lerp(aim, 1.0 - exp(-dt * EASE))
 	var a := TAU * fmod(t, LOOP) / LOOP
-	var drift := Vector2(sin(a) * DRIFT.x, sin(2.0 * a) * DRIFT.y)
+	var unit := vs.y   # shader uv: one screen height = 1
+	var drift := Vector2(sin(a) * DRIFT.x, sin(2.0 * a) * DRIFT.y) * unit
+	var par := PARALLAX * unit
 	var zoom := 1.0 + BREATHE * (0.5 - 0.5 * cos(a))
 	var ts := map.texture.get_size()
-	var margin := (DRIFT + Vector2.ONE * PARALLAX) * 2.0
+	var margin := (DRIFT * unit + Vector2.ONE * par) * 2.0
 	var cover := maxf((vs.x + margin.x) / ts.x, (vs.y + margin.y) / ts.y) * zoom
 	map.size = ts * cover
-	map.position = (vs - map.size) * 0.5 + drift - look * PARALLAX
+	map.position = (vs - map.size) * 0.5 + drift - look * par
 	var mat := fog.material as ShaderMaterial
-	var unit := vs.y   # shader uv: one screen height = 1
 	mat.set_shader_parameter("t", t)
 	mat.set_shader_parameter("aspect", Vector2(vs.x / unit, 1.0))
-	mat.set_shader_parameter("far_ofs", -(drift - look * PARALLAX * FOG_DEPTH[0]) / unit * 1.6)
-	mat.set_shader_parameter("near_ofs", -(drift - look * PARALLAX * FOG_DEPTH[1]) / unit * 2.6)
+	mat.set_shader_parameter("far_ofs", -(drift - look * par * FOG_DEPTH[0]) / unit * 1.6)
+	mat.set_shader_parameter("near_ofs", -(drift - look * par * FOG_DEPTH[1]) / unit * 2.6)
 	mat.set_shader_parameter("veil_col", UITheme.BG)
 	mat.set_shader_parameter("fog_col", UITheme.BG.lerp(Color.WHITE, 0.75))
