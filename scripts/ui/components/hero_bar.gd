@@ -8,6 +8,7 @@ var main: Main
 var panel: HudPanel        # portraits of the player's heroes
 var grid: VBoxContainer    # … one row each (scrolls beyond)
 var _shown_count := -1     # heroes shown at the last fill
+var _rows_px := -1.0       # their height (text scale, portrait size)
 
 
 func _init(m: Main) -> void:
@@ -29,17 +30,15 @@ func build(parent: Control) -> void:
 	grid.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	grid.add_theme_constant_override("separation", 6)
 	sc.add_child(grid)
+	panel.fit = func() -> float: return _rows_h(_shown_count) if _shown_count > 0 else -1.0
 
 
 func fill() -> void:
 	main._clear(grid)
 	var g: Game = main.game
 	var mine: Array = g.heroes.filter(func(x): return x.fac == main.acting_house)
-	if mine.size() != _shown_count:
-		_shown_count = mine.size()
-		fit()
-		if main.panel_layout:   # a pinned column takes the new height
-			main.panel_layout.apply.call_deferred()
+	var recount := mine.size() != _shown_count
+	_shown_count = mine.size()
 	var pt: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0)
 	for h in mine:
 		var act: bool = g.active_hero == h.id and g.hap > 0
@@ -114,12 +113,17 @@ ACTIVÉ : %s" % Game.nb(g.hap, "action") if act else ""]
 		sl.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		sl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(sl)
+	var px := _rows_h(_shown_count)
+	if recount or not is_equal_approx(px, _rows_px):   # measured on the rows just built
+		_rows_px = px
+		fit()
+		if main.panel_layout:   # a pinned column takes the new height
+			main.panel_layout.apply.call_deferred()
 
 
 ## The heroes panel grows to show every row, without going down onto the selection
 ## card when it is below; beyond that, it scrolls. It does not shrink by itself.
 func fit() -> void:
-	var row: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 18.0   # +4: HP and status lines at FS_SMALL (were 12 px)
 	var vp := main.get_viewport_rect().size
 	var ch: Vector2 = panel.chosen()
 	if ch.x < 260.0 and 260.0 <= vp.x * 0.3:
@@ -129,7 +133,7 @@ func fit() -> void:
 	var hp: Vector2 = panel.position
 	var cp: Vector2 = main.sel_card.panel.position
 	if main.sel_card.panel.visible and cp.y > hp.y and cp.x < hp.x + ch.x and hp.x < cp.x + main.sel_card.panel.size.x:
-		cap = minf(cap, maxf(row + 58.0, cp.y - hp.y - 8.0))   # at least one row
+		cap = minf(cap, maxf(want_h(1), cp.y - hp.y - 8.0))   # at least one row
 	if need > ch.y and ch.y < cap:
 		ch.y = minf(need, cap)
 	if ch != panel.chosen():
@@ -137,7 +141,14 @@ func fit() -> void:
 	panel.place()
 
 
-## Height that shows every row (title bar included).
+## Height that shows every row (title bar included), measured on the built rows.
 func want_h(rows := 0) -> float:
-	var row: float = clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 18.0   # +4: HP and status lines at FS_SMALL (were 12 px)
-	return maxf(1.0, rows if rows > 0 else _shown_count) * (row + 6.0) + 30.0 + 6.0 + 36.0
+	return _rows_h(rows if rows > 0 else maxi(1, _shown_count)) + panel.chrome_h()
+
+
+## Height of n rows; estimated from the portrait size before any row is built.
+func _rows_h(n: int) -> float:
+	var sep := float(grid.get_theme_constant("separation"))
+	var row: float = grid.get_child(0).get_combined_minimum_size().y if grid.get_child_count() > 0 \
+		else clampf(main.settings.portrait * 0.7, 36.0, 60.0) + 26.0
+	return n * (row + sep) - sep
