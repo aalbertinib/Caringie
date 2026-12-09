@@ -13,7 +13,7 @@ var game: Game
 var selected := -1
 var reach := {}        # reachable provinces
 var reach_col := Color("#6cc58f")
-var reach_origin := -1 # starting province (for the tints and the path)
+var reach_starts := [] # province of each moving piece (tints and paths)
 var reach_fac := ""    # side that moves ("" = ignore troops, the case of heroes)
 var flash := {}        # province -> colour (what the computer has just touched)
 var peek := -1         # province hovered in the log
@@ -66,8 +66,9 @@ var center := MapData.SIZE / 2.0   # point of the map at the centre of the view
 var _press_pos := Vector2.ZERO
 var _press_btn := 0
 var _dragging := false
-var _dist := {}        # reachable province -> distance from reach_origin
-var _parent := {}      # province -> previous one on the shortest path
+var _dist := {}        # reachable province -> fewest steps from a start
+var _trees := {}       # start -> game.march_tree
+var _best := {}        # Vector2i(start, target) -> chosen march
 var _tween: Tween
 var _hi := {}          # province index -> [highlight set by _draw, pulse?]
 var _pulse_t := 0.0
@@ -334,18 +335,27 @@ func burst(p: int, col: Color, strong := false) -> void:
 		shake(7.0)
 
 
-## A figurine glides from province a to province b (move seen on the map).
-func travel(a: int, b: int, tex: Texture2D, col: Color, hero := false) -> void:
+## A figurine marches from province a to province b, border by border (move seen on the map).
+## c: side that moved ("" = ignore troops, heroes).
+func travel(a: int, b: int, tex: Texture2D, col: Color, hero := false, c := "") -> void:
 	if game == null or a < 0 or b < 0 or a == b:
 		return
+	var path := best_path(a, b, c, 4)
+	if path.is_empty():
+		path = best_path(a, b, "", 4)
+	if path.is_empty():
+		path = [a, b]
 	if not hero:   # the companies now face the way they marched
-		facing[b] = -1.0 if game.provinces[b].pos.x < game.provinces[a].pos.x else 1.0
+		facing[b] = -1.0 if game.provinces[b].pos.x < game.provinces[path[path.size() - 2]].pos.x else 1.0
 	if not anim:
 		return
 	var rows := _rows(b)
 	var off := Vector2(0, rows[1] if hero else rows[0])
-	_fx.append({"k": "travel", "a": game.provinces[a].pos + off, "b": game.provinces[b].pos + off, "t": 0.0,
-		"dur": 0.55, "tex": tex, "col": col, "s": SPRITE * (0.8 if hero else 1.0)})
+	var line := Curve2D.new()
+	for pt in route(path, off).line:
+		line.add_point(pt)
+	_fx.append({"k": "travel", "line": line, "t": 0.0, "dur": 0.4 + 0.3 * (path.size() - 1),
+		"tex": tex, "col": col, "s": SPRITE * (0.8 if hero else 1.0)})
 
 
 func shake(amount: float) -> void:
@@ -406,10 +416,12 @@ func _draw_fx() -> void:
 					marks.draw_line(e.m + dir * r0, e.m + dir * r1, Color(e.col, 1.0 - u), 4.0, true)
 			"travel":
 				var q := 0.5 - 0.5 * cos(u * PI)
-				var pos: Vector2 = (e.a as Vector2).lerp(e.b, q)
-				pos.y -= sin(u * PI) * 26.0   # small hop
+				var line: Curve2D = e.line
+				var n := line.get_baked_length()
+				var pos: Vector2 = line.sample_baked(q * n)
+				pos.y -= absf(sin(u * PI * 3.0)) * 8.0   # marching steps
 				for j in 4:   # trail
-					var back: Vector2 = (e.a as Vector2).lerp(e.b, maxf(0.0, q - 0.06 * (j + 1)))
+					var back: Vector2 = line.sample_baked(maxf(0.0, q - 0.06 * (j + 1)) * n)
 					marks.draw_circle(back, 6.0 - j, Color(e.col, 0.45 - 0.1 * j))
 				var s: float = e.s
 				marks.draw_circle(pos + Vector2(0, s * 0.42), s * 0.28, Color(UITheme.BG, 0.35))
@@ -533,31 +545,170 @@ func _gui_input(ev: InputEvent) -> void:
 
 # --- Reach and path -----------------------------------------------------------
 
-## Distances and shortest paths from reach_origin, through `reach` only.
-## Enemy troops stop movement (same rule as game.reach_from).
+## Distances and shortest marches from each start (game.march_tree: enemy troops stop them).
 func _compute_paths() -> void:
 	_dist = {}
-	_parent = {}
-	if reach.is_empty() or reach_origin < 0:
+	_trees = {}
+	_best = {}
+	if reach.is_empty():
 		return
-	_dist[reach_origin] = 0
-	var q := [reach_origin]
-	while not q.is_empty():
-		var p: int = q.pop_front()
-		if p != reach_origin and reach_fac != "" and game.blocks(p, reach_fac):
-			continue
-		for n in game.provinces[p].adj:
-			if reach.has(n) and not _dist.has(n):
-				_dist[n] = _dist[p] + 1
-				_parent[n] = p
-				q.push_back(n)
+	for st in reach_starts:
+		var t: Dictionary = game.march_tree(st, 3, reach_fac, reach_fac == "")
+		_trees[st] = t
+		for p in t.dist:
+			if p == st or reach.has(p):
+				_dist[p] = mini(_dist.get(p, 99), t.dist[p])
 
 
-func _path_to(p: int) -> Array:
-	var out := [p]
-	while _parent.has(out[0]):
-		out.push_front(_parent[out[0]])
-	return out
+func _path_to(st: int, p: int) -> Array:
+	if not _trees.has(st):
+		return []
+	var key := Vector2i(st, p)
+	if not _best.has(key):
+		_best[key] = _pick_path(st, p, _trees[st], reach_fac)
+	return _best[key]
+
+
+## Among the shortest marches of a tree (game.march_tree), the one with the shortest line on the map.
+func _pick_path(st: int, p: int, tree: Dictionary, c: String) -> Array:
+	if not tree.dist.has(p) or p == st:
+		return []
+	var paths := [[p]]
+	while paths[0][0] != st:
+		var next := []
+		for path in paths:
+			var head: int = path[0]
+			for n in game.provinces[head].adj:
+				if tree.dist.get(n, -1) == tree.dist[head] - 1 and (n == st or c == "" or not game.blocks(n, c)):
+					next.append([n] + path)
+		paths = next
+	var best: Array = paths[0]
+	var best_len := INF
+	for path in paths.slice(0, 6):
+		var line: PackedVector2Array = route(path).line
+		var n := 0.0
+		for i in line.size() - 1:
+			n += line[i].distance_to(line[i + 1])
+		if n < best_len:
+			best_len = n
+			best = path
+	return best
+
+
+## Best march from a to b for side c ("" = ignore troops), [] if out of reach.
+func best_path(a: int, b: int, c: String, rng_: int) -> Array:
+	return _pick_path(a, b, game.march_tree(a, rng_, c, c == ""), c)
+
+
+## March drawn on the map: {"line": smooth points from token to token, "stops": a point in the
+## middle of each province crossed}. The line stays inside the provinces of the march, clear of
+## their edges where there is room; it never crosses the sea or another province, and climbs a
+## mountain only where a province is itself cut in two by one.
+func route(path: Array, off := Vector2.ZERO) -> Dictionary:
+	var key := str(path)
+	if not _routes.has(key):
+		_routes[key] = _find_route(path)
+	var r: Dictionary = _routes[key]
+	var line := PackedVector2Array()
+	for pt in r.line:
+		line.append(pt + off)
+	return {"line": line, "stops": r.stops}
+
+
+const GRID := 4   # map pixels per cell of the route grid
+var _cells := PackedByteArray()   # cell -> R of provinces.png (province index + 1, 255 mountain)
+var _edge := PackedByteArray()    # cell -> B (distance to the province edge, 1/8 px)
+var _boxes := {}                  # R value -> Rect2i of its cells
+var _routes := {}                 # str(path) -> {"line", "stops"}
+
+
+func _find_route(path: Array) -> Dictionary:
+	var w := int(MapData.SIZE.x) / GRID
+	if _cells.is_empty():
+		var img: Image = idx_img.duplicate()
+		img.convert(Image.FORMAT_RGB8)
+		img.resize(w, int(MapData.SIZE.y) / GRID, Image.INTERPOLATE_NEAREST)
+		var data := img.get_data()
+		_cells.resize(data.size() / 3)
+		_edge.resize(data.size() / 3)
+		for c in _cells.size():
+			_cells[c] = data[c * 3]
+			_edge[c] = data[c * 3 + 2]
+			var cell := Vector2i(c % w, c / w)
+			_boxes[_cells[c]] = _boxes[_cells[c]].expand(cell) if _boxes.has(_cells[c]) else Rect2i(cell, Vector2i.ONE)
+	var raw := PackedVector2Array([game.provinces[path[0]].pos])
+	var stops := []
+	for k in range(1, path.size()):
+		var last := k == path.size() - 1
+		var b: int = MapData.PROV[game.provinces[path[k]].name].idx
+		var leg := _leg(raw[raw.size() - 1], game.provinces[path[k]].pos, MapData.PROV[game.provinces[path[k - 1]].name].idx, b)
+		if not last:   # an intermediate province: stop once well inside it, go on from there
+			var cut := leg.size() - 1
+			for n in leg.size():
+				var c := int(leg[n].y) / GRID * w + int(leg[n].x) / GRID
+				if _cells[c] == b and _edge[c] >= 12 * 8:
+					cut = n
+					break
+			leg = leg.slice(0, cut + 1)
+			stops.append(leg[leg.size() - 1])
+		raw.append_array(leg.slice(1))
+	return {"line": _curve(_simplify(raw, 6.0)), "stops": stops}
+
+
+## Grid path from pa to pb through the provinces of R values ra and rb only; over a mountain only
+## when there is no other way (a province cut in two). Straight line if none.
+func _leg(pa: Vector2, pb: Vector2, ra: int, rb: int) -> PackedVector2Array:
+	var w := int(MapData.SIZE.x) / GRID
+	var box: Rect2i = _boxes.get(ra, Rect2i(Vector2i(pa / GRID), Vector2i.ONE)).merge(_boxes.get(rb, Rect2i(Vector2i(pb / GRID), Vector2i.ONE)))
+	box = box.grow(2).intersection(Rect2i(0, 0, w, _cells.size() / w))
+	var from := Vector2i(pa / GRID)
+	var to := Vector2i(pb / GRID)
+	for climb in [false, true]:
+		var astar := AStarGrid2D.new()
+		astar.region = box
+		astar.cell_size = Vector2(GRID, GRID)
+		astar.offset = Vector2(GRID, GRID) / 2.0
+		astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+		astar.update()
+		for y in range(box.position.y, box.end.y):
+			for x in range(box.position.x, box.end.x):
+				var c := y * w + x
+				if _cells[c] == ra or _cells[c] == rb:
+					astar.set_point_weight_scale(Vector2i(x, y), 1.0 + 24.0 / (2.0 + _edge[c] / 8.0))   # keep off the edges
+				elif climb and _cells[c] == 255:
+					astar.set_point_weight_scale(Vector2i(x, y), 80.0)
+				else:
+					astar.set_point_solid(Vector2i(x, y))
+		if not box.has_point(from) or not box.has_point(to):
+			break
+		astar.set_point_solid(from, false)
+		astar.set_point_solid(to, false)
+		var found := astar.get_point_path(from, to)
+		if found.size() >= 2:
+			found[0] = pa
+			found[found.size() - 1] = pb
+			return found
+	return PackedVector2Array([pa, pb])
+
+
+## Ramer-Douglas-Peucker: drops the grid stairs, keeps the bends.
+func _simplify(pts: PackedVector2Array, eps: float) -> PackedVector2Array:
+	if pts.size() < 3:
+		return pts
+	var far := 0.0
+	var at := 0
+	var a := pts[0]
+	var b := pts[pts.size() - 1]
+	for i in range(1, pts.size() - 1):
+		var d := Geometry2D.get_closest_point_to_segment(pts[i], a, b).distance_to(pts[i])
+		if d > far:
+			far = d
+			at = i
+	if far <= eps:
+		return PackedVector2Array([a, b])
+	var left := _simplify(pts.slice(0, at + 1), eps)
+	left.append_array(_simplify(pts.slice(at), eps).slice(1))
+	return left
 
 
 # --- Drawing ------------------------------------------------------------------
@@ -629,31 +780,50 @@ func _draw_objective(c: Vector2, col: Color, icon: String, r: float, phase: floa
 	marks.draw_texture_rect(tx, Rect2(b - Vector2(10, 10), Vector2(20, 20)), false)
 
 
-## Ghost path from the starting province to the hovered province.
+## Ghost path from each starting province to the hovered province, border by border.
 func _draw_path() -> void:
-	if not reach.has(hover) or not _dist.has(hover):
+	if not reach.has(hover):
 		return
-	var pts := PackedVector2Array()
-	for p in _path_to(hover):
-		pts.append(game.provinces[p].pos)
-	if pts.size() < 2:
-		return
-	pts = _curve(pts)
+	for st in reach_starts:
+		var path := _path_to(st, hover)
+		if path.size() >= 2:
+			var r := route(path)
+			_draw_arrow(r.line, r.stops)
+
+
+## Arrow along a march: ring at the start, a dot on each province crossed, head on the target.
+func _draw_arrow(pts: PackedVector2Array, stops: Array) -> void:
 	var col := Color(reach_col, 0.95)
-	marks.draw_circle(pts[0], 10, col)
-	marks.draw_polyline(pts, Color(BG, 0.8), 12.0, true)
-	marks.draw_polyline(pts, col, 7.0, true)
+	var ink := Color(BG, 0.85)
+	var head := 26.0
+	var body := pts.duplicate()   # the line stops under the head
+	var left := head * 0.6
+	while body.size() > 2 and body[body.size() - 1].distance_to(body[body.size() - 2]) < left:
+		left -= body[body.size() - 1].distance_to(body[body.size() - 2])
+		body.remove_at(body.size() - 1)
 	var tip := pts[pts.size() - 1]
-	var dir := (tip - pts[pts.size() - 2]).normalized()
+	var n := body.size()
+	body[n - 1] = body[n - 1].move_toward(body[n - 2], left)
+	var dir := (tip - body[n - 1]).normalized()
+	if dir == Vector2.ZERO:
+		dir = (tip - pts[0]).normalized()
 	var side := Vector2(-dir.y, dir.x)
-	marks.draw_colored_polygon(PackedVector2Array([tip + dir * 10, tip - dir * 18 + side * 14, tip - dir * 18 - side * 14]), col)
+	var tri := PackedVector2Array([tip, tip - dir * head + side * head * 0.55, tip - dir * head - side * head * 0.55])
+	marks.draw_polyline(body, ink, 13.0, true)
+	marks.draw_colored_polygon(PackedVector2Array([tip + dir * 4, tri[1] - dir * 3 + side * 4, tri[2] - dir * 3 - side * 4]), ink)
+	marks.draw_arc(pts[0], 11.0, 0, TAU, 32, ink, 9.0, true)
+	for st in stops:
+		marks.draw_circle(st, 9.0, ink)
+	marks.draw_polyline(body, col, 7.0, true)
+	marks.draw_colored_polygon(tri, col)
+	marks.draw_arc(pts[0], 11.0, 0, TAU, 32, col, 5.0, true)
+	for st in stops:
+		marks.draw_circle(st, 5.5, col)
+		marks.draw_circle(st, 2.5, ink)
 
 
-## Smooth curve through the province centres (Catmull-Rom); a single hop gets a slight bend.
+## Smooth curve through the points (Catmull-Rom).
 func _curve(pts: PackedVector2Array) -> PackedVector2Array:
-	if pts.size() == 2:
-		var d := pts[1] - pts[0]
-		pts = PackedVector2Array([pts[0], (pts[0] + pts[1]) / 2.0 + Vector2(-d.y, d.x) * 0.18, pts[1]])
 	var c := Curve2D.new()
 	for i in pts.size():
 		var t := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]) * 0.25

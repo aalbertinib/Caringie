@@ -879,7 +879,7 @@ func _feedback() -> void:
 	var moves := 0
 	for id in now.u:
 		if old.u.has(id) and old.u[id][0] != now.u[id][0] and moves < 16:
-			map.travel(old.u[id][0], now.u[id][0], Look.unit_tex(now.u[id][1], now.u[id][2]), Look.col(now.u[id][1]))
+			map.travel(old.u[id][0], now.u[id][0], Look.unit_tex(now.u[id][1], now.u[id][2]), Look.col(now.u[id][1]), false, game.ctrl(now.u[id][1]))
 			moves += 1
 	for id in now.h:
 		if old.h.has(id) and old.h[id] != now.h[id]:
@@ -2441,11 +2441,13 @@ func _refresh() -> void:
 	map.viewer = acting_house
 	map.emblems = settings.emblems
 	map.reach = {}
-	map.reach_origin = -1
+	map.reach_starts = []
 	if mode == "move":
 		map.reach = game.unit_reach(acting_house, sel_units.keys())
 		map.reach_col = UITheme.SUCCESS
-		map.reach_origin = sel_prov
+		for id in sel_units:
+			if not game.unit(id).is_empty() and not map.reach_starts.has(game.unit(id).prov):
+				map.reach_starts.append(game.unit(id).prov)
 		map.reach_fac = acting_house
 		var left: int = game.move_budget_left()
 		map.set_banner("Déplacement de %s%s · clic droit / Échap : annuler" % [Game.nb(sel_units.size(), "compagnie"), (" · cet ordre peut encore en bouger %d" % left) if left > 0 and left < 3 else ""])
@@ -2453,7 +2455,7 @@ func _refresh() -> void:
 		var h: Dictionary = game.hero(mode_hero)
 		map.reach = game.hero_reach(h)
 		map.reach_col = UITheme.GOLD
-		map.reach_origin = h.prov
+		map.reach_starts = [h.prov]
 		map.reach_fac = ""
 		map.set_banner("%s se déplace%s · clic droit / Échap : annuler" % [h.name, sel_card.hero_tag(mode_hero, 1)])
 	elif mode == "mj_place":
