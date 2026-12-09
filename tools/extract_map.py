@@ -1,7 +1,6 @@
 """Build the Caringie map from three images in tools/.
 
-  map_source.png   the board map: which province is which (names, houses, capitals) and
-                   the adjacencies, read from its flat region colours
+  map_source.png   the board map: which province is which (names, houses, capitals)
   map_regions.png  the drawn layer with the province outlines (same provinces, redrawn)
   map_terrain.png  the detailed terrain, same frame as map_regions.png
 
@@ -15,7 +14,8 @@ Outputs:
                                 outside, mountain); out of play: index + 1 of the nearest province
                             B = distance to the province edge (out of play: to the nearest province),
                                 in 1/8 map pixels (255 = 31.9 px or more)
-  scripts/data/map_data.gd  names, label and token positions, adjacencies
+  scripts/data/map_data.gd  names, label and token positions, adjacencies (shared borders of the
+                            drawn map, mountain ranges of map_terrain.png cut out)
 
 Run from the project root:
   uv run --no-project --with scipy --with pillow --with numpy python tools/extract_map.py
@@ -59,6 +59,9 @@ NAMES = {
     "contus": [("Coutras", 1658, 1004), ("Donssant", 1625, 720), ("Castelblanc", 1595, 866), ("Landebois", 1539, 1079)],
     "seurin": [("Rochecastel", 1362, 1056), ("Adour", 1465, 954), ("Genteau", 1460, 1135)],
 }
+
+# Mountain ranges drawn on map_terrain.png: rock blobs of at least this many pixels are impassable.
+ROCK_MIN = 1500
 
 EIGHT = np.ones((3, 3), bool)
 
@@ -142,6 +145,7 @@ def main() -> None:
 
     # 6. Onto the new layers: province index, border fields, labels, tokens.
     P, mount = _retarget(idx)
+    P, mount = _cut_rock(P, mount, len(provs))
     nh, nw = P.shape
     D = np.full(P.shape, 0.0)
     G = np.zeros(P.shape, np.uint8)
@@ -167,8 +171,10 @@ def main() -> None:
             if j:
                 new_adj.add(tuple(sorted((i - 1, int(j) - 1))))
     if new_adj != adj:
-        print("adjacences différentes sur map_regions.png (map_data garde celles de map_source) :",
-              [(provs[i]["name"], provs[j]["name"]) for i, j in sorted(new_adj ^ adj)])
+        print("adjacences de map_source.png absentes de la carte dessinée (map_data suit la carte dessinée) :",
+              [(provs[i]["name"], provs[j]["name"]) for i, j in sorted(adj - new_adj)],
+              "ajoutées :", [(provs[i]["name"], provs[j]["name"]) for i, j in sorted(new_adj - adj)])
+    adj = new_adj
     for i, p in enumerate(provs):
         x0, y0, x1, y1 = p["text_box"]
         p["label"] = (((x0 + x1) / 2 - ox) / sx, ((y0 + y1) / 2 - oy) / sy)
@@ -190,6 +196,30 @@ def main() -> None:
     Image.fromarray(rgb).save(ROOT / "assets" / "map" / "provinces.png", optimize=True)
     _write_gd(provs, adj, nw, nh)
     print(f"{len(provs)} provinces, {len(adj)} adjacences")
+
+
+## The drawn mountain ranges of map_terrain.png leave the provinces (impassable), and so do the
+## crumbs this leaves behind (a province keeps its largest piece and any piece of 150 px or more).
+def _cut_rock(P: np.ndarray, mount: np.ndarray, n: int):
+    t = np.array(Image.open(TERRAIN).convert("RGB")).astype(int)
+    r, g, b = t[..., 0], t[..., 1], t[..., 2]
+    rock = (g < r + 8) & ~((b > r + 10) & (b > g - 10))   # not green, not water
+    rock = ndi.binary_closing(rock, np.ones((5, 5)), iterations=2)
+    rock = ndi.binary_opening(rock, np.ones((3, 3)), iterations=2)
+    lab, k = ndi.label(rock)
+    big = np.isin(lab, np.nonzero(ndi.sum(rock, lab, range(1, k + 1)) >= ROCK_MIN)[0] + 1) & (P > 0)
+    P = P.copy()
+    P[big] = 0
+    mount = mount | big
+    for i in range(1, n + 1):
+        lab, k = ndi.label(P == i)
+        if k < 2:
+            continue
+        sizes = ndi.sum(P == i, lab, range(1, k + 1))
+        crumbs = np.isin(lab, np.nonzero((sizes < 150) & (sizes < sizes.max()))[0] + 1)
+        P[crumbs] = 0
+        mount = mount | crumbs
+    return P, mount
 
 
 ## Province index of map_source.png moved onto map_regions.png and snapped to its outlines.
