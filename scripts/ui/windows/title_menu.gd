@@ -27,9 +27,10 @@ func build() -> void:
 		main.tutorial.stop(false)
 	if main.dice_table:
 		main.dice_table.close(false)
+	main.add_child(TitleBackdrop.new(main))
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_FULL_RECT)
-	panel.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG, 0))
+	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	main.add_child(panel)
 	root = panel
 	var sc := ScrollContainer.new()   # short window or enlarged interface: the column scrolls
