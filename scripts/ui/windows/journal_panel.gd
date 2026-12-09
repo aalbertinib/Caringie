@@ -61,7 +61,9 @@ func build(parent: Control) -> void:
 	panel.fit = func() -> float:
 		if not text.is_inside_tree() or text.size.x < 10.0:
 			return -1.0
-		return text.get_content_height() + 8.0 + ((detail.get_combined_minimum_size().y + 6.0) if detail.visible else 0.0)
+		# the filter row and the gaps count too, or the cap stops one row short and the text keeps a scroll bar
+		var gap: float = panel.body.get_theme_constant("separation")
+		return tabs.get_combined_minimum_size().y + gap + text.get_content_height() + float(UITheme.SP_3) + ((detail.get_combined_minimum_size().y + gap) if detail.visible else 0.0)
 	var dv := VBoxContainer.new()
 	dv.add_theme_constant_override("separation", UITheme.SP_1)
 	detail.add_child(dv)
