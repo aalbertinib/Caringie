@@ -403,7 +403,11 @@ func _snack_spot() -> void:
 	if game != null and is_instance_valid(dock_pc) and dock_pc.is_visible_in_tree():
 		snackbar.bottom = get_viewport_rect().size.y - dock_pc.get_global_rect().position.y + UITheme.SP_3
 	snackbar.top = TOP_H + UITheme.SP_2 if game != null and open_center_window != "" else -1.0
-	snackbar.right_limit = toasts.get_global_rect().position.x if is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0 else INF
+	var safe := _map_safe() if game != null else get_viewport_rect()
+	snackbar.left_limit = safe.position.x + (PanelLayout.EDGE_W if game != null else 0.0)
+	snackbar.right_limit = safe.end.x - (PanelLayout.EDGE_W if game != null else 0.0)
+	if is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0:
+		snackbar.right_limit = minf(snackbar.right_limit, toasts.get_global_rect().position.x)
 
 
 ## Copy to the clipboard, with visible and audible feedback.
@@ -1909,7 +1913,7 @@ func _build_game_ui() -> void:
 		p.changed.connect(_sync_view_offset.call_deferred)
 	sel_card.panel.max_frac.x = RAIL_FRAC
 	for p in [hero_bar.panel, journal_panel.panel]:
-		p.max_frac.y = PanelLayout.MAX_FRAC
+		p.bottom_min = DOCK_H   # floating: resizable up to the bars, no higher than their content
 	sel_card.panel.bottom_min = END_RESERVE   # the end-of-turn button does not cover the orders
 	for p in center_windows.values():
 		p.bottom_min = DOCK_H   # central windows: the bottom bar does not cover their last lines
@@ -2013,10 +2017,9 @@ func _build_end(hud: Control) -> void:
 	end_v = v
 	# « Fin du tour → » (_fill_end)
 	turn_btn = Widgets.btn("Fin du tour", _on_turn_btn, "", "Fin du tour", "PrimaryIconButton")
-	turn_btn.icon = Icons.tex("end_arrow", 26, Color.WHITE)
 	turn_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	turn_btn.add_theme_constant_override("h_separation", UITheme.SP_2)
-	turn_btn.custom_minimum_size = Vector2(96, 44)
+	turn_btn.custom_minimum_size = Vector2(0, 44)
 	turn_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	turn_btn.add_theme_font_size_override("font_size", UITheme.FS_H3)
 	# one button: with something still possible it opens « Actions possibles » (_on_turn_btn)
@@ -2031,11 +2034,11 @@ func _build_end(hud: Control) -> void:
 	turn_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	turn_badge.visible = false
 	turn_btn.add_child(turn_badge)
-	# top right corner of the button, straddling its edge
-	turn_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
+	# right of the text, where an arrow used to be (_fill_end makes room for it)
+	turn_badge.set_anchors_and_offsets_preset(Control.PRESET_CENTER_RIGHT, Control.PRESET_MODE_MINSIZE)
 	turn_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	turn_badge.offset_right = -4.0
-	turn_badge.offset_top = 2.0   # inside the button: nothing sticks out of the bottom bar
+	turn_badge.grow_vertical = Control.GROW_DIRECTION_BOTH
+	turn_badge.offset_right = -10.0
 	v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
 	v.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -2562,7 +2565,7 @@ func _fit_panels() -> void:
 
 
 func _fill_end() -> void:
-	turn_btn.icon = null if game.over else Icons.tex("end_arrow", 26, Color.WHITE)
+	turn_btn.icon = null
 	turn_btn.disabled = not game.over and (ai_running or not _my_turn())
 	var P: Dictionary = game.players[acting_house]
 	var left := []
@@ -2591,6 +2594,7 @@ func _fill_end() -> void:
 	var n_todo: int = todo_menu.items().filter(func(it): return it[2] != "heroes").size() if not left.is_empty() else 0
 	turn_badge.text = str(n_todo)
 	turn_badge.visible = n_todo > 0 and _my_turn() and not ai_running and not game.over
+	_fit_turn_btn()
 	var head := "Nouvelle partie" if game.over else ("Fin du tour · l'ordinateur joue…" if ai_running else "Fin du tour")
 	if not turn_btn.disabled:   # greyed out: the « who is playing » tooltip set above stays
 		turn_btn.tooltip_text = head + Keybinds.hint("end_turn") + ("
@@ -2610,6 +2614,15 @@ La pastille %d : ordres encore possibles ce tour (héros sans ordre utile non co
 		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
 	if end_v.get_combined_minimum_size().y != end_h:
 		panel_layout.apply.call_deferred()   # narrow screen: the columns stop above the taller stack
+
+
+## « Fin du tour » as wide as its text, plus the count of orders left on its right.
+func _fit_turn_btn() -> void:
+	turn_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT if turn_badge.visible else HORIZONTAL_ALIGNMENT_CENTER
+	turn_btn.custom_minimum_size.x = 0.0
+	if turn_badge.visible:
+		turn_btn.custom_minimum_size.x = turn_btn.get_minimum_size().x + turn_badge.get_combined_minimum_size().x + UITheme.SP_2
+	turn_badge.reset_size()
 
 
 ## Alert banner, at the centre under the top bar: one chip per thing still
@@ -2720,10 +2733,12 @@ func _place_toasts() -> void:
 		var top := vp.y - DOCK_H
 		if is_instance_valid(end_v) and end_v.size.y > 0:
 			top = minf(top, end_v.get_global_rect().position.y)
-		var right := vp.x - 12.0 - panel_layout.right
+		var safe := _map_safe()
+		var right := safe.end.x - 12.0 - PanelLayout.EDGE_W
 		var sp: Control = sel_card.panel
-		if is_instance_valid(sp) and sp.is_visible_in_tree() and sp.get_global_rect().end.y > top - 80.0:
+		if is_instance_valid(sp) and sp.is_visible_in_tree() and sp.get_global_rect().end.y > top - 80.0 and sp.get_global_rect().position.x > safe.position.x:
 			right = minf(right, sp.get_global_rect().position.x - 8.0)
+		right = maxf(right, safe.position.x + PanelLayout.EDGE_W + 12.0 + JOURNAL_W)   # never left of the map's own edge
 		toasts.offset_left = right - vp.x - JOURNAL_W
 		toasts.offset_right = right - vp.x
 		toasts.offset_bottom = top - vp.y - 8.0
@@ -2918,7 +2933,7 @@ func _cancel_mode() -> void:
 
 
 ## Escape / right click: closes the central window, otherwise speeds up the computer,
-## otherwise cancels the move in progress.
+## otherwise cancels the move in progress, otherwise drops the selection.
 func _cancel() -> void:
 	if open_center_window != "":
 		_close_pop()
@@ -2928,6 +2943,11 @@ func _cancel() -> void:
 		return
 	if mode != "":
 		_cancel_mode()
+		_refresh()
+	elif sel_prov >= 0 or sel_card.kind == "hero":   # nothing to cancel: drops the selection, the bottom bar shows what is left to play
+		sel_prov = -1
+		sel_card.kind = "prov"
+		sel_units.clear()
 		_refresh()
 
 

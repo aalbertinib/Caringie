@@ -11,7 +11,8 @@ func _kinds() -> Dictionary:
 
 var bottom := 90.0       # distance from the canvas bottom (above the bottom bar)
 var top := -1.0          # >= 0: distance from the canvas top instead (a centre window fills the middle)
-var right_limit := INF   # canvas x the banner must stay left of (the notification column)
+var left_limit := 0.0    # canvas x the banner stays right of (left column)
+var right_limit := INF   # canvas x the banner must stay left of (right column, notifications)
 var anim := true
 var _pc: PanelContainer
 var _icon: TextureRect
@@ -59,14 +60,15 @@ func show_msg(text: String, kind := "info") -> void:
 	sb.shadow_color = Color(0, 0, 0, 0.45)
 	sb.shadow_size = 10
 	_pc.add_theme_stylebox_override("panel", sb)
-	# one line if it fits, otherwise cut at 540 px (a wrapping Label with no width collapses)
+	# one line if it fits, otherwise cut at 540 px or the room between the limits (a wrapping Label with no width collapses)
 	_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
 	_lbl.custom_minimum_size.x = 0
 	_pc.visible = true
 	_pc.reset_size()
-	if _lbl.get_minimum_size().x > 540.0:
+	var room := clampf(minf(right_limit, size.x) - left_limit - 80.0, 200.0, 540.0)
+	if _lbl.get_minimum_size().x > room:
 		_lbl.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		_lbl.custom_minimum_size.x = 540.0
+		_lbl.custom_minimum_size.x = room
 	_pc.reset_size()
 	place()
 	var y := _pc.position.y
@@ -104,5 +106,6 @@ func dismiss() -> void:
 func place() -> void:
 	if _pc == null or not _pc.visible:
 		return
-	var x := minf((size.x - _pc.size.x) / 2.0, right_limit - 8.0 - _pc.size.x)
-	_pc.position = Vector2(roundf(maxf(12.0, x)), roundf(top if top >= 0.0 else size.y - bottom - _pc.size.y))
+	var r := minf(right_limit, size.x)
+	var x := (left_limit + r - _pc.size.x) / 2.0
+	_pc.position = Vector2(roundf(maxf(left_limit + 12.0, x)), roundf(top if top >= 0.0 else size.y - bottom - _pc.size.y))

@@ -1,7 +1,7 @@
 class_name CommandBar
 extends RefCounted
 ## Left part of the bottom bar: your heroes as medallions (a few, then « +N »), then the
-## orders of the selected province. The window icons, the bell and « Fin du tour » follow
+## actions for the selection (hero, province, or what is still possible). The window icons, the bell and « Fin du tour » follow
 ## in the same row (main._build_dock). Display only: every order goes through main.
 
 const MEDAL := 44
@@ -121,21 +121,45 @@ func above(p: PopupPanel, c: Control) -> void:
 	p.popup(Rect2i(Vector2i(int(x), int(cr.position.y - sz.y - 6.0)), Vector2i(sz)))
 
 
-## Orders of the selected province of yours: march, recruit (sub-menu), resupply, attack.
+## Actions for what is selected: a hero of yours (its actions), a province of yours (its
+## orders), otherwise what is still possible this turn. Rebuilt on every main._refresh().
 func _fill_orders() -> void:
 	main._clear(orders)
 	var g: Game = main.game
+	if not main._my_turn() or main.ai_running:
+		_note("Tour de %s" % g.fname(g.cur_pid()) if not g.over else "")
+		return
+	if main.mode in ["move", "hero_move"]:
+		_order("close", "Annuler", "Annule le déplacement en cours (clic droit, Échap)", func(): main._cancel_mode(); main._refresh())
+		if main.mode == "hero_move":
+			_note("Choisissez la destination sur la carte")
+			return
+	if main.sel_card.kind == "hero" and main.mode == "":
+		var h: Dictionary = g.hero(main.sel_card.hero_id)
+		if not h.is_empty() and h.fac == main.acting_house:
+			_hero_actions(h)
+			return
 	var p: int = main.sel_prov
-	if not main._my_turn() or p < 0 or main.sel_card.kind != "prov" or main.mode == "hero_move":
+	if main.sel_card.kind == "prov" and p >= 0 and (g.provinces[p].owner == main.acting_house or not g.units_in(p).filter(func(u): return g.ctrl(u.fac) == main.acting_house).is_empty()):
+		_prov_orders(p)
 		return
-	var mine: bool = g.provinces[p].owner == main.acting_house or not g.units_in(p).filter(func(u): return g.ctrl(u.fac) == main.acting_house).is_empty()
-	if not mine:
+	_general()
+
+
+func _note(t: String) -> void:
+	if t == "":
 		return
+	var l := Widgets.nowrap(Widgets.label(t, "MutedLabel"))
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	orders.add_child(l)
+
+
+## Province of yours: march, recruit (sub-menu), resupply, attack.
+func _prov_orders(p: int) -> void:
+	var g: Game = main.game
 	var ids: Array = main.sel_units.keys()
 	var here: Array = main._sel_here()
-	if main.mode == "move":
-		_order("close", "Annuler", "Annule le déplacement en cours (Échap)", func(): main._cancel_mode(); main._refresh())
-	else:
+	if main.mode != "move":
 		_order("move", "Déplacer" + (" %d" % ids.size() if not ids.is_empty() else ""), main._tip("move"), main._begin_move, g.move_reason(main.acting_house, ids, -1))
 	if g.provinces[p].capital and g.provinces[p].owner == main.acting_house:
 		var ok := GameData.RECRUITABLE.any(func(t): return g.recruit_reason(main.acting_house, p, t) == "")
@@ -151,6 +175,61 @@ func _fill_orders() -> void:
 			main._attack.bind(t), g.battle_reason(main.acting_house, p, t))
 
 
+## A hero of yours: move, quest, influence, ether, duels, end of activation.
+func _hero_actions(h: Dictionary) -> void:
+	var g: Game = main.game
+	var pid: String = main.acting_house
+	var hid: int = h.id
+	var tag: String = main.sel_card.hero_tag(hid, 1)
+	_order("move", "Se déplacer", "1er déplacement : 3 provinces, puis 2. Choisissez la destination sur la carte.%s" % tag,
+		func(): main.mode = "hero_move"; main.mode_hero = hid; main.map.focus(h.prov, main.map.SEL_ZOOM); main._refresh(), g.hero_move_reason(pid, hid, -1))
+	if not g.quest_here(h).is_empty():
+		var qr: String = g.quest_reason(pid, hid)
+		var qb := _order("quest", "Quête ▴", "La quête prend les 2 actions d'une activation.", Callable(), qr)
+		qb.pressed.connect(func(): _menu(qb, "Quête : %s" % h.name, [
+			["quest", "+1 Combativité", "", func(): main._act("do_quest", [hid, "cb"]); main._refresh(), qr],
+			["quest", "+1 Point de vie", "", func(): main._act("do_quest", [hid, "pv"]); main._refresh(), qr]]))
+	for f in g.alive:
+		if g.alive[f] and g.capital_of(f) == h.prov:
+			_order("influence", "Influence %s" % g.fname(f), "+1 palier auprès de %s : %d R.%s" % [g.fname(f), g.infl_cost(pid, f), tag],
+				func(): main._act("influence", [f, hid]); main._refresh(), g.influence_reason(pid, f, hid))
+	if g.ether_prov == h.prov and g.ether_open(pid):
+		var rows := [["ether", "+3 R", "", func(): main._act("ether", [hid, "r"]); main._refresh(), g.ether_reason(pid, hid)]]
+		for f in g.alive:
+			if g.ether_reason(pid, hid, f) == "" and g.players[pid].inf[f] < 10:
+				rows.append(["ether", "+2 paliers %s" % g.fname(f), "", func(): main._act("ether", [hid, f]); main._refresh(), ""])
+		var eb := _order("ether", "Éther ▴", "Une fois par partie : +3 R ou +2 paliers auprès d'une maison neutre.%s" % tag, Callable(), g.ether_reason(pid, hid))
+		eb.pressed.connect(func(): _menu(eb, "Éther", rows))
+	var foes: Array = g.duel_targets(h)
+	if not foes.is_empty():
+		var rows := []
+		for o in foes:
+			var oid: int = o.id
+			rows.append(["duel", "%s (Combativité %d)" % [o.name, g.comb(o)], main.sel_card._duel_detail(hid, oid), func(): main._act("duel", [hid, oid, false]); main._refresh(), g.duel_reason(pid, hid, oid, false)])
+			if h.type == "cha":
+				rows.append(["duel", "Défi gratuit : %s" % o.name, "1 duel gratuit par tour, sans activation.", func(): main._act("duel", [hid, oid, true]); main._refresh(), g.duel_reason(pid, hid, oid, true)])
+		if rows.size() == 1:
+			_order("duel", "Duel : " + foes[0].name, rows[0][2], rows[0][3], rows[0][4])
+		else:
+			var ok := rows.any(func(r): return r[4] == "")
+			var db := _order("duel", "Duel ▴", "Chacun lance 1D6 + Combativité.", Callable(), "" if ok else rows[0][4])
+			db.pressed.connect(func(): _menu(db, "Duel", rows))
+	if g.active_hero == hid and g.hap > 0:
+		_order("check", "Terminer", "Termine l'activation sans utiliser l'action qui reste", func(): main._act("close_orders"); main.mode = ""; main._refresh())
+
+
+## Nothing of yours selected: what is still possible this turn (« Actions possibles »).
+func _general() -> void:
+	var poss: Array = main.todo_menu.possible()
+	if poss.is_empty():
+		_note("Plus rien à jouer ce tour")
+		return
+	for it in poss:
+		_order(it[2], it[3], it[0], it[1])
+	var all := _order("menu", "", "Toutes les actions possibles", main.todo_menu.toggle)
+	all.custom_minimum_size.x = MEDAL
+
+
 func _order(icon: String, text: String, tip: String, cb: Callable, reason := "") -> Button:
 	var b := Widgets.btn(text, cb if cb.is_valid() else func(): pass, reason, tip, "")
 	b.icon = Icons.tex(icon, 18, UITheme.GOLD_HI if reason == "" else UITheme.DISABLED)
@@ -158,6 +237,26 @@ func _order(icon: String, text: String, tip: String, cb: Callable, reason := "")
 	b.focus_mode = Control.FOCUS_NONE
 	orders.add_child(b)
 	return b
+
+
+## Sub-menu above its button: rows [icon, text, tip, Callable, reason], greyed with their reason.
+func _menu(anchor: Control, title: String, rows: Array) -> void:
+	if is_instance_valid(_popup):
+		_popup.queue_free()
+	_popup = PopupPanel.new()
+	_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(10, 8, 10, 8), UITheme.BORDER, 1))
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 2)
+	_popup.add_child(v)
+	v.add_child(Widgets.label(title, "HeadingLabel"))
+	for r in rows:
+		var cb: Callable = r[3]
+		var b := main._obtn(r[1], r[0], func(): _popup.hide(); cb.call(), r[4], r[2])
+		b.autowrap_mode = TextServer.AUTOWRAP_OFF
+		b.custom_minimum_size = Vector2(220, 36)
+		v.add_child(b)
+	main.add_child(_popup)
+	above(_popup, anchor)
 
 
 ## Recruit sub-menu above its button: one card per company type, greyed with its reason.

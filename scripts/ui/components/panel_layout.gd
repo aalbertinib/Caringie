@@ -13,6 +13,7 @@ extends RefCounted
 const TAB_H := 40.0
 const RAIL_W := 64.0
 const JOURNAL_MIN_H := 200.0   # Journal header, filter tabs and about 3 lines
+const EDGE_W := 10.0   # fold tab on a column's edge: slim, the map keeps its room
 const MAX_FRAC := 0.5   # Héros / Journal: at most this share of the column or screen height
 const CENTER_MIN_W := 700.0   # widest centre-window content (Partie, 637) plus margins
 ## Rail buttons: [panel key, icon, name] (the same panels as the bottom bar).
@@ -103,8 +104,11 @@ func build(parent: Control) -> void:
 		var e := Button.new()
 		e.focus_mode = Control.FOCUS_NONE
 		e.theme_type_variation = "FlatButton"
-		e.custom_minimum_size = Vector2(18, 56)
-		e.add_theme_stylebox_override("normal", UITheme.box(UITheme.SURFACE, UITheme.R_CTRL, Vector4(2, 4, 2, 4), UITheme.BORDER, 1))
+		e.custom_minimum_size = Vector2(EDGE_W, 44)
+		e.expand_icon = true
+		e.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		for st in ["normal", "hover", "pressed"]:
+			e.add_theme_stylebox_override(st, UITheme.box(UITheme.RAISED_HI if st == "hover" else UITheme.SURFACE, 3, Vector4(0, 14, 0, 14), UITheme.BORDER, 1))
 		e.pressed.connect(func():
 			folded[side] = not folded.get(side, false)
 			apply()
@@ -300,7 +304,7 @@ func _place_edges(vp: Vector2, top: float, on: bool) -> void:
 		var f: bool = folded.get(side, false)
 		var names := ", ".join(ps.map(func(p): return p.title_lbl.text))
 		var to_right: bool = (side == "left") == f   # the arrow points where the column goes
-		e.icon = Icons.tex("next" if to_right else "prev", 14, UITheme.GOLD_HI if f else UITheme.MUTED)
+		e.icon = Icons.tex("next" if to_right else "prev", 10, UITheme.GOLD_HI if f else UITheme.MUTED)
 		e.tooltip_text = ("Ouvrir la colonne : " if f else "Replier la colonne : ") + names
 		var w: float = e.custom_minimum_size.x
 		var x: float = (0.0 if f else left) if side == "left" else (vp.x - w if f else vp.x - right - w)

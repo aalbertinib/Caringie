@@ -131,7 +131,11 @@ func build(hud: Control) -> void:
 	scores = HBoxContainer.new()
 	scores.add_theme_constant_override("separation", UITheme.SP_2)
 	scores.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	scores.mouse_filter = Control.MOUSE_FILTER_PASS
+	scores.mouse_filter = Control.MOUSE_FILTER_STOP
+	scores.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	scores.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			main._set_panel("inf", main.open_center_window != "inf"))
 	h.add_child(scores)
 	acts_lbl = RichTextLabel.new()
 	acts_lbl.bbcode_enabled = true
@@ -320,7 +324,7 @@ func _fill_scores() -> void:
 	ranked.sort_custom(func(a, b): return g.players[a].pr > g.players[b].pr)
 	scores.tooltip_text = "Prestige de chaque maison, de la première à la dernière :
 " + "
-".join(ranked.map(func(pid): return "%s : %d" % [g.fname(pid), g.players[pid].pr]))
+".join(ranked.map(func(pid): return "%s : %d" % [g.fname(pid), g.players[pid].pr])) + "\nClic : fenêtre Influence."
 	var lead := TextureRect.new()   # names the row: these figures are Prestige
 	lead.texture = Icons.tex("prestige", 16, Icons.res_col("Prestige"))
 	lead.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED

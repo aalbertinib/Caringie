@@ -153,6 +153,14 @@ func shot() -> void:
 	main.panel_layout.apply()
 	await _frames(4)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game_journal_float.png")
+	var jp: HudPanel = main.journal_panel.panel
+	var jh0 := jp.size.y
+	jp._rect_from = Rect2(jp.position, jp.size)
+	jp._edges = Vector2i(0, -1)
+	jp._resize_to(Vector2(0, -2000))
+	await _frames(2)
+	print("journal flottant : hauteur %d → %d tiré au maximum, haut %d, bas %d (écran %d)" % [jh0, jp.size.y, jp.position.y, jp.get_global_rect().end.y, main.get_viewport_rect().size.y])
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_journal_tall.png")
 	main.panel_layout.pins["journal"] = true
 	main.panel_layout.apply()
 	await _frames(2)
@@ -198,6 +206,17 @@ func shot() -> void:
 	main._show_hero(hid)
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_hero.png")
+	var bar_txt := func() -> Array: return main.command_bar.orders.get_children().map(func(c): return c.text if c is Button or c is Label else "?")
+	print("barre, héros : ", bar_txt.call())
+	main._select_prov(main._my_capital(), false)
+	await _frames(2)
+	print("barre, capitale : ", bar_txt.call())
+	main._cancel()
+	await _frames(3)
+	print("barre, rien : ", bar_txt.call(), " (sélection %d)" % main.sel_prov)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_bar_none.png")
+	main._show_hero(hid)
+	await _frames(2)
 	# renaming: refused when empty, too long or not yours; accepted otherwise
 	var other: Dictionary = main.game.heroes.filter(func(x): return main.game.ctrl(x.fac) != main.acting_house)[0]
 	assert(main.game.rename_hero_reason(main.acting_house, hid, "  ") != "")
@@ -401,6 +420,18 @@ func shot() -> void:
 	await _frames(3)
 	print("toasts : %s, à droite jusqu'à x=%d, panneau Sélection à x=%d" % [main.toasts.get_global_rect(), main.toasts.get_global_rect().end.x, main.sel_card.panel.get_global_rect().position.x])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toast.png")
+	main.panel_layout.folded = {"right": true}
+	main.panel_layout.apply()
+	main._snack("Bannière d'essai : elle reste entre les colonnes.", "info")
+	await _frames(12)
+	var tr: Rect2 = main.toasts.get_global_rect()
+	var sr: Rect2 = main.snackbar._pc.get_global_rect()
+	var safe: Rect2 = main._map_safe()
+	print("toasts, colonne droite repliée : %s ; bannière %s ; carte libre x %d..%d ; dans la carte %s" % [tr, sr, safe.position.x, safe.end.x,
+		tr.position.x >= safe.position.x and tr.end.x <= safe.end.x and sr.position.x >= safe.position.x and sr.end.x <= safe.end.x])
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toast_folded.png")
+	main.panel_layout.folded = {}
+	main.panel_layout.apply()
 	await _shot_march(dir)
 	main.end_ask = true
 	main._on_turn_btn()
