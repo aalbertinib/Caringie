@@ -66,7 +66,7 @@ var layout_io := true          # read and write LAYOUT_FILE (not during --shot)
 # rules (setup and game)
 ## Player settings (SETTINGS_FILE); default values here.
 var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
-	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "first_steps": true,
+	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "map_cb": false, "first_steps": true,
 	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.5, "mute_music": false,
 	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 280}.merged(MapView.LOOK_DEFAULT)
 const MUSIC_DIR := "res://assets/musics/"   # every track in it is the game's playlist
@@ -237,7 +237,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(_peek_palette(targs))
 	get_window().theme = UITheme.build()
-	settings_io = not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	if not settings_io:
 		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
@@ -297,6 +297,8 @@ func _ready() -> void:
 		setup.build()   # test and shot modes start on the setup screen
 	if "--shot" in args:
 		dev.shot()
+	if "--shot-mine" in args:
+		dev.shot_mine()
 	if "--shot-sizes" in args:
 		dev.shot_sizes()
 	if "--shot-panels" in args:
@@ -1486,6 +1488,9 @@ func _apply_settings() -> void:
 		if settings.fullscreen != fs:
 			w.mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
 	HudPanel.opacity = settings.opacity
+	Look.cb = settings.map_cb
+	if map:
+		map.queue_redraw()
 	HudPanel.animate = settings.anim and settings_io   # tests (--shot…): sizes set at once
 	if UITheme.text_mode != settings.text:
 		UITheme.apply_text(settings.text)
@@ -2109,7 +2114,8 @@ func _build_dock(hud: Control) -> void:
 		b.custom_minimum_size = Vector2(220, 36)
 		h.add_child(b)
 	for spec in [["home", "Votre capitale", "Recentre la carte sur votre capitale et la sélectionne.", "@home", _go_capital],
-			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all", func(): map.reset_view()]]:
+			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all", func(): map.reset_view()],
+			["eye", "Mode de carte", "Royaumes → Influence → Menaces : colore la carte selon vos paliers d'Influence ou les attaques possibles contre vos provinces.", "@map_mode", func(): map.cycle_mode()]]:
 		var b := _icon_btn(spec[0], spec[1], spec[2], spec[3])
 		b.pressed.connect(spec[4])
 		b.pressed.connect(win_pop.hide)

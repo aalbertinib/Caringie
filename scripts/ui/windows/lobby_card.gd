@@ -152,7 +152,11 @@ func build(parent: Node) -> void:
 	code.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	code.tooltip_text = "À coller dans la case « Lien de l'hôte » des autres joueurs, ou à cliquer (là où ce genre de lien est cliquable : le jeu s'ouvre et rejoint)"
 	lr.add_child(code)
-	var cp := Widgets.btn("  Copier le lien", func(): main._copy(main.net.link(), "Lien d'invitation copié : envoyez-le aux autres joueurs."), "", "Copie le lien d'invitation : cliquable dans Discord et les autres messageries, il ouvre le jeu. L'adresse n'y est pas en clair ; sans son jeton, personne n'entre", "PrimaryButton")
+	var cp: Button
+	cp = Widgets.btn("  Copier le lien", func():
+		main._copy(main.net.link(), "Lien d'invitation copié : envoyez-le aux autres joueurs.")
+		cp.text = "  Lien copié ✓"   # the state, rather than reading the cut address
+		main.get_tree().create_timer(2.5).timeout.connect(func(): if is_instance_valid(cp): cp.text = "  Copier le lien"), "", "Copie le lien d'invitation : cliquable dans Discord et les autres messageries, il ouvre le jeu. L'adresse n'y est pas en clair ; sans son jeton, personne n'entre", "PrimaryButton")
 	cp.icon = Icons.tex("copy", 18, UITheme.GOLD_INK)
 	lr.add_child(cp)
 	# rarely needed: other address, relay; folded so the salon and the start button fit
@@ -472,8 +476,13 @@ func _fill_seats() -> void:
 		var opts := [["mj", "Jouée par %s" % lead_name, "%s joue cette maison, en plus de la sienne s'il en a une." % ("Le maître du jeu" if main.net.mj_peer() != 0 else "L'hôte")],
 			["idle", "Vide", "Personne ne la joue : elle passe tous ses tours."]]
 		if lead:
+			# no « Libre » word here: it was cut to « Li » beside the menu; the lock says « Réservée »
+			who.visible = false
 			var ob := OptionButton.new()
-			ob.tooltip_text = "Qui joue cette maison si aucun joueur ne la prend"
+			ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			ob.clip_text = true
+			ob.tooltip_text = "Qui joue cette maison si aucun joueur ne la prend.
+%s" % ("Réservée : aucun joueur ne peut la prendre." if locked else "Libre : un joueur peut la prendre à gauche.")
 			if styles_on:
 				for k in [""] + AI.PROFILES.keys():
 					ob.add_item("Ordinateur · " + SetupScreen.ai_style_name(k))

@@ -33,6 +33,7 @@ func build() -> void:
 	panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	main.add_child(panel)
 	root = panel
+	_backdrop(panel)
 	var sc := ScrollContainer.new()   # short window or enlarged interface: the column scrolls
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	panel.add_child(sc)
@@ -87,6 +88,46 @@ func build() -> void:
 	col.add_child(ver)
 	main.build_menu_windows()
 	main.fx.pop_in(col, 0.98, 0.3)
+
+
+## The game map behind the column, dimmed and drifting slowly, darker in the middle
+## where the text is: the first thing seen is the world, not a flat colour.
+func _backdrop(panel: Control) -> void:
+	var clip := Control.new()
+	clip.clip_contents = true
+	clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_child(clip)
+	var map := TextureRect.new()
+	map.texture = load("res://assets/map/carte.png")
+	map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	map.anchor_left = -0.06   # room for the drift on both sides
+	map.anchor_right = 1.06
+	map.anchor_top = -0.04
+	map.anchor_bottom = 1.04
+	map.modulate = Color(0.55, 0.55, 0.55)
+	map.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip.add_child(map)
+	var g := Gradient.new()
+	g.set_color(0, Color(UITheme.BG, 0.82))
+	g.set_color(1, Color(UITheme.BG, 0.35))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	var shade := TextureRect.new()
+	shade.texture = gt
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.stretch_mode = TextureRect.STRETCH_SCALE
+	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	clip.add_child(shade)
+	if main.settings.anim:
+		var tw := map.create_tween().set_loops()
+		tw.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+		tw.tween_property(map, "position:x", 80.0, 40.0).as_relative()
+		tw.tween_property(map, "position:x", -80.0, 40.0).as_relative()
 
 
 func _entry(parent: Node, icon: String, text: String, cb: Callable, variation := "") -> Button:

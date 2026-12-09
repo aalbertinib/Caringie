@@ -15,6 +15,32 @@ func _init(m: Main) -> void:
 
 
 ## Control screenshot (godot -- --shot): a game played a few turns.
+## Your own settings and panel layout, read only (godot -- --shot-mine): a game screen as
+## you see it, to reproduce a layout bug. user://shot_mine.png. Neither file is written.
+func shot_mine() -> void:
+	main.settings_io = true
+	main._load_settings()
+	main.settings_io = false
+	main._apply_settings()
+	main.setup.build()
+	await _frames(2)
+	main.setup.pick_heroes = {"str": true, "cha": true}
+	main.ai_fast = true
+	main.layout_io = true   # read by _load_layout at the start
+	main._start_game.call_deferred()   # shortcut: layout_io is on for the first frames of the game (it may write the same layout back)
+	await _frames(2)
+	main.layout_io = false
+	while main.game == null:
+		await main.get_tree().process_frame
+	await _frames(6)
+	for k in ["ctx", "heroes", "journal"]:
+		var p: HudPanel = main.panel_layout._panel(k)
+		print("panneau %s : visible %s, épinglé %s, rect %s, index %d" % [k, p.visible, p.pinned(), p.get_global_rect(), p.get_index()])
+	print("carte : rect %s, échelle %.3f, pions dessinés dans %s" % [main.map.get_global_rect(), main.map._scale(), main.map.marks.get_global_rect()])
+	main.get_viewport().get_texture().get_image().save_png(OS.get_user_data_dir() + "/shot_mine.png")
+	main.get_tree().quit()
+
+
 func shot() -> void:
 	main.layout_io = false
 	var dir := OS.get_user_data_dir()
@@ -164,6 +190,30 @@ func shot() -> void:
 	main.panel_layout.pins["journal"] = true
 	main.panel_layout.apply()
 	await _frames(2)
+	# map modes (Influence, Menaces), then back to the houses
+	var reach: Dictionary = main.map.reach
+	main.map.reach = {}   # the move range would cover the tints
+	for m in ["inf", "threat"]:
+		main.map.set_mode(m)
+		await _frames(3)
+		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_mode_%s.png" % m)
+	main.map.reach = reach
+	var me: String = main.map.viewer
+	for pid in main.game.players:   # every house's view: the shot's own house may hold nothing
+		main.map.viewer = pid
+		var threats := {}
+		for p in main.game.provinces:
+			if p.owner != "" and main.game.ctrl(p.owner) == pid and main.map.threat(p.id) > 0.0:
+				threats[p.name] = main.map.threat(p.id)
+		print("menaces (%s) : %s" % [pid, threats])
+	main.map.viewer = me
+	main.map.set_mode("")
+	Look.cb = true   # colour-blind territory fills (Paramètres › Affichage), not saved
+	main.map.queue_redraw()
+	await _frames(3)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_map_cb.png")
+	Look.cb = false
+	main.map.queue_redraw()
 	# the other panel layouts (Paramètres › Disposition), then back to the default one
 	for lay in ["tabs", "rail", "float", "pinned"]:
 		main._set_cfg("layout", lay)

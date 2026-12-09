@@ -9,7 +9,7 @@ const DRIFT := Vector2(0.06, 0.035)
 const BREATHE := 0.04       # zoom swing over a loop
 const PARALLAX := 0.025     # map shift at the screen edge; fog layers move more
 const FOG_DEPTH := [1.8, 3.0]
-const EASE := 2.5           # mouse follow, 1/s
+const EASE := 1.5           # mouse follow, 1/s
 
 var main: Main
 var map: TextureRect

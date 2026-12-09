@@ -178,10 +178,6 @@ func apply() -> void:
 		_panel(k).set_pinnable(m == "float" or m == "pinned" or (m == "rail" and k == "ctx"))
 	_tabs_pc.visible = false
 	_rail.visible = m == "rail" and on
-	for p in [sp, hp, jp]:
-		p.left_min = RAIL_W if m == "rail" and on else 0.0
-		if not p.pinned():
-			p.place()
 	# the columns always run the whole height of the screen
 	_columns(m, vp, on, cw, top, vp.y)
 	for spec in RAIL_PANELS:   # rail: its buttons leave the bottom bar
