@@ -468,13 +468,19 @@ func check() -> void:
 	for k in hero_cards:
 		var on: bool = pick_heroes.has(k)
 		hero_cards[k].add_theme_stylebox_override("panel", UITheme.box(UITheme.RAISED if on else UITheme.CARD, UITheme.R_CARD, Vector4(12, 10, 12, 10), UITheme.GOLD if on else UITheme.BORDER, 2 if on else 1))
+	var shown := {}
+	for pid in house_btns:
+		shown[pid] = Look.col(pid)
+	if swapped != "":
+		shown[swapped] = Color(Look.SETS[Look.DEFAULT.get(pick_house, "gray")])
+	shown[pick_house] = Color(Look.SETS[s])
 	for f in ai_shields:
-		ai_shields[f].texture = Icons.tex("shield", 22, Look.col(f) if f != pick_house else Color(Look.SETS[s]))
+		ai_shields[f].texture = Icons.tex("shield", 22, shown.get(f, Look.col(f)))
 	# house cards: shield and edging in their colour; the chosen one framed in gold on a
 	# lighter ground (a fill in its colour looked disabled with grey or dark sets)
 	for pid in house_btns:
 		var hb: Button = house_btns[pid]
-		var c := Look.col(pid) if pid != pick_house else Color(Look.SETS[s])
+		var c: Color = shown[pid]
 		hb.icon = Icons.tex("shield", 30, c)
 		var n := UITheme.box(UITheme.RAISED, UITheme.R_CTRL, Vector4(10, 8, 10, 8))
 		n.border_width_bottom = 4

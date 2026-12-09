@@ -340,6 +340,7 @@ func shot() -> void:
 		var big := []
 		for i in 12:
 			big.append(main.game._spawn("arch" if i % 2 else "dhuir", main.acting_house, bp))
+		main._refresh()   # the Selection card counts the trial companies too, so its odds match the dialog
 		main._attack(foe)
 		await _frames(4)
 		for c in main.overlay_root.get_children():

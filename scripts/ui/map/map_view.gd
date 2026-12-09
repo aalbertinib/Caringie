@@ -297,12 +297,12 @@ func to_screen(m: Vector2) -> Vector2:
 	return board.position + m * board.scale.x
 
 
-## Rectangle of the view around a province (tutorial, effects).
+## Rectangle around a province in global (viewport) coordinates, as the tutorial frames it.
 func screen_rect(p: int) -> Rect2:
 	if game == null or p < 0:
 		return Rect2()
 	var half := Vector2(85, 70) * board.scale.x
-	return Rect2(to_screen(game.provinces[p].pos) - half, half * 2.0)
+	return Rect2(global_position + to_screen(game.provinces[p].pos) - half, half * 2.0)
 
 
 # --- Effects: pulse, ripples, marches, shakes ---------------------------------
