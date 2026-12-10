@@ -244,15 +244,10 @@ func apply() -> void:
 		main.dock_pc.offset_right = 0.0
 		main.dock_pc.offset_top = -dh
 		main.dock_pc.offset_bottom = 0.0
-		for p in main.center_windows.values():   # the bottom bar never covers their last lines
-			p.bottom_min = maxf(main.DOCK_H, dh + UITheme.SP_2)
-			if p.visible:
+		for p in main.center_windows.values() + [sp, hp, jp]:   # the bottom bar never covers their last lines
+			p.bottom_min = dh + UITheme.SP_2
+			if p.visible and not p.pinned():
 				p.place()
-	if is_instance_valid(main.end_v):
-		main.end_v.offset_right = -right - UITheme.SP_2
-		main.end_v.offset_left = main.end_v.offset_right
-		main.end_v.offset_bottom = -dh - UITheme.SP_2
-		main.end_v.offset_top = main.end_v.offset_bottom
 	main.map.banner_bottom = dh + UITheme.SP_4   # order prompts: just above the hero hub
 	_place_edges(vp, top, on)
 	main._sync_dock()   # a folded column's panels show as closed

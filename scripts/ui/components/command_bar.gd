@@ -81,7 +81,7 @@ func build(pc: PanelContainer) -> void:
 	hub.anchor_bottom = 1.0
 	hub.offset_left = -HUB / 2.0
 	hub.offset_right = HUB / 2.0
-	hub.offset_bottom = 4.0   # into the bar's margin: the hub rises above the bar
+	hub.offset_bottom = 4.0   # centred on the bar, its margins included
 	hub.offset_top = hub.offset_bottom - HUB
 	_hub_badge = Widgets.nowrap(Widgets.label("", "Badge"))
 	_hub_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -100,6 +100,7 @@ func build(pc: PanelContainer) -> void:
 	acts.fit_content = true
 	acts.autowrap_mode = TextServer.AUTOWRAP_OFF
 	acts.scroll_active = false
+	acts.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	acts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	acts.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
@@ -115,8 +116,8 @@ func fill() -> void:
 	var P: Dictionary = main.game.players.get(main.acting_house, {})
 	acts.visible = not P.is_empty() and not main.game.over
 	if acts.visible:
-		acts.text = main.top_bar.acts_text(P, true)
-		acts.tooltip_text = main.top_bar.acts_lbl.tooltip_text
+		acts.text = main.top_bar.acts_text(P)
+		acts.tooltip_text = "Pastilles : Actions d'Autorité restantes (or) et activation de héros (violet).%s\nClic : « Actions possibles », tout ce qui reste à jouer ce tour." % ("" if P.traded or P.acts < 1 else "\nUne Action peut devenir une activation de héros de plus.")
 	_btns.clear()
 	_fill_orders()
 	main._clear(orders_l)
@@ -196,8 +197,7 @@ func _fill_sel() -> void:
 		head.add_child(_title(g.fname(main.acting_house)))
 		var P: Dictionary = g.players.get(main.acting_house, {})
 		if not P.is_empty():
-			var l2: String = main.top_bar.acts_text(P).rsplit("\n", true, 1)[-1]   # its second line: what you have to do now
-			sub.text = l2
+			sub.text = main.top_bar.now_text(P)
 			sel_zone.add_child(sub)
 		return
 	var pr: Dictionary = g.provinces[p]

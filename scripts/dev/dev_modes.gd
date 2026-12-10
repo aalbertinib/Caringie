@@ -1221,7 +1221,7 @@ func tutotest() -> void:
 			if hits[0] > 0 or main.game.players[main.acting_house].acts != acts0 or main.game.players[main.acting_house].pending.size() != pend0:
 				bad.append("Entrée avec le focus sur « %s » : l'ordre est rejoué au lieu de finir le tour" % btn_text)
 			else:
-				print("tutotest : Entrée avec le focus sur « %s » : bouton non rejoué ; Entrée reçue par le jeu : %s" % [btn_text, main.turn_hint.visible or is_instance_valid(main.todo_menu.menu) or main.game.cur_pid() != main.acting_house])
+				print("tutotest : Entrée avec le focus sur « %s » : bouton non rejoué ; Entrée reçue par le jeu : %s" % [btn_text, main._enter_at > 0 or is_instance_valid(main.todo_menu.menu) or main.game.cur_pid() != main.acting_house])
 			main.todo_menu.close()
 		elif main.command_bar.order_buttons().all(func(b): return not (b is Button) or b.focus_mode == Control.FOCUS_NONE):
 			print("tutotest : essai Entrée : les ordres sont dans la barre du bas, sans focus ; Entrée ne peut pas les rejouer")

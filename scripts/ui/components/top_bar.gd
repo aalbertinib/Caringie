@@ -10,10 +10,8 @@ var main: Main
 var house_lbl: Label
 var whose_lbl: Label
 var stat_vals := {}       # key -> [value, precision]
-var acts_lbl: RichTextLabel
 var turn_bar: TurnBar     # centre timeline: turn / 20, events, quests
 var frame: StyleBoxFlat   # top bar frame: its left edge marks whose turn it is
-var _acts_meta := false   # the click on « Actions » (top bar) targeted a rules link
 var scores: HBoxContainer # every house's Prestige, leader first (shield + figure)
 var _row: HBoxContainer   # the bar's content (scores hide when it is wider than the window)
 var panel: PanelContainer # the bar itself
@@ -95,22 +93,6 @@ func build(hud: Control) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			main._set_panel("inf", main.open_center_window != "inf"))
 	h.add_child(scores)
-	acts_lbl = RichTextLabel.new()
-	acts_lbl.bbcode_enabled = true
-	acts_lbl.meta_underlined = false
-	acts_lbl.meta_clicked.connect(func(m): _acts_meta = true; main._on_rule_meta(m))
-	acts_lbl.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	acts_lbl.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_acts_meta = false
-			(func(): if not _acts_meta: main.todo_menu.toggle()).call_deferred())
-	acts_lbl.fit_content = true
-	acts_lbl.scroll_active = false
-	acts_lbl.autowrap_mode = TextServer.AUTOWRAP_OFF
-	acts_lbl.custom_minimum_size = Vector2(170, 0)
-	acts_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	acts_lbl.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
-	h.add_child(acts_lbl)
 	var mb: Button = main._icon_btn("menu", "Menu", "Règles, paramètres, sauvegarde, quitter.", "Échap")
 	mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mb.pressed.connect(main._open_menu)
@@ -240,7 +222,7 @@ func fill() -> void:
 	stat_vals.cap[1].tooltip_text = capsub.trim_prefix("/ ") + (".
 En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if danger else ".")
 	stat_vals.cap[1].mouse_filter = Control.MOUSE_FILTER_STOP
-	turn_bar.tooltip_text = next_events()[1] + "\nClic : règles, déroulé du tour."
+	turn_bar.tooltip_text = next_events() + "\nClic : règles, déroulé du tour."
 	shield.texture = Icons.crest(main.acting_house, 30, Look.col(main.acting_house))
 	if is_instance_valid(turn_bar):
 		turn_bar.turn = main.game.turn
@@ -250,12 +232,7 @@ En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if 
 	# frame: the bottom edge, gold when it is your turn
 	if frame:
 		frame.border_color = UITheme.GOLD if main._my_turn() and not main.game.over else UITheme.BORDER
-	acts_lbl.text = acts_text(P, true)
-	acts_lbl.visible = false   # shown in the bottom bar, beside « Fin du tour » (CommandBar.acts); kept for acts_text and its tooltip
 	_fill_scores()
-	acts_lbl.tooltip_text = "Pastilles : Actions d'Autorité restantes (or) et activation de héros (violet).%s
-Clic : « Actions possibles », tout ce qui reste à jouer ce tour (leur nombre est sur le bouton de fin du tour)." % ("" if P.traded or P.acts < 1 else "
-Une Action peut devenir une activation de héros de plus.")
 
 
 ## Every house's Prestige, leader first: its crest, then the figure.
@@ -310,45 +287,41 @@ func _row_w() -> float:
 
 ## « Actions » block of the top bar: what remains (filled badges), then what
 ## you have to do now, in plain words; a click opens « Actions possibles ».
-func acts_text(P: Dictionary, one_line := false) -> String:
-	var mine := main._my_turn() and not main.ai_running
+## The bar's Actions line: Authority pips, then the hero activation pip.
+func acts_text(P: Dictionary) -> String:
 	var pip := func(on: bool, col: Color) -> String:
 		return "[color=%s]%s[/color]" % [main._hex(col if on else UITheme.FAINT), "◆" if on else "◇"]
 	var pips := ""
 	for i in 3:
 		pips += pip.call(i < P.acts, UITheme.GOLD_HI)
 	var hero_on: bool = P.activ > 0 and main.game.heroes.any(func(h): return h.fac == main.acting_house)
-	var line1 := "[font_size=%d]%s %s [b]%d/3[/b]   %s %s[/font_size]" % [UITheme.FS_BODY, main._bbh("Actions", "acts"), pips, P.acts,
-		main._bbh("Héros", "activ"), pip.call(hero_on, UITheme.ETHER)]
-	if one_line:
-		return line1
-	var line2 := ""
+	return "[font_size=%d]Actions %s [b]%d/3[/b]   Héros %s[/font_size]" % [UITheme.FS_BODY, pips, P.acts, pip.call(hero_on, UITheme.ETHER)]
+
+
+## What to do now, one line: whose turn, what is still possible, or the end of the turn.
+func now_text(P: Dictionary) -> String:
 	if main.game.over:
-		line2 = "[color=%s]Partie terminée[/color]" % main._hex(UITheme.MUTED)
-	elif main._halted():
-		line2 = "[color=%s]Partie suspendue[/color]" % main._hex(UITheme.DANGER)
-	elif not mine:
+		return "[color=%s]Partie terminée[/color]" % main._hex(UITheme.MUTED)
+	if main._halted():
+		return "[color=%s]Partie suspendue[/color]" % main._hex(UITheme.DANGER)
+	if not main._my_turn() or main.ai_running:
 		var cur: String = main.game.cur_pid()
-		line2 = "[color=%s]En attente · %s joue[/color]" % [main._hex(UITheme.MUTED), "[color=%s]%s[/color]" % [main._hex(main._fc(cur)), main._player_label(cur)]]
-	else:
-		var n: int = main.todo_menu.items().size() if P.acts > 0 or hero_on else 0
-		if n > 0:
-			line2 = "[color=%s]À vous · %d possible%s ›[/color]" % [main._hex(UITheme.SUCCESS), n, "s" if n > 1 else ""]
-		else:
-			line2 = "[color=%s]Tout est joué · %s : fin du tour[/color]" % [main._hex(UITheme.GOLD_HI), Keybinds.first_label("end_turn")]
-	return line1 + "\n[font_size=%d]%s[/font_size]" % [UITheme.FS_SMALL, line2]
+		return "[color=%s]En attente · %s joue[/color]" % [main._hex(UITheme.MUTED), "[color=%s]%s[/color]" % [main._hex(main._fc(cur)), main._player_label(cur)]]
+	var hero_on: bool = P.activ > 0 and main.game.heroes.any(func(h): return h.fac == main.acting_house)
+	var n: int = main.todo_menu.items().size() if P.acts > 0 or hero_on else 0
+	if n > 0:
+		return "[color=%s]À vous · %d possible%s ›[/color]" % [main._hex(UITheme.SUCCESS), n, "s" if n > 1 else ""]
+	return "[color=%s]Tout est joué · %s : fin du tour[/color]" % [main._hex(UITheme.GOLD_HI), Keybinds.first_label("end_turn")]
 
 
-## [short, detail]: next event and next quest, for the top bar.
-func next_events() -> Array:
+## Next event, next quest and the last turn, for the timeline's tooltip.
+func next_events() -> String:
 	var lines := []
-	var short := ""
 	var ev_t := -1
 	for t in GameData.EVENTS.keys():
 		if t >= main.game.turn and (ev_t < 0 or t < ev_t):
 			ev_t = t
 	if ev_t >= 0:
-		short = "Événement ce tour" if ev_t == main.game.turn else "Prochain événement dans %d" % (ev_t - main.game.turn)
 		lines.append("Prochain événement au tour %d." % ev_t)
 	var q_t := main.game.turn + 1
 	while q_t % 3 != 0:
@@ -356,4 +329,4 @@ func next_events() -> Array:
 	if q_t <= GameData.MAX_TURN:
 		lines.append("Prochaine quête annoncée au tour %d (dans %d)." % [q_t, q_t - main.game.turn])
 	lines.append("Fin de la partie au tour %d : %d tour%s après celui-ci." % [GameData.MAX_TURN, GameData.MAX_TURN - main.game.turn, "s" if GameData.MAX_TURN - main.game.turn > 1 else ""])
-	return [short, "\n".join(lines)]
+	return "\n".join(lines)

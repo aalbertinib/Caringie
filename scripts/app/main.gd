@@ -54,7 +54,7 @@ var center_windows := {}                 # "inf" / "info" -> HudPanel in the cen
 var center_host: Control                 # parent of the central windows: the map view, between the pinned columns
 var win_btn: Button                     # « Fenêtres » of the bottom bar
 var win_pop: PopupPanel                 # its list of windows
-var dock_pc: PanelContainer              # bottom bar (centred in the map view)
+var dock_pc: PanelContainer              # bottom bar, full width
 ## Pinned columns, tab column, icon rail (scripts/ui/components/panel_layout.gd).
 var panel_layout := PanelLayout.new(self)
 var open_center_window := ""
@@ -117,7 +117,6 @@ var settings_io := true        # read and write SETTINGS_FILE (not during the te
 # end of turn, windows
 var turn_btn: Button
 var turn_badge: Label          # badge « reste N Actions » (N Actions left) on the end-of-turn button
-var turn_hint: Label
 var popup_dlg: AcceptDialog
 var popup_rt: RichTextLabel   # popup_dlg text, lore in italics
 var end_ask := true       # ask for confirmation if Actions remain
@@ -125,11 +124,7 @@ var _enter_at := -10000   # ms of the last Enter press that had no effect (see _
 var undo_stack: Array = []   # solo: [{s: Game.to_state(), what}] before each undoable action
 var _undo_open_move := false # the last kept state is the one from before the move order in progress
 var undo_btn: Button
-var end_v: VBoxContainer       # bottom right corner: undo, « Reste / possibles » box, end of turn
 var end_row: HBoxContainer     # its last row: notifications bell, end of turn
-var todo_pc: PanelContainer
-var todo_box: VBoxContainer
-var todo_list: VBoxContainer   # possible actions (click: the province or the window)
 ## Dice-free actions that can be undone (solo) -> what the button shows.
 const UNDO_WHAT := {"start_move": "déplacement", "move_units": "déplacement", "recruit": "recrutement",
 	"resupply": "ravitaillement", "influence": "Influence", "levy": "levée", "curie_dhuir": "Dhuir de la Curie",
@@ -165,7 +160,6 @@ var KIND_COL := {"battle": UITheme.DANGER, "conquest": UITheme.GOLD, "duel": UIT
 	"quest": UITheme.GOLD, "influence": UITheme.ETHER, "event": UITheme.ETHER}
 const TOP_H := 56.0       # height of the top bar, fixed along the top edge
 const DOCK_H := 66.0      # height reserved for the bottom bar (margin included): the selection opens above it
-const END_W := 284.0      # width of the end-of-turn button (margins included): the bottom bar keeps clear of it
 ## Smallest canvas the interface is drawn for: « Taille de l'interface » does not
 ## enlarge it past that (at 100 %, the canvas is at least 1600×900).
 const MIN_CANVAS := Vector2(1280, 720)
@@ -173,16 +167,13 @@ const MIN_CANVAS := Vector2(1280, 720)
 const MIN_WINDOW := Vector2i(1280, 720)
 const SETUP_W := 1460.0   # canvas width below which the setup frames stack
 const SMALL_H := 800.0     # canvas height below which the journal starts folded (without a saved layout)
-const CTX_W := 480.0
 const CTX_H := 410.0
 const JOURNAL_W := 410.0
 const JOURNAL_H := 300.0
-const ORD_W := 330.0      # right column (selection and orders): room left for notifications
 const ORD_H := 270.0
 const RAIL_W := 320.0     # wanted width of the selection column…
 const RAIL_FRAC := 0.22   # … at most 22 % of the view, so « Sélection » fits beside its buttons at 1280 (measured: map covered below 25 % at 100 % and 150 %)
 const LAYOUT_VERSION := 3 # 3: larger centre windows, two pinned columns; an older layout is not restored
-const END_RESERVE := 82.0  # end-of-turn button (58) + bottom margin (12) + gap: the Orders panel stops above it
 const LAYOUT_FILE := "user://interface.cfg"   # open, folded panels, sizes, places
 const SETTINGS_FILE := "user://settings.cfg"
 ## Choices offered by Settings: [value, label].
@@ -809,15 +800,6 @@ func _dock_rect(k: String) -> Rect2:
 	return _rect(dock_btns.get(k))
 
 
-## Two bottom-bar buttons together; just one if the other is missing (empty Rect2: no merge with the origin).
-func _dock_pair(a: String, b: String) -> Rect2:
-	var ra := _dock_rect(a)
-	var rb := _dock_rect(b)
-	if not ra.has_area():
-		return rb
-	return ra.merge(rb) if rb.has_area() else ra
-
-
 ## Steps on the province card: if a hero is shown, go back to the province (the capital by default).
 func _tuto_prov_card() -> void:
 	if sel_card.kind != "prov" or sel_prov < 0:
@@ -1147,7 +1129,7 @@ func _map_safe() -> Rect2:
 	if r - l < (r0 - l0) * 0.35:   # panels too wide: the whole view
 		l = l0
 		r = r0
-	return Rect2(l, TOP_H, r - l, vp.y - TOP_H - DOCK_H)
+	return Rect2(l, TOP_H, r - l, vp.y - TOP_H - _dock_h())
 
 
 func _sync_view_offset() -> void:
@@ -1878,7 +1860,7 @@ func _build_game_ui() -> void:
 	center_host.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_layer.add_child(center_host)
 	_build_scrim(center_host)
-	_build_end(hud)
+	_build_end()
 	toasts = VBoxContainer.new()
 	toasts.alignment = BoxContainer.ALIGNMENT_END
 	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1923,11 +1905,8 @@ func _build_game_ui() -> void:
 		p.max_frac.x = 0.4   # side panels: the map stays visible
 		p.changed.connect(_sync_view_offset.call_deferred)
 	sel_card.panel.max_frac.x = RAIL_FRAC
-	for p in [hero_bar.panel, journal_panel.panel]:
-		p.bottom_min = DOCK_H   # floating: resizable up to the bars, no higher than their content
-	sel_card.panel.bottom_min = END_RESERVE   # the end-of-turn button does not cover the orders
-	for p in center_windows.values():
-		p.bottom_min = DOCK_H   # central windows: the bottom bar does not cover their last lines
+	for p in _panels():
+		p.bottom_min = DOCK_H   # until the bar is built: then PanelLayout.apply, its real height
 	_build_dock(hud)
 	_load_layout()
 	panel_layout.build(hud_layer)
@@ -1992,40 +1971,11 @@ func _obtn(t: String, icon: String, cb: Callable, reason := "", tip := "", varia
 	return b
 
 
-## End-of-turn button, bottom right, with what is left to play.
-func _build_end(hud: Control) -> void:
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UITheme.SP_1)
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.alignment = BoxContainer.ALIGNMENT_END   # the box keeps its tallest height: the button stays glued to the bottom
-	hud.add_child(v)
+## « Fin du tour » and undo, put in the bottom bar by _build_dock.
+func _build_end() -> void:
 	undo_btn = Widgets.btn("", _undo, "", "Revient à l'état d'avant la dernière action (en solo, pendant votre tour, tant qu'aucun dé n'a été lancé) · Ctrl+Z")
-	undo_btn.size_flags_horizontal = Control.SIZE_SHRINK_END
 	undo_btn.focus_mode = Control.FOCUS_NONE
 	undo_btn.visible = false
-	v.add_child(undo_btn)
-	# « Reste » and « Actions possibles »: a single box above the button
-	todo_pc = PanelContainer.new()
-	todo_pc.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.SURFACE, 0.94), 6, Vector4(10, 4, 10, 4)))
-	todo_pc.size_flags_horizontal = Control.SIZE_SHRINK_END
-	todo_pc.mouse_filter = Control.MOUSE_FILTER_STOP
-	todo_pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	todo_pc.tooltip_text = "Clic : les actions encore possibles, pour les jouer ou y aller"
-	todo_pc.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			todo_menu.toggle())
-	v.add_child(todo_pc)
-	todo_box = VBoxContainer.new()
-	todo_box.add_theme_constant_override("separation", 0)
-	todo_pc.add_child(todo_box)
-	turn_hint = Widgets.nowrap(Widgets.label("", "MutedLabel", UITheme.TEXT))
-	turn_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	turn_hint.size_flags_horizontal = Control.SIZE_SHRINK_END
-	todo_box.add_child(turn_hint)
-	todo_list = VBoxContainer.new()
-	todo_list.add_theme_constant_override("separation", 0)
-	todo_box.add_child(todo_list)
-	end_v = v
 	# « Fin du tour → » (_fill_end)
 	turn_btn = Widgets.btn("Fin du tour", _on_turn_btn, "", "Fin du tour", "PrimaryIconButton")
 	turn_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -2038,7 +1988,6 @@ func _build_end(hud: Control) -> void:
 	row.add_theme_constant_override("separation", UITheme.SP_2)
 	row.alignment = BoxContainer.ALIGNMENT_END
 	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(row)
 	end_row = row
 	row.add_child(turn_btn)
 	turn_badge = Widgets.nowrap(Widgets.label("", "Badge"))
@@ -2050,9 +1999,6 @@ func _build_end(hud: Control) -> void:
 	turn_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	turn_badge.grow_vertical = Control.GROW_DIRECTION_BOTH
 	turn_badge.offset_right = -10.0
-	v.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
-	v.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	v.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
 ## Central window (Influence, « Partie »): only one open at a time, Escape closes,
@@ -2082,13 +2028,18 @@ func _fit_scroll(p) -> VBoxContainer:
 	return v
 
 
+## Height of the bottom bar (DOCK_H before it is built).
+func _dock_h() -> float:
+	return dock_pc.get_combined_minimum_size().y if is_instance_valid(dock_pc) and dock_pc.visible else DOCK_H
+
+
 ## Floating panels of the game UI.
 func _panels() -> Array:
 	return [sel_card.panel, hero_bar.panel, journal_panel.panel] + center_windows.values()
 
 
-## Bottom bar, one row along the bottom of the map view (between the columns): hero
-## medallions and orders (CommandBar), map views and windows, bell and « Fin du tour ».
+## Bottom bar across the screen (CommandBar): selection, hero hub and orders, then
+## Actions, undo, « Fenêtres », bell and « Fin du tour ».
 func _build_dock(hud: Control) -> void:
 	var pc := PanelContainer.new()
 	var sb := UITheme.box(UITheme.SURFACE, 0, Vector4(8, 6, 8, 6), UITheme.BORDER, 0)
@@ -2099,7 +2050,6 @@ func _build_dock(hud: Control) -> void:
 	command_bar.build(pc)
 	var bar: HBoxContainer = command_bar.turn_zone
 	# undo: an icon in the turn zone, what it undoes in its tooltip (_fill_end)
-	undo_btn.get_parent().remove_child(undo_btn)
 	undo_btn.icon = Icons.tex("undo", 20, Color.WHITE)
 	undo_btn.theme_type_variation = "IconButton"
 	undo_btn.custom_minimum_size = Vector2(40, 44)
@@ -2156,7 +2106,6 @@ func _build_dock(hud: Control) -> void:
 	row.call(hide_btn, "Masquer les panneaux")
 	dock_btns["hide"] = hide_btn
 	# « Fin du tour » and the bell end the row
-	end_row.get_parent().remove_child(end_row)
 	end_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(end_row)
 	pc.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE)
@@ -2607,10 +2556,7 @@ func _fill_end() -> void:
 		turn_btn.add_theme_color_override("font_disabled_color", Color.WHITE)
 	else:
 		turn_btn.remove_theme_color_override("font_disabled_color")
-	turn_hint.text = ""
-	turn_hint.visible = false
 	_turn_glow(not game.over and _my_turn() and not ai_running and left.is_empty())
-	_clear(todo_list)
 	var poss: Array = todo_menu.possible() if not left.is_empty() else []
 	# badge: orders still possible, idle heroes left out (a hero with nothing to do kept it from ever reaching 0)
 	var n_todo: int = todo_menu.items().filter(func(it): return it[2] != "heroes").size() if not left.is_empty() else 0
@@ -2624,19 +2570,13 @@ Reste : " + " · ".join(left) if not left.is_empty() else "") + ("
 La pastille %d : ordres encore possibles ce tour (héros sans ordre utile non comptés)." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "
 • " + it[0]))
 	_fill_alerts(poss)
-	todo_pc.visible = turn_hint.visible
-	todo_list.visible = true
 	_place_toasts.call_deferred()
-	_fit_todo.call_deferred()
 	if not get_viewport().size_changed.is_connected(_on_view_resized):
 		get_viewport().size_changed.connect(_on_view_resized)
-	var end_h := end_v.get_combined_minimum_size().y
 	undo_btn.visible = _can_undo() and mode != "move"   # during a march the bar's « Annuler » does it
 	if undo_btn.visible:
 		undo_btn.text = ""
 		undo_btn.tooltip_text = "Annuler : %s\nRevient à l'état d'avant la dernière action (en solo, pendant votre tour, tant qu'aucun dé n'a été lancé) · Ctrl+Z" % undo_stack.back().what
-	if end_v.get_combined_minimum_size().y != end_h:
-		panel_layout.apply.call_deferred()   # narrow screen: the columns stop above the taller stack
 
 
 ## « Fin du tour » as wide as its text, plus the count of orders left on its right.
@@ -2730,19 +2670,9 @@ Clic : y aller" % it[0]
 	alerts.offset_right = alerts.size.x / 2.0
 
 
-## The box above the end-of-turn button now only shows passing messages
-## (« Entrée à nouveau… »); what is left is written on the button.
-func _fit_todo() -> void:
-	if not is_instance_valid(todo_pc) or game == null:
-		return
-	todo_pc.visible = turn_hint.visible
-	todo_list.visible = true
-
-
 func _on_view_resized() -> void:
 	if game != null:
 		panel_layout.apply.call_deferred()
-		_fit_todo.call_deferred()
 		top_bar._fit_scores.call_deferred()
 
 
@@ -2753,9 +2683,7 @@ func _place_toasts() -> void:
 		# bottom right, above the end-of-turn corner (its height changes with « Reste ») and the bar,
 		# left of the Selection panel when it is open
 		var vp := get_viewport_rect().size
-		var top := vp.y - DOCK_H
-		if is_instance_valid(end_v) and end_v.size.y > 0:
-			top = minf(top, end_v.get_global_rect().position.y)
+		var top := vp.y - _dock_h()
 		var safe := _map_safe()
 		var right := safe.end.x - 12.0 - PanelLayout.EDGE_W
 		var sp: Control = sel_card.panel
@@ -3148,11 +3076,7 @@ func _enter_end_turn() -> void:
 		_on_turn_btn()
 		return
 	_enter_at = Time.get_ticks_msec()
-	turn_hint.text = "Entrée à nouveau pour finir le tour"
-	turn_hint.visible = true
-	get_tree().create_timer(2.0).timeout.connect(func():
-		if game != null and is_instance_valid(turn_hint):
-			_fill_end())
+	snackbar.show_msg("Entrée à nouveau pour finir le tour")
 
 
 func _end_turn(fast := false) -> void:
@@ -3710,7 +3634,6 @@ func _on_version_refused(upgrade: String, v: String) -> void:
 		lobby_card.fill()
 
 
-const SEATS_IDX := {"ai": 0, "mj": 1, "idle": 2}
 
 
 func _net_host() -> void:

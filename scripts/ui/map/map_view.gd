@@ -26,7 +26,6 @@ var anim := true       # animations (setting « Animations »)
 ## "threat" how likely a neighbour wins attacking your provinces. Seen from `viewer`.
 var mode := ""
 const MODES := ["", "inf", "threat"]
-const MODE_NAMES := {"": "Royaumes", "inf": "Influence", "threat": "Menaces"}
 const MODE_HELP := {
 	"inf": "Influence · or : vos paliers auprès des maisons neutres, plein : votre alliée · rouge : une rivale vous devance ou s'en est alliée",
 	"threat": "Menaces · de l'ambre au rouge : chances qu'un voisin prenne votre province en attaquant avec tout ce qu'il a autour (héros non comptés)"}
