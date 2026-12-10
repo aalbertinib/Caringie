@@ -239,7 +239,7 @@ func shot() -> void:
 		if not dests.is_empty():
 			main._on_province(dests[0])
 			moved = ids0.map(func(id): return main.game.unit(id).prov) != pos0
-	var mid := "Actions %d, bouton %s « %s »" % [main.game.players[main.acting_house].acts, main.undo_btn.visible, main.undo_btn.text]
+	var mid := "Actions %d, bouton %s « %s »" % [main.game.players[main.acting_house].acts, main.undo_btn.visible, main.undo_btn.tooltip_text.get_slice("\n", 0)]
 	main._undo()
 	print("annuler : déplacé %s (%s) ; après Ctrl+Z Actions %d (avant %d), positions %s (avant %s), pile %d" % [moved, mid, main.game.players[main.acting_house].acts, acts0, ids0.map(func(id): return main.game.unit(id).prov), pos0, main.undo_stack.size()])
 	main._cancel_mode()
@@ -256,7 +256,11 @@ func shot() -> void:
 	main._show_hero(hid)
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_hero.png")
-	var bar_txt := func() -> Array: return main.command_bar.orders.get_children().map(func(c): return c.text if c is Button or c is Label else "?")
+	main.command_bar._open_ring()
+	await _frames(3)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_ring.png")
+	main.command_bar._ring.hide()
+	var bar_txt := func() -> Array: return main.command_bar.order_buttons().map(func(c): return c.text if c is Button or c is Label else "?")
 	print("barre, héros : ", bar_txt.call())
 	main._select_prov(main._my_capital(), false)
 	await _frames(2)
@@ -578,7 +582,7 @@ func shot_sizes() -> void:
 			for p in [main.sel_card.panel, main.journal_panel.panel, main.hero_bar.panel]:
 				if p.visible and p.get_global_rect().intersects(dock):
 					bad.append("%s sous la barre du bas" % p.key)
-			if dock.end.x > main.turn_btn.get_global_rect().position.x and dock.end.y > main.turn_btn.get_global_rect().position.y:
+			if not main.dock_pc.is_ancestor_of(main.turn_btn) and dock.end.x > main.turn_btn.get_global_rect().position.x and dock.end.y > main.turn_btn.get_global_rect().position.y:
 				bad.append("barre du bas sur Fin du tour")
 			if main.sel_card.panel.visible and main.sel_card.panel.get_global_rect().intersects(main.turn_btn.get_global_rect()):
 				bad.append("Fin du tour sur la Sélection (%s · %s)" % [main.sel_card.panel.get_global_rect(), main.turn_btn.get_global_rect()])
@@ -1025,7 +1029,7 @@ func tutotest() -> void:
 		main._select_prov(cap, true)
 		await _frames(3)
 		var btn: Button = null
-		for b in main.sel_card.orders_box.find_children("*", "Button", true, false):
+		for b in main.sel_card.orders_box.find_children("*", "Button", true, false) + main.command_bar.order_buttons():
 			if btn == null and b.is_visible_in_tree() and not b.disabled and b.focus_mode == Control.FOCUS_ALL:
 				btn = b
 		if btn != null:
@@ -1049,8 +1053,10 @@ func tutotest() -> void:
 			else:
 				print("tutotest : Entrée avec le focus sur « %s » : bouton non rejoué ; Entrée reçue par le jeu : %s" % [btn_text, main.turn_hint.visible or is_instance_valid(main.todo_menu.menu) or main.game.cur_pid() != main.acting_house])
 			main.todo_menu.close()
+		elif main.command_bar.order_buttons().all(func(b): return not (b is Button) or b.focus_mode == Control.FOCUS_NONE):
+			print("tutotest : essai Entrée : les ordres sont dans la barre du bas, sans focus ; Entrée ne peut pas les rejouer")
 		else:
-			bad.append("essai Entrée : aucun bouton d'ordre prenant le focus dans la Sélection")
+			bad.append("essai Entrée : aucun bouton d'ordre testable")
 	# end of the turn mid-tutorial, then Finish
 	if main.tutorial.running():
 		var turn0: int = main.game.turn

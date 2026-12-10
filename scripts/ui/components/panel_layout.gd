@@ -13,7 +13,7 @@ extends RefCounted
 const TAB_H := 40.0
 const RAIL_W := 64.0
 const JOURNAL_MIN_H := 200.0   # Journal header, filter tabs and about 3 lines
-const EDGE_W := 10.0   # fold tab on a column's edge: slim, the map keeps its room
+const EDGE_W := 30.0   # tab of a folded column, on the screen edge, its panels named upright
 const MAX_FRAC := 0.5   # Héros / Journal: at most this share of the column or screen height
 const CENTER_MIN_W := 700.0   # widest centre-window content (Partie, 637) plus margins
 ## Rail buttons: [panel key, icon, name] (the same panels as the bottom bar).
@@ -105,10 +105,38 @@ func build(parent: Control) -> void:
 		e.focus_mode = Control.FOCUS_NONE
 		e.theme_type_variation = "FlatButton"
 		e.custom_minimum_size = Vector2(EDGE_W, 44)
-		e.expand_icon = true
-		e.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var r := UITheme.R_CARD
 		for st in ["normal", "hover", "pressed"]:
-			e.add_theme_stylebox_override(st, UITheme.box(UITheme.RAISED_HI if st == "hover" else UITheme.SURFACE, 3, Vector4(0, 14, 0, 14), UITheme.BORDER, 1))
+			var sb := UITheme.box(UITheme.RAISED_HI if st == "hover" else UITheme.SURFACE, r, Vector4(0, 0, 0, 0), UITheme.GOLD if st == "hover" else UITheme.BORDER, 1)
+			if side == "left":   # flush with the screen edge
+				sb.corner_radius_top_left = 0
+				sb.corner_radius_bottom_left = 0
+				sb.border_width_left = 0
+			else:
+				sb.corner_radius_top_right = 0
+				sb.corner_radius_bottom_right = 0
+				sb.border_width_right = 0
+			e.add_theme_stylebox_override(st, sb)
+		var v := VBoxContainer.new()
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_theme_constant_override("separation", UITheme.SP_2)
+		e.add_child(v)
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+		var arrow := TextureRect.new()
+		arrow.texture = Icons.tex("next" if side == "left" else "prev", 14, UITheme.GOLD_HI)
+		arrow.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
+		arrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(arrow)
+		var holder := Control.new()   # the name, turned upright (Label has no vertical text)
+		holder.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(holder)
+		var l := Label.new()
+		l.theme_type_variation = "HeadingLabel"
+		l.add_theme_font_size_override("font_size", UITheme.FS_SMALL + 1)
+		l.rotation = PI / 2.0
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		holder.add_child(l)
+		e.set_meta("label", l)
 		e.pressed.connect(func():
 			folded[side] = not folded.get(side, false)
 			apply()
@@ -182,8 +210,11 @@ func apply() -> void:
 		p.left_min = RAIL_W if m == "rail" and on else 0.0
 		if not p.pinned():
 			p.place()
-	# the columns always run the whole height of the screen
-	_columns(m, vp, on, cw, top, vp.y)
+	# the bottom bar spans the screen; the columns stop above it
+	var dh := 0.0
+	if is_instance_valid(main.dock_pc):
+		dh = main.dock_pc.get_combined_minimum_size().y if main.dock_pc.visible else 0.0
+	_columns(m, vp, on, cw, top, vp.y - dh)
 	for spec in RAIL_PANELS:   # rail: its buttons leave the bottom bar
 		if main.dock_btns.has(spec[0]):
 			main.dock_btns[spec[0]].visible = m != "rail" and spec[0] != "heroes"
@@ -194,12 +225,11 @@ func apply() -> void:
 		var roomy := vp.x - left - right >= CENTER_MIN_W
 		main.center_host.offset_left = left if roomy else 0.0
 		main.center_host.offset_right = -right if roomy else 0.0
-	# bottom bar: one row from column to column; undo and « Actions possibles » just above its right end
-	var dh := 0.0
+	# bottom bar: the whole width, under the columns
 	if is_instance_valid(main.dock_pc):
 		dh = main.dock_pc.get_combined_minimum_size().y
-		main.dock_pc.offset_left = left
-		main.dock_pc.offset_right = -right
+		main.dock_pc.offset_left = 0.0
+		main.dock_pc.offset_right = 0.0
 		main.dock_pc.offset_top = -dh
 		main.dock_pc.offset_bottom = 0.0
 		for p in main.center_windows.values():   # the bottom bar never covers their last lines
@@ -211,6 +241,7 @@ func apply() -> void:
 		main.end_v.offset_left = main.end_v.offset_right
 		main.end_v.offset_bottom = -dh - UITheme.SP_2
 		main.end_v.offset_top = main.end_v.offset_bottom
+	main.map.banner_bottom = dh + UITheme.SP_4   # order prompts: just above the hero hub
 	_place_edges(vp, top, on)
 	sync_buttons()
 	main._place_toasts()
@@ -298,19 +329,35 @@ func _place_edges(vp: Vector2, top: float, on: bool) -> void:
 	for side in _edge:
 		var e: Button = _edge[side]
 		var ps: Array = specs[side][0]
-		e.visible = on and not ps.is_empty() and (m == "pinned" or m == "float")
+		var col_mode := m == "pinned" or m == "float"
+		for p in ps:   # open column: its title bar's ‹ / › folds it
+			p.fold_side = side if col_mode else ""
+			p.fold_column = func():
+				folded[side] = true
+				apply()
+				main._save_layout()
+			p.sync_fold()
+		var f: bool = folded.get(side, false)
+		e.visible = on and not ps.is_empty() and col_mode and f   # only a folded column has a tab
 		if not e.visible:
 			continue
-		var f: bool = folded.get(side, false)
-		var names := ", ".join(ps.map(func(p): return p.title_lbl.text))
-		var to_right: bool = (side == "left") == f   # the arrow points where the column goes
-		e.icon = Icons.tex("next" if to_right else "prev", 10, UITheme.GOLD_HI if f else UITheme.MUTED)
-		e.tooltip_text = ("Ouvrir la colonne : " if f else "Replier la colonne : ") + names
-		var w: float = e.custom_minimum_size.x
-		var x: float = (0.0 if f else left) if side == "left" else (vp.x - w if f else vp.x - right - w)
-		e.position = Vector2(x, top + 8.0)
-		e.size = e.custom_minimum_size
+		var names := " · ".join(ps.map(func(p): return p.title_lbl.text))
+		e.tooltip_text = "Ouvrir la colonne : " + names
+		var l: Label = e.get_meta("label")
+		l.text = names
+		var ls := l.get_minimum_size()
+		l.size = ls
+		var holder := l.get_parent() as Control
+		holder.custom_minimum_size = Vector2(EDGE_W - 12.0, ls.x)
+		l.position = Vector2((EDGE_W - 12.0 + ls.y) / 2.0, 0.0)
+		var w := EDGE_W
+		e.size = Vector2(w, 12.0 + 14.0 + UITheme.SP_2 + ls.x + 8.0)
+		e.position = Vector2(0.0 if side == "left" else vp.x - w, top + 8.0)
 		e.move_to_front()
+	for p in [_panel("heroes"), _panel("journal"), _panel("ctx")]:   # unpinned: the panel's own fold again
+		if not p.pinned() and p.fold_side != "":
+			p.fold_side = ""
+			p.sync_fold()
 
 
 ## The handle goes just above the higher of the two panels, not to the front: on top

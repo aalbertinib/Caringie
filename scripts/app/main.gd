@@ -844,26 +844,26 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Bienvenue en Caringie", "b": "Vous dirigez la maison %s. Objectif : le plus de Prestige au tour %d, ou %d capitales sur 12 pour une victoire immédiate. Vous jouez vraiment pendant le tutoriel : faites les gestes demandés, il avance tout seul." % [game.fname(acting_house), GameData.MAX_TURN, GameData.CAPITAL_MAJORITY]})
 	st.append({"t": "La carte", "b": "Glisser : déplacer la carte. Molette : zoomer. F : toute la carte. Hachures : province disputée.", "target": func(): return Rect2(get_viewport_rect().size * Vector2(0.3, 0.3), get_viewport_rect().size * Vector2(0.4, 0.4))})
 	st.append({"t": "Votre maison et vos ressources", "b": "Tour, Richesses (R) et revenu, Prestige et rang, capitales. Survolez un terme souligné pour son explication.", "target": func(): return _rect(top_bar.panel)})
-	st.append({"t": "Actions d'Autorité", "b": "3 Actions par tour : recruter, déplacer, ravitailler, influencer… Les héros ont en plus une activation par tour.", "target": func(): return _rect(top_bar.acts_lbl)})
+	st.append({"t": "Actions d'Autorité", "b": "3 Actions par tour : recruter, déplacer, ravitailler, influencer… Les héros ont en plus une activation par tour.", "target": func(): return _rect(command_bar.acts)})
 	st.append({"t": "Choisir une province", "b": "Un clic choisit une province. ⌂ (barre du bas) ramène à votre capitale.", "todo": "Cliquez sur votre capitale, %s." % game.provinces[cap].name if cap >= 0 else "Cliquez sur une province.",
 		"target": func(): return map.screen_rect(cap), "wait": func(): return sel_prov == cap and sel_card.kind == "prov",
 		"enter": func(): map.focus(cap)})
 	st.append({"t": "Ce qu'il y a ici", "b": "La Sélection montre la province : propriétaire, revenu, compagnies (à cocher), héros. Épée : Attaque, bouclier : Défense ; survolez une icône pour son nom.", "target": func(): return _rect(sel_card.panel), "panel": "ctx", "enter": _tuto_prov_card})
-	st.append({"t": "Ce que vous pouvez ordonner", "b": "Dessous : les ordres. Un bouton grisé dit pourquoi.", "target": _ord_rect, "panel": "ctx", "enter": _tuto_prov_card})
-	st.append({"t": "Recruter", "b": "Une compagnie coûte des Richesses et une Action ; elle arrive au tour suivant (grisée en attendant).", "todo": "Recrutez une compagnie (Sélection → Recruter).",
+	st.append({"t": "Ce que vous pouvez ordonner", "b": "Les ordres de la sélection sont dans la barre du bas, de part et d'autre des héros. Un bouton grisé dit pourquoi au survol, et la Sélection l'écrit.", "target": _ord_rect, "panel": "ctx", "enter": _tuto_prov_card})
+	st.append({"t": "Recruter", "b": "Une compagnie coûte des Richesses et une Action ; elle arrive au tour suivant (grisée en attendant).", "todo": "Recrutez une compagnie (barre du bas → Recruter).",
 		"target": _ord_rect, "panel": "ctx", "wait": func(): return game.players[acting_house].pending.size() > pend0 or game.turn != turn0,
 		"enter": func(): if cap >= 0 and (sel_prov != cap or sel_card.kind != "prov"): _select_prov(cap, true)})
-	st.append({"t": "Choisir des compagnies", "b": "Cochez jusqu'à 3 compagnies, même dans des provinces différentes : une seule Action les déplace.", "todo": "Cochez une compagnie dans la Sélection.",
+	st.append({"t": "Choisir des compagnies", "b": "Cochez jusqu'à 3 compagnies, même dans des provinces différentes : une seule Action les déplace.", "todo": "Cochez une compagnie (en bas à gauche, ou dans la Sélection).",
 		"target": func(): return _rect(sel_card.panel), "panel": "ctx", "wait": func(): return not sel_units.is_empty() or moved.call() > moved0})
 	st.append({"t": "Déplacer", "b": "« Déplacer », puis cliquez une province en vert. Échap : annuler. N : prochaine compagnie qui peut marcher.", "todo": "Déplacez la compagnie cochée.",
 		"target": func(): return _rect(sel_card.panel), "panel": "ctx", "wait": func(): return moved.call() > moved0 or game.turn != turn0})
 	st.append({"t": "Batailles", "b": "Avec l'ennemi dans la province, « Attaquer » apparaît avec vos chances. Vous choisissez les compagnies et le héros engagés.", "target": func(): return _rect(sel_card.panel), "panel": "ctx"})
-	st.append({"t": "Vos héros", "b": "Vos héros sont en bas à gauche. Un clic ouvre sa fiche et ses actions : déplacer, quête, Influence, duel. Casque : sa Combativité, cœur : ses Points de vie.", "todo": "Cliquez sur un de vos héros.",
-		"target": func(): return _rect(command_bar.heroes), "wait": func(): return sel_card.kind == "hero"})
+	st.append({"t": "Vos héros", "b": "Vos héros sont au centre de la barre du bas : un clic ouvre la roue de vos héros, un clic sur l'un d'eux montre sa fiche et ses actions (déplacer, quête, Influence, duel). Casque : sa Combativité, cœur : ses Points de vie.", "todo": "Cliquez sur un de vos héros.",
+		"target": func(): return _rect(command_bar.hub), "wait": func(): return sel_card.kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "L'Influence (paliers, alliances) et la Partie (classement, quêtes, événements) s'ouvrent par « Fenêtres », en bas.", "todo": "Ouvrez la fenêtre Influence.",
 		"target": func(): return _rect(win_btn), "wait": func(): return open_center_window == "inf"})
 	st.append({"t": "Le journal", "b": "Tout ce qui s'est passé. Un clic sur une ligne montre la province.", "target": func(): return _rect(journal_panel.panel), "panel": "journal"})
-	st.append({"t": "La barre du bas", "b": "Vos héros, les ordres de la province choisie, puis « Fenêtres » : chaque panneau, avec son raccourci au survol. %s masque tout, %s coupe les sons. Les règles%s y sont aussi." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.hint("p_rules")], "target": func(): return _rect(dock_pc)})
+	st.append({"t": "La barre du bas", "b": "À gauche ce qui est choisi, au centre vos héros et ses ordres, à droite le tour et « Fenêtres » : chaque panneau, avec son raccourci au survol. %s masque tout, %s coupe les sons. Les règles%s y sont aussi." % [Keybinds.first_label("hide"), Keybinds.first_label("mute"), Keybinds.hint("p_rules")], "target": func(): return _rect(dock_pc)})
 	st.append({"t": "Finir le tour", "b": "Le bouton dit ce qu'il reste%s ; s'il reste des actions possibles, il les liste d'abord. %s annule une action sans dé." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")], "target": func(): return _rect(end_row)})
 	st.append({"t": "Le menu", "b": "Échap : règles, paramètres (ce tutoriel y reste, section Aide), sauvegarde, quitter.\n\nÀ vous de jouer.", "target": func(): return _rect(menu_btn)})
 	return st
@@ -1942,11 +1942,11 @@ func _pop_on_show(p: Control) -> void:
 ## Tutorial frame on the orders: the column scrolls to them, then their visible
 ## part; the whole column if they are out of view.
 func _ord_rect() -> Rect2:
-	var sc := sel_card.orders_box.get_parent().get_parent() as ScrollContainer
-	if sc:
-		sc.ensure_control_visible(sel_card.orders_box)
-	var r := _rect(sel_card.orders_box).intersection(_rect(sel_card.panel))
-	return r if r.has_area() else _rect(sel_card.panel)
+	var r := _rect(command_bar.hub)
+	for c in [command_bar.orders_l, command_bar.orders_r]:
+		if _rect(c).has_area():
+			r = _rect(c) if not r.has_area() else r.merge(_rect(c))
+	return r if r.has_area() else _rect(dock_pc)
 
 
 ## Recentres the map on the selection (province, or the hero's), selection zoom.
@@ -2090,13 +2090,19 @@ func _build_dock(hud: Control) -> void:
 	pc.add_theme_stylebox_override("panel", sb)
 	pc.mouse_filter = Control.MOUSE_FILTER_STOP
 	hud.add_child(pc)
-	var bar := HBoxContainer.new()
-	bar.add_theme_constant_override("separation", UITheme.SP_2)
-	pc.add_child(bar)
-	command_bar.build(bar)
+	command_bar.build(pc)
+	var bar: HBoxContainer = command_bar.turn_zone
+	# undo: an icon in the turn zone, what it undoes in its tooltip (_fill_end)
+	undo_btn.get_parent().remove_child(undo_btn)
+	undo_btn.icon = Icons.tex("undo", 20, Color.WHITE)
+	undo_btn.theme_type_variation = "IconButton"
+	undo_btn.custom_minimum_size = Vector2(40, 44)
+	undo_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	bar.add_child(undo_btn)
 	# window icons: one « Fenêtres » button, their list opens above it
 	win_btn = _icon_btn("panels", "Fenêtres", "Sélection, journal, Influence, Partie, statistiques, règles ; chaque fenêtre garde son raccourci.")
 	win_btn.custom_minimum_size = Vector2(44, 44)
+	win_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(win_btn)
 	win_pop = PopupPanel.new()
 	win_pop.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(8, 8, 8, 8), UITheme.BORDER, 1))
@@ -2142,8 +2148,9 @@ func _build_dock(hud: Control) -> void:
 	hide_btn.toggled.connect(func(on): hud_layer.visible = not on; _sync_dock(); panel_layout.apply(); win_pop.hide())
 	row.call(hide_btn, "Masquer les panneaux")
 	dock_btns["hide"] = hide_btn
-	# « Fin du tour » and the bell end the row; undo and « Actions possibles » stay above it (end_v)
+	# « Fin du tour » and the bell end the row
 	end_row.get_parent().remove_child(end_row)
+	end_row.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(end_row)
 	pc.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE, Control.PRESET_MODE_MINSIZE)
 	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
@@ -2519,16 +2526,16 @@ func _refresh() -> void:
 				map.reach_starts.append(game.unit(id).prov)
 		map.reach_fac = acting_house
 		var left: int = game.move_budget_left()
-		map.set_banner("Déplacement de %s%s · clic droit / Échap : annuler" % [Game.nb(sel_units.size(), "compagnie"), (" · cet ordre peut encore en bouger %d" % left) if left > 0 and left < 3 else ""])
+		map.set_banner("Déplacement de %s%s · clic droit / Échap : annuler" % [Game.nb(sel_units.size(), "compagnie"), (" · cet ordre peut encore en bouger %d" % left) if left > 0 and left < 3 else ""], true)
 	elif mode == "hero_move":
 		var h: Dictionary = game.hero(mode_hero)
 		map.reach = game.hero_reach(h)
 		map.reach_col = UITheme.GOLD
 		map.reach_starts = [h.prov]
 		map.reach_fac = ""
-		map.set_banner("%s se déplace%s · clic droit / Échap : annuler" % [h.name, sel_card.hero_tag(mode_hero, 1)])
+		map.set_banner("%s se déplace%s · clic droit / Échap : annuler" % [h.name, sel_card.hero_tag(mode_hero, 1)], true)
 	elif mode == "mj_place":
-		map.set_banner("MJ : cliquez sur la province où placer %s · Échap : annuler" % ("la compagnie" if mj_panel.placing.get("kind") == "unit" else "le héros"))
+		map.set_banner("MJ : cliquez sur la province où placer %s · Échap : annuler" % ("la compagnie" if mj_panel.placing.get("kind") == "unit" else "le héros"), true)
 	elif _halted():
 		map.set_banner("Partie en pause (maître du jeu)" if paused else "Partie suspendue : en attente de %s" % ", ".join(waiting.values()))
 	elif ai_running:
@@ -2615,9 +2622,10 @@ La pastille %d : ordres encore possibles ce tour (héros sans ordre utile non co
 	if not get_viewport().size_changed.is_connected(_on_view_resized):
 		get_viewport().size_changed.connect(_on_view_resized)
 	var end_h := end_v.get_combined_minimum_size().y
-	undo_btn.visible = _can_undo() and mode != "move"   # during a march the Selection's « Annuler le déplacement » does it
+	undo_btn.visible = _can_undo() and mode != "move"   # during a march the bar's « Annuler » does it
 	if undo_btn.visible:
-		undo_btn.text = "↶ Annuler : %s" % undo_stack.back().what
+		undo_btn.text = ""
+		undo_btn.tooltip_text = "Annuler : %s\nRevient à l'état d'avant la dernière action (en solo, pendant votre tour, tant qu'aucun dé n'a été lancé) · Ctrl+Z" % undo_stack.back().what
 	if end_v.get_combined_minimum_size().y != end_h:
 		panel_layout.apply.call_deferred()   # narrow screen: the columns stop above the taller stack
 

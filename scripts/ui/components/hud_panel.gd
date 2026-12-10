@@ -37,6 +37,10 @@ var opaque := false     # centre window: solid background whatever the set opaci
 ## Pinned: main.gd gives the panel a fixed rect (a column beside the map); it is
 ## neither dragged nor resized, and the map shrinks to leave it room.
 var pin_rect := Rect2()
+## In a pinned column: "left" or "right"; the fold button of the title bar then folds
+## the whole column (fold_column) instead of the panel.
+var fold_side := ""
+var fold_column := Callable()
 var _pin: Button
 
 var _side := Vector2i(-1, 1)   # -1 left/top, 0 centre, +1 right/bottom
@@ -80,7 +84,7 @@ func build(k: String, title: String, side: Vector2i, margin: Vector2, size_: Vec
 	header.mouse_default_cursor_shape = Control.CURSOR_MOVE
 	header.gui_input.connect(_head_input)
 	v.add_child(header)
-	_fold = _tool("▾", "Replier ou déplier", func(): set_collapsed(not collapsed))
+	_fold = _tool("▾", "Replier ou déplier", _on_fold)
 	header.add_child(_fold)
 	title_lbl = Label.new()
 	title_lbl.text = title
@@ -190,6 +194,39 @@ func set_open(on: bool) -> void:
 	changed.emit()
 
 
+## Title-bar fold: the whole column when pinned in one, else the panel down to its title.
+func _on_fold() -> void:
+	if _in_column():
+		fold_column.call()
+	else:
+		set_collapsed(not collapsed)
+
+
+func _in_column() -> bool:
+	return pinned() and fold_side != "" and fold_column.is_valid()
+
+
+## Fold button look: ‹ / › (fold the column toward its edge) or ▾ / ▸ (the panel).
+func sync_fold() -> void:
+	if _fold == null:
+		return
+	if _in_column():
+		if collapsed:
+			collapsed = false   # a pinned panel no longer folds to its title: its column does
+			body.visible = true
+		_fold.text = ""
+		_fold.icon = Icons.tex("prev" if fold_side == "left" else "next", 14, UITheme.GOLD_HI)
+		_fold.tooltip_text = "Replier la colonne (double clic sur le titre aussi)"
+		for st in ["normal", "hover", "pressed"]:
+			_fold.add_theme_stylebox_override(st, UITheme.box(UITheme.RAISED_HI if st == "hover" else UITheme.CARD, UITheme.R_CTRL, Vector4(6, 4, 6, 4), UITheme.BORDER, 1))
+	else:
+		_fold.icon = null
+		_fold.text = "▸" if collapsed else "▾"
+		_fold.tooltip_text = "Replier ou déplier"
+		for st in ["normal", "hover", "pressed"]:
+			_fold.remove_theme_stylebox_override(st)
+
+
 func set_collapsed(on: bool) -> void:
 	collapsed = on
 	place()
@@ -200,8 +237,8 @@ func set_collapsed(on: bool) -> void:
 func place(snap := false) -> void:
 	if body == null:
 		return
+	sync_fold()
 	body.visible = not collapsed
-	_fold.text = "▸" if collapsed else "▾"
 	_grip.visible = not collapsed and not pinned()
 	if pinned():
 		anchor_left = 0.0
@@ -381,7 +418,7 @@ func _head_input(ev: InputEvent) -> void:
 					header.accept_event()
 					return
 				_moving = false
-				set_collapsed(not collapsed)
+				_on_fold()
 			else:
 				_moving = true
 				_moved = false

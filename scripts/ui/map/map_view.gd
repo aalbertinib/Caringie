@@ -74,6 +74,8 @@ var _label_owner := {}        # province -> owner for which the colour is set
 var banner: PanelContainer
 var banner_label: Label
 var banner_y := 10.0     # height of the banner (under main.gd's top bar)
+var banner_bottom := 80.0   # order prompts: this far from the bottom (above the bottom bar)
+var _banner_low := false
 
 var zoom := 1.0
 var center := MapData.SIZE / 2.0   # point of the map at the centre of the view
@@ -296,11 +298,19 @@ func threat(p: int) -> float:
 	return best
 
 
-func set_banner(t: String) -> void:
+## low: an order prompt, above the bottom bar's hero hub; else under the top bar.
+func set_banner(t: String, low := false) -> void:
 	banner_label.text = t
 	banner.visible = t != ""
+	_banner_low = low
 	banner.reset_size()
-	banner.position = Vector2((size.x - banner.size.x) / 2.0, banner_y)
+	_place_banner()
+
+
+func _place_banner() -> void:
+	var y := size.y - banner_bottom - banner.size.y if _banner_low else banner_y
+	var x := get_viewport_rect().size.x / 2.0 - global_position.x if _banner_low else size.x / 2.0   # low: over the hub, at the screen's centre
+	banner.position = Vector2(x - banner.size.x / 2.0, y)
 
 
 # --- View: zoom and pan -------------------------------------------------------
@@ -339,7 +349,7 @@ func _layout() -> void:
 	if marks:
 		marks.queue_redraw()   # the box size follows the zoom
 	if banner and banner.visible:
-		banner.position = Vector2((size.x - banner.size.x) / 2.0, banner_y)
+		_place_banner()
 	_place_legend()
 
 

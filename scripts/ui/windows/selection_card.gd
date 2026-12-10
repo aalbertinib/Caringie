@@ -71,7 +71,7 @@ func fill() -> void:
 	main._clear(after_box)
 	_fill_sel()
 	if orders_box.get_child_count() == 0 and kind != "recap":   # the recap is not a selection: no « choisissez » hint under it
-		var why := "Ce n'est pas votre tour." if not main._my_turn() else "Choisissez une province où se trouvent vos compagnies, votre capitale ou un portrait de héros : les ordres possibles s'affichent ici."
+		var why := "Ce n'est pas votre tour." if not main._my_turn() else "Choisissez une province où se trouvent vos compagnies, votre capitale ou un héros : ses ordres s'affichent dans la barre du bas."
 		orders_box.add_child(Widgets.label(why, "MutedLabel"))
 
 
@@ -246,6 +246,7 @@ func _fill_province() -> void:
 	var foot := orders_box
 	if mine:
 		Widgets.section(foot, "Ordres")
+		var head_n := foot.get_child_count()
 		var ids := main.sel_units.keys()
 		var ids_here: Array = main._sel_here()
 		if not main.game.move_order.is_empty():
@@ -265,9 +266,10 @@ func _fill_province() -> void:
 		var rt: Array = main.game.resupply_targets(main.acting_house, main.sel_prov, ids_here)
 		if not rt.is_empty():
 			row.append(main._obtn("Ravitailler %d %s(%d R)" % [rt.size(), ("cochées " if rt.size() > 1 else "cochée ") if not ids_here.is_empty() else "", 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov, ids_here]); main._refresh(), main.game.resupply_reason(main.acting_house, main.sel_prov, ids_here), main._tip("supply")))
-		for b in row:
-			foot.add_child(b)
-		Widgets.why(foot, row)
+		Widgets.why(foot, row)   # the buttons are in the bottom bar: here, only why they are greyed
+		_drop(row)
+		if foot.get_child_count() == head_n:   # nothing refused, no march open: no empty heading
+			foot.get_child(head_n - 1).free()
 		if not main.game.battle_targets(main.acting_house, main.sel_prov).is_empty():
 			Widgets.section(foot, "Bataille")
 			foot.add_child(Widgets.label("Engagées : %s." % ("les %d cochées" % ids_here.size() if not ids_here.is_empty() else "toutes vos compagnies ici (aucune n'est cochée)"), "MutedLabel"))
@@ -275,9 +277,10 @@ func _fill_province() -> void:
 			var od: Dictionary = main.game.battle_odds(main.acting_house, main.sel_prov, ids_here, t, -1)
 			var hopeless: bool = od.win == 0   # still possible, but no longer the button that catches the eye
 			var att := main._obtn("Attaquer %s  ·  %s" % [main.game.fname(t), "aucune chance de victoire" if hopeless else "%d %% de victoire" % (od.win * 10)], "attack", main._attack.bind(t), main.game.battle_reason(main.acting_house, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "" if hopeless else "DangerButton")
-			foot.add_child(att)
+			foot.add_child(Widgets.label("%s · %s" % [main.game.fname(t), "aucune chance de victoire" if hopeless else "%d %% de victoire" % (od.win * 10)], "BodyLabel"))
 			Widgets.why(foot, [att])
-			# the result is on the button; split and calculation only on hover
+			_drop([att])
+			# split and calculation on hover
 			foot.add_child(tip_bar(Widgets.outcome_bar(battle_parts(od)), _odds_text(od) + ".\n\n" + odds_detail(od)))
 	if p.capital and p.owner == main.acting_house:
 		Widgets.section(foot, "Recruter · arrive au prochain tour")
@@ -285,12 +288,19 @@ func _fill_province() -> void:
 		for t in GameData.RECRUITABLE:
 			var ut: Dictionary = GameData.UNITS[t]
 			rr.append(main._obtn("%s · %d R  (%d/%d en jeu)" % [ut.s, ut.c, main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t)], "recruit", func(): main._act("recruit", [main.sel_prov, t]); main._refresh(), main.game.recruit_reason(main.acting_house, main.sel_prov, t), "En jeu : %d/%d\n\n%s" % [main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t), main._tip(t)]))
-		for b in rr:
-			foot.add_child(b)
+		foot.add_child(Widgets.label("« Recruter ▴ » dans la barre du bas.", "MutedLabel"))
 		Widgets.why(foot, rr)
+		_drop(rr)
 		var pend: Array = main.game.players[main.acting_house].pending
 		if not pend.is_empty():
 			after_box.add_child(Widgets.label("En route : " + ", ".join(pend.map(func(x): return GameData.UNITS[x.type].s)), "MutedLabel"))
+
+
+## Order buttons built only for their refusal reasons (Widgets.why): never shown.
+func _drop(bs: Array) -> void:
+	for b in bs:
+		if is_instance_valid(b) and b.get_parent() == null:
+			b.free()
 
 
 ## Start of my turn: the journal entries of the others since the end of the previous one.
@@ -523,8 +533,7 @@ func _fill_hero(h: Dictionary) -> void:
 		cost_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
 		cost_lbl.mouse_default_cursor_shape = Control.CURSOR_HELP
 		obox.add_child(cost_lbl)
-		var row := VBoxContainer.new()
-		obox.add_child(row)
+		var row := VBoxContainer.new()   # not shown: the actions are in the bottom bar, here only why they are greyed
 		var tag := hero_tag(hid, 1)
 		row.add_child(main._obtn("Se déplacer" + tag, "move", func(): main.mode = "hero_move"; main.mode_hero = hid; main.map.focus(h.prov, main.map.SEL_ZOOM); main._refresh(), main.game.hero_move_reason(main.acting_house, hid, -1), "1er déplacement : 3 provinces, puis 2. Choisissez la destination sur la carte."))
 		if not main.game.quest_here(h).is_empty():
@@ -566,6 +575,7 @@ func _fill_hero(h: Dictionary) -> void:
 		if act:
 			row.add_child(main._obtn("Terminer l'activation", "check", func(): main._act("close_orders"); main.mode = ""; main._refresh(), "", "Rend la main sans utiliser l'action qui reste", "FlatButton"))
 		Widgets.why(obox, row.get_children())
+		row.free()
 		var many: bool = main.game.duel_targets(h).size() > 1
 		for o in main.game.duel_targets(h):
 			if many:

@@ -251,7 +251,7 @@ En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if 
 	if frame:
 		frame.border_color = UITheme.GOLD if main._my_turn() and not main.game.over else UITheme.BORDER
 	acts_lbl.text = acts_text(P, true)
-	acts_lbl.visible = not main.game.over
+	acts_lbl.visible = false   # shown in the bottom bar, beside « Fin du tour » (CommandBar.acts); kept for acts_text and its tooltip
 	_fill_scores()
 	acts_lbl.tooltip_text = "Pastilles : Actions d'Autorité restantes (or) et activation de héros (violet).%s
 Clic : « Actions possibles », tout ce qui reste à jouer ce tour (leur nombre est sur le bouton de fin du tour)." % ("" if P.traded or P.acts < 1 else "

@@ -1,86 +1,371 @@
 class_name CommandBar
 extends RefCounted
-## Left part of the bottom bar: your heroes as medallions (a few, then « +N »), then the
-## actions for the selection (hero, province, or what is still possible). The window icons, the bell and « Fin du tour » follow
-## in the same row (main._build_dock). Display only: every order goes through main.
+## Bottom bar, full width: the selection on the left (province or hero, companies to
+## tick), the hero hub at the centre of the screen with the selection's orders on both
+## sides, the turn on the right (Actions, undo, windows, bell, « Fin du tour »; filled
+## by main._build_dock). The hub opens a half ring of every hero. Display only: every
+## order goes through main.
 
 const MEDAL := 44
-const SHOWN := 4   # medallions in the bar; the others in the « +N » pop-up
+const HUB := 68
+const BAR_H := 60.0   # inside the bar's margins
+const SEL_W := 380.0
+const GAP := 8.0
+const CHIPS := 4   # company chips shown; the others as « +N »
 
 var main: Main
-var heroes: HBoxContainer
-var orders: HBoxContainer
+var root: Control
+var sel_zone: VBoxContainer
+var sep: VSeparator
+var turn_zone: HBoxContainer
+var orders_l: HBoxContainer
+var orders_r: HBoxContainer
+var hub: Button
+var acts: RichTextLabel
+var _hub_badge: Label
+var _btns: Array = []   # order buttons and notes of the last fill, in order
 var _popup: PopupPanel
+var _ring: PopupPanel
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-func build(row: HBoxContainer) -> void:
-	heroes = HBoxContainer.new()
-	heroes.add_theme_constant_override("separation", UITheme.SP_1)
-	row.add_child(heroes)
-	row.add_child(VSeparator.new())
-	orders = HBoxContainer.new()
-	orders.add_theme_constant_override("separation", UITheme.SP_1)
-	orders.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	orders.clip_contents = true
-	row.add_child(orders)
+func build(pc: PanelContainer) -> void:
+	root = Control.new()
+	root.custom_minimum_size = Vector2(0, BAR_H)
+	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	pc.add_child(root)
+	sel_zone = VBoxContainer.new()
+	sel_zone.add_theme_constant_override("separation", 2)
+	sel_zone.alignment = BoxContainer.ALIGNMENT_CENTER
+	sel_zone.clip_contents = true
+	root.add_child(sel_zone)
+	sel_zone.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	sel_zone.offset_right = SEL_W
+	sep = VSeparator.new()
+	root.add_child(sep)
+	sep.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	sep.offset_left = SEL_W + GAP / 2.0
+	sep.offset_right = sep.offset_left + 2.0
+	for side in [-1, 1]:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", UITheme.SP_1)
+		root.add_child(h)
+		h.anchor_left = 0.5
+		h.anchor_right = 0.5
+		h.anchor_top = 0.5
+		h.anchor_bottom = 0.5
+		h.grow_horizontal = Control.GROW_DIRECTION_BEGIN if side < 0 else Control.GROW_DIRECTION_END
+		h.grow_vertical = Control.GROW_DIRECTION_BOTH
+		h.offset_left = HUB / 2.0 + GAP if side > 0 else 0.0
+		h.offset_right = -(HUB / 2.0 + GAP) if side < 0 else 0.0
+		if side < 0:
+			orders_l = h
+		else:
+			orders_r = h
+	hub = Button.new()
+	hub.focus_mode = Control.FOCUS_NONE
+	hub.expand_icon = true
+	hub.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	hub.pressed.connect(_toggle_ring)
+	root.add_child(hub)
+	hub.anchor_left = 0.5
+	hub.anchor_right = 0.5
+	hub.anchor_top = 1.0
+	hub.anchor_bottom = 1.0
+	hub.offset_left = -HUB / 2.0
+	hub.offset_right = HUB / 2.0
+	hub.offset_bottom = 4.0   # into the bar's margin: the hub rises above the bar
+	hub.offset_top = hub.offset_bottom - HUB
+	_hub_badge = Widgets.nowrap(Widgets.label("", "Badge"))
+	_hub_badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hub.add_child(_hub_badge)
+	_hub_badge.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE)
+	_hub_badge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_hub_badge.position += Vector2(6, -4)
+	turn_zone = HBoxContainer.new()
+	turn_zone.add_theme_constant_override("separation", UITheme.SP_1)
+	turn_zone.alignment = BoxContainer.ALIGNMENT_END
+	root.add_child(turn_zone)
+	turn_zone.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE, Control.PRESET_MODE_MINSIZE)
+	turn_zone.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	acts = RichTextLabel.new()
+	acts.bbcode_enabled = true
+	acts.fit_content = true
+	acts.autowrap_mode = TextServer.AUTOWRAP_OFF
+	acts.scroll_active = false
+	acts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	acts.meta_clicked.connect(func(_m): main.todo_menu.toggle())
+	acts.gui_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+			main.todo_menu.toggle())
+	turn_zone.add_child(acts)
 
 
 func fill() -> void:
-	if heroes == null or main.game == null:
+	if root == null or main.game == null:
 		return
-	main._clear(heroes)
-	var mine: Array = main.game.heroes.filter(func(x): return x.fac == main.acting_house)
-	var n := mine.size() if mine.size() <= SHOWN + 1 else SHOWN
-	for h in mine.slice(0, n):
-		heroes.add_child(medal(h))
-	if mine.size() > n:
-		var more := Widgets.btn("+%d" % (mine.size() - n), func(): _more(mine.slice(n)), "", "Vos autres héros", "FlatButton")
-		more.custom_minimum_size = Vector2(36, MEDAL)
-		heroes.add_child(more)
+	_fill_sel()
+	_fill_hub()
+	var P: Dictionary = main.game.players.get(main.acting_house, {})
+	acts.visible = not P.is_empty() and not main.game.over
+	if acts.visible:
+		acts.text = main.top_bar.acts_text(P, true)
+		acts.tooltip_text = main.top_bar.acts_lbl.tooltip_text
+	_btns.clear()
 	_fill_orders()
+	main._clear(orders_l)
+	main._clear(orders_r)
+	var half := ceili(_btns.size() / 2.0)
+	for i in _btns.size():
+		(orders_l if i < half else orders_r).add_child(_btns[i])
 	_fit.call_deferred()
+	if is_instance_valid(_ring) and _ring.visible:
+		_open_ring()
 
 
-## Too narrow for the whole row: the orders keep their icon, their name goes to the tooltip.
+## Order buttons now in the bar (left then right of the hub).
+func order_buttons() -> Array:
+	return orders_l.get_children() + orders_r.get_children()
+
+
+## The orders do not fit beside the hub: from the outside in, they keep their icon
+## and their name goes to the tooltip, until each side fits.
 func _fit() -> void:
-	if not is_instance_valid(main.dock_pc) or main.dock_pc.size.x <= 0.0:
+	if root == null or root.size.x <= 0.0:
 		return
-	if main.dock_pc.get_combined_minimum_size().x <= main.dock_pc.size.x + 0.5:
-		return
-	for b in orders.get_children():
-		if b is Button and b.text != "":
-			b.tooltip_text = b.text + "\n\n" + b.tooltip_text
-			b.text = ""
+	var sw := minf(SEL_W, sel_zone.get_combined_minimum_size().x)
+	sep.offset_left = sw + GAP
+	sep.offset_right = sep.offset_left + 2.0
+	var half := root.size.x / 2.0 - HUB / 2.0 - GAP
+	for side in [[orders_l, half - sw - GAP * 3.0], [orders_r, half - turn_zone.get_combined_minimum_size().x - GAP]]:
+		var box: HBoxContainer = side[0]
+		var kids := box.get_children()
+		if box == orders_r:
+			kids.reverse()   # the farthest from the hub first
+		for b in kids:
+			if box.get_combined_minimum_size().x <= side[1]:
+				break
+			if b is Button and b.text != "":
+				b.tooltip_text = b.text + "\n\n" + b.tooltip_text
+				b.text = ""
 
 
-## A hero's medallion: portrait in a round frame (gold: can act, purple: activated,
-## light: shown in the Fiche), hit points as pips under it. Click: its Fiche.
-func medal(h: Dictionary) -> Button:
+# --- Selection zone ---------------------------------------------------------------
+
+## Left of the bar: the chosen hero or province, and your companies there to tick.
+func _fill_sel() -> void:
+	main._clear(sel_zone)
+	var g: Game = main.game
+	var head := HBoxContainer.new()
+	head.add_theme_constant_override("separation", UITheme.SP_2)
+	sel_zone.add_child(head)
+	var sub := RichTextLabel.new()
+	sub.bbcode_enabled = true
+	sub.fit_content = true
+	sub.autowrap_mode = TextServer.AUTOWRAP_OFF
+	sub.scroll_active = false
+	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	if main.sel_card.kind == "hero":
+		var h: Dictionary = g.hero(main.sel_card.hero_id)
+		if not h.is_empty() and h.fac == main.acting_house:
+			head.add_child(_icon(Look.hero_tex(h), 28))
+			head.add_child(_title(h.name))
+			sub.text = "à %s" % g.provinces[h.prov].name
+			head.add_child(sub)
+			var line := RichTextLabel.new()
+			line.bbcode_enabled = true
+			line.fit_content = true
+			line.autowrap_mode = TextServer.AUTOWRAP_OFF
+			line.scroll_active = false
+			var act: bool = g.active_hero == h.id and g.hap > 0
+			var cl: Array = main.sel_card._hero_cost_line(h.id) if main._my_turn() else ["", ""]
+			line.text = "%s   %s   [color=%s]%s[/color]" % [main._stat_bb("pv", "%d/%d" % [h.pv, g.max_pv(h)], UITheme.TEXT), main._stat_bb("comb", str(g.comb(h)), UITheme.TEXT),
+				main._hex(UITheme.ETHER if act or cl[0].begins_with("Activation gratuite") else UITheme.MUTED), ("Activé · %s" % Game.nb(g.hap, "action")) if act else cl[0]]
+			line.tooltip_text = cl[1]
+			sel_zone.add_child(line)
+			return
+	var p: int = main.sel_prov
+	if p < 0:
+		head.add_child(_icon(Icons.crest(main.acting_house, 26, Look.col(main.acting_house)), 26))
+		head.add_child(_title(g.fname(main.acting_house)))
+		var P: Dictionary = g.players.get(main.acting_house, {})
+		if not P.is_empty():
+			var l2: String = main.top_bar.acts_text(P).rsplit("\n", true, 1)[-1]   # its second line: what you have to do now
+			sub.text = l2
+			sel_zone.add_child(sub)
+		return
+	var pr: Dictionary = g.provinces[p]
+	head.add_child(_icon(Icons.crest(pr.owner, 26, Look.col(pr.owner)), 26))
+	head.add_child(_title(pr.name))
+	sub.text = "[color=%s]%s%s · %s[/color]" % [main._hex(UITheme.MUTED), "Capitale · " if pr.capital else "", Icons.res("R", "%d R" % pr.inc), g.fname(pr.owner)]
+	head.add_child(sub)
+	var own: Array = g.units_in(p).filter(func(u): return g.ctrl(u.fac) == main.acting_house)
+	var chips := HBoxContainer.new()
+	chips.add_theme_constant_override("separation", UITheme.SP_1)
+	sel_zone.add_child(chips)
+	if own.is_empty():
+		var n: int = g.units_in(p).size()
+		chips.add_child(Widgets.label("Aucune compagnie à vous" + (" · %s ici" % Game.nb(n, "compagnie")) if n > 0 else "Aucune compagnie", "MutedLabel"))
+		return
+	for u in own.slice(0, CHIPS):
+		chips.add_child(_chip(u))
+	if own.size() > CHIPS:
+		var more := Widgets.label("+%d" % (own.size() - CHIPS), "MutedLabel")
+		more.tooltip_text = "Les autres dans la Sélection"
+		more.mouse_filter = Control.MOUSE_FILTER_STOP
+		chips.add_child(more)
+
+
+## Tickable company: its short name and moves; ticked ones march, fight or are resupplied.
+func _chip(u: Dictionary) -> Button:
+	var ut: Dictionary = GameData.UNITS[u.type]
+	var b := Button.new()
+	b.theme_type_variation = "ChipButton"
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.text = "%s %d/2" % [ut.s, u.moves]
+	b.button_pressed = main.sel_units.has(u.id)
+	b.disabled = not main._my_turn()
+	var used: String = main.sel_card._march_used(u)
+	if used != "":
+		b.modulate.a = 0.6
+	b.tooltip_text = "%s · Attaque %d · Défense %d%s\nClic : cocher ou décocher." % [ut.s, ut.a, ut.d, used.replace("  ·  ", " · ")]
+	var id: int = u.id
+	b.toggled.connect(func(on):
+		if on: main.sel_units[id] = true
+		else: main.sel_units.erase(id)
+		main._refresh())
+	return b
+
+
+func _icon(t: Texture2D, px: int) -> TextureRect:
+	var r := TextureRect.new()
+	r.texture = t
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	r.custom_minimum_size = Vector2(px, px)
+	r.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return r
+
+
+func _title(t: String) -> Label:
+	var l := Widgets.nowrap(Widgets.label(t, "HeadingLabel"))
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	return l
+
+
+# --- Hero hub and ring ------------------------------------------------------------
+
+## Your heroes, in order.
+func _mine() -> Array:
+	return main.game.heroes.filter(func(x): return x.fac == main.acting_house)
+
+
+## The hub shows the chosen hero, else the next one able to act; its badge counts those.
+func _fill_hub() -> void:
+	var g: Game = main.game
+	var mine := _mine()
+	hub.visible = not mine.is_empty()
+	if mine.is_empty():
+		return
+	var ready: Array = mine.filter(func(h): return main._my_turn() and g.hero_ready_reason(main.acting_house, h.id) == "")
+	var h: Dictionary = {}
+	if main.sel_card.kind == "hero":
+		h = g.hero(main.sel_card.hero_id)
+		if h.is_empty() or h.fac != main.acting_house:
+			h = {}
+	if h.is_empty() and g.active_hero >= 0 and g.hap > 0:
+		h = g.hero(g.active_hero)
+	if h.is_empty():
+		h = ready[0] if not ready.is_empty() else mine[0]
+	_style_medal(hub, h, HUB)
+	hub.tooltip_text = "Vos héros : %d, dont %d peuvent agir.\nClic : la roue des héros, pour en choisir un." % [mine.size(), ready.size()]
+	_hub_badge.text = str(ready.size())
+	_hub_badge.visible = not ready.is_empty()
+
+
+func _toggle_ring() -> void:
+	if is_instance_valid(_ring) and _ring.visible:
+		_ring.hide()
+		return
+	if _mine().size() == 1:
+		main._show_hero(_mine()[0].id)
+		return
+	_open_ring()
+
+
+## Half ring above the hub: every hero of yours with its hit points; a click opens its Fiche.
+func _open_ring() -> void:
+	if is_instance_valid(_ring):
+		_ring.queue_free()
+	var mine := _mine()
+	var n := mine.size()
+	var r := maxf(72.0, n * 26.0)
+	var rr := r + MEDAL / 2.0 + 44.0   # the disc: medallions, then the title above them
+	var w := 2.0 * rr + 8.0
+	var h := rr + 4.0
+	_ring = PopupPanel.new()
+	_ring.transparent_bg = true
+	_ring.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	var c := Control.new()
+	c.custom_minimum_size = Vector2(w, h)
+	c.draw.connect(func():
+		var pts := PackedVector2Array()
+		for i in 49:
+			pts.append(Vector2(w / 2.0, h) + Vector2.from_angle(PI + PI * i / 48.0) * rr)
+		c.draw_colored_polygon(pts, Color(UITheme.SURFACE, 0.95))
+		c.draw_polyline(pts, UITheme.GOLD.darkened(0.3), 1.5, true))
+	_ring.add_child(c)
+	var t := Widgets.nowrap(Widgets.label("Vos héros", "HeadingLabel"))
+	c.add_child(t)
+	t.position = Vector2(w / 2.0 - t.get_minimum_size().x / 2.0, h - rr + 8.0)
+	var spread := minf(144.0, 48.0 * (n - 1))   # few heroes: close together at the top
+	for i in n:
+		var a := deg_to_rad(90.0 + spread / 2.0 - (spread * i / maxf(1.0, n - 1)))
+		var p := Vector2(w / 2.0, h - 16.0) + Vector2(cos(a), -sin(a)) * r
+		var bt := medal(mine[i])
+		c.add_child(bt)
+		bt.position = p - Vector2(MEDAL, MEDAL) / 2.0
+	main.add_child(_ring)
+	var hr := hub.get_global_rect()
+	_ring.popup(Rect2i(Vector2i(int(hr.get_center().x - w / 2.0), int(hr.position.y + 10.0 - h)), Vector2i(int(w), int(h))))
+
+
+## Round portrait frame: gold can act, purple activated, light shown in the Fiche.
+func _style_medal(b: Button, h: Dictionary, px: int) -> void:
 	var g: Game = main.game
 	var act: bool = g.active_hero == h.id and g.hap > 0
 	var shown: bool = main.sel_card.panel.visible and main.sel_card.kind == "hero" and main.sel_card.hero_id == h.id
 	var ready: bool = main._my_turn() and g.hero_ready_reason(main.acting_house, h.id) == ""
+	b.custom_minimum_size = Vector2(px, px)
+	b.icon = Look.hero_tex(h)
+	var edge: Color = UITheme.ETHER if act else (UITheme.GOLD_HI if shown else (UITheme.GOLD if ready else UITheme.BORDER))
+	var pad := px / 9.0
+	for st in ["normal", "hover", "pressed", "focus"]:
+		var sb := UITheme.box(UITheme.RAISED_HI if shown or st == "hover" else UITheme.CARD, px / 2, Vector4(pad, pad, pad, pad + 3.0), edge, 3 if px > MEDAL else 2)
+		b.add_theme_stylebox_override(st, sb)
+
+
+## A hero's medallion: portrait in a round frame, hit points as pips under it. Click: its Fiche.
+func medal(h: Dictionary) -> Button:
+	var g: Game = main.game
+	var act: bool = g.active_hero == h.id and g.hap > 0
+	var ready: bool = main._my_turn() and g.hero_ready_reason(main.acting_house, h.id) == ""
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(MEDAL, MEDAL)
-	b.icon = Look.hero_tex(h)
 	b.expand_icon = true
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	var edge: Color = UITheme.ETHER if act else (UITheme.GOLD_HI if shown else (UITheme.GOLD if ready else UITheme.BORDER))
-	for st in ["normal", "hover", "pressed", "focus"]:
-		var sb := UITheme.box(UITheme.RAISED_HI if shown or st == "hover" else UITheme.CARD, MEDAL / 2, Vector4(5, 4, 5, 8), edge, 2)
-		b.add_theme_stylebox_override(st, sb)
+	_style_medal(b, h, MEDAL)
 	var mx: int = g.max_pv(h)
 	b.tooltip_text = "%s · Combativité %d · Points de vie %d/%d · à %s%s\nClic : sa fiche et ses actions." % [h.name, g.comb(h), h.pv, mx, g.provinces[h.prov].name,
 		"\nActivé : %s" % Game.nb(g.hap, "action") if act else ("\nPeut agir" if ready else "")]
 	var hid: int = h.id
 	b.pressed.connect(func():
-		if is_instance_valid(_popup):
-			_popup.hide()
+		if is_instance_valid(_ring):
+			_ring.hide()
 		main._show_hero(hid))
 	var pips := HBoxContainer.new()
 	pips.add_theme_constant_override("separation", 1)
@@ -97,21 +382,6 @@ func medal(h: Dictionary) -> Button:
 	return b
 
 
-## « +N »: the other heroes, in a row just above the bar.
-func _more(rest: Array) -> void:
-	if is_instance_valid(_popup):
-		_popup.queue_free()
-	_popup = PopupPanel.new()
-	_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(8, 8, 8, 8), UITheme.BORDER, 1))
-	var r := HBoxContainer.new()
-	r.add_theme_constant_override("separation", UITheme.SP_1)
-	_popup.add_child(r)
-	for h in rest:
-		r.add_child(medal(h))
-	main.add_child(_popup)
-	above(_popup, heroes.get_child(heroes.get_child_count() - 1))
-
-
 ## Opens a pop-up just above control c, inside the screen.
 func above(p: PopupPanel, c: Control) -> void:
 	var sz: Vector2 = p.get_contents_minimum_size() + Vector2(16, 16)
@@ -124,7 +394,6 @@ func above(p: PopupPanel, c: Control) -> void:
 ## Actions for what is selected: a hero of yours (its actions), a province of yours (its
 ## orders), otherwise what is still possible this turn. Rebuilt on every main._refresh().
 func _fill_orders() -> void:
-	main._clear(orders)
 	var g: Game = main.game
 	if not main._my_turn() or main.ai_running:
 		_note("Tour de %s" % g.fname(g.cur_pid()) if not g.over else "")
@@ -151,7 +420,7 @@ func _note(t: String) -> void:
 		return
 	var l := Widgets.nowrap(Widgets.label(t, "MutedLabel"))
 	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	orders.add_child(l)
+	_btns.append(l)
 
 
 ## Province of yours: march, recruit (sub-menu), resupply, attack.
@@ -235,7 +504,7 @@ func _order(icon: String, text: String, tip: String, cb: Callable, reason := "")
 	b.icon = Icons.tex(icon, 18, UITheme.GOLD_HI if reason == "" else UITheme.DISABLED)
 	b.custom_minimum_size = Vector2(0, MEDAL)
 	b.focus_mode = Control.FOCUS_NONE
-	orders.add_child(b)
+	_btns.append(b)
 	return b
 
 
