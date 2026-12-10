@@ -551,6 +551,93 @@ func _shot_march(dir: String) -> void:
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_march_travel.png")
 
 
+## March arrows (godot -- --routetest, window): every march of 1 and 2 provinces, its line stays on
+## the land of its own provinces off the mountains (provinces.png, relief.png), never crosses
+## itself nor turns back; shot_routes*.png. Exit 1 on a failure.
+func routetest() -> void:
+	main.layout_io = false
+	main.setup.pick_house = "ceste"
+	await main._start_game()
+	if main.dice_table.is_open():
+		main.dice_table.close(true)
+	main.popup_dlg.hide()
+	main.game.popups.clear()
+	await _frames(3)
+	var g: Game = main.game
+	var m: MapView = main.map
+	m.route([0, g.provinces[0].adj[0]])
+	var w := int(MapData.SIZE.x) / MapView.GRID
+	var paths := []
+	for p in g.provinces:
+		for n in p.adj:
+			if n > p.id:
+				paths.append([p.id, n])
+			for n2 in g.provinces[n].adj:
+				if n2 > p.id and n2 != p.id and not p.adj.has(n2):
+					paths.append([p.id, n, n2])
+	var bad := []
+	var shown := []
+	var t0 := Time.get_ticks_msec()
+	for path in paths:
+		m.route(path)
+	print("routetest : %d tracés en %d ms" % [paths.size(), Time.get_ticks_msec() - t0])
+	for path in paths:
+		var ok := {}
+		for q in path:
+			ok[MapData.PROV[g.provinces[q].name].idx] = true
+		var line: PackedVector2Array = m.route(path).line
+		var off := 0
+		for i in line.size() - 1:
+			var seg := line[i + 1] - line[i]
+			for k in int(seg.length() / 2.0) + 1:
+				var pt := line[i] + seg * minf(1.0, k * 2.0 / maxf(seg.length(), 0.01))
+				var deep := pt.distance_to(line[0]) > 6.0 and pt.distance_to(line[line.size() - 1]) > 6.0
+				for d in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:   # more than a pixel into a wrong cell
+					var c := int(pt.y + d.y) / MapView.GRID * w + int(pt.x + d.x) / MapView.GRID
+					deep = deep and (not ok.has(m._cells[c]) or m._relief[c])
+				if deep:
+					off += 1
+		var cross := 0
+		for i in line.size() - 1:
+			for j in range(i + 2, line.size() - 1):
+				if Geometry2D.segment_intersects_segment(line[i], line[i + 1], line[j], line[j + 1]) != null:
+					cross += 1
+		var back := 0
+		for i in range(1, line.size() - 1):
+			if (line[i] - line[i - 1]).normalized().dot((line[i + 1] - line[i]).normalized()) < -0.2:
+				back += 1
+		if m.get("climbs") != null and m.climbs.has(str(path)):
+			print("route col : %s (aucun passage hors montagne, %d pts sur la montagne)" % [" > ".join(path.map(func(q): return g.provinces[q].name)), off])
+			off = 0
+		if off or cross or back:
+			bad.append("%s : %d pts hors terre/montagne, %d croisements, %d demi-tours" % [" > ".join(path.map(func(q): return g.provinces[q].name)), off, cross, back])
+	for b in bad:
+		print("route ÉCHEC ", b)
+	print("routetest : %d marches, %d en échec" % [paths.size(), bad.size()])
+	main._cancel_mode()
+	var by := {}
+	for p in g.provinces:
+		by[p.name] = p.id
+	for names in ["Barante Haguerue", "Kaldwyn Barante Mansle", "Veauce Rambures Barante", "Bruc Capèle", "Beliet Capèle", "Monrollet Kaldwyn Veauce",
+			"Aulps Argis Layre", "Montbrun Aulps", "Attres-bois Montalivet Pombarat", "Bassane Attres-bois Montalivet", "Coutras Castelblanc",
+			"Pombarat Montalivet Bricogne", "Clive Beliet Langon", "Kaldwyn Veauce Demetras", "Bandiat Vertcastel Hilaire", "Caunelat Mansle Beliet"]:
+		shown.append(Array(names.split(" ")).map(func(nm): return by[nm]))
+	m.marks.draw.connect(func():
+		for path in shown:
+			var r := m.route(path)
+			m._draw_arrow(r.line, r.stops))
+	var dir := OS.get_user_data_dir()
+	for view in [[Vector2(1000, 707), 1.0, "shot_routes.png"], [Vector2(560, 380), 2.6, "shot_routes_barante.png"], [Vector2(620, 1180), 2.2, "shot_routes_south.png"], [Vector2(1500, 800), 1.8, "shot_routes_east.png"]]:
+		m._stop_tween()
+		m.zoom = view[1]
+		m.center = view[0]
+		m._layout()
+		m.marks.queue_redraw()
+		await _frames(4)
+		main.get_viewport().get_texture().get_image().save_png(dir + "/" + view[2])
+	main.get_tree().quit(1 if bad else 0)
+
+
 ## Check of the window sizes (godot -- --shot-sizes): canvas obtained, room
 ## of the bottom bar and of the panels, screenshots shot_size_*.png.
 func shot_sizes() -> void:

@@ -56,6 +56,7 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 | Smoke test: 5 seeded AI-only games, prints stats and wins per AI profile (CI runs it; `--autotest-seeds=20` for more) | `godot --headless --path . -- --autotest` |
 | Tutorial stress test; prints failures, exit 1 if any | `godot --headless --path . -- --tutotest` |
 | Real mouse clicks on the bottom bar's pop-ups, toggles, chips and menus (open, close, reopen, on the bar's top line); exit 1 on a failure. Needs a window (xvfb) | `godot --path . -- --clicktest` |
+| March arrows: every 1- and 2-province march stays on its provinces' land, off mountains, no loop; shot_routes*.png; exit 1 on a failure. Needs a window (xvfb) | `godot --path . -- --routetest` |
 | Screenshots / layout overflow at ×1 and ×1.5 / palette catalogue (user data dir) | `godot --path . -- --shot` / `--shot-sizes`, `--shot-panels` / `--shot-catalog` |
 | Online, relay, resume and self-update tests | in `.claude/rules/net/online.md` |
 | **Any windowed run (`--shot*`, `--trailer`, `--nettest*` without `--headless`)** | `GODOT=<exe> tools/godot_quiet.sh -- <args>`: the window never takes focus and opens on the second monitor (`QUIET_SCREEN=<n>` picks another; off-screen with one monitor). Never launch a window with plain `godot`. |

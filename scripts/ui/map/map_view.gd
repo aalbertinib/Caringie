@@ -725,11 +725,10 @@ func best_path(a: int, b: int, c: String, rng_: int) -> Array:
 	return _pick_path(a, b, game.march_tree(a, rng_, c, c == ""), c)
 
 
-## March drawn on the map: {"line": smooth points from token to token, "stops": a point in the
-## middle of each province crossed}. The line stays inside the provinces of the march, clear of
-## their edges where there is room; it never crosses the sea or another province, and climbs a
-## mountain only where a province is itself cut in two by one, and goes round the ranges drawn inside
-## a province (relief.png) where it can.
+## March drawn on the map: {"line": points from token to token, "stops": the deepest point of each
+## province crossed}. The line keeps to the land of the march's provinces, province after province,
+## never on a mountain (relief.png, ranges between provinces) unless no way round exists (climbs);
+## straight where it can, corners rounded, no loop.
 func route(path: Array, off := Vector2.ZERO) -> Dictionary:
 	var key := str(path)
 	if not _routes.has(key):
@@ -767,8 +766,14 @@ func _find_route(path: Array) -> Dictionary:
 			_edge[c] = data[c * 3 + 2]
 			var cell := Vector2i(c % w, c / w)
 			_boxes[_cells[c]] = _boxes[_cells[c]].expand(cell) if _boxes.has(_cells[c]) else Rect2i(cell, Vector2i.ONE)
+	var order := {}
+	for k in path.size():
+		order[MapData.PROV[game.provinces[path[k]].name].idx] = k
 	var raw := PackedVector2Array([game.provinces[path[0]].pos])
-	var stops := []
+	var ks := [0]
+	var climb := {}   # cells over a mountain the grid path had to take
+	if _relief[_cell(raw[0])]:
+		climb[_cell(raw[0])] = true
 	for k in range(1, path.size()):
 		var last := k == path.size() - 1
 		var b: int = MapData.PROV[game.provinces[path[k]].name].idx
@@ -776,18 +781,114 @@ func _find_route(path: Array) -> Dictionary:
 		if not last:   # an intermediate province: stop once well inside it, go on from there
 			var cut := leg.size() - 1
 			for n in leg.size():
-				var c := int(leg[n].y) / GRID * w + int(leg[n].x) / GRID
-				if _cells[c] == b and _edge[c] >= 12 * 8:
+				var c := _cell(leg[n])
+				if _cells[c] == b and _edge[c] >= 12 * 8 and not _relief[c]:
 					cut = n
 					break
 			leg = leg.slice(0, cut + 1)
-			stops.append(leg[leg.size() - 1])
-		raw.append_array(leg.slice(1))
-	return {"line": _curve(_simplify(raw, 6.0)), "stops": stops}
+		for n in range(1, leg.size()):
+			var c := _cell(leg[n])
+			if _relief[c] or not order.has(_cells[c]):
+				climb[c] = true
+			raw.append(leg[n])
+			ks.append(maxi(ks[ks.size() - 1], order.get(_cells[c], 0) if not _relief[c] else ks[ks.size() - 1]))
+		ks[ks.size() - 1] = k
+	if not climb.is_empty():
+		climbs[str(path)] = true
+	var line := _round(_pull(raw, ks, order, climb), order, climb)
+	var stops := []
+	for k in range(1, path.size() - 1):   # a dot where the line is deepest in each province crossed
+		var best := line[0]
+		var depth := -1
+		for i in line.size() - 1:
+			for t in 4:
+				var pt := line[i].lerp(line[i + 1], t / 4.0)
+				var c := _cell(pt)
+				if order.get(_cells[c], -1) == k and not _relief[c] and _edge[c] > depth:
+					depth = _edge[c]
+					best = pt
+		stops.append(best)
+	return {"line": line, "stops": stops}
 
 
-## Grid path from pa to pb through the provinces of R values ra and rb only; over a mountain only
-## when there is no other way (a province cut in two). Straight line if none.
+var climbs := {}   # str(path) -> true: no way round a mountain, the line climbs it
+
+
+func _cell(pt: Vector2) -> int:
+	return clampi(int(pt.y) / GRID, 0, _cells.size() / (int(MapData.SIZE.x) / GRID) - 1) * (int(MapData.SIZE.x) / GRID) + clampi(int(pt.x) / GRID, 0, int(MapData.SIZE.x) / GRID - 1)
+
+
+## Province step reached going straight from a (at step k) to b, -1 if it leaves the march's land,
+## goes on a mountain or skips a province.
+func _sight(a: Vector2, b: Vector2, k: int, order: Dictionary, climb: Dictionary) -> int:
+	var n := int(a.distance_to(b)) + 1
+	for i in n + 1:
+		var c := _cell(a.lerp(b, float(i) / n))
+		if climb.has(c):
+			continue
+		if _relief[c] or not order.has(_cells[c]):
+			return -1
+		var s: int = order[_cells[c]]
+		if s < k or s > k + 1:
+			return -1
+		k = s
+	return k
+
+
+## String pulling: from each corner, straight to the farthest point still in sight.
+func _pull(raw: PackedVector2Array, ks: Array, order: Dictionary, climb: Dictionary) -> PackedVector2Array:
+	var out := PackedVector2Array([raw[0]])
+	var i := 0
+	while i < raw.size() - 1:
+		var j := i + 1
+		for t in range(raw.size() - 1, i + 1, -1):
+			if _sight(raw[i], raw[t], ks[i], order, climb) == ks[t]:
+				j = t
+				break
+		out.append(raw[j])
+		i = j
+	return out
+
+
+## Corners rounded by a quadratic curve, as wide as the land allows (never wider than half a side).
+func _round(pts: PackedVector2Array, order: Dictionary, climb: Dictionary) -> PackedVector2Array:
+	if pts.size() < 3:
+		return pts
+	var out := PackedVector2Array([pts[0]])
+	for i in range(1, pts.size() - 1):
+		var p := pts[i]
+		var r := minf(60.0, minf(p.distance_to(pts[i - 1]), p.distance_to(pts[i + 1])) * 0.48)
+		var arc := PackedVector2Array([p])
+		while r >= 4.0:
+			var p1 := p.move_toward(pts[i - 1], r)
+			var p2 := p.move_toward(pts[i + 1], r)
+			arc = PackedVector2Array()
+			for t in 9:
+				var f := t / 8.0
+				arc.append(p1.lerp(p, f).lerp(p.lerp(p2, f), f))
+			var ok := true
+			for t in 8:
+				if _sight(arc[t], arc[t + 1], 0, _any(order), climb) < 0:
+					ok = false
+					break
+			if ok:
+				break
+			arc = PackedVector2Array([p])
+			r *= 0.5
+		out.append_array(arc)
+	out.append(pts[pts.size() - 1])
+	return out
+
+
+func _any(order: Dictionary) -> Dictionary:   # every province of the march at step 0: no order check
+	var o := {}
+	for idx in order:
+		o[idx] = 0
+	return o
+
+
+## Grid path from pa to pb through the provinces of R values ra and rb, off the mountains; over one
+## (cheapest crossing) only when there is no way round. Straight line if none.
 func _leg(pa: Vector2, pb: Vector2, ra: int, rb: int) -> PackedVector2Array:
 	var w := int(MapData.SIZE.x) / GRID
 	var box: Rect2i = _boxes.get(ra, Rect2i(Vector2i(pa / GRID), Vector2i.ONE)).merge(_boxes.get(rb, Rect2i(Vector2i(pb / GRID), Vector2i.ONE)))
@@ -804,10 +905,11 @@ func _leg(pa: Vector2, pb: Vector2, ra: int, rb: int) -> PackedVector2Array:
 		for y in range(box.position.y, box.end.y):
 			for x in range(box.position.x, box.end.x):
 				var c := y * w + x
-				if _cells[c] == ra or _cells[c] == rb:
-					astar.set_point_weight_scale(Vector2i(x, y), (1.0 + 24.0 / (2.0 + _edge[c] / 8.0)) * (12.0 if _relief[c] else 1.0))   # off the edges and the peaks
-				elif climb and _cells[c] == 255:
-					astar.set_point_weight_scale(Vector2i(x, y), 80.0)
+				var own := _cells[c] == ra or _cells[c] == rb
+				if own and not _relief[c]:
+					astar.set_point_weight_scale(Vector2i(x, y), 1.0 + 24.0 / (2.0 + _edge[c] / 8.0))   # off the edges
+				elif climb and (own or _cells[c] == 255):
+					astar.set_point_weight_scale(Vector2i(x, y), 60.0)
 				else:
 					astar.set_point_solid(Vector2i(x, y))
 		if not box.has_point(from) or not box.has_point(to):
@@ -820,26 +922,6 @@ func _leg(pa: Vector2, pb: Vector2, ra: int, rb: int) -> PackedVector2Array:
 			found[found.size() - 1] = pb
 			return found
 	return PackedVector2Array([pa, pb])
-
-
-## Ramer-Douglas-Peucker: drops the grid stairs, keeps the bends.
-func _simplify(pts: PackedVector2Array, eps: float) -> PackedVector2Array:
-	if pts.size() < 3:
-		return pts
-	var far := 0.0
-	var at := 0
-	var a := pts[0]
-	var b := pts[pts.size() - 1]
-	for i in range(1, pts.size() - 1):
-		var d := Geometry2D.get_closest_point_to_segment(pts[i], a, b).distance_to(pts[i])
-		if d > far:
-			far = d
-			at = i
-	if far <= eps:
-		return PackedVector2Array([a, b])
-	var left := _simplify(pts.slice(0, at + 1), eps)
-	left.append_array(_simplify(pts.slice(at), eps).slice(1))
-	return left
 
 
 # --- Drawing ------------------------------------------------------------------
@@ -953,15 +1035,6 @@ func _draw_arrow(pts: PackedVector2Array, stops: Array) -> void:
 	for st in stops:
 		marks.draw_circle(st, 5.5, col)
 		marks.draw_circle(st, 2.5, ink)
-
-
-## Smooth curve through the points (Catmull-Rom).
-func _curve(pts: PackedVector2Array) -> PackedVector2Array:
-	var c := Curve2D.new()
-	for i in pts.size():
-		var t := (pts[mini(i + 1, pts.size() - 1)] - pts[maxi(i - 1, 0)]) * 0.25
-		c.add_point(pts[i], -t, t)
-	return c.tessellate(5, 3)
 
 
 ## One figurine per house present (the strongest company), with the count.
