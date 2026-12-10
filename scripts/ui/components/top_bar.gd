@@ -1,9 +1,9 @@
 class_name TopBar
 extends RefCounted
-## Top bar, fixed along the top edge: your house, who plays, turn and game progress
-## (TurnBar), Resources, Prestige, capitals, next event and quest, every house's
-## Prestige, remaining Actions (a click: « Actions possibles »), menu; its bottom edge
-## turns gold when it is your turn.
+## Top bar, fixed along the top edge: left your house, who plays, Resources, Prestige,
+## capitals; centre the timeline (TurnBar: turn, next event and quest); right every
+## house's Prestige, remaining Actions (a click: « Actions possibles »), menu; its
+## bottom edge turns gold when it is your turn.
 
 ## The main screen.
 var main: Main
@@ -11,26 +11,21 @@ var house_lbl: Label
 var whose_lbl: Label
 var stat_vals := {}       # key -> [value, precision]
 var acts_lbl: RichTextLabel
-var turn_bar: TurnBar     # top bar: game progress (turn / 20), notches at the events
+var turn_bar: TurnBar     # centre timeline: turn / 20, events, quests
 var frame: StyleBoxFlat   # top bar frame: its left edge marks whose turn it is
 var _acts_meta := false   # the click on « Actions » (top bar) targeted a rules link
 var scores: HBoxContainer # every house's Prestige, leader first (shield + figure)
 var _row: HBoxContainer   # the bar's content (scores hide when it is wider than the window)
 var panel: PanelContainer # the bar itself
 var shield: TextureRect   # your house's shield, in its colour
-var left_lbl: Label       # turns left after this one
-var event_chip: PanelContainer
-var event_lbl: Label      # next event (5, 10, 15)
-var quest_lbl: Label      # next quest announcement (every 3 turns)
 
 
 func _init(m: Main) -> void:
 	main = m
 
 
-## Top bar, fixed along the top edge over the whole width, one row: shield and house,
-## turn (progress, turns left), Richesses, Prestige, capitals as chips, next event
-## and next quest, every house's Prestige, Actions and hero activation, menu.
+## Top bar, one row: shield and house, Richesses, Prestige, capitals as chips; the
+## timeline takes the spare width; every house's Prestige, Actions, menu.
 func build(hud: Control) -> void:
 	var bar := PanelContainer.new()
 	hud.add_child(bar)
@@ -63,32 +58,6 @@ func build(hud: Control) -> void:
 	whose_lbl.mouse_filter = Control.MOUSE_FILTER_PASS   # tooltip: who still has to play
 	wv.add_child(whose_lbl)
 	h.add_child(VSeparator.new())
-	# turn: figure, progress with the event notches, turns left
-	var tv := VBoxContainer.new()
-	tv.add_theme_constant_override("separation", 2)
-	tv.alignment = BoxContainer.ALIGNMENT_CENTER
-	h.add_child(tv)
-	main._hintify(tv, "turn")
-	var tr := HBoxContainer.new()
-	tr.add_theme_constant_override("separation", UITheme.SP_1)
-	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tv.add_child(tr)
-	tr.add_child(Widgets.nowrap(Widgets.label("Tour", "MutedLabel")))
-	var tval := Widgets.nowrap(Widgets.label("", "BodyLabel"))
-	tval.add_theme_font_size_override("font_size", UITheme.FS_H3)
-	tr.add_child(tval)
-	var tsub := Widgets.nowrap(Widgets.label("", "MutedLabel"))
-	tr.add_child(tsub)
-	var gap0 := Control.new()
-	gap0.custom_minimum_size = Vector2(UITheme.SP_2, 0)
-	tr.add_child(gap0)
-	left_lbl = Widgets.nowrap(Widgets.label("", "MutedLabel"))
-	tr.add_child(left_lbl)
-	stat_vals["turn"] = [tval, tsub]
-	turn_bar = TurnBar.new()
-	turn_bar.custom_minimum_size = Vector2(0, 4)
-	turn_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tv.add_child(turn_bar)
 	# Richesses, Prestige, capitals: one chip each (icon, figure, precision)
 	for key in ["r", "pr", "cap"]:
 		var chip := _chip(h)
@@ -109,25 +78,14 @@ func build(hud: Control) -> void:
 		var sub := Widgets.nowrap(Widgets.label("", "MutedLabel"))
 		row.add_child(sub)
 		stat_vals[key] = [val, sub]
-	# next event, next quest
-	event_chip = _chip(h, UITheme.ETHER)
-	var er: HBoxContainer = event_chip.get_child(0)
-	var eic := TextureRect.new()
-	eic.texture = Icons.tex("ether", 16, UITheme.ETHER)
-	eic.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
-	eic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	er.add_child(eic)
-	event_lbl = Widgets.nowrap(Widgets.label("", "BodyLabel"))
-	event_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	er.add_child(event_lbl)
-	quest_lbl = Widgets.nowrap(Widgets.label("", "MutedLabel"))
-	quest_lbl.mouse_filter = Control.MOUSE_FILTER_STOP
-	quest_lbl.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	h.add_child(quest_lbl)
-	var gap := Control.new()
-	gap.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(gap)
+	h.add_child(VSeparator.new())
+	# timeline: turn, past turns, next event and quests
+	turn_bar = TurnBar.new()
+	turn_bar.custom_minimum_size = Vector2(240, 0)
+	turn_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(turn_bar)
+	main._hintify(turn_bar, "turn")
+	h.add_child(VSeparator.new())
 	scores = HBoxContainer.new()
 	scores.add_theme_constant_override("separation", UITheme.SP_2)
 	scores.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -234,8 +192,6 @@ func fill() -> void:
 		if not main._my_turn() and not wait.is_empty():
 			whose_lbl.text += " · %d joueur%s avant le tour %d" % [wait.size(), "s" if wait.size() > 1 else "", main.game.turn + 1]
 			whose_lbl.tooltip_text = "Pas encore fini leur tour : %s.\nLe tour %d commence quand toute la table a joué." % [", ".join(wait.map(main._player_label)), main.game.turn + 1]
-	stat_vals.turn[0].text = "%d" % main.game.turn
-	stat_vals.turn[1].text = "/ %d" % GameData.MAX_TURN
 	stat_vals.r[0].text = "%d R" % P.r
 	stat_vals.r[1].text = "+%d" % main.game.income(main.acting_house)
 	_set_tip(stat_vals.r, income_detail())
@@ -284,32 +240,18 @@ func fill() -> void:
 	stat_vals.cap[1].tooltip_text = capsub.trim_prefix("/ ") + (".
 En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if danger else ".")
 	stat_vals.cap[1].mouse_filter = Control.MOUSE_FILTER_STOP
-	# turn: turns left, next event (5, 10, 15) and next quest (every 3 turns)
-	var nxt := next_events()
-	var rest: int = GameData.MAX_TURN - main.game.turn
-	left_lbl.text = ("encore %d tour%s" % [rest, "s" if rest > 1 else ""]) if rest > 0 else "dernier tour"
-	left_lbl.tooltip_text = nxt[1]
-	left_lbl.mouse_filter = Control.MOUSE_FILTER_PASS
-	event_lbl.text = nxt[0]
-	event_chip.tooltip_text = nxt[1]
-	var q_t: int = main.game.turn + 1
-	while q_t % 3 != 0:
-		q_t += 1
-	quest_lbl.text = "Quête au tour %d" % q_t if q_t <= GameData.MAX_TURN else ""
-	quest_lbl.tooltip_text = "Prochaine quête annoncée au tour %d (dans %d)." % [q_t, q_t - main.game.turn]
+	turn_bar.tooltip_text = next_events()[1] + "\nClic : règles, déroulé du tour."
 	shield.texture = Icons.crest(main.acting_house, 30, Look.col(main.acting_house))
 	if is_instance_valid(turn_bar):
 		turn_bar.turn = main.game.turn
 		turn_bar.marks = GameData.EVENTS.keys()
+		turn_bar.over = main.game.over
 		turn_bar.queue_redraw()
 	# frame: the bottom edge, gold when it is your turn
 	if frame:
 		frame.border_color = UITheme.GOLD if main._my_turn() and not main.game.over else UITheme.BORDER
 	acts_lbl.text = acts_text(P, true)
 	acts_lbl.visible = not main.game.over
-	if main.game.over:   # nothing comes next: no countdowns left over from the last turn
-		event_lbl.text = ""
-		quest_lbl.text = ""
 	_fill_scores()
 	acts_lbl.tooltip_text = "Pastilles : Actions d'Autorité restantes (or) et activation de héros (violet).%s
 Clic : « Actions possibles », tout ce qui reste à jouer ce tour (leur nombre est sur le bouton de fin du tour)." % ("" if P.traded or P.acts < 1 else "
@@ -346,22 +288,12 @@ func _fill_scores() -> void:
 	_fit_scores.call_deferred()
 
 
-## Narrow window: what is said elsewhere gives way, in this order, until the row fits:
-## the houses' scores (Partie window), the next quest, the next event, turns left.
+## Narrow window: the houses' scores (Influence window) give way when the row does not fit.
 func _fit_scores() -> void:
 	if not is_instance_valid(scores):
 		return
-	var room: float = main.get_viewport_rect().size.x - 24.0
-	var drop := [scores, quest_lbl, event_chip, left_lbl]
-	for c in drop:
-		c.visible = true
-	event_chip.visible = event_lbl.text != ""
-	quest_lbl.visible = quest_lbl.text != ""
-	left_lbl.visible = GameData.MAX_TURN - main.game.turn <= 3 and not main.game.over   # « Tour 7 / 20 » already says it; the countdown matters at the end
-	for c in drop:
-		if _row_w() <= room:
-			return
-		c.visible = false
+	scores.visible = true
+	scores.visible = _row_w() <= main.get_viewport_rect().size.x - 24.0
 
 
 ## Width the bar's row needs with what is visible now (sums the children: the
@@ -370,10 +302,8 @@ func _row_w() -> float:
 	var w := 0.0
 	var n := 0
 	for c in _row.get_children():
-		if c is Control and c.visible and not (c.size_flags_horizontal & Control.SIZE_EXPAND):
+		if c is Control and c.visible:
 			w += c.get_combined_minimum_size().x
-			n += 1
-		elif c is Control and c.visible:
 			n += 1
 	return w + maxf(0, n - 1) * _row.get_theme_constant("separation")
 

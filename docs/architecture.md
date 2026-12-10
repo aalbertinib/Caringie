@@ -160,7 +160,7 @@ window is a component that main creates in a member variable and calls by its pu
 | `mj_panel` | `GameMasterPanel` | game-master panel and its `mj_*` edits |
 | `todo_menu` | `TodoMenu` | « Actions possibles » menu |
 | `players_table` | `PlayersTable` | house chips under the top bar |
-| `top_bar` | `TopBar` | house, whose turn, Prestige, Resources, Actions left, turn progress (`TurnBar`), next events |
+| `top_bar` | `TopBar` | left: house, whose turn, Resources, Prestige, capitals; centre: timeline (`TurnBar`: turn, next event and quest); right: houses' Prestige, Actions left, menu |
 | `hero_bar` | `HeroBar` | the player's hero portraits |
 | `sel_card` | `SelectionCard` | « Sélection » panel: province or hero, the orders under it, the recap of the other houses' moves |
 | `influence_win` | `InfluenceWindow` | Influence window (`InfluenceBar` per house) |
