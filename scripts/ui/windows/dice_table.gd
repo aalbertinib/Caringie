@@ -1,8 +1,8 @@
 class_name DiceTable
 extends Control
 ## Start-of-game dice table: the houses, seated around the table in
-## seat order (D.PLAYERS), roll a die for turn order; houses that
-## tie roll again among themselves. Display only: each die is drawn by game.gd
+## seat order (D.PLAYERS), roll two dice for turn order: the first decides, the
+## smaller second one breaks its ties; houses still tied roll again among themselves. Display only: each die is drawn by game.gd
 ## (Game.order_roll) when it is thrown, and the table shows the faces as
 ## they arrive in Game.start_rolls (read through the source given to open()).
 ## The die of this screen's player waits for their click (or Enter), with no time limit:
@@ -16,21 +16,23 @@ signal roll_requested(pid: String)   # this screen's player rolls their die
 signal skip_requested                # alone: « Passer », all remaining dice drawn at once
 
 
-## A die: faces with pips, a question mark before the throw, a golden halo while it
-## waits for the player's click (hot) or has to roll again (mark).
+## A house's pair of dice: faces with pips, a question mark before the throw, a golden
+## halo while it waits for the player's click (hot) or has to roll again (mark).
 class Die extends Control:
+	const SIDES := [60.0, 44.0]   # first die, tie-break die
+	const GAP := 8.0
 	const PIPS := {1: [[0, 0]], 2: [[-1, -1], [1, 1]], 3: [[-1, -1], [0, 0], [1, 1]],
 		4: [[-1, -1], [1, -1], [-1, 1], [1, 1]], 5: [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]],
 		6: [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]}
 	signal clicked
-	var face := 0          # 0: not thrown yet
+	var faces := [0, 0]    # 0: not thrown yet; one entry: save from before the second die
 	var dim := false       # outside the current roll
 	var hot := false       # waits for the player's click
 	var mark := false      # tied: will roll again
 	var _t := 0.0
 
 	func _init() -> void:
-		size = Vector2(64, 64)
+		size = Vector2(SIDES[0] + GAP + SIDES[1], SIDES[0])
 		pivot_offset = size / 2.0
 		mouse_filter = Control.MOUSE_FILTER_STOP
 
@@ -42,35 +44,53 @@ class Die extends Control:
 
 	func _process(delta: float) -> void:
 		mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if hot else Control.CURSOR_ARROW
-		tooltip_text = "Cliquez pour lancer votre dé (ou Entrée)" if hot else ""
+		tooltip_text = "Cliquez pour lancer vos dés (ou Entrée)" if hot else ""
 		if hot or mark:
 			_t += delta
 			queue_redraw()
 
+	func thrown() -> bool:
+		return faces.any(func(f): return f > 0)
+
+	func set_value(v) -> void:
+		if v is Array:
+			faces = v.duplicate()
+		else:
+			faces = [int(v / 10.0), int(v) % 10] if int(v) > 6 else [int(v)]
+
 	func _draw() -> void:
-		var r := Rect2(Vector2.ZERO, size)
+		if hot or mark:
+			var p := 0.5 + 0.5 * sin(_t * 5.0)
+			draw_rect(Rect2(Vector2.ZERO, size).grow(5.0 + 2.0 * p), Color(UITheme.GOLD_HI, 0.55 + 0.45 * p), false, 3.0)
+		var w := -GAP
+		for i in faces.size():
+			w += SIDES[i] + GAP
+		var x := (size.x - w) / 2.0
+		for i in faces.size():
+			var sd: float = SIDES[i]
+			_draw_die(Rect2(Vector2(x, size.y - sd), Vector2(sd, sd)), faces[i], i)
+			x += sd + GAP
+
+	func _draw_die(r: Rect2, face: int, i: int) -> void:
 		var a := 0.45 if dim else 1.0
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(UITheme.IVORY, a)
-		sb.set_corner_radius_all(12)
+		sb.set_corner_radius_all(int(r.size.x * 0.2))
 		sb.border_color = Color(UITheme.PARCHMENT_INK, a)
 		sb.set_border_width_all(2)
 		sb.shadow_color = Color(0, 0, 0, 0.0 if dim else 0.45)
 		sb.shadow_size = 8
 		sb.shadow_offset = Vector2(2, 4)
-		draw_style_box(sb, r)
-		if hot or mark:
-			var p := 0.5 + 0.5 * sin(_t * 5.0)
-			draw_rect(r.grow(5.0 + 2.0 * p), Color(UITheme.GOLD_HI, 0.55 + 0.45 * p), false, 3.0)
+		draw_set_transform(r.get_center(), 0.12 if i == 1 else 0.0)   # second die a little askew
+		draw_style_box(sb, Rect2(-r.size / 2.0, r.size))
 		var ink := Color(UITheme.INK, a)
 		if face <= 0:
 			var f: Font = UITheme.serif_bold if UITheme.serif_bold != null else get_theme_default_font()
-			draw_string(f, Vector2(0, size.y * 0.7), "?", HORIZONTAL_ALIGNMENT_CENTER, size.x, 36, ink)
-			return
-		var c := size / 2.0
-		var step := size.x * 0.25
-		for q in PIPS[face]:
-			draw_circle(c + Vector2(q[0], q[1]) * step, size.x * 0.085, ink)
+			draw_string(f, Vector2(-r.size.x / 2.0, r.size.y * 0.2), "?", HORIZONTAL_ALIGNMENT_CENTER, r.size.x, int(r.size.y * 0.55), ink)
+		else:
+			for q in PIPS[clampi(face, 1, 6)]:
+				draw_circle(Vector2(q[0], q[1]) * r.size.x * 0.25, r.size.x * 0.085, ink)
+		draw_set_transform(Vector2.ZERO)
 
 
 var fx                         # Node (scripts/ui/fx/fx.gd)
@@ -139,7 +159,7 @@ func _ready() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", UITheme.SP_4)
 	_foot.add_child(row)
-	_throw = _button("Lancer mon dé", "PrimaryButton", "Lance votre dé (Entrée, ou clic sur le dé)", _throw_mine)
+	_throw = _button("Lancer mes dés", "PrimaryButton", "Lance vos dés (Entrée, ou clic sur les dés)", _throw_mine)
 	row.add_child(_throw)
 	_pass = _button("Passer", "FlatButton", "Montre tout de suite le résultat (Échap)", skip)
 	row.add_child(_pass)
@@ -223,7 +243,7 @@ func skip() -> void:
 		var d: Die = _dice[pid]
 		if d.has_meta("tw") and d.get_meta("tw") is Tween and d.get_meta("tw").is_valid():
 			d.get_meta("tw").kill()
-		d.face = _last_face(pid)
+		d.set_value(_last_face(pid))
 		d.rotation = 0.0
 		d.scale = Vector2.ONE
 		d.position = _home[pid]
@@ -348,7 +368,7 @@ func _run() -> void:
 		if r > 0:
 			for pid in _dice:
 				_dice[pid].mark = group.has(pid)
-			_base = "Égalité : %s ont fait %d. Ils relancent." % [_list(group), _dice[group[0]].face]
+			_base = "Égalité : %s ont fait %s. Ils relancent." % [_list(group), " puis ".join(_dice[group[0]].faces.map(func(f): return str(f)))]
 			_status.text = _base
 			if sfx:
 				sfx.play("notify")
@@ -356,13 +376,13 @@ func _run() -> void:
 			if id != _run_id:
 				return
 		else:
-			_base = "Chaque maison lance un dé : le plus haut score joue en premier ; en cas d'égalité, on relance."
+			_base = "Chaque maison lance deux dés : le premier dé le plus haut joue en premier ; à égalité, le petit dé départage ; sinon, on relance."
 		for pid in _dice:
 			var d: Die = _dice[pid]
 			d.mark = false
 			d.dim = not group.has(pid)
 			if group.has(pid):
-				d.face = 0
+				d.faces = [0, 0]
 			d.queue_redraw()
 		_left = group.size()
 		_round = r
@@ -376,6 +396,7 @@ func _run() -> void:
 			S = _src.call()
 			if S.rounds.size() > r:
 				var rolls: Dictionary = S.rounds[r].rolls
+				var dice: Dictionary = S.rounds[r].get("dice", {})
 				var k := 0
 				for pid in _houses:
 					if group.has(pid) and rolls.has(pid) and not _thrown.has(pid):
@@ -383,7 +404,7 @@ func _run() -> void:
 							_waiting = false
 							_dice[_mine].hot = false
 							_throw.visible = false
-						_throw_die(pid, rolls[pid], 0.28 * k)
+						_throw_die(pid, dice.get(pid, rolls[pid]), 0.28 * k)
 						k += 1
 				_show_pending(group, rolls)
 			if _left <= 0 and _thrown.size() >= group.size():
@@ -415,7 +436,7 @@ func _show_pending(group: Array, rolls: Dictionary) -> void:
 		return
 	var lines := [_base]
 	if _waiting:
-		lines.append("À vous : cliquez sur votre dé (ou Entrée).")
+		lines.append("À vous : cliquez sur vos dés (ou Entrée).")
 	var others: Array = group.filter(func(p): return not rolls.has(p) and not (p == _mine and _waiting))
 	for pid in _dice:
 		var d: Die = _dice[pid]
@@ -425,14 +446,14 @@ func _show_pending(group: Array, rolls: Dictionary) -> void:
 			d.queue_redraw()
 	others = others.filter(func(p): return p != _mine)
 	if not others.is_empty():
-		lines.append("En attente du dé de %s…" % _list(others))
+		lines.append("En attente des dés de %s…" % _list(others))
 	var t := "\n".join(lines)
 	if t != _status.text:
 		_status.text = t
 		_layout()
 
 
-func _throw_die(pid: String, value: int, delay: float) -> void:
+func _throw_die(pid: String, value, delay: float) -> void:
 	_thrown[pid] = true
 	_dice[pid].mark = false
 	var d: Die = _dice[pid]
@@ -455,14 +476,14 @@ func _throw_die(pid: String, value: int, delay: float) -> void:
 		d.scale = Vector2.ONE * (1.0 + 0.25 * sin(PI * t))
 		if t - last[0] > 0.05 + 0.14 * t and t < 0.9:
 			last[0] = t
-			d.face = _rng.randi_range(1, 6)
+			d.faces = d.faces.map(func(_f): return _rng.randi_range(1, 6))
 			d.queue_redraw(), 0.0, 1.0, dur)
 	tw.tween_callback(func(): _land(pid, value))
 
 
-func _land(pid: String, value: int) -> void:
+func _land(pid: String, value) -> void:
 	var d: Die = _dice[pid]
-	d.face = value
+	d.set_value(value)
 	d.position = _home[pid]
 	d.queue_redraw()
 	if sfx:
@@ -487,8 +508,8 @@ func _show_result() -> void:
 		d.hot = false
 		d.mark = false
 		d.dim = false
-		if d.face <= 0:
-			d.face = _last_face(pid)
+		if not d.thrown():
+			d.set_value(_last_face(pid))
 		d.queue_redraw()
 	var parts := []
 	var order: Array = _src.call().order
@@ -513,12 +534,12 @@ func _show_result() -> void:
 		sfx.play("confirm")
 
 
-## Last face drawn for this house (its last roll).
-func _last_face(pid: String) -> int:
-	var v := 0
+## Last dice drawn for this house (its last roll): [d6, d6], or the total alone (old save).
+func _last_face(pid: String) -> Variant:
+	var v: Variant = [0, 0]
 	for R in _src.call().rounds:
 		if R.rolls.has(pid):
-			v = R.rolls[pid]
+			v = R.get("dice", {}).get(pid, R.rolls[pid])
 	return v
 
 

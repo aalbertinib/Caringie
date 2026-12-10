@@ -36,7 +36,7 @@ var pr_hist := {}       # player house -> Prestige at the start of each turn (in
 var hist := {}          # statistic (STATS) -> player house -> values, same indices as pr_hist
 var dice_wait := false      # turn order being rolled, die by die (order_roll): the game waits
 var dice_slots: Array = []   # during that roll: groups of houses in order, to be separated if > 1
-var start_rolls: Array = []  # turn-order roll: [{group: [houses], rolls: {house: 1..6}}], in the order of the rolls
+var start_rolls: Array = []  # turn-order roll: [{group: [houses], rolls: {house: 11..66}, dice: {house: [d6, d6]}}], in the order of the rolls
 var tally := {}         # player house -> {TALLY key: count}: battles, duels, conquests…
 ## Statistics recorded every turn (see stat_now); the display names them.
 const STATS := ["pr", "r", "inc", "prov", "cap", "units", "force", "allies", "inf"]
@@ -102,7 +102,7 @@ func setup(human_heroes: Dictionary, seed_v: int = 0, dice_live := false) -> voi
 func order_dice_open() -> void:
 	dice_wait = true
 	dice_slots = [order.duplicate()]
-	start_rolls = [{"group": order.duplicate(), "rolls": {}}]
+	start_rolls = [{"group": order.duplicate(), "rolls": {}, "dice": {}}]
 
 
 ## Houses of the roll in progress ([]: order fixed).
@@ -120,14 +120,19 @@ func order_roll_reason(pid: String) -> String:
 	return ""
 
 
-## Throws pid's die. The last die of a roll separates them: ties re-roll
+## Throws pid's two dice. The last throw of a roll separates them: ties re-roll
 ## among themselves, or, everything being separated, the order is fixed and turn 1 opens.
-## Returns the face rolled (0: refused).
+## Returns the score rolled (0: refused).
 func order_roll(pid: String) -> int:
 	if order_roll_reason(pid) != "":
 		return 0
 	var R: Dictionary = start_rolls[-1]
-	var v := rng.randi_range(1, 6)
+	var v := 0
+	if R.has("dice"):
+		R.dice[pid] = _two_dice()
+		v = _score(R.dice[pid])
+	else:   # roll begun in a save from before the second die
+		v = rng.randi_range(1, 6)
 	R.rolls[pid] = v
 	if R.rolls.size() < R.group.size():
 		return v
@@ -146,7 +151,7 @@ func order_roll(pid: String) -> int:
 		dice_slots.insert(at + i, parts[i])
 	for slot in dice_slots:
 		if slot.size() > 1:   # next tie to re-roll
-			start_rolls.append({"group": slot.duplicate(), "rolls": {}})
+			start_rolls.append({"group": slot.duplicate(), "rolls": {}, "dice": {}})
 			return v
 	_order_fixed()
 	return v
@@ -170,14 +175,29 @@ func _order_fixed() -> void:
 	var lines := []
 	for i in start_rolls.size():
 		var R: Dictionary = start_rolls[i]
-		lines.append(("Lancer : " if i == 0 else "Relance : ") + ", ".join(R.group.map(func(p): return "%s %d" % [fname(p), R.rolls[p]])))
+		lines.append(("Lancer : " if i == 0 else "Relance : ") + ", ".join(R.group.map(func(p): return _roll_text(R, p))))
 	log_msg("Ordre du tour : %s." % ", ".join(order.map(fname)), "", -1, "turn", "\n".join(lines))
 	begin_round()
 	begin_turn()
 
 
-## Turn order rolled with dice: each house throws 1d6, from the highest to the
-## lowest; houses tied re-roll among themselves to be separated.
+## « Calande 4, départage 5 »; a save from before the second die: one face.
+func _roll_text(R: Dictionary, pid: String) -> String:
+	var d: Array = R.get("dice", {}).get(pid, [])
+	return "%s %d" % [fname(pid), R.rolls[pid]] if d.size() != 2 else "%s %d, départage %d" % [fname(pid), d[0], d[1]]
+
+
+## First die decides, the second breaks its ties: 4 then 5 scores 45.
+static func _score(pair: Array) -> int:
+	return pair[0] * 10 + pair[1]
+
+
+func _two_dice() -> Array:
+	return [rng.randi_range(1, 6), rng.randi_range(1, 6)]
+
+
+## Turn order rolled with dice: each house throws two dice, ranked by the first,
+## then the second; houses still tied re-roll among themselves.
 ## Stores the result in order, each roll in start_rolls (main.gd's dice table
 ## replays them), and returns the roll details (one line per roll).
 func _roll_order() -> Array:
@@ -189,11 +209,15 @@ func _roll_order() -> Array:
 
 func _rank_by_dice(group: Array, lines: Array, depth: int) -> Array:
 	var rolls := {}
+	var dice := {}
 	var parts := []
 	for pid in group:
-		rolls[pid] = rng.randi_range(1, 6)
-		parts.append("%s %d" % [fname(pid), rolls[pid]])
-	start_rolls.append({"group": group.duplicate(), "rolls": rolls.duplicate()})
+		dice[pid] = _two_dice()
+		rolls[pid] = _score(dice[pid])
+	var R := {"group": group.duplicate(), "rolls": rolls.duplicate(), "dice": dice}
+	start_rolls.append(R)
+	for pid in group:
+		parts.append(_roll_text(R, pid))
 	lines.append(("Lancer : " if depth == 1 else "Relance : ") + ", ".join(parts))
 	var faces: Array = rolls.values()
 	faces.sort()

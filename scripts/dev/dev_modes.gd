@@ -104,28 +104,37 @@ func shot() -> void:
 	# the faces only arrive when your die is clicked, as Game.order_roll would draw them
 	var rival: String = GameData.PLAYERS.filter(func(p): return p != main.acting_house)[0]
 	var first_rolls := {}
+	var first_dice := {}
 	for p in GameData.PLAYERS:
 		if p != main.acting_house:
-			first_rolls[p] = 6 if p == rival else [3, 1, 4][first_rolls.size() % 3]
-	var dsrc := {"rounds": [{"group": GameData.PLAYERS, "rolls": first_rolls}], "wait": true, "order": []}
+			first_dice[p] = [5, 6] if p == rival else [[3, 4], [1, 2], [4, 4]][first_dice.size() % 3]
+			first_rolls[p] = Game._score(first_dice[p])
+	var dsrc := {"rounds": [{"group": GameData.PLAYERS, "rolls": first_rolls, "dice": first_dice}], "wait": true, "order": []}
 	main.dice_table.open(GameData.PLAYERS, func(): return dsrc, main.acting_house, true, main.game.fname)
 	await _wait_s(1.3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_roll.png")
 	var wait_mine: bool = main.dice_table._waiting
 	var others_rolled: bool = main.dice_table._thrown.size() == GameData.PLAYERS.size() - 1
 	main.dice_table._throw_mine()
-	dsrc.rounds[0].rolls[main.acting_house] = 6
-	dsrc.rounds.append({"group": [main.acting_house, rival], "rolls": {rival: 5}})
-	await _wait_s(2.2)
+	dsrc.rounds[0].rolls[main.acting_house] = 56
+	dsrc.rounds[0].dice[main.acting_house] = [5, 6]
+	dsrc.rounds.append({"group": [main.acting_house, rival], "rolls": {rival: 45}, "dice": {rival: [4, 5]}})
+	for k in 600:   # landing, then the tie pause: the reroll opens
+		if main.dice_table._round >= 1:
+			break
+		await main.get_tree().process_frame
+	await _wait_s(1.2)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_tie.png")
 	var rival_waited: bool = main.dice_table._waiting   # the rival rerolled, your die still waits for your click
 	var rest: Array = GameData.PLAYERS.filter(func(p): return p != main.acting_house and p != rival)
+	rest.sort_custom(func(a, b): return first_rolls[a] > first_rolls[b])
 	for k in 600:
 		if main.dice_table._done:
 			break
 		if main.dice_table._waiting:   # tie: your die rerolls too
 			main.dice_table._throw_mine()
-			dsrc.rounds[1].rolls[main.acting_house] = 2
+			dsrc.rounds[1].rolls[main.acting_house] = 13
+			dsrc.rounds[1].dice[main.acting_house] = [1, 3]
 			dsrc.wait = false
 			dsrc.order = [rival, main.acting_house] + rest
 		await main.get_tree().process_frame

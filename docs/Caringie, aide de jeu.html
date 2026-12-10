@@ -1176,7 +1176,7 @@ body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
       <details class="acc">
         <summary><h3><svg class="ic" aria-hidden="true"><use href="#i-dice"/></svg>Mise en place</h3><span>avant le tour 1</span></summary>
         <div class="body"><ol>
-          <li>1D6 chacun. Plus haut = premier joueur. Ordre horaire, fixe.</li>
+          <li>2D6 chacun, un dé d'ordre et un dé de départage. Plus haut dé d'ordre = premier joueur ; à égalité, le plus haut dé de départage l'emporte ; égalité aux deux dés : les ex æquo relancent. Ordre horaire, fixe.</li>
           <li>Choisir une maison et 2 héros différents (section « Votre maison »).</li>
           <li>Prendre 1 Gardes Saigdhuirs + 2 Clans Dhuir.</li>
           <li>Placer les 6 maisons neutres et la Curie avec leurs troupes.</li>
@@ -2158,10 +2158,10 @@ function pickHero(k){
 }
 async function rollOrder(){
   const ids=(T.state.order||[]).filter(id=>T.players[id]);if(!ids.length)return;
-  const r=Object.fromEntries(ids.map(id=>[id,rnd(6)+rnd(1000)/10000]));
+  const r=Object.fromEntries(ids.map(id=>[id,rnd(6)+rnd(6)/10+rnd(1000)/100000]));
   const ord=[...ids].sort((a,b)=>r[b]-r[a]);
   await withLock("table/state",d=>{if(!d||d.mj!==UID)return null;d.order=[...ord,...d.order.filter(x=>!ord.includes(x))];d.active=0;d.ts=Date.now();return d});
-  tlog(`Ordre tiré au D6 : ${ord.map(id=>`${pname(id)} ${Math.floor(r[id])}`).join(", ")}`);
+  tlog(`Ordre tiré aux 2D6 : ${ord.map(id=>`${pname(id)} ${Math.floor(r[id])}/${Math.round(r[id]%1*10)}`).join(", ")}`);
 }
 async function startGame(){
   const out=await withLock("table/state",d=>{if(!d||d.mj!==UID)return null;d.started=true;d.turn=1;d.active=0;d.ts=Date.now();return d});
@@ -2237,7 +2237,7 @@ function renderMJ(){
   const ready=ord.filter(id=>T.players[id]),notReady=ready.filter(id=>(T.players[id].heroes||[]).length!==2);
   $("mjDyn").innerHTML=`<div class="card-h"><h3>${I("crown")}Console du maître du jeu</h3><span class="badge cloud">MJ</span></div>
     ${lobby()?`<div class="lobby"><b>${I("hourglass")}Salle d'attente</b> ${ready.length} joueur${ready.length>1?"s":""} à la table.${notReady.length?` Héros pas encore choisis : ${notReady.map(pname).join(", ")}.`:""}</div>
-    <div class="btns"><button class="btn" data-t-act="mjRoll" ${ready.length?"":'aria-disabled="true"'} data-tip-t="Tirer l'ordre" data-tip="Lance 1D6 pour chaque joueur ; le plus haut joue en premier. Vous pouvez ensuite corriger avec ↑ ↓.">Tirer l'ordre au D6</button><button class="btn pri" data-t-act="mjStart" ${ready.length?"":'aria-disabled="true"'} data-tip-t="Lancer la partie" data-tip="Tour 1 pour toute la table ; chaque joueur reçoit l'ordre de jeu.">Lancer la partie</button></div>`
+    <div class="btns"><button class="btn" data-t-act="mjRoll" ${ready.length?"":'aria-disabled="true"'} data-tip-t="Tirer l'ordre" data-tip="Lance 2D6 pour chaque joueur : le dé d'ordre le plus haut joue en premier, le dé de départage tranche les égalités. Vous pouvez ensuite corriger avec ↑ ↓.">Tirer l'ordre aux 2D6</button><button class="btn pri" data-t-act="mjStart" ${ready.length?"":'aria-disabled="true"'} data-tip-t="Lancer la partie" data-tip="Tour 1 pour toute la table ; chaque joueur reçoit l'ordre de jeu.">Lancer la partie</button></div>`
     :`<p class="what">Tour <b>${n}</b> sur 20 · au tour de <b>${ord.length?pname(activeUid()):"personne"}</b>.${EV[n]?` Événement : ${EV[n]}.`:""}${n%3===0?" Nouvelle quête à annoncer.":""}</p>
     <div class="btns">
       <button class="btn pri" data-t-act="next" ${ord.length?"":'aria-disabled="true"'} data-tip-t="Joueur suivant" data-tip="Passe la main au joueur suivant. Après le dernier, la table passe au tour suivant.">Joueur suivant</button>

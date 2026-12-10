@@ -189,7 +189,7 @@ const OPT := {
 	"opacity": [[0.75, "75 %"], [0.85, "85 %"], [0.96, "96 %"], [1.0, "Opaque"]],
 	"portrait": [[44, "Petits"], [64, "Moyens"], [84, "Grands"]],
 	"ai_pause": [[0.0, "Instantané"], [0.3, "Rapide"], [0.7, "Normal"], [1.4, "Lent"]],
-	"dice": [["manual", "Je lance mon dé"], ["auto", "Automatique"]],
+	"dice": [["manual", "Je lance mes dés"], ["auto", "Automatique"]],
 	"toast": [[5.0, "5 s"], [9.0, "9 s"], [15.0, "15 s"], [30.0, "30 s"]],
 	"layout": [["pinned", "Deux colonnes épinglées"], ["tabs", "Une colonne à onglets"], ["rail", "Rail d'icônes et colonne"], ["float", "Panneaux flottants"]],
 	"col_w": [[280, "Étroites"], [320, "Moyennes"], [380, "Larges"]],
@@ -724,7 +724,7 @@ func _dice_finish() -> void:
 
 
 ## A die rolled by its player, on their screen (nobody else, no time limit):
-## a house played by a player, online, or their own in « Je lance mon dé » mode.
+## a house played by a player, online, or their own in « Je lance mes dés » mode.
 func _dice_clicker(pid: String) -> bool:
 	if house_control.get(pid, "") != "player":
 		return false
