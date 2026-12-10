@@ -1134,6 +1134,29 @@ func _click(c: Control, button := MOUSE_BUTTON_LEFT, at := Vector2.INF) -> void:
 	await _frames(2)
 
 
+## Rules window shots (godot -- --shot-rules): overview, one section, search, a term.
+func shot_rules() -> void:
+	var dir := OS.get_user_data_dir()
+	main.get_window().size = Vector2i(1600, 900)
+	main.setup.pick_house = "ceste"
+	main.setup.pick_heroes = {"str": true, "cha": true}
+	main.ai_fast = true
+	await main._start_game()
+	await _frames(5)
+	var rw: RulesWindow = main.rules_win
+	var shots := [["overview", func(): rw.open()],
+		["section", func(): rw.open("Bataille")],
+		["search", func(): rw.open(); rw.search.text = "ravitaill"; rw.fill()],
+		["focus", func(): rw.open(main._tip_sec("palier"), main._tip_name("palier"))]]
+	for s in shots:
+		s[1].call()
+		await _frames(6)
+		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_%s.png" % s[0])
+		main._close_pop()
+	print("shot-rules: ", dir)
+	main.get_tree().quit()
+
+
 func _frames(n: int) -> void:
 	for i in n:
 		await main.get_tree().process_frame
