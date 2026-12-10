@@ -228,7 +228,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(_peek_palette(targs))
 	get_window().theme = UITheme.build()
-	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--clicktest" in targs or "--routetest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--clicktest" in targs or "--routetest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	if not settings_io:
 		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
@@ -296,6 +296,8 @@ func _ready() -> void:
 		dev.shot_panels()
 	if "--shot-catalog" in args:
 		dev.shot_catalog()
+	if "--shot-rules" in args:
+		dev.shot_rules()
 	if "--tutotest" in args:
 		dev.tutotest()
 	if "--routetest" in args:

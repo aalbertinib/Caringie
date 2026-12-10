@@ -15,6 +15,7 @@ var nav: HBoxContainer         # ‹ previous section · next section ›
 var selected := -1             # -1: all the sections
 var focus_term := ""          # term targeted by the last click on a rule ("": none)
 var focus_hot := false         # its passage still pulses
+const SPACER := "[font_size=6] [/font_size]"   # small gap line above a subtitle
 var _focus_gen := 0   # number of the last highlighted passage (a stale timer does nothing)
 
 
@@ -58,9 +59,18 @@ func build(parent: Control, y := 0.0):
 		if i >= 0 and main._rule_group(secs[i].t) != group:   # theme heading
 			group = main._rule_group(secs[i].t)
 			var gap := Control.new()
-			gap.custom_minimum_size.y = UITheme.SP_3
+			gap.custom_minimum_size.y = UITheme.SP_4
 			list.add_child(gap)
-			Widgets.section(list, group)
+			var gl := Widgets.label(group, "HeadingLabel", UITheme.GOLD)
+			gl.add_theme_font_size_override("font_size", UITheme.FS_H3 + 1)
+			list.add_child(gl)
+			var rule := ColorRect.new()
+			rule.color = Color(UITheme.GOLD, 0.35)
+			rule.custom_minimum_size.y = 1
+			list.add_child(rule)
+			var gap2 := Control.new()
+			gap2.custom_minimum_size.y = UITheme.SP_1
+			list.add_child(gap2)
 		var b := Button.new()
 		b.theme_type_variation = "FlatButton"
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -83,8 +93,13 @@ func build(parent: Control, y := 0.0):
 	view.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	view.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	view.add_theme_font_size_override("normal_font_size", UITheme.FS_BODY)
+	view.add_theme_font_size_override("bold_font_size", UITheme.FS_BODY + 1)   # serif reads smaller than sans
+	view.add_theme_font_size_override("italics_font_size", UITheme.FS_BODY + 1)
 	view.add_theme_color_override("default_color", UITheme.TEXT)
-	view.add_theme_constant_override("line_separation", 5)
+	view.add_theme_constant_override("line_separation", 4)
+	view.add_theme_constant_override("paragraph_separation", 7)
+	view.add_theme_font_override("bold_font", _wide_space(UITheme.serif_bold))
+	view.add_theme_font_override("italics_font", _wide_space(UITheme.serif_italic))
 	view.meta_clicked.connect(func(m):   # « sec:N »: links of the overview
 		var s := str(m)
 		if s.begins_with("sec:"):
@@ -109,6 +124,17 @@ func build(parent: Control, y := 0.0):
 	panel = p
 	fill()
 	return p
+
+
+## Serif with a wider word space (Alegreya's is too tight between words in body text).
+static func _wide_space(f: Font) -> Font:
+	var v := FontVariation.new()
+	v.base_font = f
+	if f is FontVariation:   # serif_bold: weight axis on the file, kept
+		v.base_font = f.base_font
+		v.variation_opentype = f.variation_opentype
+	v.spacing_space = 1
+	return v
 
 
 ## Highlights q in the text of a rule, outside the BBCode tags.
@@ -162,11 +188,11 @@ func _rule_line(line: String) -> String:
 	var gold := main._hex(UITheme.GOLD)
 	var head := RegEx.create_from_string("^\\[b\\]([^\\[]+)\\[/b\\](?: · (.*))?$")
 	var m := head.search(line)
-	if m:   # subtitle: icon, name in golden serif, faded detail
+	if m:   # subtitle: gap above, icon, name in large golden serif, italic detail
 		var nm := m.get_string(1)
-		var ic: String = Icons.img(main.RULE_ICONS[nm], 20, UITheme.GOLD) + " " if main.RULE_ICONS.has(nm) else ""
-		var det := "   [color=%s]%s[/color]" % [main._hex(UITheme.MUTED), m.get_string(2)] if m.get_string(2) != "" else ""
-		return "%s[font_size=%d][color=%s][b]%s[/b][/color][/font_size]%s" % [ic, UITheme.FS_H3 + 1, main._hex(UITheme.GOLD_HI), nm, det]
+		var ic: String = Icons.img(main.RULE_ICONS[nm], 22, UITheme.GOLD) + " " if main.RULE_ICONS.has(nm) else ""
+		var det := "   [i][color=%s]%s[/color][/i]" % [main._hex(UITheme.MUTED), m.get_string(2)] if m.get_string(2) != "" else ""
+		return SPACER + "\n%s[font_size=%d][color=%s][b]%s[/b][/color][/font_size]%s" % [ic, UITheme.FS_H2, main._hex(UITheme.GOLD_HI), nm, det]
 	if line.begins_with("• "):
 		return "[color=%s]•[/color]  %s" % [gold, line.substr(2)]
 	if line.begins_with("    – "):
@@ -209,21 +235,24 @@ func fill() -> void:
 		if selected < 0 and q != "" and not hit:
 			continue
 		var lines := Array(_mark(Icons.rich(s.body), q).split("\n")).map(_rule_line)
+		for k in range(lines.size() - 1, -1, -1):   # no gap at the top or between two subtitles
+			if lines[k].begins_with(SPACER) and (k == 0 or lines[k - 1].contains(SPACER)):
+				lines[k] = lines[k].trim_prefix(SPACER + "\n")
 		var body := "\n".join(lines)
 		if i == selected and focus_term != "":
 			var fl := _focus_rule(body)
 			body = fl[0]
-			focus_par = fl[1] + 2 if fl[1] >= 0 else -1   # + the title line and the rule
+			focus_par = fl[1] + 3 if fl[1] >= 0 else -1   # + title, subtitle and rule lines
 		var title: String = s.t
 		if selected < 0:   # overview: the title leads to its section
 			title = "[url=sec:%d]%s[/url]" % [i, s.t]
-		parts.append("%s [font_size=%d][color=%s][b]%s[/b][/color][/font_size]   [color=%s]%s[/color]\n[hr color=#%s height=1 width=100%%]\n%s" % [
-			Icons.img(main.RULE_ICONS.get(s.t, "rules"), 26, UITheme.GOLD_HI), UITheme.FS_H1 - 2, main._hex(UITheme.GOLD_HI), title,
-			main._hex(UITheme.MUTED), s.sub, Color(UITheme.GOLD, 0.45).to_html(true), body])
+		parts.append("%s [font_size=%d][color=%s][b]%s[/b][/color][/font_size]\n[font_size=%d][i][color=%s]%s[/color][/i][/font_size]\n[hr color=#%s height=2 width=100%%]\n%s" % [
+			Icons.img(main.RULE_ICONS.get(s.t, "rules"), 30, UITheme.GOLD_HI), UITheme.FS_H1 + 6, main._hex(UITheme.GOLD_HI), title,
+			UITheme.FS_H3, main._hex(UITheme.MUTED), s.sub, Color(UITheme.GOLD, 0.5).to_html(true), body])
 	section_btns[0].add_theme_color_override("font_color", UITheme.GOLD_HI if selected < 0 else UITheme.MUTED)
 	section_btns[0].icon = Icons.tex("rules", 18, UITheme.GOLD_HI if selected < 0 else UITheme.MUTED)
 	section_btns[0].set_pressed_no_signal(selected < 0)
-	view.text = "\n\n\n".join(parts) if not parts.is_empty() else "%s  [color=%s]Aucune règle ne contient « %s ».[/color]" % [Icons.img("search", 18, UITheme.MUTED), main._hex(UITheme.MUTED), q]
+	view.text = "\n\n".join(parts) if not parts.is_empty() else "%s  [color=%s]Aucune règle ne contient « %s ».[/color]" % [Icons.img("search", 18, UITheme.MUTED), main._hex(UITheme.MUTED), q]
 	# previous / next section
 	nav.visible = selected >= 0
 	if selected >= 0:
