@@ -265,6 +265,13 @@ func shot() -> void:
 	main._select_prov(main._my_capital(), false)
 	await _frames(2)
 	print("barre, capitale : ", bar_txt.call())
+	var rb = main.command_bar.order_buttons().filter(func(c): return c is Button and c.text.begins_with("Recruter"))
+	if not rb.is_empty():
+		main.command_bar._recruit_menu(rb[0])
+		await _frames(3)
+		print("menu recruter : %s" % main.command_bar._popup.size)
+		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_recruit.png")
+		main.command_bar._popup.hide()
 	main._cancel()
 	await _frames(3)
 	print("barre, rien : ", bar_txt.call(), " (sélection %d)" % main.sel_prov)

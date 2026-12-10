@@ -197,11 +197,7 @@ func open() -> void:
 		list.add_child(Widgets.label("Plus rien à jouer ce tour.", "BodyLabel"))
 		list.add_child(Widgets.btn("Fin du tour" + Keybinds.hint("end_turn"), func(): close(); main._end_turn(), "", "", "PrimaryButton"))
 	else:
-		var br := HBoxContainer.new()   # close, or end the turn anyway
-		br.add_theme_constant_override("separation", UITheme.SP_2)
-		var fb := Widgets.btn("Fermer", close, "", "Échap ou clic à côté")
-		fb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		br.add_child(fb)
+		var br := HBoxContainer.new()
 		var eb := Widgets.btn("Passer le tour quand même" + Keybinds.hint("end_turn"), func(): close(); main._end_turn(), "", "Finit le tour sans jouer ce qui reste", "DangerButton")
 		eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		br.add_child(eb)

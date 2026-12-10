@@ -457,6 +457,10 @@ func _input(ev: InputEvent) -> void:
 	var mb := ev as InputEventMouseButton
 	if mb == null or not mb.pressed:
 		return
+	if mb.button_index == MOUSE_BUTTON_RIGHT and todo_menu.menu and is_instance_valid(todo_menu.menu):
+		todo_menu.close()
+		get_viewport().set_input_as_handled()
+		return
 	# shortcut bound to a mouse button other than left / right (wheel, middle, 4, 5)
 	if mb.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and _run_action(Keybinds.find(mb)):
 		get_viewport().set_input_as_handled()
@@ -2110,7 +2114,10 @@ func _build_dock(hud: Control) -> void:
 	var h := VBoxContainer.new()
 	h.add_theme_constant_override("separation", 2)
 	win_pop.add_child(h)
-	win_btn.pressed.connect(func(): command_bar.above(win_pop, win_btn))
+	command_bar.hook(win_pop, "win")
+	win_btn.pressed.connect(func():
+		if not command_bar.just_shut("win"):
+			command_bar.above(win_pop, win_btn))
 	var row := func(b: Button, name: String) -> void:
 		b.text = name
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT

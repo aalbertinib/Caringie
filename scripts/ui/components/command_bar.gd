@@ -26,6 +26,8 @@ var _hub_badge: Label
 var _btns: Array = []   # order buttons and notes of the last fill, in order
 var _popup: PopupPanel
 var _ring: PopupPanel
+var _pc: PanelContainer
+var _shut := {}   # pop-up key -> msec it closed
 
 
 func _init(m: Main) -> void:
@@ -33,6 +35,7 @@ func _init(m: Main) -> void:
 
 
 func build(pc: PanelContainer) -> void:
+	_pc = pc
 	root = Control.new()
 	root.custom_minimum_size = Vector2(0, BAR_H)
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -291,6 +294,8 @@ func _toggle_ring() -> void:
 	if is_instance_valid(_ring) and _ring.visible:
 		_ring.hide()
 		return
+	if just_shut("ring"):
+		return
 	if _mine().size() == 1:
 		main._show_hero(_mine()[0].id)
 		return
@@ -310,6 +315,7 @@ func _open_ring() -> void:
 	_ring = PopupPanel.new()
 	_ring.transparent_bg = true
 	_ring.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	hook(_ring, "ring")
 	var c := Control.new()
 	c.custom_minimum_size = Vector2(w, h)
 	c.draw.connect(func():
@@ -330,8 +336,8 @@ func _open_ring() -> void:
 		c.add_child(bt)
 		bt.position = p - Vector2(MEDAL, MEDAL) / 2.0
 	main.add_child(_ring)
-	var hr := hub.get_global_rect()
-	_ring.popup(Rect2i(Vector2i(int(hr.get_center().x - w / 2.0), int(hr.position.y + 10.0 - h)), Vector2i(int(w), int(h))))
+	var hx := hub.get_global_rect().get_center().x
+	_ring.popup(Rect2i(Vector2i(int(hx - w / 2.0), int(_pc.get_global_rect().position.y - h)), Vector2i(int(w), int(h))))   # sits on the bar's top line
 
 
 ## Round portrait frame: gold can act, purple activated, light shown in the Fiche.
@@ -380,6 +386,18 @@ func medal(h: Dictionary) -> Button:
 		r.color = (UITheme.SUCCESS if h.pv == mx else UITheme.DANGER) if i < h.pv else UITheme.SUNKEN
 		pips.add_child(r)
 	return b
+
+
+## Bar pop-ups: a right click closes them, and the click that closed one does not reopen it.
+func hook(p: PopupPanel, key: String) -> void:
+	p.popup_hide.connect(func(): _shut[key] = Time.get_ticks_msec())
+	p.window_input.connect(func(ev):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			p.hide())
+
+
+func just_shut(key: String) -> bool:
+	return Time.get_ticks_msec() - int(_shut.get(key, -100000)) < 500
 
 
 ## Opens a pop-up just above control c, inside the screen.
@@ -495,8 +513,6 @@ func _general() -> void:
 		return
 	for it in poss:
 		_order(it[2], it[3], it[0], it[1])
-	var all := _order("menu", "", "Toutes les actions possibles", main.todo_menu.toggle)
-	all.custom_minimum_size.x = MEDAL
 
 
 func _order(icon: String, text: String, tip: String, cb: Callable, reason := "") -> Button:
@@ -510,14 +526,18 @@ func _order(icon: String, text: String, tip: String, cb: Callable, reason := "")
 
 ## Sub-menu above its button: rows [icon, text, tip, Callable, reason], greyed with their reason.
 func _menu(anchor: Control, title: String, rows: Array) -> void:
+	var key := "m%d" % anchor.get_instance_id()
+	if just_shut(key):
+		return
 	if is_instance_valid(_popup):
 		_popup.queue_free()
 	_popup = PopupPanel.new()
+	hook(_popup, key)
 	_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(10, 8, 10, 8), UITheme.BORDER, 1))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 2)
 	_popup.add_child(v)
-	v.add_child(Widgets.label(title, "HeadingLabel"))
+	v.add_child(Widgets.nowrap(Widgets.label(title, "HeadingLabel")))
 	for r in rows:
 		var cb: Callable = r[3]
 		var b := main._obtn(r[1], r[0], func(): _popup.hide(); cb.call(), r[4], r[2])
@@ -530,17 +550,21 @@ func _menu(anchor: Control, title: String, rows: Array) -> void:
 
 ## Recruit sub-menu above its button: one card per company type, greyed with its reason.
 func _recruit_menu(anchor: Control) -> void:
+	var key := "m%d" % anchor.get_instance_id()
+	if just_shut(key):
+		return
 	if is_instance_valid(_popup):
 		_popup.queue_free()
 	var g: Game = main.game
 	var p: int = main.sel_prov
 	_popup = PopupPanel.new()
+	hook(_popup, key)
 	_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(12, 10, 12, 10), UITheme.BORDER, 1))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", UITheme.SP_2)
 	_popup.add_child(v)
-	v.add_child(Widgets.label("Recruter à %s" % g.provinces[p].name, "HeadingLabel"))
-	v.add_child(Widgets.label("1 Action · arrive au prochain tour", "MutedLabel"))
+	v.add_child(Widgets.nowrap(Widgets.label("Recruter à %s" % g.provinces[p].name, "HeadingLabel")))
+	v.add_child(Widgets.nowrap(Widgets.label("1 Action · arrive au prochain tour", "MutedLabel")))
 	var r := HBoxContainer.new()
 	r.add_theme_constant_override("separation", UITheme.SP_2)
 	v.add_child(r)
