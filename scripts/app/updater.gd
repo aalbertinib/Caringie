@@ -24,6 +24,7 @@ var message := ""    # last error or step, for the setup screen
 var _busy := false
 var _timer: Timer
 var _why_auto := ""   # reason for the last hand-started check (kept for the following ones)
+var beta := false     # setting « beta »: pre-releases (RC) offered too
 
 
 func _ready() -> void:
@@ -54,7 +55,7 @@ static func _os_suffix() -> String:
 	return ""
 
 
-## Is the most recent published version (not a draft nor a pre-release) newer
+## Is the most recent published version (not a draft; a pre-release only on the beta channel) newer
 ## than this game? Fills offer if so. We read the list of releases and keep the
 ## highest by version number, not the one GitHub marks "Latest" (a mark that may stay
 ## on an older one); among them, the highest that already has this system's verified
@@ -78,7 +79,7 @@ func check_latest(why := "") -> void:
 		changed.emit()
 		_schedule(RETRY_S)
 		return
-	var best := pick(r, Version.current(), _os_suffix(), _base())
+	var best := pick(r, Version.current(), _os_suffix(), _base(), beta_on())
 	if not best.is_empty() and (offer.is_empty() or Version.compare(str(best.v), str(offer.v)) >= 0):
 		best["why"] = why if why != "" else str(offer.get("why", ""))
 		offer = best
@@ -86,6 +87,20 @@ func check_latest(why := "") -> void:
 	changed.emit()
 	# archive not yet published for the highest: we come back for it soon
 	_schedule(RETRY_S if (not best.is_empty() and best.zip == "") or best.get("newer_pending", false) else RECHECK_S)
+
+
+## Beta channel: the setting, or this game is itself a pre-release (a tester gets the next RC).
+func beta_on() -> bool:
+	return beta or str(Version.parse(Version.current())[3]) != ""
+
+
+## Channel switched: forget the offer and look again.
+func set_beta(on: bool) -> void:
+	beta = on
+	offer = {}
+	message = ""
+	changed.emit()
+	check_latest()
 
 
 func _schedule(s: float) -> void:
@@ -97,11 +112,11 @@ func _schedule(s: float) -> void:
 ## current, that has its archive for this system (suffix) with a sha256 digest and an
 ## address of this repo (base); failing that, the highest without an archive (page only).
 ## {}: nothing newer. "newer_pending": a higher one is still waiting for its archive.
-static func pick(releases: Array, current: String, suffix: String, base: String) -> Dictionary:
+static func pick(releases: Array, current: String, suffix: String, base: String, pre := false) -> Dictionary:
 	var with_zip := {}
 	var any := {}
 	for r in releases:
-		if not r is Dictionary or r.get("draft", false) or r.get("prerelease", false):
+		if not r is Dictionary or r.get("draft", false) or (r.get("prerelease", false) and not pre):
 			continue
 		var tag := str(r.get("tag_name", ""))
 		if not Version.valid(tag):

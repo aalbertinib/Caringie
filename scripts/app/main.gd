@@ -68,7 +68,7 @@ var layout_io := true          # read and write LAYOUT_FILE (not during --shot)
 var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "map_cb": false, "first_steps": true,
 	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.5, "mute_music": false,
-	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 280}.merged(MapView.LOOK_DEFAULT)
+	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 280, "beta": false}.merged(MapView.LOOK_DEFAULT)
 const MUSIC_DIR := "res://assets/musics/"   # every track in it is the game's playlist
 ## « Paramètres » and « Licences » windows (scripts/ui/windows/settings_window.gd).
 var settings_win := SettingsWindow.new(self)
@@ -266,6 +266,7 @@ func _ready() -> void:
 	net.version_refused.connect(_on_version_refused)
 	updater = Updater.new()
 	updater.name = "Updater"
+	updater.beta = settings.beta
 	add_child(updater)
 	updater.changed.connect(func(): if game == null: lobby_card.fill())
 	if settings_io:
@@ -1573,6 +1574,8 @@ func _set_cfg(k: String, v) -> void:
 		end_ask = v
 	if k == "tip_delay":
 		_write_engine_cfg()
+	if k == "beta" and updater:
+		updater.set_beta(v)
 	if k == "layout" and game != null and sel_card.panel != null:
 		_reset_layout()   # each mode starts from its own places
 	elif k == "col_w":
