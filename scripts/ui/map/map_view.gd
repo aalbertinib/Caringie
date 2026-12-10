@@ -771,7 +771,7 @@ func _find_route(path: Array) -> Dictionary:
 		order[MapData.PROV[game.provinces[path[k]].name].idx] = k
 	var raw := PackedVector2Array([game.provinces[path[0]].pos])
 	var ks := [0]
-	var climb := {}   # cells over a mountain the grid path had to take
+	var climb := {}   # cell -> true: over a mountain where the grid path had to; false: near the grid path
 	if _relief[_cell(raw[0])]:
 		climb[_cell(raw[0])] = true
 	for k in range(1, path.size()):
@@ -795,6 +795,12 @@ func _find_route(path: Array) -> Dictionary:
 		ks[ks.size() - 1] = k
 	if not climb.is_empty():
 		climbs[str(path)] = true
+	var w2 := int(MapData.SIZE.x) / GRID
+	for pt in raw:   # the grid path's border crossings stay open to the straightened line
+		var c0 := _cell(pt)
+		for d in [0, 1, -1, w2, -w2, w2 + 1, w2 - 1, -w2 + 1, -w2 - 1]:
+			if c0 + d >= 0 and c0 + d < _cells.size() and not climb.has(c0 + d):
+				climb[c0 + d] = false
 	var line := _round(_pull(raw, ks, order, climb), order, climb)
 	var stops := []
 	for k in range(1, path.size() - 1):   # a dot where the line is deepest in each province crossed
@@ -812,6 +818,7 @@ func _find_route(path: Array) -> Dictionary:
 
 
 var climbs := {}   # str(path) -> true: no way round a mountain, the line climbs it
+const MARGIN := 12 * 8   # straight stretches keep 12 px off province edges (edge unit: 1/8 px)
 
 
 func _cell(pt: Vector2) -> int:
@@ -819,14 +826,14 @@ func _cell(pt: Vector2) -> int:
 
 
 ## Province step reached going straight from a (at step k) to b, -1 if it leaves the march's land,
-## goes on a mountain or skips a province.
+## goes on a mountain, skips a province or hugs an edge away from the grid path.
 func _sight(a: Vector2, b: Vector2, k: int, order: Dictionary, climb: Dictionary) -> int:
 	var n := int(a.distance_to(b)) + 1
 	for i in n + 1:
 		var c := _cell(a.lerp(b, float(i) / n))
-		if climb.has(c):
+		if climb.get(c, false):
 			continue
-		if _relief[c] or not order.has(_cells[c]):
+		if _relief[c] or not order.has(_cells[c]) or (_edge[c] < MARGIN and not climb.has(c)):
 			return -1
 		var s: int = order[_cells[c]]
 		if s < k or s > k + 1:
@@ -909,7 +916,7 @@ func _leg(pa: Vector2, pb: Vector2, ra: int, rb: int) -> PackedVector2Array:
 				if own and not _relief[c]:
 					astar.set_point_weight_scale(Vector2i(x, y), 1.0 + 24.0 / (2.0 + _edge[c] / 8.0))   # off the edges
 				elif climb and (own or _cells[c] == 255):
-					astar.set_point_weight_scale(Vector2i(x, y), 60.0)
+					astar.set_point_weight_scale(Vector2i(x, y), 8.0)
 				else:
 					astar.set_point_solid(Vector2i(x, y))
 		if not box.has_point(from) or not box.has_point(to):

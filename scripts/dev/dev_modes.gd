@@ -557,6 +557,7 @@ func _shot_march(dir: String) -> void:
 func routetest() -> void:
 	main.layout_io = false
 	main.setup.pick_house = "ceste"
+	main.setup.pick_heroes = {"str": true, "cha": true}
 	await main._start_game()
 	if main.dice_table.is_open():
 		main.dice_table.close(true)
@@ -622,10 +623,11 @@ func routetest() -> void:
 			"Aulps Argis Layre", "Montbrun Aulps", "Attres-bois Montalivet Pombarat", "Bassane Attres-bois Montalivet", "Coutras Castelblanc",
 			"Pombarat Montalivet Bricogne", "Clive Beliet Langon", "Kaldwyn Veauce Demetras", "Bandiat Vertcastel Hilaire", "Caunelat Mansle Beliet"]:
 		shown.append(Array(names.split(" ")).map(func(nm): return by[nm]))
-	m.marks.draw.connect(func():
+	var draw_shown := func():
 		for path in shown:
 			var r := m.route(path)
-			m._draw_arrow(r.line, r.stops))
+			m._draw_arrow(r.line, r.stops)
+	m.marks.draw.connect(draw_shown)
 	var dir := OS.get_user_data_dir()
 	for view in [[Vector2(1000, 707), 1.0, "shot_routes.png"], [Vector2(560, 380), 2.6, "shot_routes_barante.png"], [Vector2(620, 1180), 2.2, "shot_routes_south.png"], [Vector2(1500, 800), 1.8, "shot_routes_east.png"]]:
 		m._stop_tween()
@@ -635,7 +637,63 @@ func routetest() -> void:
 		m.marks.queue_redraw()
 		await _frames(4)
 		main.get_viewport().get_texture().get_image().save_png(dir + "/" + view[2])
+	m.marks.draw.disconnect(draw_shown)
+	await _barante_check(dir, bad)
 	main.get_tree().quit(1 if bad else 0)
+
+
+## From Barante (walled by mountains): a company reaches only through its 4 neighbours, a hero too;
+## enemy troops in Mansle stop a company there, not a hero. shot_barante_*.png.
+func _barante_check(dir: String, bad: Array) -> void:
+	var g: Game = main.game
+	var m: MapView = main.map
+	var by := {}
+	for p in g.provinces:
+		by[p.name] = p.id
+	var nm := func(ps): return ", ".join(Array(ps).map(func(q): return g.provinces[q].name))
+	var me: String = main.acting_house
+	var foe: String = g.players.keys().filter(func(k): return k != me)[0]
+	var bar: int = by["Barante"]
+	print("Barante voisins : ", nm.call(g.provinces[bar].adj))
+	g.units = g.units.filter(func(x): return not [bar, by["Mansle"], by["Kaldwyn"], by["Haguerue"], by["Rambures"], by["Beliet"], by["Monrollet"]].has(x.prov))
+	var u: Dictionary = g._spawn(GameData.UNITS.keys()[0], me, bar)
+	g.players[me].acts = maxi(g.players[me].acts, 1)
+	var h: Dictionary = g.heroes.filter(func(x): return x.fac == me)[0]
+	h.prov = bar
+	m._stop_tween()
+	m.zoom = 2.0
+	m.center = g.provinces[bar].pos + Vector2(-40, -20)
+	m._layout()
+	var cases := [["compagnie", "Beliet"], ["compagnie", "Monrollet"], ["compagnie", "Calande"], ["héros", "Capèle"], ["héros", "Bruc"], ["compagnie Mansle tenue", "Beliet"], ["héros Mansle tenue", "Beliet"]]
+	for cs in cases:
+		var held: bool = cs[0].ends_with("tenue")
+		if held and g.units_in(by["Mansle"]).is_empty():
+			g._spawn(GameData.UNITS.keys()[0], foe, by["Mansle"])
+		main._cancel_mode()
+		if cs[0].begins_with("compagnie"):
+			main._select_prov(bar, false)
+			main.sel_units.clear()
+			main.sel_units[u.id] = true
+			main._begin_move()
+		else:
+			main.mode = "hero_move"
+			main.mode_hero = h.id
+			main._refresh()
+		var t: int = by[cs[1]]
+		m._compute_paths()
+		m.hover = t
+		m.queue_redraw()
+		m.marks.queue_redraw()
+		await _frames(3)
+		var path: Array = m._path_to(bar, t)
+		var ok: bool = m.reach.has(t) == (not held or cs[0].begins_with("héros"))
+		if path.size() >= 2 and not g.provinces[bar].adj.has(path[1]):
+			ok = false
+		print("Barante > %s (%s) : atteignable %s, chemin %s, portée %s%s" % [cs[1], cs[0], m.reach.has(t), nm.call(path), nm.call(m.reach.keys()), "" if ok else "  ÉCHEC"])
+		if not ok:
+			bad.append("Barante > " + cs[1])
+		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_barante_%s_%s.png" % [cs[0].replace(" ", "_"), cs[1]])
+	main._cancel_mode()
 
 
 ## Check of the window sizes (godot -- --shot-sizes): canvas obtained, room
