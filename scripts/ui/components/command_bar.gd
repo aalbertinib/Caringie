@@ -208,7 +208,7 @@ func _fill_sel() -> void:
 	sel_zone.add_child(chips)
 	if own.is_empty():
 		var n: int = g.units_in(p).size()
-		chips.add_child(Widgets.label("Aucune compagnie à vous" + (" · %s ici" % Game.nb(n, "compagnie")) if n > 0 else "Aucune compagnie", "MutedLabel"))
+		chips.add_child(Widgets.nowrap(Widgets.label("Aucune compagnie à vous" + (" · %s ici" % Game.nb(n, "compagnie")) if n > 0 else "Aucune compagnie", "MutedLabel")))
 		return
 	for u in own.slice(0, CHIPS):
 		chips.add_child(_chip(u))
