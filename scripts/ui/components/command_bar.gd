@@ -306,10 +306,18 @@ func _open_ring() -> void:
 		_ring.queue_free()
 	var mine := _mine()
 	var n := mine.size()
-	var r := maxf(72.0, n * 26.0)
-	var rr := r + MEDAL / 2.0 + 44.0   # the disc: medallions, then the title above them
-	var w := 2.0 * rr + 8.0
-	var h := rr + 4.0
+	# few heroes: bigger medallions on a flat arc; the disc's centre sits below the bar
+	var px := 72 if n <= 2 else (60 if n <= 4 else (52 if n <= 6 else MEDAL))
+	var spread := deg_to_rad(minf(150.0, 35.0 * n))
+	var step := spread / maxf(1.0, n - 1)
+	var low := px / 2.0 + 14.0   # lowest medallion centre above the bar
+	var r := (px + 14.0) / (2.0 * sin(step / 2.0)) if n > 1 else 0.0
+	r = maxf(r, low / sin(PI / 2.0 - spread / 2.0))
+	var drop := r * sin(PI / 2.0 - spread / 2.0) - low
+	var rr := r + px / 2.0 + 38.0   # medallions, then the title above them
+	var w := 2.0 * sqrt(rr * rr - drop * drop) + 8.0
+	var h := rr - drop + 2.0
+	var o := Vector2(w / 2.0, h + drop)
 	_ring = PopupPanel.new()
 	_ring.transparent_bg = true
 	_ring.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
@@ -318,21 +326,20 @@ func _open_ring() -> void:
 	c.custom_minimum_size = Vector2(w, h)
 	c.draw.connect(func():
 		var pts := PackedVector2Array()
+		var a0 := asin(drop / rr)
 		for i in 49:
-			pts.append(Vector2(w / 2.0, h) + Vector2.from_angle(PI + PI * i / 48.0) * rr)
+			pts.append(o + Vector2.from_angle(PI + a0 + (PI - 2.0 * a0) * i / 48.0) * rr)
 		c.draw_colored_polygon(pts, Color(UITheme.SURFACE, 0.95))
 		c.draw_polyline(pts, UITheme.GOLD.darkened(0.3), 1.5, true))
 	_ring.add_child(c)
 	var t := Widgets.nowrap(Widgets.label("Vos héros", "HeadingLabel"))
 	c.add_child(t)
-	t.position = Vector2(w / 2.0 - t.get_minimum_size().x / 2.0, h - rr + 8.0)
-	var spread := minf(144.0, 48.0 * (n - 1))   # few heroes: close together at the top
+	t.position = Vector2(w / 2.0 - t.get_minimum_size().x / 2.0, 8.0)
 	for i in n:
-		var a := deg_to_rad(90.0 + spread / 2.0 - (spread * i / maxf(1.0, n - 1)))
-		var p := Vector2(w / 2.0, h - 16.0) + Vector2(cos(a), -sin(a)) * r
-		var bt := medal(mine[i])
+		var an := PI / 2.0 + spread / 2.0 - step * i
+		var bt := medal(mine[i], px)
 		c.add_child(bt)
-		bt.position = p - Vector2(MEDAL, MEDAL) / 2.0
+		bt.position = o + Vector2(cos(an), -sin(an)) * r - Vector2(px, px) / 2.0
 	main.add_child(_ring)
 	above(_ring, hub)
 
@@ -353,7 +360,7 @@ func _style_medal(b: Button, h: Dictionary, px: int) -> void:
 
 
 ## A hero's medallion: portrait in a round frame, hit points as pips under it. Click: its Fiche.
-func medal(h: Dictionary) -> Button:
+func medal(h: Dictionary, px := MEDAL) -> Button:
 	var g: Game = main.game
 	var act: bool = g.active_hero == h.id and g.hap > 0
 	var ready: bool = main._my_turn() and g.hero_ready_reason(main.acting_house, h.id) == ""
@@ -361,7 +368,7 @@ func medal(h: Dictionary) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.expand_icon = true
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_style_medal(b, h, MEDAL)
+	_style_medal(b, h, px)
 	var mx: int = g.max_pv(h)
 	b.tooltip_text = "%s · Combativité %d · Points de vie %d/%d · à %s%s\nClic : sa fiche et ses actions." % [h.name, g.comb(h), h.pv, mx, g.provinces[h.prov].name,
 		"\nActivé : %s" % Game.nb(g.hap, "action") if act else ("\nPeut agir" if ready else "")]
