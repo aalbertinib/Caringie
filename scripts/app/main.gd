@@ -268,7 +268,7 @@ func _ready() -> void:
 	updater.name = "Updater"
 	updater.beta = settings.beta
 	add_child(updater)
-	updater.changed.connect(func(): if game == null: lobby_card.fill())
+	updater.changed.connect(func(): if game == null: lobby_card.fill(); title.fill_update())
 	if settings_io:
 		updater.check_latest()   # not during the tests (--autotest, --nettest-*, --shot)
 	var args := OS.get_cmdline_user_args()

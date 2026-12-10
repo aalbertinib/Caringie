@@ -5,6 +5,7 @@ extends RefCounted
 
 var main: Main
 var root: Control   # the screen's panel; shown() while it is in the tree
+var _up: Dictionary = {}   # update notice: box, label, button
 
 
 func _init(m: Main) -> void:
@@ -85,8 +86,42 @@ func build() -> void:
 	ver.mouse_filter = Control.MOUSE_FILTER_STOP
 	ver.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	col.add_child(ver)
+	_build_update(col)
 	main.build_menu_windows()
 	main.fx.pop_in(col, 0.98, 0.3)
+
+
+## Update notice under the version: the version offered and its button (main.updater).
+func _build_update(col: VBoxContainer) -> void:
+	var box := VBoxContainer.new()
+	box.add_theme_constant_override("separation", UITheme.SP_1)
+	box.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var lbl := Widgets.label("", "BodyLabel", UITheme.GOLD_HI)
+	lbl.custom_minimum_size = Vector2(380, 0)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	box.add_child(lbl)
+	var btn := Widgets.btn("Mettre à jour", func(): main.updater.install(), "", "Télécharge la nouvelle version, l'installe à la place de celle-ci et relance le jeu", "PrimaryButton")
+	btn.icon = Icons.tex("play", 22, Color.WHITE)
+	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	btn.custom_minimum_size = Vector2(380, 52)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(btn)
+	col.add_child(box)
+	_up = {"box": box, "lbl": lbl, "btn": btn}
+	fill_update()
+
+
+func fill_update() -> void:
+	if not shown() or _up.is_empty() or not is_instance_valid(_up.box) or not is_instance_valid(main.updater):
+		return
+	var o: Dictionary = main.updater.offer
+	var t: String = main.updater.message
+	if t == "" and not o.is_empty():
+		t = "Nouvelle version %s disponible." % o.v
+	_up.box.visible = t != ""
+	_up.lbl.text = t
+	_up.btn.visible = not o.is_empty() and main.updater.state in ["", "error"]
+	_up.btn.text = "Mettre à jour vers la %s" % o.v if main.updater.state == "" and not o.is_empty() else "Réessayer"
 
 
 func _entry(parent: Node, icon: String, text: String, cb: Callable, variation := "") -> Button:
