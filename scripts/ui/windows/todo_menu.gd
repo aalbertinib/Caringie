@@ -208,7 +208,7 @@ func open() -> void:
 		sc.custom_minimum_size = Vector2(0, minf(list.get_combined_minimum_size().y, max_h))
 		card.reset_size()
 		var r := main._rect(main.turn_btn)
-		card.position = Vector2(clampf(r.end.x - card.size.x, 8, vp.x - card.size.x - 8), clampf(r.position.y - card.size.y - 8, main.TOP_H, vp.y - card.size.y - 8))
+		card.position = Vector2(clampf(r.end.x - card.size.x, 8, vp.x - card.size.x - 8), maxf(main.command_bar.top() - card.size.y, main.TOP_H))
 	UITheme.keep_fitted(card, place)
 	place.call_deferred()
 	if main.fx and not keep:

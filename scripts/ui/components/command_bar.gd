@@ -27,7 +27,8 @@ var _btns: Array = []   # order buttons and notes of the last fill, in order
 var _popup: PopupPanel
 var _ring: PopupPanel
 var _pc: PanelContainer
-var _shut := {}   # pop-up key -> msec it closed
+var _shut := {}   # pop-up key -> frame it closed
+var _down := {}   # pop-up key -> frame its button was pressed
 
 
 func _init(m: Main) -> void:
@@ -72,7 +73,7 @@ func build(pc: PanelContainer) -> void:
 	hub.focus_mode = Control.FOCUS_NONE
 	hub.expand_icon = true
 	hub.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hub.pressed.connect(_toggle_ring)
+	toggler(hub, "ring", _toggle_ring)
 	root.add_child(hub)
 	hub.anchor_left = 0.5
 	hub.anchor_right = 0.5
@@ -100,7 +101,6 @@ func build(pc: PanelContainer) -> void:
 	acts.autowrap_mode = TextServer.AUTOWRAP_OFF
 	acts.scroll_active = false
 	acts.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	acts.meta_clicked.connect(func(_m): main.todo_menu.toggle())
 	acts.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			main.todo_menu.toggle())
@@ -294,8 +294,6 @@ func _toggle_ring() -> void:
 	if is_instance_valid(_ring) and _ring.visible:
 		_ring.hide()
 		return
-	if just_shut("ring"):
-		return
 	if _mine().size() == 1:
 		main._show_hero(_mine()[0].id)
 		return
@@ -336,8 +334,7 @@ func _open_ring() -> void:
 		c.add_child(bt)
 		bt.position = p - Vector2(MEDAL, MEDAL) / 2.0
 	main.add_child(_ring)
-	var hx := hub.get_global_rect().get_center().x
-	_ring.popup(Rect2i(Vector2i(int(hx - w / 2.0), int(_pc.get_global_rect().position.y - h)), Vector2i(int(w), int(h))))   # sits on the bar's top line
+	above(_ring, hub)
 
 
 ## Round portrait frame: gold can act, purple activated, light shown in the Fiche.
@@ -388,25 +385,33 @@ func medal(h: Dictionary) -> Button:
 	return b
 
 
-## Bar pop-ups: a right click closes them, and the click that closed one does not reopen it.
+## Bar pop-ups: a right click closes them.
 func hook(p: PopupPanel, key: String) -> void:
-	p.popup_hide.connect(func(): _shut[key] = Time.get_ticks_msec())
+	p.popup_hide.connect(func(): _shut[key] = Engine.get_process_frames())
 	p.window_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 			p.hide())
 
 
-func just_shut(key: String) -> bool:
-	return Time.get_ticks_msec() - int(_shut.get(key, -100000)) < 500
+## Button b opens pop-up `key` with open_fn, except on the click whose press just closed it.
+func toggler(b: Button, key: String, open_fn: Callable) -> void:
+	b.button_down.connect(func(): _down[key] = Engine.get_process_frames())
+	b.pressed.connect(func():
+		if int(_shut.get(key, -1)) < int(_down.get(key, 0)):
+			open_fn.call())
 
 
-## Opens a pop-up just above control c, inside the screen.
+## Top of the bar: every pop-up it opens sits on this line.
+func top() -> float:
+	return _pc.get_global_rect().position.y
+
+
+## Opens a pop-up on the bar's top line, centred on control c, inside the screen.
 func above(p: PopupPanel, c: Control) -> void:
-	var sz: Vector2 = p.get_contents_minimum_size() + Vector2(16, 16)
-	var cr := c.get_global_rect()
 	var vp: Vector2 = main.get_viewport_rect().size
-	var x := clampf(cr.position.x + cr.size.x / 2.0 - sz.x / 2.0, 4.0, vp.x - sz.x - 4.0)
-	p.popup(Rect2i(Vector2i(int(x), int(cr.position.y - sz.y - 6.0)), Vector2i(sz)))
+	var cx := c.get_global_rect().get_center().x
+	p.popup(Rect2i(Vector2i(int(cx), int(top())), Vector2i(p.get_contents_minimum_size())))
+	p.position = Vector2i(int(clampf(cx - p.size.x / 2.0, 4.0, vp.x - p.size.x - 4.0)), int(top()) - p.size.y)
 
 
 ## Actions for what is selected: a hero of yours (its actions), a province of yours (its
@@ -451,7 +456,7 @@ func _prov_orders(p: int) -> void:
 	if g.provinces[p].capital and g.provinces[p].owner == main.acting_house:
 		var ok := GameData.RECRUITABLE.any(func(t): return g.recruit_reason(main.acting_house, p, t) == "")
 		var rb := _order("recruit", "Recruter ▴", "Choisir une compagnie à recruter ici ; elle arrive au prochain tour", Callable(), "" if ok else "Aucune compagnie possible ici")
-		rb.pressed.connect(func(): _recruit_menu(rb))
+		toggler(rb, "recruit", func(): _recruit_menu(rb))
 	var rt: Array = g.resupply_targets(main.acting_house, p, here)
 	if not rt.is_empty():
 		_order("supply", "Ravitailler", "%s\n\n%d compagnie%s, %d R" % [main._tip("supply"), rt.size(), "s" if rt.size() > 1 else "", 2 * rt.size()],
@@ -473,7 +478,7 @@ func _hero_actions(h: Dictionary) -> void:
 	if not g.quest_here(h).is_empty():
 		var qr: String = g.quest_reason(pid, hid)
 		var qb := _order("quest", "Quête ▴", "La quête prend les 2 actions d'une activation.", Callable(), qr)
-		qb.pressed.connect(func(): _menu(qb, "Quête : %s" % h.name, [
+		toggler(qb, "quest", func(): _menu(qb, "quest", "Quête : %s" % h.name, [
 			["quest", "+1 Combativité", "", func(): main._act("do_quest", [hid, "cb"]); main._refresh(), qr],
 			["quest", "+1 Point de vie", "", func(): main._act("do_quest", [hid, "pv"]); main._refresh(), qr]]))
 	for f in g.alive:
@@ -486,7 +491,7 @@ func _hero_actions(h: Dictionary) -> void:
 			if g.ether_reason(pid, hid, f) == "" and g.players[pid].inf[f] < 10:
 				rows.append(["ether", "+2 paliers %s" % g.fname(f), "", func(): main._act("ether", [hid, f]); main._refresh(), ""])
 		var eb := _order("ether", "Éther ▴", "Une fois par partie : +3 R ou +2 paliers auprès d'une maison neutre.%s" % tag, Callable(), g.ether_reason(pid, hid))
-		eb.pressed.connect(func(): _menu(eb, "Éther", rows))
+		toggler(eb, "ether", func(): _menu(eb, "ether", "Éther", rows))
 	var foes: Array = g.duel_targets(h)
 	if not foes.is_empty():
 		var rows := []
@@ -500,7 +505,7 @@ func _hero_actions(h: Dictionary) -> void:
 		else:
 			var ok := rows.any(func(r): return r[4] == "")
 			var db := _order("duel", "Duel ▴", "Chacun lance 1D6 + Combativité.", Callable(), "" if ok else rows[0][4])
-			db.pressed.connect(func(): _menu(db, "Duel", rows))
+			toggler(db, "duel", func(): _menu(db, "duel", "Duel", rows))
 	if g.active_hero == hid and g.hap > 0:
 		_order("check", "Terminer", "Termine l'activation sans utiliser l'action qui reste", func(): main._act("close_orders"); main.mode = ""; main._refresh())
 
@@ -524,11 +529,8 @@ func _order(icon: String, text: String, tip: String, cb: Callable, reason := "")
 	return b
 
 
-## Sub-menu above its button: rows [icon, text, tip, Callable, reason], greyed with their reason.
-func _menu(anchor: Control, title: String, rows: Array) -> void:
-	var key := "m%d" % anchor.get_instance_id()
-	if just_shut(key):
-		return
+## Sub-menu `key` above its button: rows [icon, text, tip, Callable, reason], greyed with their reason.
+func _menu(anchor: Control, key: String, title: String, rows: Array) -> void:
 	if is_instance_valid(_popup):
 		_popup.queue_free()
 	_popup = PopupPanel.new()
@@ -550,15 +552,12 @@ func _menu(anchor: Control, title: String, rows: Array) -> void:
 
 ## Recruit sub-menu above its button: one card per company type, greyed with its reason.
 func _recruit_menu(anchor: Control) -> void:
-	var key := "m%d" % anchor.get_instance_id()
-	if just_shut(key):
-		return
 	if is_instance_valid(_popup):
 		_popup.queue_free()
 	var g: Game = main.game
 	var p: int = main.sel_prov
 	_popup = PopupPanel.new()
-	hook(_popup, key)
+	hook(_popup, "recruit")
 	_popup.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(12, 10, 12, 10), UITheme.BORDER, 1))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", UITheme.SP_2)

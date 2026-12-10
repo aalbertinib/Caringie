@@ -237,7 +237,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(_peek_palette(targs))
 	get_window().theme = UITheme.build()
-	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--clicktest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	if not settings_io:
 		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
@@ -307,6 +307,8 @@ func _ready() -> void:
 		dev.shot_catalog()
 	if "--tutotest" in args:
 		dev.tutotest()
+	if "--clicktest" in args:
+		dev.clicktest()
 	if "--updatetest" in args:
 		dev.updatetest()
 	for arg in args:
@@ -326,7 +328,7 @@ func _ready() -> void:
 			dev.nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
 	# no capture mode (--shot, --shot-sizes, --shot-panels…): neither a registered link nor an
 	# automatic return to an online game left by another test
-	if not test and not "--tutotest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
+	if not test and not "--tutotest" in args and not "--clicktest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
 		_register_link()
 		reconnect.try_at_launch()
 
@@ -2115,9 +2117,7 @@ func _build_dock(hud: Control) -> void:
 	h.add_theme_constant_override("separation", 2)
 	win_pop.add_child(h)
 	command_bar.hook(win_pop, "win")
-	win_btn.pressed.connect(func():
-		if not command_bar.just_shut("win"):
-			command_bar.above(win_pop, win_btn))
+	command_bar.toggler(win_btn, "win", func(): command_bar.above(win_pop, win_btn))
 	var row := func(b: Button, name: String) -> void:
 		b.text = name
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -2202,6 +2202,8 @@ func _icon_btn(icon: String, title: String, desc: String, key := "") -> Button:
 func _set_panel(k: String, on: bool) -> void:
 	if on and not hud_layer.visible:
 		hud_layer.visible = true
+	if on and panel_layout.in_folded(k):
+		panel_layout.unfold(k)
 	if on and settings.layout == "tabs" and k in ["ctx", "heroes", "journal"]:
 		for o in [sel_card.panel, hero_bar.panel, journal_panel.panel]:
 			o.visible = o.key == k   # one tab of the column at a time
@@ -2232,11 +2234,11 @@ func _set_panel(k: String, on: bool) -> void:
 func _panel_open(k: String) -> bool:
 	match k:
 		"ctx":
-			return sel_card.panel.visible
+			return sel_card.panel.visible and not panel_layout.in_folded(k)
 		"heroes":
-			return hero_bar.panel.visible
+			return hero_bar.panel.visible and not panel_layout.in_folded(k)
 		"journal":
-			return journal_panel.panel.visible
+			return journal_panel.panel.visible and not panel_layout.in_folded(k)
 		"hide":
 			return not hud_layer.visible
 		"notifs":
@@ -3475,8 +3477,7 @@ func _fill_notifs() -> void:
 		card.reset_size()
 		var r := _rect(dock_btns.get("notifs"))
 		var cx := r.get_center().x if r.size.x > 0 else vp.x / 2.0
-		var top := r.position.y if r.size.y > 0 else vp.y - DOCK_H
-		card.position = Vector2(clampf(cx - card.size.x / 2.0, 8, vp.x - card.size.x - 8), clampf(top - card.size.y - 8, TOP_H, vp.y - card.size.y - 8))
+		card.position = Vector2(clampf(cx - card.size.x / 2.0, 8, vp.x - card.size.x - 8), maxf(command_bar.top() - card.size.y, TOP_H))
 	UITheme.keep_fitted(card, place)
 	place.call_deferred()
 	if fx and not keep:

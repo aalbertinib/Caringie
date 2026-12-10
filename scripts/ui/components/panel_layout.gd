@@ -37,6 +37,7 @@ var _split: Control   # drag handle between the two stacked panels
 var _col_span := Vector2.ZERO   # top and bottom of the pinned columns (last apply)
 ## Pinned column folded to its edge tab, by side ("left", "right"); saved with the layout.
 var folded := {}
+const COL_SIDE := {"ctx": "right", "heroes": "left", "journal": "left"}
 var _edge := {}   # side -> tab button on the inner edge of the column (fold / unfold)
 
 
@@ -46,6 +47,17 @@ func _init(m: Main) -> void:
 
 func mode() -> String:
 	return main.settings.layout
+
+
+## Panel k is pinned in a folded column (open, but off screen).
+func in_folded(k: String) -> bool:
+	return k in COL_SIDE and mode() in ["pinned", "float"] and pins.get(k, false) and folded.get(COL_SIDE[k], false)
+
+
+func unfold(k: String) -> void:
+	folded[COL_SIDE[k]] = false
+	apply()
+	main._save_layout()
 
 
 ## Pins each mode starts with (also after « Réinitialiser la disposition »).
@@ -243,7 +255,7 @@ func apply() -> void:
 		main.end_v.offset_top = main.end_v.offset_bottom
 	main.map.banner_bottom = dh + UITheme.SP_4   # order prompts: just above the hero hub
 	_place_edges(vp, top, on)
-	sync_buttons()
+	main._sync_dock()   # a folded column's panels show as closed
 	main._place_toasts()
 	main._sync_view_offset.call_deferred()
 

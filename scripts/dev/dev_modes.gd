@@ -884,6 +884,169 @@ func shot_catalog() -> void:
 	main.get_tree().quit()
 
 
+## Real mouse clicks on the bottom bar (godot -- --clicktest): each pop-up, toggle and
+## menu opened, closed and reopened by clicks pushed into the viewport; exit 1 on a failure.
+func clicktest() -> void:
+	main.layout_io = false
+	main.setup.pick_heroes = {"str": true, "cha": true}
+	main.ai_fast = true
+	main.setup.pick_house = "ceste"
+	print("clicktest : début")
+	await main._start_game()
+	print("clicktest : partie lancée")
+	if main.dice_table.is_open():
+		main.dice_table.close(true)
+	main.popup_dlg.hide()
+	main.game.popups.clear()
+	await _frames(4)
+	var bad := []
+	var check := func(name: String, ok: bool, detail := "") -> void:
+		print("clic %s : %s%s" % [name, "ok" if ok else "ÉCHEC", (" (%s)" % detail) if detail != "" else ""])
+		if not ok:
+			bad.append(name)
+	var cb: CommandBar = main.command_bar
+	var ring_open := func() -> bool: return is_instance_valid(cb._ring) and cb._ring.visible
+	var bar_top: float = main.dock_pc.get_global_rect().position.y
+	# hero ring: open, close by the hub, reopen, then a medallion opens its Fiche
+	await _click(cb.hub)
+	check.call("roue ouverte", ring_open.call())
+	if ring_open.call():
+		var rr := Rect2(cb._ring.position, cb._ring.size)
+		check.call("roue posée sur la barre", absf(rr.end.y - bar_top) <= 1.0, "bas %d, barre %d" % [rr.end.y, bar_top])
+	await _click(cb.hub)
+	check.call("roue refermée par le moyeu", not ring_open.call())
+	await _click(cb.hub)
+	check.call("roue rouverte", ring_open.call())
+	await _click(cb.hub, MOUSE_BUTTON_RIGHT, cb.hub.get_global_rect().get_center() + Vector2(0, -90))
+	check.call("roue fermée au clic droit", not ring_open.call())
+	await _click(cb.hub)
+	var medals: Array = cb._ring.get_child(0).get_children().filter(func(c): return c is Button) if ring_open.call() else []
+	if not medals.is_empty():
+		await _click(medals[-1])
+		check.call("médaillon ouvre la fiche", main.sel_card.kind == "hero" and not ring_open.call(), "%s" % main.sel_card.kind)
+	# windows list: open, a toggle in it, close, reopen
+	var win_open := func() -> bool: return main.win_pop.visible
+	await _click(main.win_btn)
+	check.call("Fenêtres ouvert", win_open.call())
+	if win_open.call():
+		check.call("Fenêtres posé sur la barre", absf(main.win_pop.position.y + main.win_pop.size.y - bar_top) <= 1.0, "bas %d, barre %d" % [main.win_pop.position.y + main.win_pop.size.y, bar_top])
+	await _click(main.win_btn)
+	check.call("Fenêtres refermé par son bouton", not win_open.call())
+	await _click(main.win_btn)
+	check.call("Fenêtres rouvert", win_open.call())
+	var jb: Button = main.dock_btns["journal"]
+	var j0: bool = main.journal_panel.panel.visible
+	await _click(jb)
+	check.call("Journal basculé", main.journal_panel.panel.visible != j0 and not win_open.call(), "visible %s → %s, liste ouverte %s" % [j0, main.journal_panel.panel.visible, win_open.call()])
+	await _click(main.win_btn)
+	await _click(jb)
+	check.call("Journal rebasculé", main.journal_panel.panel.visible == j0)
+	# a folded column: Journal in the list unfolds it (it stays open)
+	main.panel_layout.folded = {"left": true}
+	main.panel_layout.apply()
+	await _frames(2)
+	await _click(main.win_btn)
+	await _click(jb)
+	check.call("Journal déplie sa colonne", main.journal_panel.panel.visible and not main.panel_layout.folded.get("left", false), "visible %s, replié %s" % [main.journal_panel.panel.visible, main.panel_layout.folded])
+	# edge tab of a folded column, then the panel's ‹
+	main.panel_layout.folded = {"left": true}
+	main.panel_layout.apply()
+	await _frames(2)
+	await _click(main.panel_layout._edge["left"])
+	check.call("onglet de bord déplie", not main.panel_layout.folded.get("left", false))
+	await _click(main.journal_panel.panel._fold)
+	check.call("‹ replie la colonne", main.panel_layout.folded.get("left", false))
+	await _click(main.panel_layout._edge["left"])
+	# Actions (todo menu): a click on the word and on the pips each open it
+	var todo_open := func() -> bool: return main.todo_menu.menu != null and is_instance_valid(main.todo_menu.menu)
+	var acts: RichTextLabel = cb.acts
+	for at in [Vector2(12, acts.size.y / 2.0), Vector2(acts.size.x - 30, acts.size.y / 2.0)]:
+		await _click(acts, MOUSE_BUTTON_LEFT, acts.get_global_rect().position + at)
+		check.call("Actions ouvre le menu (x=%d)" % at.x, todo_open.call())
+		if todo_open.call():
+			var card: Control = main.todo_menu.menu.get_child(0)
+			check.call("menu Actions au-dessus de la barre", card.get_global_rect().end.y <= bar_top + 0.5, "bas %d, barre %d" % [card.get_global_rect().end.y, bar_top])
+		await _click(acts, MOUSE_BUTTON_LEFT, acts.get_global_rect().position + at)
+		check.call("Actions referme le menu (x=%d)" % at.x, not todo_open.call())
+	# capital: Recruter opens its menu on the bar's line; a second click closes it
+	main._select_prov(main._my_capital(), false)
+	await _frames(3)
+	var rb: Array = cb.order_buttons().filter(func(c): return c is Button and c.text.begins_with("Recruter"))
+	if rb.is_empty() or rb[0].disabled:
+		print("clic recruter : pas de bouton actif, sauté")
+	else:
+		await _click(rb[0])
+		var po := func() -> bool: return is_instance_valid(cb._popup) and cb._popup.visible
+		check.call("Recruter ouvert", po.call())
+		if po.call():
+			check.call("Recruter posé sur la barre", absf(cb._popup.position.y + cb._popup.size.y - bar_top) <= 1.0, "bas %d, barre %d" % [cb._popup.position.y + cb._popup.size.y, bar_top])
+		rb = cb.order_buttons().filter(func(c): return c is Button and c.text.begins_with("Recruter"))
+		await _click(rb[0])
+		check.call("Recruter refermé par son bouton", not po.call())
+		await _click(rb[0])
+		check.call("Recruter rouvert", po.call())
+		await _click(rb[0], MOUSE_BUTTON_RIGHT, rb[0].get_global_rect().get_center() + Vector2(0, -120))
+		check.call("Recruter fermé au clic droit", not po.call())
+	# company chips: tick, untick
+	var chips: Array = []
+	for c in cb.sel_zone.get_children():
+		if c is HBoxContainer:
+			chips += c.get_children().filter(func(b): return b is Button and b.toggle_mode)
+	if not chips.is_empty():
+		main.sel_units.clear()
+		main._refresh()
+		await _frames(2)
+		chips = []
+		for c in cb.sel_zone.get_children():
+			if c is HBoxContainer:
+				chips += c.get_children().filter(func(b): return b is Button and b.toggle_mode)
+		var n0: int = main.sel_units.size()
+		await _click(chips[0])
+		check.call("pastille cochée", main.sel_units.size() == n0 + 1, "%d → %d" % [n0, main.sel_units.size()])
+		chips = []
+		for c in cb.sel_zone.get_children():
+			if c is HBoxContainer:
+				chips += c.get_children().filter(func(b): return b is Button and b.toggle_mode)
+		await _click(chips[0])
+		check.call("pastille décochée", main.sel_units.size() == n0, "%d" % main.sel_units.size())
+	# bell: open, close by the bell
+	var bell: Button = main.dock_btns["notifs"]
+	await _click(bell)
+	check.call("cloche ouverte", main._notif_open())
+	if main._notif_open():
+		var card: Control = main._notif_menu.get_child(0)
+		check.call("cloche au-dessus de la barre", card.get_global_rect().end.y <= bar_top + 0.5, "bas %d, barre %d" % [card.get_global_rect().end.y, bar_top])
+	await _click(bell)
+	check.call("cloche refermée", not main._notif_open())
+	await _click(bell)
+	check.call("cloche rouverte", main._notif_open())
+	main._notif_close()
+	print("clicktest : %s" % ("ok" if bad.is_empty() else "%d échec(s) : %s" % [bad.size(), ", ".join(bad)]))
+	main.get_tree().quit(1 if not bad.is_empty() else 0)
+
+
+## A real click (motion, press, release) at the centre of c, or at `at`.
+func _click(c: Control, button := MOUSE_BUTTON_LEFT, at := Vector2.INF) -> void:
+	var pos := c.get_global_rect().get_center() if at == Vector2.INF else at
+	if at == Vector2.INF and c.get_window() != main.get_window():
+		pos += Vector2(c.get_window().position)   # inside a pop-up: its own coordinates
+	var mv := InputEventMouseMotion.new()
+	mv.position = pos
+	mv.global_position = pos
+	main.get_viewport().push_input(mv)
+	await _frames(1)
+	for pressed in [true, false]:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = button
+		ev.pressed = pressed
+		ev.button_mask = (1 << (button - 1)) if pressed else 0
+		ev.position = pos
+		ev.global_position = pos
+		main.get_viewport().push_input(ev)
+		await _frames(2)
+	await _frames(2)
+
+
 func _frames(n: int) -> void:
 	for i in n:
 		await main.get_tree().process_frame
