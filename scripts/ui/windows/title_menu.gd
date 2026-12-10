@@ -6,6 +6,9 @@ extends RefCounted
 var main: Main
 var root: Control   # the screen's panel; shown() while it is in the tree
 var _up: Dictionary = {}   # update notice: box, label, button
+var _cont: VBoxContainer   # « Continuer » and its save line
+var _new_btn: Button
+var _saves_btn: Button
 
 
 func _init(m: Main) -> void:
@@ -58,21 +61,15 @@ func build() -> void:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, UITheme.SP_5)
 	col.add_child(gap)
-	var saves: Array = main.save_store.list_all()
-	if not saves.is_empty():
-		var d: Dictionary = saves[0]
-		var b := _entry(col, "play", "Continuer", _continue, "PrimaryButton")
-		b.tooltip_text = "Reprendre la dernière partie enregistrée."
-		var sub := Widgets.label("%s · %s" % [main.lobby_card.save_title(d), main.lobby_card.save_when(d.at)], "MutedLabel")
-		sub.custom_minimum_size = Vector2(380, 0)
-		sub.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-		col.add_child(sub)
-		var after := Control.new()   # the save line belongs to Continuer: more room below it than above
-		after.custom_minimum_size = Vector2(0, UITheme.SP_2)
-		col.add_child(after)
-	_entry(col, "game", "Nouvelle partie", main.setup.build, "" if not saves.is_empty() else "PrimaryButton").tooltip_text = "Contre l'ordinateur, sur ce PC."
+	_cont = VBoxContainer.new()
+	_cont.add_theme_constant_override("separation", UITheme.SP_2)
+	col.add_child(_cont)
+	_new_btn = _entry(col, "game", "Nouvelle partie", main.setup.build)
+	_new_btn.tooltip_text = "Contre l'ordinateur, sur ce PC."
 	_entry(col, "link", "En ligne", _online).tooltip_text = "Héberger un salon ou rejoindre celui d'un ami."
-	_entry(col, "folder", "Parties sauvegardées · %d" % saves.size() if not saves.is_empty() else "Parties sauvegardées", main.save_store.open_window).tooltip_text = "Reprendre une partie, seul ou en ligne, ou en supprimer."
+	_saves_btn = _entry(col, "folder", "Parties sauvegardées", main.save_store.open_window)
+	_saves_btn.tooltip_text = "Reprendre une partie, seul ou en ligne, ou en supprimer."
+	fill_saves()
 	_entry(col, "tutorial", "Partie d'apprentissage", _learning).tooltip_text = "Une partie en solo, guidée pas à pas par le tutoriel."
 	var sep := HSeparator.new()
 	sep.custom_minimum_size = Vector2(380, 0)
@@ -122,6 +119,30 @@ func fill_update() -> void:
 	_up.lbl.text = t
 	_up.btn.visible = not o.is_empty() and main.updater.state in ["", "error"]
 	_up.btn.text = "Mettre à jour vers la %s" % o.v if main.updater.state == "" and not o.is_empty() else "Réessayer"
+
+
+## Latest save and save count, again after the saves window deleted some.
+func fill_saves() -> void:
+	if not shown():
+		return
+	for c in _cont.get_children():
+		_cont.remove_child(c)
+		c.queue_free()
+	var saves: Array = main.save_store.list_all()
+	_cont.visible = not saves.is_empty()
+	if not saves.is_empty():
+		var d: Dictionary = saves[0]
+		var b := _entry(_cont, "play", "Continuer", _continue, "PrimaryButton")
+		b.tooltip_text = "Reprendre la dernière partie enregistrée."
+		var sub := Widgets.label("%s · %s" % [main.lobby_card.save_title(d), main.lobby_card.save_when(d.at)], "MutedLabel")
+		sub.custom_minimum_size = Vector2(380, 0)
+		sub.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_cont.add_child(sub)
+		var after := Control.new()   # the save line belongs to Continuer: more room below it than above
+		after.custom_minimum_size = Vector2(0, UITheme.SP_2)
+		_cont.add_child(after)
+	_new_btn.theme_type_variation = "" if not saves.is_empty() else "PrimaryButton"
+	_saves_btn.text = "Parties sauvegardées · %d" % saves.size() if not saves.is_empty() else "Parties sauvegardées"
 
 
 func _entry(parent: Node, icon: String, text: String, cb: Callable, variation := "") -> Button:

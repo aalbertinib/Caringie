@@ -88,6 +88,7 @@ func delete_files(files: Array) -> void:
 		main._snack("%d sauvegarde%s supprimée%s." % [n, "s" if n > 1 else "", "s" if n > 1 else ""], "ok")
 	if main.saves_menu.is_open():
 		main.saves_menu.refresh(_rows())
+	main.title.fill_saves()
 	if main.game == null and not main.lobby_card.ui.is_empty():
 		main.lobby_card.fill_saves()
 		main.setup.check()
