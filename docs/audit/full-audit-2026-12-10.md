@@ -1,6 +1,6 @@
 # Caringie — full audit: UI/UX, code, rules (2026-12-10)
 
-Branch `feature/ui-polish` at `81cac45`. Godot 4.7.1 linux, xvfb 1600×900. **No game code changed by this audit.**
+Branch `feature/ui-polish` at `81cac45` (line numbers updated to `e740e0e`). Godot 4.7.1 linux, xvfb 1600×900. **No game code changed by this audit.**
 Screenshots: project files `audit-2026-12-10/shots/` (not in the repo) (55 `--shot` images + 40 `--shot-sizes`).
 Not covered here: the second turn-order die (another thread).
 
@@ -26,25 +26,25 @@ Status of every open item of `docs/audit/rules-audit.md`, re-checked in `scripts
 
 | ID | Status today | Where |
 |---|---|---|
-| R-1 paliers never spent | **Decided in code, contradicted on screen.** « Choix de cette version » says « l'Influence ne baisse jamais ici », but the Règles window and tooltips still say « payer 1 palier », « Dépense 3 paliers », « Alliance rompue si votre Influence tombe à 2 ou moins » (`shot_rules_focus.png`). The player reads a rule that never happens. → **P1, see Decision D1.** | `game.gd:1347`, `1377`; `rules_data.gd` |
+| R-1 paliers never spent | **Decided in code, contradicted on screen.** « Choix de cette version » says « l'Influence ne baisse jamais ici », but the Règles window and tooltips still say « payer 1 palier », « Dépense 3 paliers », « Alliance rompue si votre Influence tombe à 2 ou moins » (`shot_rules_focus.png`). The player reads a rule that never happens. → **P1, see Decision D1.** | `game.gd:1350`, `1377`; `rules_data.gd` |
 | R-2, R-3, R-9, R-13 | fixed (2026-11-28) | — |
-| R-4 winner chooses | Partly decided: « le perdant perd sa compagnie la plus chère » is recorded. Result 9/10 « recule là où l'attaquant veut » still sends the loser to the province best **for the loser** (`_retreat`). | `game.gd:1158` |
+| R-4 winner chooses | Partly decided: « le perdant perd sa compagnie la plus chère » is recorded. Result 9/10 « recule là où l'attaquant veut » still sends the loser to the province best **for the loser** (`_retreat`). | `game.gd:1161` |
 | R-6 first player | fixed (order dice) | — |
 | R-7 promised R between players | open (needs UI + net) | — |
-| R-8 duel quest | fixed (first winner, challenger or not). **R-8b open**: your own home capital never sets its `cap%d` flag, so losing and retaking it pays +3 Prestige. | `game.gd:976` |
-| R-10 Diplomate discount on the Curie, levy and Curie Dhuir | open, and **the aid is ambiguous**: hero card says « capitale neutre », Influence rule says « Un Diplomate dans leur capitale : −1 R ». → Decision D2. | `game.gd:1226` |
-| R-10b Routiers retreat | open: Routiers lose → `_retreat` moves them; tip says they never leave. | `game.gd:1083` |
-| R-11 palier-3 gift | open: silently lost when you have no enemy-free capital (no log line). | `game.gd:1288` |
-| R-15 allied neutral heroes | open: `hero_bonus` keys on `h.fac == c`, so Reynalt stops defending Vertcastel once Carmes is allied. | `game.gd:1018` |
+| R-8 duel quest | fixed (first winner, challenger or not). **R-8b open**: your own home capital never sets its `cap%d` flag, so losing and retaking it pays +3 Prestige. | `game.gd:979` |
+| R-10 Diplomate discount on the Curie, levy and Curie Dhuir | open, and **the aid is ambiguous**: hero card says « capitale neutre », Influence rule says « Un Diplomate dans leur capitale : −1 R ». → Decision D2. | `game.gd:1229` |
+| R-10b Routiers retreat | open: Routiers lose → `_retreat` moves them; tip says they never leave. | `game.gd:1086` |
+| R-11 palier-3 gift | open: silently lost when you have no enemy-free capital (no log line). | `game.gd:1291` |
+| R-15 allied neutral heroes | open: `hero_bonus` keys on `h.fac == c`, so Reynalt stops defending Vertcastel once Carmes is allied. | `game.gd:1021` |
 | R-16 duel 4–6 « peut reculer » | open (no choice offered) | — |
-| R-17 +1 PV at 6 PV | open: silently becomes +1 Combativité. | `game.gd:1533` |
-| R-18 conquered neutral's troops | open: deleted map-wide when its capital falls; the rules text does not say what happens to them (« Neutres vaincus : ils reculent… » is about battle retreats, which the engine follows). → Decision D4. | `game.gd:993` |
-| R-19 elimination | open, and now measured: 21 % of houses are wiped out and keep « playing » empty turns until turn 20; their recruits wait forever in `pending`. | `game.gd:679` |
+| R-17 +1 PV at 6 PV | open: silently becomes +1 Combativité. | `game.gd:1536` |
+| R-18 conquered neutral's troops | open: deleted map-wide when its capital falls; the rules text does not say what happens to them (« Neutres vaincus : ils reculent… » is about battle retreats, which the engine follows). → Decision D4. | `game.gd:996` |
+| R-19 elimination | open, and now measured: 21 % of houses are wiped out and keep « playing » empty turns until turn 20; their recruits wait forever in `pending`. | `game.gd:682` |
 | R-20 Éther choice | fixed in the engine (`ether_reason` refuses non-neutral). « Once per house » is still a prototype addition. | — |
 
 New rule observations (unverified against the full aid; worth a decision):
 
-- **Curie tier 3 passage when the Curie is someone else's sacred ally.** `blocks()` lets you cross Curie troops at tier 3 even when they are commanded by a rival (`game.gd:829`). Probably unintended.
+- **Curie tier 3 passage when the Curie is someone else's sacred ally.** `blocks()` lets you cross Curie troops at tier 3 even when they are commanded by a rival (`game.gd:832`). Probably unintended.
 - **Influence on a house allied to someone else** is still sold (`+1 palier (2 R)` on Danebois « alliée à Contus », `shot_inf.png`). Rules: « les autres gardent leurs paliers, sans effet tant que l'alliance dure ». Allowed, but the button should say it has no effect now.
 
 ## 2 · Bugs and clear defects
@@ -56,7 +56,7 @@ New rule observations (unverified against the full aid; worth a decision):
 | B-4 | P2 | **Resource gain float lands on the Journal header** (« +4 R », « +3 R +2 Prestige » drawn over the pin/close icons of the pinned Journal). `_stat_delta` drops it to `TOP_H + 18` under the stat, which is the left column. | `shot_game.png`, `shot_rules_focus.png`, `main.gd:958` |
 | B-5 | P2 | **0 % battles offered as orders**: « Carmes 0 % » in the bar, « Bataille possible à Vertcastel · 0 % » in Actions possibles, and the « Bataille » alert chip. A battle you cannot win is noise in a list of « things left to do ». | `shot_battle_pick.png`, `shot_todo_end.png` |
 | B-6 | P3 | Setup screen at 1600×900 shows a vertical scroll bar for a few pixels of overflow (thumb almost full height). | `shot_setup.png` |
-| B-7 | P3 | March log line says « de X vers Y » with X = province of the **last** company; wrong when the ticked companies come from different provinces. | `game.gd:946` |
+| B-7 | P3 | March log line says « de X vers Y » with X = province of the **last** company; wrong when the ticked companies come from different provinces. | `game.gd:949` |
 | B-8 | P3 | Hub medallion and hero ring stay visible after the game ends. | `shot_end.png` |
 | B-9 | P3 | Quest texts (`data.gd` 100–149) have French typos the player reads: « il à été », « questionné » → questionnée, « pourrai » → pourraient, « remplir » (capital R), « maison à plus contribué » → a, « autres.. », « un crypte » → une, « ont doit » → on doit, « Entrevue discrètes » → Entrevues, « Chaque année Haguerue, accueille », « Un de nos informateurs, voudrait », « à été repéré » → a été repérée, « Le tournois » → tournoi, « dictat » → diktat. They come from your quest list file, so I left them for you to OK. | `data.gd` |
 
