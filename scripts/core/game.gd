@@ -500,6 +500,9 @@ func load_state(s: Dictionary) -> void:
 	for k in STATE_KEYS:
 		if s.has(k):
 			set(k, s[k])
+	for p in provinces:   # token spots follow the current map, also in older saves
+		if MapData.PROV.has(p.name):
+			p.pos = MapData.PROV[p.name].token
 
 
 ## Graph distances from `from`, ignoring troops.
