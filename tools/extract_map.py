@@ -184,11 +184,7 @@ def main() -> None:
         lx, ly = p["label"]
         hw = (x1 - x0) / sx / 2 + 10
         free[max(0, int(ly - p["label_h"])):int(ly + p["label_h"]) + 1, max(0, int(lx - hw)):int(lx + hw) + 1] = False
-        d = ndi.distance_transform_edt(free & ~rock)   # on open land when there is room
-        if d.max() < 12:
-            d = ndi.distance_transform_edt(free)
-        ty, tx = np.unravel_index(np.argmax(d), d.shape)
-        p["token"] = (int(tx), int(ty))
+        p["token"] = _token(free, rock, P, [j + 1 for a, b in adj for j in ((b,) if a == i else (a,) if b == i else ())])
 
     Image.open(TERRAIN).convert("RGB").save(ROOT / "assets" / "map" / "carte.png", optimize=True)
     rgb = np.zeros((nh, nw, 3), np.uint8)
@@ -199,6 +195,28 @@ def main() -> None:
     Image.fromarray(np.where(rock & (P > 0), 255, 0).astype(np.uint8)).save(ROOT / "assets" / "map" / "relief.png", optimize=True)
     _write_gd(provs, adj, nw, nh)
     print(f"{len(provs)} provinces, {len(adj)} adjacences")
+
+
+## Token of a province (free: its pixels minus the name): on the open land that reaches the most
+## neighbours (then the largest), well inside it (at least 0.85 of its deepest point) and nearest to
+## its centre of mass, so a bent or pocketed province gets a central spot, not a remote bulb.
+## On the rock when the open land is too thin (under 10 px deep).
+def _token(free: np.ndarray, rock: np.ndarray, P: np.ndarray, nbrs: list) -> tuple:
+    best, key = None, None
+    lab, n = ndi.label(free & ~rock)
+    near = ndi.binary_dilation(~rock & np.isin(P, nbrs), iterations=3)
+    for k in range(1, n + 1):
+        part = lab == k
+        kk = (int((part & near).any()) * len(set(np.unique(P[ndi.binary_dilation(part, iterations=3) & ~rock])) & set(nbrs)), int(part.sum()))
+        if key is None or kk > key:
+            best, key = part, kk
+    if best is None or ndi.distance_transform_edt(best).max() < 10:
+        best = free
+    d = ndi.distance_transform_edt(best)
+    ys, xs = np.nonzero(d >= 0.85 * d.max())
+    cy, cx = ndi.center_of_mass(best)
+    j = np.argmin((ys - cy) ** 2 + (xs - cx) ** 2)
+    return (int(xs[j]), int(ys[j]))
 
 
 ## Mountain ranges drawn on map_terrain.png (rock blobs of ROCK_MIN px or more). The provinces keep

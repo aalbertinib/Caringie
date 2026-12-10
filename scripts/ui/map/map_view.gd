@@ -1018,17 +1018,15 @@ func _draw_arrow(pts: PackedVector2Array, stops: Array) -> void:
 	var col := Color(reach_col, 0.95)
 	var ink := Color(BG, 0.85)
 	var head := 26.0
-	var body := pts.duplicate()   # the line stops under the head
-	var left := head * 0.6
-	while body.size() > 2 and body[body.size() - 1].distance_to(body[body.size() - 2]) < left:
-		left -= body[body.size() - 1].distance_to(body[body.size() - 2])
-		body.remove_at(body.size() - 1)
 	var tip := pts[pts.size() - 1]
-	var n := body.size()
-	body[n - 1] = body[n - 1].move_toward(body[n - 2], left)
-	var dir := (tip - body[n - 1]).normalized()
+	var k := pts.size() - 2   # the head points along the last straight stretch, not a chord of the final bend
+	while k > 0 and pts[k].distance_to(tip) < head * 1.4:
+		k -= 1
+	var dir := (tip - pts[k]).normalized()
 	if dir == Vector2.ZERO:
-		dir = (tip - pts[0]).normalized()
+		dir = Vector2.RIGHT
+	var body := pts.slice(0, k + 1)
+	body.append(tip - dir * head * 0.6)
 	var side := Vector2(-dir.y, dir.x)
 	var tri := PackedVector2Array([tip, tip - dir * head + side * head * 0.55, tip - dir * head - side * head * 0.55])
 	marks.draw_polyline(body, ink, 13.0, true)

@@ -606,7 +606,10 @@ func routetest() -> void:
 		var back := 0
 		for i in range(1, line.size() - 1):
 			if (line[i] - line[i - 1]).normalized().dot((line[i + 1] - line[i]).normalized()) < -0.2:
-				back += 1
+				var r: Dictionary = m.route(path)
+				var turns: Array = r.stops + path.slice(1, -1).map(func(q): return g.provinces[q].pos)
+				if not turns.any(func(st): return st.distance_to(line[i]) < 24.0):   # turning inside a province crossed is fine
+					back += 1
 		if m.get("climbs") != null and m.climbs.has(str(path)):
 			print("route col : %s (aucun passage hors montagne, %d pts sur la montagne)" % [" > ".join(path.map(func(q): return g.provinces[q].name)), off])
 			off = 0
