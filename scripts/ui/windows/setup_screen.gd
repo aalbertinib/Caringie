@@ -374,7 +374,9 @@ func _name_clash() -> bool:
 
 
 func check() -> void:
-	var b: Button = main.get_meta("start_btn")
+	var b: Button = main.get_meta("start_btn", null)
+	if not is_instance_valid(b):   # setup screen not built (title screen)
+		return
 	var online: bool = main.net.is_online()
 	if is_instance_valid(ai_box):   # online, the lobby table holds the styles
 		ai_box.visible = not online and main.resume_data.is_empty()
