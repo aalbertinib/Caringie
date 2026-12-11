@@ -154,6 +154,9 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	var lb := Widgets.btn("Licences…", func(): main._on_menu("licences"), "", "Licences de la police Alegreya et du moteur Godot", "FlatButton")
 	lb.icon = Icons.tex("info", 18)
 	v.add_child(lb)
+	var cr := Widgets.btn("Exporter un rapport d'erreur", _export_report, "", "Un fichier .zip avec le journal de cette session et de la précédente, la dernière sauvegarde et la configuration du PC, à envoyer au développeur", "FlatButton")
+	cr.icon = Icons.tex("folder", 18)
+	v.add_child(cr)
 	v = card(root, "Partie", "game")
 	_option(v, "ai_pause", "Vitesse des autres maisons", "Rythme des actions de l'ordinateur et des autres joueurs : glissement de la carte, marches, pause après chacune.\nInstantané : sans animation ni pause.\nÉchap pendant le tour de l'ordinateur : accélère.", true)
 	_option(v, "dice", "Dés de l'ordre du tour", "En début de partie, chaque maison lance deux dés autour de la table : le premier dé le plus haut commence, le petit dé départage les égalités.\nJe lance mes dés : vous cliquez sur vos dés (ou Entrée) ; les autres maisons lancent les leurs d'elles-mêmes.\nAutomatique : tous les dés roulent seuls.\nÉchap passe l'animation.", true)
@@ -401,3 +404,12 @@ func build_licences(parent: Control, y := 0.0):
 	p.body.add_child(t)
 	licences_panel = p
 	return p
+
+
+func _export_report() -> void:
+	var zip := CrashReport.export_now()
+	if zip == "":
+		main._snack("Rapport impossible à écrire.", "warn")
+		return
+	main._snack("Rapport prêt : %s" % zip.get_file(), "ok")
+	CrashReport.open_folder(zip)

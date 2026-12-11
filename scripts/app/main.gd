@@ -80,6 +80,7 @@ var settings_win := SettingsWindow.new(self)
 var keys_win := KeybindsWindow.new(self)
 ## Rules window (scripts/ui/windows/rules_window.gd).
 var rules_win := RulesWindow.new(self)
+var err_win := ErrorWindow.new(self)   # error details, copy, report (CrashReport.watch)
 ## LobbyCard (scripts/ui/windows/lobby_card.gd).
 var lobby_card := LobbyCard.new(self)
 ## AutoReconnect (scripts/net/auto_reconnect.gd).
@@ -287,7 +288,15 @@ func _ready() -> void:
 		dev.autotest()
 		return
 	if settings_io:
+		var crashed := CrashReport.begin()
+		var et := Timer.new()
+		et.wait_time = 0.5
+		et.autostart = true
+		et.timeout.connect(err_win.check)
+		overlay.add_child(et)   # main's own children go at each screen change (_clear)
 		title.build()
+		if crashed != "":
+			_crash_dialog(crashed)
 	else:
 		setup.build()   # test and shot modes start on the setup screen
 	if "--shot" in args:
@@ -683,6 +692,25 @@ func _ask_quit(what: String) -> void:
 	quit_dlg.dialog_text = msg
 	quit_dlg.dialog_autowrap = true
 	quit_dlg.popup_centered(Vector2i(480, 0))
+
+
+func _exit_tree() -> void:
+	CrashReport.finish()
+
+
+## Last session ended without quitting: say where its report is.
+func _crash_dialog(zip: String) -> void:
+	var d := ConfirmationDialog.new()
+	d.title = "Arrêt inattendu"
+	d.dialog_text = "La dernière session du jeu s'est arrêtée sans passer par « Quitter » (plantage, jeu figé fermé de force, coupure).\n\nUn rapport a été préparé ; envoyez-le au développeur :\n%s" % zip
+	d.dialog_autowrap = true
+	d.min_size = Vector2i(520, 0)
+	d.ok_button_text = "Ouvrir le dossier"
+	d.cancel_button_text = "Fermer"
+	Widgets.dialog_buttons(d)
+	d.confirmed.connect(func(): CrashReport.open_folder(zip))
+	overlay_root.add_child(d)
+	d.popup_centered(Vector2i(520, 0))
 
 
 func _do_quit() -> void:
@@ -3639,6 +3667,7 @@ func _act(method: String, args: Array = []):
 		_undo_open_move = false
 		return true
 	var snap := _undo_snap(method)
+	CrashReport.note("tour %d %s %s %s" % [game.turn, acting_house, method, JSON.stringify(args)])
 	var ok = game.callv(method, [acting_house] + args)
 	if learning and ok:
 		learn_seen[method] = true

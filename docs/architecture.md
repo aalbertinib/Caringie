@@ -228,6 +228,8 @@ sequenceDiagram
 | `user://interface.cfg` | `hud_panel.gd` | panel positions and sizes, as a share of the canvas |
 | `user://saves/*.save` | `SaveStore.save_game` | `{v, id, at, turn, state (to_state), seed, rng, sets, genders, ctrl}` |
 | `user://update/` | `updater.gd` | downloaded release zip, cleanup list |
+| `user://logs/running.cfg` | `CrashReport` | present while the game runs (version, start, last orders, error count); found at launch = unclean exit |
+| `<exe dir>/Rapports de plantage/*.zip` (fallback `user://crash_reports/`) | `CrashReport._pack` | rapport.txt, session log, erreurs.txt, latest save; 10 kept |
 
 ## 8. How to…
 

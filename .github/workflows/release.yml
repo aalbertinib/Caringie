@@ -67,7 +67,8 @@ jobs:
           set -euo pipefail
           out=$(grep -A12 "^name=\"${{ matrix.preset }}\"" export_presets.cfg | sed -n 's/^export_path="\(.*\)"/\1/p')
           mkdir -p "$(dirname "$out")"
-          godot --headless --path . --export-release "${{ matrix.preset }}" "$out" 2>&1 | tee export.log
+          # debug template: GDScript errors are reported with call stacks (CrashReport, ErrorWindow)
+          godot --headless --path . --export-debug "${{ matrix.preset }}" "$out" 2>&1 | tee export.log
           test -s "$out"
 
       - name: Package
@@ -80,6 +81,7 @@ jobs:
           if [ "${{ matrix.dir }}" = "macos" ]; then
             mv Caringie.zip "../${name}.zip"     # Godot already zips the .app
           else
+            rm -f Caringie.sh Caringie.console.exe   # debug-export launchers, not needed
             chmod +x Caringie.* || true
             zip -9 -r "../${name}.zip" .
           fi
