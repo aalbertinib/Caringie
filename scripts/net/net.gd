@@ -1291,10 +1291,6 @@ func mj_peer() -> int:
 	return 0
 
 
-func pid_of(peer: int) -> String:
-	return lobby.get(peer, {}).get("house", "")
-
-
 func peer_of(pid: String) -> int:
 	for id in lobby:
 		if lobby[id].get("house", "") == pid:

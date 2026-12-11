@@ -332,7 +332,10 @@ func shot() -> void:
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panels.png")
 	main.journal_panel.panel.set_collapsed(false)
 	main._set_panel("heroes", true)
-	# move: the journal dragged by its title bar down to the centre
+	# move: the journal, unpinned (a pinned title bar only folds), dragged by its title bar down to the centre
+	main.panel_layout.pins["journal"] = false
+	main.panel_layout.apply()
+	await _frames(2)
 	var from: Vector2 = main.journal_panel.panel.title_lbl.get_global_rect().get_center()
 	var to := Vector2(800, 600)
 	for e in [[true, from], [null, from.lerp(to, 0.5)], [null, to], [false, to]]:

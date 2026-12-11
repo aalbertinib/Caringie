@@ -37,9 +37,9 @@ Most work needs no stage: do not invent one.
 | `scripts/core/` | `game.gd` (`Game`, rules engine, `RefCounted`, `to_state`/`load_state`), `ai.gd` (`AI`) |
 | `scripts/app/main.gd` | composition root: game state `game`, turn sequencing, online orders and host sync, overlay and dock, map input; holds the components below |
 | `scripts/app/` | `save_store.gd` (saves), `keybinds.gd` (InputMap), `updater.gd`, `licenses.gd`, `trailer.gd` |
-| `scripts/net/` | `net.gd` (ENet lobby, RPC), `relay.gd`, `relay_server.gd`, `version.gd`, `auto_reconnect.gd` |
-| `scripts/ui/windows/` | one component per window, each `RefCounted` with `main` and its own state: `setup_screen`, `lobby_card`, `selection_card` (province, hero, orders, recap), `influence_window`, `end_screen`, `game_info_window`, `rules_window`, `settings_window`, `keybinds_window`, `journal_panel`, `game_master_panel`, `todo_menu`; plus `pause_menu`, `saves_menu`, `tutorial`, `stats_view`, `dice_table` |
-| `scripts/ui/components/`, `ui/map/`, `ui/theme/`, `ui/fx/` | `widgets.gd` (static label/btn/card…), `hud_panel.gd`, `snackbar.gd`, `players_table.gd`, `top_bar.gd`, `hero_bar.gd`, drawings `turn_bar.gd`, `prestige_chart.gd`, `influence_bar.gd`; `map_view.gd`; `ui_theme.gd` (`UITheme`), `look.gd`, `icons.gd`; `fx.gd`, `sfx.gd`, `title_backdrop.gd` (title screen map, parallax, fog) |
+| `scripts/net/` | `net.gd` (ENet lobby, RPC), `relay.gd`, `relay_server.gd`, `version.gd`, `auto_reconnect.gd`, `net_sync.gd` (host order checks, state sync) |
+| `scripts/ui/windows/` | one component per window, each `RefCounted` with `main` and its own state: `setup_screen`, `lobby_card`, `selection_card` (province, hero, orders, recap), `influence_window`, `end_screen`, `game_info_window`, `rules_window`, `settings_window`, `keybinds_window`, `journal_panel`, `game_master_panel`, `todo_menu`, `title_menu`; plus `pause_menu`, `saves_menu`, `tutorial`, `stats_view`, `dice_table` |
+| `scripts/ui/components/`, `ui/map/`, `ui/theme/`, `ui/fx/` | `widgets.gd` (static label/btn/card…), `hud_panel.gd`, `panel_layout.gd` (side columns), `command_bar.gd` (bottom bar), `snackbar.gd`, `players_table.gd`, `top_bar.gd`, `hero_bar.gd`, drawings `turn_bar.gd`, `prestige_chart.gd`, `influence_bar.gd`; `map_view.gd`; `ui_theme.gd` (`UITheme`), `look.gd`, `icons.gd`; `fx.gd`, `sfx.gd`, `title_backdrop.gd` (title screen map, parallax, fog) |
 | `scripts/dev/dev_modes.gd` | every test and `--shot` mode, driving `main` from outside |
 | `tools/` | Python generators, `bench.gd`, relay notes, trailer scripts, `refactor/` (split main.gd into components, check no string changed) (ignored by Godot, not exported) |
 | `docs/`, `.github/workflows/` | game aid, architecture, audits; CI (load + autotest), release, pages |
@@ -69,7 +69,7 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 - **Long runs: keep going** until blocked on a decision, before anything destructive, or at a stage
   gate. Checklist in a file. End with **Blocked on me, Changed, Found**.
 - **Short by default.** Lead with the result; no preamble, no recap of a visible change. No flattery. Hold ground.
-- **Read narrowly**: `main.gd` is 8,000+ lines, `game.gd` 1,600+ — use offset/limit.
+- **Read narrowly**: `main.gd` is 3,700+ lines, `game.gd` 1,800+ — use offset/limit.
 - **No hallucination.** Verify against the source or a run; say "unverified" plainly, and where you
   looked. Before claiming done: `.ai_workspace/references/verification.md`.
 - **No secrets or machine-local data in a tracked file** (`.claude/rules/general/secrets-and-privacy.md`).
