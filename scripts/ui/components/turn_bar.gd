@@ -57,7 +57,7 @@ func _draw() -> void:
 	var ev_span := Vector2(INF, -INF)
 	if ev >= 0:
 		var ex: float = at.call(ev)
-		var et := "T%d · %s" % [ev, "ce tour" if ev == turn else "dans %d" % (ev - turn)]
+		var et := str(ev)
 		if q == ev:
 			et += " · quête"
 		var ic := Icons.tex("ether", 14, UITheme.ETHER)
@@ -86,7 +86,7 @@ func _draw() -> void:
 	for t in marks:
 		if t == ev:
 			continue
-		var mt := "T%d" % t
+		var mt := str(t)
 		var mw := font.get_string_size(mt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var mx: float = at.call(t) - mw / 2.0
 		if _free(spans, mx, mx + mw):
