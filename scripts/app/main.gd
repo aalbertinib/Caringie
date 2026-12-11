@@ -2071,7 +2071,8 @@ func _panels() -> Array:
 ## Actions, undo, « Fenêtres », bell and « Fin du tour ».
 func _build_dock(hud: Control) -> void:
 	var pc := PanelContainer.new()
-	var sb := UITheme.box(UITheme.SURFACE, 0, Vector4(8, 6, 8, 6), UITheme.BORDER, 0)
+	var sb := UITheme.box(UITheme.SURFACE, 0, Vector4(8, 6, 8, 6))
+	sb.border_color = UITheme.FRAME
 	sb.border_width_top = 1
 	pc.add_theme_stylebox_override("panel", sb)
 	pc.mouse_filter = Control.MOUSE_FILTER_STOP

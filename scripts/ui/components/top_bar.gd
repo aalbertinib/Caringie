@@ -55,7 +55,7 @@ func build(hud: Control) -> void:
 	whose_lbl = Widgets.nowrap(Widgets.label("", "MutedLabel"))
 	whose_lbl.mouse_filter = Control.MOUSE_FILTER_PASS   # tooltip: who still has to play
 	wv.add_child(whose_lbl)
-	h.add_child(VSeparator.new())
+	h.add_child(_sep())
 	# Richesses, Prestige, capitals: one chip each (icon, figure, precision)
 	for key in ["r", "pr", "cap"]:
 		var chip := _chip(h)
@@ -76,14 +76,14 @@ func build(hud: Control) -> void:
 		var sub := Widgets.nowrap(Widgets.label("", "MutedLabel"))
 		row.add_child(sub)
 		stat_vals[key] = [val, sub]
-	h.add_child(VSeparator.new())
+	h.add_child(_sep())
 	# timeline: turn, past turns, next event and quests
 	turn_bar = TurnBar.new()
 	turn_bar.custom_minimum_size = Vector2(240, 0)
 	turn_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(turn_bar)
 	main._hintify(turn_bar, "turn")
-	h.add_child(VSeparator.new())
+	h.add_child(_sep())
 	scores = HBoxContainer.new()
 	scores.add_theme_constant_override("separation", UITheme.SP_2)
 	scores.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -330,3 +330,9 @@ func next_events() -> String:
 		lines.append("Prochaine quête annoncée au tour %d (dans %d)." % [q_t, q_t - main.game.turn])
 	lines.append("Fin de la partie au tour %d : %d tour%s après celui-ci." % [GameData.MAX_TURN, GameData.MAX_TURN - main.game.turn, "s" if GameData.MAX_TURN - main.game.turn > 1 else ""])
 	return "\n".join(lines)
+
+
+func _sep() -> VSeparator:
+	var s := VSeparator.new()
+	s.theme_type_variation = "BarVSeparator"
+	return s

@@ -129,7 +129,7 @@ func restyle() -> void:
 	if pinned():
 		# a column flush with the screen edge: square, framed in bronze on the map side only
 		var sb := UITheme.box(UITheme.SURFACE, 0, Vector4(14, 8, 14, 14))
-		sb.border_color = UITheme.GOLD.darkened(0.55)
+		sb.border_color = UITheme.FRAME
 		sb.border_width_top = 2
 		if pin_rect.position.x < 1.0:
 			sb.border_width_right = 3
