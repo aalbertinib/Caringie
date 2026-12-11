@@ -343,6 +343,8 @@ class HostPeer extends MultiplayerPeerExtension:
 		if link == null:
 			return
 		for e in link.poll():
+			if link == null:
+				break   # relay lost by an earlier event of this batch
 			match e[0]:
 				"up":
 					link.ctrl({"op": "host", "rp": RELAY_PROTOCOL, "room": want_room})

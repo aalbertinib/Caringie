@@ -3850,6 +3850,8 @@ func _on_net_closed(reason: String) -> void:
 	net_msg = reason
 	var playing: bool = game != null and not game.over and net.role != "host"
 	var can_back: bool = FileAccess.file_exists(reconnect.file) and not net.refused
+	if dice_table:
+		dice_table.close(false)   # host gone during the turn-order draw
 	setup.build()
 	if can_back and playing:
 		reconnect.start(AutoReconnect.AUTO_TRIES)
