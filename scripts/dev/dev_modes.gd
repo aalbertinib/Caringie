@@ -1529,6 +1529,43 @@ func tutotest() -> void:
 	main.ai_fast = true
 	main.dice_test = true
 	main.settings.dice = "manual"
+	# first-game offer, accepted: same house and heroes, the abandoned game's save gone
+	main.setup.build()
+	main.setup.pick_house = "contus"
+	main.setup.pick_heroes = {"dip": true, "cha": true}
+	main._start_game()
+	for k in 3000:
+		if main.game != null and main._my_turn() and not main.ai_running and not main.dice_table.is_open():
+			break
+		if main.dice_table.is_open() and main.dice_table._waiting:
+			main.dice_table._throw_mine()
+		elif main.dice_table.is_open() and main.dice_table._done:
+			main.dice_table.close(true)
+		await _hide_popups(1)
+	var gid0: String = main.game_id
+	main.save_store.save_game()
+	main._offer_tutorial(true)
+	await _frames(2)
+	var od: ConfirmationDialog = null
+	for c in main.overlay_root.get_children():
+		if c is ConfirmationDialog and c.title == "Première partie ?" and c.visible:
+			od = c
+	if od == null:
+		bad.append("proposition de la partie d'apprentissage absente")
+	else:
+		od.get_ok_button().pressed.emit()
+		for k in 600:
+			if main.tutorial.running():
+				break
+			await main.get_tree().process_frame
+		var hs: Array = main.game.heroes.filter(func(h): return h.fac == main.acting_house).map(func(h): return h.type)
+		hs.sort()
+		if not main.learning or main.acting_house != "contus" or hs != ["cha", "dip"]:
+			bad.append("proposition acceptée : apprentissage %s, maison %s, héros %s (attendu contus, dip + cha)" % [main.learning, main.acting_house, hs])
+		if FileAccess.file_exists(SaveStore.save_dir + gid0 + ".save"):
+			bad.append("proposition acceptée : la sauvegarde de la partie abandonnée reste")
+	main.setup.pick_house = GameData.PLAYERS[0]
+	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.title.build()
 	await _frames(2)
 	main.setup.build()
@@ -1574,6 +1611,8 @@ func tutotest() -> void:
 		var ids: Array = tg.units.filter(func(u): return u.fac == pid).map(func(u): return u.id)
 		if k < 0 or tg.provinces[k].owner != pid or not tg.unit_reach(pid, ids).has(k):
 			bad.append("apprentissage %s : camp %d mal placé ou hors de portée" % [pid, k])
+		elif ids.any(func(id): return tg.move_units(pid, [id], k) and tg.battle_odds(pid, k, [id], "routiers", -1).win != 10):
+			bad.append("apprentissage %s : une compagnie seule n'est pas sûre de gagner contre les Routiers" % pid)
 	var tag0 := "étape 1"
 	# off script, before the steps ask: march on the Routiers and attack them
 	main._on_province(cap)

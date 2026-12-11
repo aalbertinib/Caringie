@@ -707,8 +707,8 @@ func _do_quit() -> void:
 # --- Tutorial and game-start dice table ----------------------------------------------------
 
 ## First solo game (« ne plus demander » aside): offers the learning game instead of this one.
-func _offer_tutorial() -> void:
-	if not settings.tutorial_ask or settings.tutorial_done or not settings_io or learning or tutorial.running() or net.is_online():
+func _offer_tutorial(force := false) -> void:
+	if learning or tutorial.running() or net.is_online() or (not force and (not settings.tutorial_ask or settings.tutorial_done or not settings_io)):
 		return
 	var d := ConfirmationDialog.new()
 	d.title = "Première partie ?"
