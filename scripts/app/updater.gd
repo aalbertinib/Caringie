@@ -29,6 +29,7 @@ var beta := false     # setting « beta »: pre-releases (RC) offered too
 
 func _ready() -> void:
 	_cleanup()
+	_linux_entry()
 	_timer = Timer.new()   # main.gd starts the first check; the following ones come from here
 	_timer.one_shot = true
 	_timer.timeout.connect(func(): check_latest(_why_auto))
@@ -273,6 +274,7 @@ func install() -> void:
 	if fail != "":
 		_by_hand(fail)
 		return
+	_refresh_icons(root)
 	message = "Version %s installée : le jeu redémarre." % offer.v
 	changed.emit()
 	await get_tree().create_timer(0.8).timeout
@@ -382,6 +384,40 @@ func _unpack(zip_path: String, root: String) -> String:
 		c.store_string("\n".join(olds))
 		c.close()
 	return ""
+
+
+## Same path, new icon: shell caches keep the old one until told.
+static func _refresh_icons(root: String) -> void:
+	match OS.get_name():
+		"Windows":
+			OS.create_process("ie4uinit.exe", ["-show"])
+		"macOS":
+			OS.create_process("touch", [root])
+
+
+## Exported Linux build: menu entry + icon, pointing at this executable (rewritten each launch).
+static func _linux_entry() -> void:
+	if OS.get_name() != "Linux" or not OS.has_feature("template"):
+		return
+	var data := OS.get_environment("XDG_DATA_HOME")
+	if data == "":
+		data = OS.get_environment("HOME").path_join(".local/share")
+	var exe := OS.get_executable_path()
+	if not data.begins_with("/") or exe.contains("\"") or exe.contains("\\") or exe.contains("$") or exe.contains("`"):
+		return
+	var tex := load("res://icon.png") as Texture2D
+	var icon := data.path_join("icons/caringie.png")
+	DirAccess.make_dir_recursive_absolute(icon.get_base_dir())
+	if tex == null or tex.get_image().save_png(icon) != OK:
+		return
+	var apps := data.path_join("applications")
+	DirAccess.make_dir_recursive_absolute(apps)
+	var f := FileAccess.open(apps.path_join("caringie.desktop"), FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string("[Desktop Entry]\nType=Application\nName=%s\nExec=\"%s\"\nIcon=%s\nTerminal=false\nCategories=Game;StrategyGame;\n" % [
+		ProjectSettings.get_setting("application/config/name"), exe, icon])
+	f.close()
 
 
 ## Deletes the old files left by the last update.

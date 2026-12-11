@@ -71,6 +71,30 @@ jobs:
           godot --headless --path . --export-debug "${{ matrix.preset }}" "$out" 2>&1 | tee export.log
           test -s "$out"
 
+      # The game icon must be in the build: exe resources (Windows), icon.icns (macOS).
+      - name: Check icon
+        if: matrix.dir != 'linux'
+        run: |
+          set -euo pipefail
+          cd build/${{ matrix.dir }}
+          if [ "${{ matrix.dir }}" = "windows" ]; then
+            pip install -q pefile
+            python3 - <<'PY'
+          import pefile, struct
+          pe = pefile.PE("Caringie.exe", fast_load=True)
+          pe.parse_data_directories(directories=[pefile.DIRECTORY_ENTRY["IMAGE_DIRECTORY_ENTRY_RESOURCE"]])
+          groups = [e for e in getattr(pe, "DIRECTORY_ENTRY_RESOURCE").entries if e.id == 14] if hasattr(pe, "DIRECTORY_ENTRY_RESOURCE") else []
+          assert groups, "no icon in Caringie.exe"
+          leaf = groups[0].directory.entries[0].directory.entries[0].data.struct
+          d = pe.get_data(leaf.OffsetToData, leaf.Size)
+          sizes = sorted({d[6 + 14 * i] or 256 for i in range(struct.unpack_from("<H", d, 4)[0])})
+          print("exe icon sizes", sizes)
+          assert 256 in sizes and 16 in sizes, "exe icon sizes incomplete"
+          PY
+          else
+            unzip -l Caringie.zip | grep -q 'Contents/Resources/icon.icns' || { echo "::error::no icon.icns in the .app"; exit 1; }
+          fi
+
       - name: Package
         id: pkg
         run: |
