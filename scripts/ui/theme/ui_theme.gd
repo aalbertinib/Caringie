@@ -40,6 +40,7 @@ const GOLD := Color("#e3ad4e")      # accent: titles, main action
 const GOLD_HI := Color("#f0c26c")
 const GOLD_INK := Color("#1b1407")  # text placed on gold
 const DANGER_TEXT := Color("#ffd9d1")  # text on a danger button
+static var FRAME := GOLD.darkened(0.55)   # bronze: docked panel edges, bar dividers
 const INK := Color("#1d1208")       # map ink
 const IVORY := Color("#f7f0de")     # light names on dark provinces
 const PARCHMENT := Color("#e9dcc0") # long-reading cards (events, rules)
@@ -434,6 +435,14 @@ static func build() -> Theme:
 	th.set_color("font_color", "Badge", GOLD_INK)
 	th.set_font_size("font_size", "Badge", FS_SMALL)
 	th.set_stylebox("normal", "Badge", box(GOLD, R_CTRL, Vector4(6, 0, 6, 0)))
+	# bar dividers: bronze, as the docked panels' edges
+	for sep in ["VSeparator", "HSeparator"]:
+		var line := StyleBoxLine.new()
+		line.color = FRAME
+		line.thickness = 1
+		line.vertical = sep == "VSeparator"
+		th.set_type_variation("Bar" + sep, sep)
+		th.set_stylebox("separator", "Bar" + sep, line)
 	# icon button (bottom bar, setup, sounds): discreet background, tinted icon
 	th.set_type_variation("IconButton", "Button")
 	_button(th, "IconButton", Color(RAISED, 0.55), RAISED_HI, TEXT, Color.WHITE, Color(BORDER, 0.6))

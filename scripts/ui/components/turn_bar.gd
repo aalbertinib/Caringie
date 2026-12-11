@@ -57,7 +57,7 @@ func _draw() -> void:
 	var ev_span := Vector2(INF, -INF)
 	if ev >= 0:
 		var ex: float = at.call(ev)
-		var et := "ce tour" if ev == turn else "dans %d" % (ev - turn)
+		var et := "T%d · %s" % [ev, "ce tour" if ev == turn else "dans %d" % (ev - turn)]
 		if q == ev:
 			et += " · quête"
 		var ic := Icons.tex("ether", 14, UITheme.ETHER)
@@ -67,18 +67,38 @@ func _draw() -> void:
 		draw_texture(ic, Vector2(ex0, lb - 13.0))
 		draw_string(font, Vector2(ex0 + 16.0, lb), et, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.TEXT)
 		ev_span = Vector2(ex0, ex0 + ew)
+	var spans: Array = [ev_span]
 	if q <= last and q != ev:
 		var qx: float = at.call(q)
 		var qt := "Quête"
 		var qw := font.get_string_size(qt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var qx0 := qx - qw - 4.0 if (ev < 0 or q < ev) and qx - qw - 4.0 > t0 else qx + 6.0
-		if qx0 > ev_span.y + UITheme.SP_2 or qx0 + qw + UITheme.SP_2 < ev_span.x:
+		if _free(spans, qx0, qx0 + qw):
 			draw_string(font, Vector2(qx0, lb), qt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.GOLD_HI)
+			spans.append(Vector2(qx0, qx0 + qw))
 	var rest := last - turn
 	if rest <= 3:
 		var et := "dernier tour" if rest == 0 else "fin dans %d" % rest
 		var ew := font.get_string_size(et, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		draw_string(font, Vector2(t1 - ew, lb), et, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.DANGER)
+		spans.append(Vector2(t1 - ew, t1))
+	# turn of every other event, above its mark
+	for t in marks:
+		if t == ev:
+			continue
+		var mt := "T%d" % t
+		var mw := font.get_string_size(mt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var mx: float = at.call(t) - mw / 2.0
+		if _free(spans, mx, mx + mw):
+			draw_string(font, Vector2(mx, lb), mt, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, UITheme.ETHER if t > turn else UITheme.FAINT)
+			spans.append(Vector2(mx, mx + mw))
+
+
+func _free(spans: Array, a: float, b: float) -> bool:
+	for s: Vector2 in spans:
+		if a < s.y + UITheme.SP_2 and b + UITheme.SP_2 > s.x:
+			return false
+	return true
 
 
 func _text(font: Font, x: float, base: float, s: String, fs: int, col: Color) -> float:
