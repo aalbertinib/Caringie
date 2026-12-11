@@ -1741,7 +1741,8 @@ func tutotest() -> void:
 		await _frames(2)
 		if main.tutorial.running():
 			bad.append("le tutoriel démarre hors partie d'apprentissage")
-	print("tutotest : %d étapes ; Routiers %s" % [n, "chassés" if not g.units.any(func(u): return u.fac == "routiers") else "encore là"])
+	if g.units.any(func(u): return u.fac == "routiers"):
+		bad.append("bataille d'apprentissage : les Routiers sont encore là")
 	# voices between turns: 100 house turns, rules kept, all three heard
 	var seq := []
 	for t in 100:

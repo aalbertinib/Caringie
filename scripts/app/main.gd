@@ -890,6 +890,7 @@ func _learning_free() -> void:
 	if game == null or not learning:
 		return
 	learning = false
+	game.learn_camp = -1
 	tutorial.stop(false, true)
 	for pid in house_control:
 		if house_control[pid] == "idle":
@@ -962,7 +963,7 @@ func _tutorial_steps() -> Array:
 	st.append({"t": "Marcher", "b": "Cochez des compagnies (en bas à gauche, ou dans la Sélection) : jusqu'à 3, même de provinces différentes, pour une seule Action. « Déplacer » montre en vert où elles peuvent aller ; cliquez la destination. Entrer chez l'ennemi arrête la marche.\n\nÉchap ou clic droit annule ; %s coche la prochaine compagnie qui peut marcher." % Keybinds.first_label("next_ready"),
 		"todo": "Envoyez des compagnies de %s à %s." % [cname, kname], "prov": camp,
 		"target": func(): return prov_r.call(camp).merge(prov_r.call(cap)) if prov_r.call(camp).has_area() and prov_r.call(cap).has_area() else prov_r.call(camp), "wait": func(): return learn_seen.has("move_units")})
-	st.append({"t": "Attaquer", "b": "Avec l'ennemi dans la province, « Attaquer » apparaît dans la barre du bas. La fenêtre de bataille vous fait choisir les compagnies et un héros présent (+2, Stratège +3) et donne vos chances avant le dé.\n\nLe vaincu se replie ou perd des compagnies ; la victoire rapporte 2 de Prestige.",
+	st.append({"t": "Attaquer", "b": "Avec l'ennemi dans la province, « Attaquer » apparaît dans la barre du bas. La fenêtre de bataille vous fait choisir les compagnies et un héros présent (+2, Stratège +3) et donne vos chances avant le dé.\n\nLe vaincu se replie ou perd des compagnies ; la victoire rapporte 2 de Prestige. Ici, contre ces Routiers, le dé vous est acquis.",
 		"todo": "Choisissez %s, puis « Attaquer »." % kname, "prov": camp,
 		"target": prov_r.bind(camp), "wait": func(): return learn_seen.has("battle") or not game.units.any(func(u): return u.fac == "routiers")})
 	st.append({"t": "Vos héros", "b": "Vos héros sont au centre de la barre du bas. Leur fiche donne leurs actions : se déplacer, quête, Influence, duel. Activer un héros lui donne 2 actions ; la première activation du tour est gratuite, une seconde coûte 1 Action.\n\nCasque : Combativité, cœur : Points de vie.",

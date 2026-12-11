@@ -37,6 +37,7 @@ var hist := {}          # statistic (STATS) -> player house -> values, same indi
 var dice_wait := false      # turn order being rolled, die by die (order_roll): the game waits
 var dice_slots: Array = []   # during that roll: groups of houses in order, to be separated if > 1
 var start_rolls: Array = []  # turn-order roll: [{group: [houses], rolls: {house: 11..66}, dice: {house: [d6, d6]}}], in the order of the rolls
+var learn_camp := -1    # learning game: the Routiers' province, where the first battle is always won (not saved)
 var tally := {}         # player house -> {TALLY key: count}: battles, duels, conquests…
 ## Statistics recorded every turn (see stat_now); the display names them.
 const STATS := ["pr", "r", "inc", "prov", "cap", "units", "force", "allies", "inf"]
@@ -180,6 +181,7 @@ func setup_learning(human_heroes: Dictionary, pid: String, seed_v := 0) -> int:
 	var near: Array = provinces[cap].adj.filter(func(p): return units_in(p).is_empty() and heroes_in(p).is_empty())
 	near.sort_custom(func(a, b): return int(provinces[a].owner != pid) * 10000 + a < int(provinces[b].owner != pid) * 10000 + b)
 	var camp: int = near[0] if not near.is_empty() else -1
+	learn_camp = camp
 	if camp >= 0:
 		_spawn("rout", "routiers", camp)
 		log_msg("Des Routiers campent à %s." % provinces[camp].name, "", camp, "event")
@@ -1150,7 +1152,7 @@ func battle(pid: String, p: int, att_ids: Array, target: String, hid := -2) -> D
 	var hd := hero_bonus(target, p)
 	var A: int = strength(att, "a") + ha.b
 	var Df: int = strength(dfn, "d") + hd.b
-	var roll := rng.randi_range(1, 10)
+	var roll := _learn_roll(p, target, rng.randi_range(1, 10), A, Df)
 	var total := roll + A - Df
 	var eff := clampi(total, 2, 10)  # outside the table: counts as 2 or 10 (game aid, « Choix de cette version »)
 	var pre_dis := {}
@@ -1226,15 +1228,23 @@ func battle_odds(pid: String, p: int, att_ids: Array, target: String, hid := -2)
 		"rolls": {},
 		"att_dis": att.filter(func(u): return u.dis).size(),
 		"def_dis": dfn.filter(func(u): return u.dis).size()}
-	for roll in range(1, 11):
+	for r in range(1, 11):
+		var roll := _learn_roll(p, target, r, A, Df)
 		var eff := clampi(roll + A - Df, 2, 10)
 		n[eff] = n.get(eff, 0) + 1
 		var k := "lose" if eff <= 4 else ("draw" if eff <= 6 else "win")
 		out[k] += 1
 		if not out.rolls.has(k):
 			out.rolls[k] = []
-		out.rolls[k].append(roll)
+		out.rolls[k].append(r)
 	return out
+
+
+## Learning game, Routiers' camp: the die reads high enough for a decisive victory.
+func _learn_roll(p: int, target: String, roll: int, A: int, Df: int) -> int:
+	if p != learn_camp or target != "routiers":
+		return roll
+	return clampi(10 - A + Df, roll, 10)
 
 
 ## Odds of a duel, without playing anything: {both, win1, win2, lose1, lose2}, out of 36.
