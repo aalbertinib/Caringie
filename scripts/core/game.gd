@@ -967,15 +967,16 @@ func move_units(pid: String, ids: Array, dest: int) -> bool:
 		close_orders()  # 2nd move of a company in the order: new Action
 	if not start_move(pid):
 		return false
-	var from := -1
+	var froms: Array = []
 	for id in ids:
 		var u := unit(id)
-		from = u.prov
+		if not froms.has(provinces[u.prov].name):
+			froms.append(provinces[u.prov].name)
 		u.prov = dest
 		u.moves += 1
 		u.abroad = false
 		move_order.ids[id] = true
-	log_msg("%s déplace %s de %s vers %s." % [fname(pid), nb(ids.size(), "compagnie"), provinces[from].name, provinces[dest].name], pid, dest, "move")
+	log_msg("%s déplace %s de %s vers %s." % [fname(pid), nb(ids.size(), "compagnie"), " et ".join(froms) if froms.size() < 3 else ", ".join(froms.slice(0, -1)) + " et " + froms[-1], provinces[dest].name], pid, dest, "move")
 	check_capture(dest, pid)
 	if move_order.ids.size() >= 3:
 		move_order = {}

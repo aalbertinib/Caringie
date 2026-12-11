@@ -131,7 +131,7 @@ static func res_col(key: String) -> Color:
 ## Formatted resource amount: icon, then the text in bold, in its colour.
 static func res(key: String, text: String, px := 16) -> String:
 	var c := res_col(key)
-	return "%s[color=#%s][b]%s[/b][/color]" % [img(RES[key][0], px, c), c.to_html(false), text]
+	return "%s[color=#%s][b]%s[/b][/color]" % [img(RES[key][0], px, c), c.to_html(false), text.replace(" ", "\u00a0")]   # « 2 R » never splits
 
 
 ## Spots amounts in a text (already escaped for BBCode): « 3 R », « −1 R »,

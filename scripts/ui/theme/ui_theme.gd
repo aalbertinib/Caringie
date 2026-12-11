@@ -39,6 +39,7 @@ static var ETHER := Color("#c09af2")
 const GOLD := Color("#e3ad4e")      # accent: titles, main action
 const GOLD_HI := Color("#f0c26c")
 const GOLD_INK := Color("#1b1407")  # text placed on gold
+const DANGER_TEXT := Color("#ffd9d1")  # text on a danger button
 const INK := Color("#1d1208")       # map ink
 const IVORY := Color("#f7f0de")     # light names on dark provinces
 const PARCHMENT := Color("#e9dcc0") # long-reading cards (events, rules)
@@ -205,6 +206,8 @@ static func readable(c: Color, bg: Color, ratio := 4.5) -> Color:
 
 ## Colour of a house for text on the panels (CARD, the lightest).
 static func fac_text(c: Color) -> Color:
+	if c.s < 0.15:
+		return TEXT   # a grey house would read as muted, disabled text
 	return readable(c, CARD)
 
 
@@ -298,7 +301,7 @@ static func build() -> Theme:
 		th.set_color(st, "PrimaryIconButton", GOLD_INK)
 	th.set_color("icon_disabled_color", "PrimaryIconButton", DISABLED)
 	th.set_type_variation("DangerButton", "Button")
-	_button(th, "DangerButton", Color("#4a2621"), Color("#61302a"), Color("#ffd9d1"), Color.WHITE, Color("#8a4a40"))
+	_button(th, "DangerButton", Color("#4a2621"), Color("#61302a"), DANGER_TEXT, Color.WHITE, Color("#8a4a40"))
 	th.set_type_variation("FlatButton", "Button")
 	_button(th, "FlatButton", Color(0, 0, 0, 0), Color(RAISED, 0.7), MUTED, TEXT, Color(0, 0, 0, 0))
 	th.set_type_variation("ChipButton", "Button")

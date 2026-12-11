@@ -74,7 +74,7 @@ func fill() -> void:
 		wl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(wl)
 		bar.add_child(chip)
-	# like the alerts: not during an order (map banner) nor under a centre window
+	# not during an order (map banner) nor under a centre window
 	# solo: the top bar's Prestige figures and « Maison X joue… » say it already
 	bar.visible = (main.net.in_game or main.is_mj) and main.mode == "" and main.open_center_window == "" and not (is_instance_valid(main.away_panel) and main.away_panel.visible)
 	bar.reset_size()
@@ -84,7 +84,7 @@ func fill() -> void:
 		main.map.banner_y = bottom() - 2.0
 
 
-## Top of what is placed under the players table (alerts, map banner).
+## Top of what is placed under the players table (map banner).
 func bottom() -> float:
 	if is_instance_valid(bar) and bar.visible and main.hud_layer.visible:
 		return main.TOP_H + 2.0 + bar.size.y + UITheme.SP_1

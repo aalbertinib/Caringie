@@ -89,7 +89,9 @@ func fill() -> void:
 			continue
 		var row := main._flow()
 		card.add_child(row)
-		row.add_child(Widgets.btn("+1 palier (%d R)" % main.game.infl_cost(main.acting_house, f), func(): main._act("influence", [f]); main._refresh(), main.game.influence_reason(main.acting_house, f)))
+		var taken: bool = ally != "" and ally != main.acting_house
+		row.add_child(Widgets.btn("+1 palier (%d R)%s" % [main.game.infl_cost(main.acting_house, f), " · sans effet pour l'instant" if taken else ""], func(): main._act("influence", [f]); main._refresh(), main.game.influence_reason(main.acting_house, f),
+			"Alliée à %s : vos paliers restent, sans effet tant que l'alliance dure." % main.game.fname(ally) if taken else ""))
 		if ally == main.acting_house and main.game.kind(f) == "neutral":
 			row.add_child(Widgets.btn("Lever", func(): main._act("levy", [f]); main._refresh(), main.game.levy_reason(main.acting_house, f), "1 action + 1 palier : la maison recrute 1 Clan Dhuir dans sa capitale."))
 		if f == "curie" and n >= 5:

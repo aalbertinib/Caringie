@@ -66,7 +66,7 @@ func build() -> void:
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	center.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	for side in ["left", "right", "top", "bottom"]:
-		center.add_theme_constant_override("margin_" + side, 48 if side in ["left", "right"] else 32)
+		center.add_theme_constant_override("margin_" + side, 48 if side in ["left", "right"] else 24)
 	sc.add_child(center)
 	var root := VBoxContainer.new()
 	root.add_theme_constant_override("separation", UITheme.SP_3)

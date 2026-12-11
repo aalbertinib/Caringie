@@ -42,7 +42,7 @@ func fill() -> void:
 func _ranking() -> void:
 	Widgets.section(box, "Classement au tour %d" % main.game.turn)
 	main.end_screen.ranking(box)
-	Widgets.section(box, "Détail : ce qu'il manque pour gagner, compagnies")
+	Widgets.section(box, "Ce qu'il manque pour une victoire militaire, compagnies")
 	main.end_screen.house_table(box)
 
 

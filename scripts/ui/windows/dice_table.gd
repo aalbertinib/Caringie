@@ -29,6 +29,7 @@ class Die extends Control:
 	var dim := false       # outside the current roll
 	var hot := false       # waits for the player's click
 	var mark := false      # tied: will roll again
+	var rim := Color.TRANSPARENT   # house colour: ties the die to its seat
 	var _t := 0.0
 
 	func _init() -> void:
@@ -76,8 +77,8 @@ class Die extends Control:
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(UITheme.IVORY, a)
 		sb.set_corner_radius_all(int(r.size.x * 0.2))
-		sb.border_color = Color(UITheme.PARCHMENT_INK, a)
-		sb.set_border_width_all(2)
+		sb.border_color = Color(rim, a) if rim.a > 0.0 else Color(UITheme.PARCHMENT_INK, a)
+		sb.set_border_width_all(4 if rim.a > 0.0 else 2)
 		sb.shadow_color = Color(0, 0, 0, 0.0 if dim else 0.45)
 		sb.shadow_size = 8
 		sb.shadow_offset = Vector2(2, 4)
@@ -205,13 +206,14 @@ func open(houses: Array, src: Callable, mine: String, manual: bool, fname: Calla
 	_waiting = false
 	for pid in houses:
 		var d := Die.new()
+		d.rim = Look.col(pid)
 		d.clicked.connect(_throw_mine)
 		add_child(d)
 		_dice[pid] = d
 		var l := Label.new()
 		l.theme_type_variation = "HeadingLabel"
 		l.text = fname.call(pid) + (" (vous)" if pid == _mine else "")
-		l.add_theme_color_override("font_color", UITheme.readable(Look.col(pid), UITheme.BG))
+		l.add_theme_color_override("font_color", UITheme.TEXT if Look.col(pid).s < 0.15 else UITheme.readable(Look.col(pid), UITheme.BG))
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		add_child(l)
 		_names[pid] = l

@@ -97,18 +97,18 @@ const REGIONS := [
 const QUESTS := {
 	"Demetras": [
 		["Les archives de la Curie", "Les plus anciens registres du royaume seraient conservés dans les archives de Demetras. Certains affirment qu'ils renferment encore des écrits d'Almyr lui-même. Cela pourrait légitimer notre position sur le trône.", "dip"],
-		["Le Lexignose apocryphe", "Un ancien jugement rendu par Almyr avant sa disparition pourrait encore faire autorité, le problème c’est qu’il à été écrit par son page, sa légitimité reste questionné. Cependant, le texte est bien gardé par les dhuirs de la Curie, mais nous pourrions interpréter la loi en notre faveur.", "cha"],
+		["Le Lexignose apocryphe", "Un ancien jugement rendu par Almyr avant sa disparition pourrait encore faire autorité, le problème c’est qu’il a été écrit par son page : sa légitimité reste questionnée. Cependant, le texte est bien gardé par les dhuirs de la Curie, mais nous pourrions interpréter la loi en notre faveur.", "cha"],
 		["Les voix du sanctuaire", "Les prêtres racontent que certains pèlerins entendent encore les paroles du Champion dans les salles les plus anciennes du temple. Faire reconnaître ce miracle de notre héritier par un prêtre légitimerait un peu plus notre position.", "any"],
 	],
 	"Aulps": [
 		["La chevalière perdue", "C'est dans les forêts d'Aulps qu'Almyr aurait perdu sa chevalière en poursuivant un immense cerf capable de disparaître dans la brume. La retrouver légitimerait un peu plus notre position.", "str"],
 		["La dernière chasse", "Les anciens chasseurs jurent connaître le vallon où débuta la traque qui fit entrer Almyr dans la légende. Reproduire la chasse du champion nous assurerait un certain prestige.", "any"],
-		["Les traces du brouillard", "Lorsque les premières brumes de l'automne apparaissent, certains disent revoir les empreintes du Cerf Blanc. Si un tel animal existe encore, ses bois pourrai nous apporter un grand prestige.", "cha"],
+		["Les traces du brouillard", "Lorsque les premières brumes de l'automne apparaissent, certains disent revoir les empreintes du Cerf Blanc. Si un tel animal existe encore, ses bois pourraient nous apporter un grand prestige.", "cha"],
 	],
 	"Capèle": [
 		["Le champ du Champion", "Les terres de Capèle portent encore les cicatrices du combat qui opposa Almyr au terrible Gévaud. Nous pourrions être la première maison à organiser une nouvelle cérémonie d’hommage.", "dip"],
 		["Les reliques du duel", "Nombreux sont ceux qui cherchent encore la lance, la cape ou le bouclier abandonnés durant ce combat titanesque. Retrouver même un ossement d’un des deux combattants serait une gloire immense.", "cha"],
-		["Le sang des héros", "On raconte que certaines pierres de Capèle portent encore les marques laissées par le sang du Champion. remplir un phylactère de prétendu sang du Champion ferait pâlir de jalousie toute la Curie.", "any"],
+		["Le sang des héros", "On raconte que certaines pierres de Capèle portent encore les marques laissées par le sang du Champion. Remplir un phylactère de prétendu sang du Champion ferait pâlir de jalousie toute la Curie.", "any"],
 	],
 	"Bricogne": [
 		["Les Véneurs", "Les plus anciens Véneurs de l'Œil Blanc se réunissent encore à Bricogne pour transmettre leurs traditions.", "dip"],
@@ -121,28 +121,28 @@ const QUESTS := {
 		["Les lueurs de l'éther", "D'étranges phénomènes apparaissent régulièrement dans les sous-bois. Les Scriobhs pensent qu'ils pourraient révéler un ancien lieu sacré oublié depuis la Guerre sacrée.", "dip"],
 	],
 	"Veauce": [
-		["Les chroniques Direac", "La maison Direac conserve des archives remontant à la fondation de la Caringie. Peut-être y trouve-t-on la preuve que notre maison à plus contribué au règne du Champion que les autres..", "dip"],
+		["Les chroniques Direac", "La maison Direac conserve des archives remontant à la fondation de la Caringie. Peut-être y trouve-t-on la preuve que notre maison a plus contribué au règne du Champion que les autres.", "dip"],
 		["Le savoir des Scriobhs", "Les érudits de Veauce compilent depuis des siècles les généalogies des grandes maisons. Une découverte pourrait établir l'ancienneté de notre lignée.", "str"],
-		["Le Lexignose disparu", "Un Lexignose particulièrement ancien serait enfermé dans un crypte du clan Direac. Son contenu pourrait contenir des révélations qu'aucune maison ne souhaite voir réapparaître.", "cha"],
+		["Le Lexignose disparu", "Un Lexignose particulièrement ancien serait enfermé dans une crypte du clan Direac. Son contenu pourrait contenir des révélations qu'aucune maison ne souhaite voir réapparaître.", "cha"],
 	],
 	"Bassane": [
 		["Les gardiens de la frontière", "Les capitaines de Bassane sont les premiers défenseurs du royaume face au Hohenfeld. Gagner leur confiance prouverait notre capacité à protéger la Caringie.", "str"],
 		["Le traité du Nord", "On raconte qu'un ancien accord conclu par Almyr avec les chefs du Nord dort encore dans une forteresse oubliée. Le retrouver renforcerait notre légitimité aux yeux des autres maisons.", "any"],
-		["Les jouteurs", "Des scriobhs venus du Hohenfeld ont apporté avec eux une tradition de joute verbale. Selon un système de règle complexe ont doit réussir à convaincre une assemblée de soathairs qu’une idée est bonne ou mauvaise, il se trouve que peu d’Almyrains ont remporté cette joute. Nous pourrions être les premiers.", "dip"],
+		["Les jouteurs", "Des scriobhs venus du Hohenfeld ont apporté avec eux une tradition de joute verbale. Selon un système de règles complexe, on doit réussir à convaincre une assemblée de soathairs qu’une idée est bonne ou mauvaise, il se trouve que peu d’Almyrains ont remporté cette joute. Nous pourrions être les premiers.", "dip"],
 	],
 	"Haguerue": [
 		["Les marchands du Nord", "Les plus riches marchands du royaume se retrouvent à Haguerue. Obtenir leur soutien assurerait à notre maison une influence considérable.", "str"],
-		["Entrevue discrètes", "Un de nos informateurs, voudrait nous rencontrer pour nous faire parvenir des informations compromettantes sur la Curie. Il nous faut rapidement le retrouver.", "dip"],
-		["La fête du marché", "Chaque année Haguerue, accueille la fête du marché. Trois jours de festivités commémorant l’ouverture du commerce avec Hohenfeld par Almyr. Un tournoi y sera organisé, une victoire nous accorderait un grand prestige.", "any"],
+		["Entrevues discrètes", "Un de nos informateurs voudrait nous rencontrer pour nous faire parvenir des informations compromettantes sur la Curie. Il nous faut rapidement le retrouver.", "dip"],
+		["La fête du marché", "Chaque année, Haguerue accueille la fête du marché. Trois jours de festivités commémorant l’ouverture du commerce avec Hohenfeld par Almyr. Un tournoi y sera organisé, une victoire nous accorderait un grand prestige.", "any"],
 	],
 	"Landebois": [
 		["Les pierres levées", "Les anciens menhirs de Landebois auraient été dressés du vivant d'Almyr. Les étudier pourrait révéler un symbole oublié de son règne.", "any"],
-		["Chasse aux loups", "Une meute de loups capable de manier la glace à été repéré. Les chasser renforcerait notre légitimité de protecteur du peuple.", "str"],
+		["Chasse aux loups", "Une meute de loups capable de manier la glace a été repérée. Les chasser renforcerait notre légitimité de protecteur du peuple.", "str"],
 		["Les sentiers oubliés", "Les plus vieux chemins de Landebois mèneraient à un refuge qu'Almyr utilisait lors de ses déplacements. Le retrouver serait une découverte majeure.", "cha"],
 	],
 	"Marennes": [
-		["Le feu éternel", "Le clan Sartes veille sur un foyer consacré à Belffo qui brûle depuis le dictat divin. Être reconnu par ses gardiens renforcerait notre prestige.", "dip"],
-		["Le tournois des dames", "Un tournoi est organisé chaque année par le clan Sartes, afin de célébrer la saison d’été, une victoire nous accorderait un grand prestige.", "cha"],
+		["Le feu éternel", "Le clan Sartes veille sur un foyer consacré à Belffo qui brûle depuis le diktat divin. Être reconnu par ses gardiens renforcerait notre prestige.", "dip"],
+		["Le tournoi des dames", "Un tournoi est organisé chaque année par le clan Sartes, afin de célébrer la saison d’été, une victoire nous accorderait un grand prestige.", "cha"],
 		["Le serment des Sartes", "Le clan Sartes affirme qu'un pacte ancien le lie à la maison du Champion. Si cette tradition est authentique, leur reconnaissance constituerait un puissant soutien à notre légitimité.", "any"],
 	],
 }

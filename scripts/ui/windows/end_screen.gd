@@ -84,7 +84,7 @@ func fill() -> void:
 		b.custom_minimum_size = Vector2(300, 0)
 		b.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		if l.f != "":
-			b.add_theme_color_override("font_color", main._fc(l.f))
+			b.icon = Icons.crest(l.f, 16, Look.col(l.f))   # the house by its crest; the line stays in plain text
 		rv.add_child(b)
 	if not keys.is_empty():
 		rv.add_child(Widgets.label("Clic : la province sur la carte", "MutedLabel"))
@@ -146,11 +146,11 @@ func ranking(parent: Node) -> void:
 ## Table of the houses (Partie, end of game): rank by Prestige, you in gold.
 func house_table(parent_box: Node) -> void:
 	var grid := GridContainer.new()
-	grid.columns = 6
+	grid.columns = 3   # the ranking above already has Prestige, capitals and Richesses
 	grid.add_theme_constant_override("h_separation", 18)
 	grid.add_theme_constant_override("v_separation", 4)
 	parent_box.add_child(grid)
-	for h in [["Maison", ""], ["Prestige", "pr"], ["Capitales", "cap"], ["Pour gagner", "cap"], ["Compagnies", ""], ["Richesses", "r"]]:
+	for h in [["Maison", ""], ["Pour gagner", "cap"], ["Compagnies", ""]]:
 		var hl := Widgets.nowrap(Widgets.label(h[0], "SectionLabel"))
 		grid.add_child(main._hintify(hl, h[1]) if h[1] != "" else hl)
 	var ranked: Array = main.game.order.duplicate()
@@ -166,13 +166,9 @@ func house_table(parent_box: Node) -> void:
 			nm.tooltip_text = "En tête au Prestige"
 		grid.add_child(nm)
 		var need: int = maxi(0, GameData.CAPITAL_MAJORITY - main.game.capitals_for_victory(pid))
-		var vals := [Q.pr, main.game.capitals_for_victory(pid), Game.nb(need, "capitale"), main.game.own_units(pid).size(), "%d R" % Q.r]
+		var vals := [Game.nb(need, "capitale"), main.game.own_units(pid).size()]
 		for i in vals.size():
 			var col = Widgets.color_if(you, UITheme.GOLD_HI)
-			if i == 2 and need <= 2 and not you:
+			if i == 0 and need <= 2 and not you:
 				col = UITheme.DANGER   # close to military victory
-			elif i == 0:
-				col = Icons.res_col("Prestige")
-			elif i == 4:
-				col = Icons.res_col("R")
 			grid.add_child(Widgets.nowrap(Widgets.label(str(vals[i]), "BodyLabel", col)))

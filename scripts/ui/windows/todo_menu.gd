@@ -35,6 +35,8 @@ func items() -> Array:
 		for t in g.battle_targets(main.acting_house, pr.id):
 			if g.battle_reason(main.acting_house, pr.id, t) == "":
 				var od: Dictionary = g.battle_odds(main.acting_house, pr.id, [], t, -1)
+				if od.win <= 0:
+					continue   # no roll wins it: not a thing left to do
 				out.append(["Batailles", "Bataille possible à %s" % pr.name, "attack",
 					_go.bind(pr.id), false, "Ouvre les ordres de %s : choisissez les compagnies, puis Attaquer\n\n%s" % [pr.name, main.sel_card.odds_detail(od)], "Contre %s" % g.fname(t), "%d %%" % (od.win * 10)])
 	for p in g.owned_capitals(main.acting_house):   # one row per capital: its orders list the unit types
@@ -236,7 +238,7 @@ func possible() -> Array:
 	var fights := []
 	for pr in main.game.provinces:
 		for t in main.game.battle_targets(main.acting_house, pr.id):
-			if main.game.battle_reason(main.acting_house, pr.id, t) == "" and not fights.has(pr.id):
+			if main.game.battle_reason(main.acting_house, pr.id, t) == "" and not fights.has(pr.id) and main.game.battle_odds(main.acting_house, pr.id, [], t, -1).win > 0:
 				fights.append(pr.id)
 	if not fights.is_empty():
 		out.append(["Bataille possible à %s%s" % [main.game.provinces[fights[0]].name, " (+%d)" % (fights.size() - 1) if fights.size() > 1 else ""], main._select_prov.bind(fights[0], true), "attack", "Bataille" + (" ×%d" % fights.size() if fights.size() > 1 else "")])

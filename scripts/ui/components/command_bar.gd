@@ -271,8 +271,10 @@ func _mine() -> Array:
 func _fill_hub() -> void:
 	var g: Game = main.game
 	var mine := _mine()
-	hub.visible = not mine.is_empty()
-	if mine.is_empty():
+	hub.visible = not mine.is_empty() and not g.over
+	if not hub.visible:
+		if is_instance_valid(_ring):
+			_ring.hide()
 		return
 	var ready: Array = mine.filter(func(h): return main._my_turn() and g.hero_ready_reason(main.acting_house, h.id) == "")
 	var h: Dictionary = {}
@@ -310,7 +312,7 @@ func _open_ring() -> void:
 	var px := 72 if n <= 2 else (60 if n <= 4 else (52 if n <= 6 else MEDAL))
 	var spread := deg_to_rad(minf(150.0, 35.0 * n))
 	var step := spread / maxf(1.0, n - 1)
-	var low := px / 2.0 + 14.0   # lowest medallion centre above the bar
+	var low := px / 2.0 + 30.0   # lowest medallion centre above the bar, its name under it
 	var r := (px + 14.0) / (2.0 * sin(step / 2.0)) if n > 1 else 0.0
 	r = maxf(r, low / sin(PI / 2.0 - spread / 2.0))
 	var drop := r * sin(PI / 2.0 - spread / 2.0) - low
@@ -340,8 +342,14 @@ func _open_ring() -> void:
 		var bt := medal(mine[i], px)
 		c.add_child(bt)
 		bt.position = o + Vector2(cos(an), -sin(an)) * r - Vector2(px, px) / 2.0
+		var nm := Widgets.nowrap(Widgets.label(str(mine[i].name).get_slice(" ", 0), "MutedLabel"))
+		nm.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		c.add_child(nm)
+		nm.position = bt.position + Vector2(px / 2.0 - nm.get_minimum_size().x / 2.0, px + 1.0)
 	main.add_child(_ring)
 	above(_ring, hub)
+	main.snackbar.dismiss()   # it would show through the ring
 
 
 ## Round portrait frame: gold can act, purple activated, light shown in the Fiche.
@@ -385,7 +393,7 @@ func medal(h: Dictionary, px := MEDAL) -> Button:
 	pips.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	for i in mx:
 		var r := ColorRect.new()
-		r.custom_minimum_size = Vector2(7, 4)
+		r.custom_minimum_size = Vector2(8, 6)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		r.color = (UITheme.SUCCESS if h.pv == mx else UITheme.DANGER) if i < h.pv else UITheme.SUNKEN
 		pips.add_child(r)

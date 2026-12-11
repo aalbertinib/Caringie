@@ -309,7 +309,7 @@ func _open_full_preview() -> void:
 	full_preview.layer = 50
 	main.add_child(full_preview)
 	var bg := ColorRect.new()
-	bg.color = Color(0.05, 0.04, 0.03, 0.96)
+	bg.color = Color(UITheme.INK, 0.96)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
 	full_preview.add_child(bg)
 	var row := HBoxContainer.new()

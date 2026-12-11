@@ -113,6 +113,11 @@ func build(parent: Node) -> void:
 	hr.add_child(port)
 	var hb := Widgets.btn("Héberger", func(): main._net_host(), "", "Ouvre un salon sur ce PC et tente d'ouvrir le port sur la box (UPnP)", "PrimaryButton")
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var name_gate := func():
+		hb.disabled = main.player_name == ""
+		hb.tooltip_text = "Indiquez d'abord votre nom (champ « Votre nom »)." if hb.disabled else "Ouvre un salon sur ce PC et tente d'ouvrir le port sur la box (UPnP)"
+	name_gate.call()
+	nm.text_changed.connect(func(_t): name_gate.call())
 	hr.add_child(hb)
 	off.add_child(hr)
 	var jr := HBoxContainer.new()

@@ -111,7 +111,7 @@ func unit_line(u: Dictionary, col := UITheme.TEXT, link := false) -> String:
 	if u.dis:
 		s += "  ·  désorganisée"
 	if main.game.ctrl(u.fac) == main.acting_house:
-		s += "  ·  %d/2 dépl." % u.moves
+		s += "  ·  [hint=\"Déplacements faits ce tour, sur 2\"]%s\u00a0%d/2[/hint]" % [Icons.img("move", 14, col), u.moves]
 	return s
 
 
@@ -139,9 +139,9 @@ func _fill_province() -> void:
 		var fold := Widgets.btn("▴", func(): steps_fold = 1; main._refresh(), "", "Replier « Premiers pas » (une ligne les rouvre)", "ParchmentButton")   # arrow only: the column is narrow
 		fold.focus_mode = Control.FOCUS_NONE
 		fh.add_child(fold)
-		fs.add_child(Widgets.label("1. %s : votre capitale. Recrutez plus bas dans cette colonne (la compagnie arrive au tour suivant).
-2. Cochez des compagnies ici, cliquez sur « Déplacer » juste en dessous, puis sur une province en vert. %s : la prochaine compagnie qui peut marcher.
-3. Un portrait de héros ouvre ses actions ; sa première action l'active.
+		fs.add_child(Widgets.label("1. %s : votre capitale. Recrutez depuis la barre du bas (la compagnie arrive au tour suivant).
+2. Cochez des compagnies, cliquez sur « Déplacer » dans la barre du bas, puis sur une province en vert. %s : la prochaine compagnie qui peut marcher.
+3. Le médaillon au centre de la barre du bas ouvre vos héros ; la première action d'un héros l'active.
 4. %s : fin du tour. %s annule une action sans dé. Échap : menu ; tutoriel complet dans Paramètres, section Aide." % [Keybinds.first_label("home"), Keybinds.first_label("next_ready"), Keybinds.first_label("end_turn"), Keybinds.first_label("undo")], "ParchmentLabel"))
 		var fr := HBoxContainer.new()
 		fs.add_child(fr)
@@ -489,6 +489,9 @@ func _hero_cost_line(hid: int) -> Array:
 	return ["Activation : 1 Action d'Autorité%s" % (" · termine l'autre" if other != "" else ""), "Sa première action l'active contre 1 Action d'Autorité, puis 2 actions de suite.%s" % other]
 
 
+var rename_btn: Button
+
+
 ## Sheet of a player's hero. No « Activer » step: its first action
 ## activates it by itself (game.gd), each button states its price.
 func _fill_hero(h: Dictionary) -> void:
@@ -499,7 +502,7 @@ func _fill_hero(h: Dictionary) -> void:
 	var top := HBoxContainer.new()
 	card.add_child(top)
 	var nm := Widgets.label(h.name, "TitleLabel", UITheme.GOLD_HI if act else UITheme.TEXT)   # wraps: narrow column
-	nm.add_theme_font_size_override("font_size", UITheme.FS_H2)   # « Stratège de Ceste » and « Renommer » on one line
+	nm.add_theme_font_size_override("font_size", UITheme.FS_H2)
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	top.add_child(nm)
 	if main._my_turn():   # optional: a name of your own (free, logged)
@@ -511,8 +514,9 @@ func _fill_hero(h: Dictionary) -> void:
 		ed.visible = false
 		top.add_child(ed)
 		var rn := Widgets.btn("Renommer", func(): nm.visible = false; ed.visible = true; ed.grab_focus(), "", "Donne un autre nom à ce héros (gratuit)", "FlatButton")
-		rn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		top.add_child(rn)
+		rn.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
+		rn.size_flags_horizontal = Control.SIZE_SHRINK_END
+		rename_btn = rn   # under the stat line: the name keeps the card's whole width
 		ed.text_submitted.connect(func(t):
 			if t.strip_edges() != h.name:
 				main._act("rename_hero", [hid, t])
@@ -524,6 +528,9 @@ func _fill_hero(h: Dictionary) -> void:
 	if act:
 		card.add_child(Widgets.label("Activé · %s" % Game.nb(main.game.hap, "action"), "SectionLabel", UITheme.GOLD_HI))
 	card.add_child(main._rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main._stat_bb("comb", str(main.game.comb(h)), UITheme.MUTED, true), main._stat_bb("pv", "%d/%d" % [h.pv, main.game.max_pv(h)], UITheme.MUTED, true), main._bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.game.provinces[h.prov].name]))
+	if is_instance_valid(rename_btn):
+		card.add_child(rename_btn)
+		rename_btn = null
 	if main._my_turn():
 		var obox := orders_box
 		Widgets.section(obox, "Actions du héros")

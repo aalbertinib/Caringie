@@ -108,8 +108,6 @@ var hero_bar := HeroBar.new(self)
 var command_bar := CommandBar.new(self)   # bottom bar: hero medallions and the orders of the selection
 ## NetSync (scripts/net/net_sync.gd).
 var net_sync := NetSync.new(self)
-## ProtocolUtility (scripts/net/protocol_utility.gd). Network protocol with versioning, actions, rate limiting. Static utility class (not a WindowComponent).
-var protocol_utility := ProtocolUtility.new()
 ## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
@@ -805,10 +803,6 @@ func _rect(c) -> Rect2:
 	return c.get_global_rect() if c is Control and is_instance_valid(c) and c.is_visible_in_tree() else Rect2()
 
 
-func _dock_rect(k: String) -> Rect2:
-	return _rect(dock_btns.get(k))
-
-
 ## Steps on the province card: if a hero is shown, go back to the province (the capital by default).
 func _tuto_prov_card() -> void:
 	if sel_card.kind != "prov" or sel_prov < 0:
@@ -981,6 +975,7 @@ func _stat_delta(key: String, d: int, suffix: String) -> void:
 	var col := UITheme.SUCCESS if d > 0 else UITheme.DANGER
 	# under the top bar, drifting down: rising would cover the figure it reports
 	var at := Vector2(l.get_global_position().x + l.size.x / 2.0, TOP_H + 18.0)   # before the pulse (scale)
+	at.x = maxf(at.x, _map_safe().position.x + 48.0)   # over the map, not on a pinned column's title bar
 	fx.pulse(l, 1.3, col)
 	var rk := "R" if key == "r" else "Prestige"
 	fx.float_text(at, "%+d%s" % [d, suffix], col, UITheme.FS_H3, Icons.tex(Icons.RES[rk][0], 20, Icons.res_col(rk)), 26.0)
@@ -1328,7 +1323,7 @@ const STAT_ICONS := {"att": "attack", "def": "shield", "comb": "helm", "pv": "he
 ## Stat for a rich text: its icon and value, the rule term as hover hint;
 ## link: a click opens the rule (not in a line that is itself clickable).
 func _stat_bb(key: String, val: String, col: Color, link := false) -> String:
-	var t := "%s %s" % [Icons.img(STAT_ICONS[key], 14, col), val]
+	var t := "%s\u00a0%s" % [Icons.img(STAT_ICONS[key], 14, col), val]   # icon and value stay on one line
 	if link:
 		return _bbh(t, key)
 	var tip := _tip(key).get_slice("\n\nClic", 0).replace("\"", "'").replace("]", ")").replace("[", "(")
@@ -1880,7 +1875,6 @@ func _build_game_ui() -> void:
 	end_ask = settings.confirm_end
 	top_bar.build(hud)
 	players_table.build(hud_layer)
-	_build_alerts(hud)
 	hero_bar.build(hud_layer)
 	sel_card.build(hud_layer)
 	journal_panel.build(hud_layer)
@@ -1990,7 +1984,7 @@ func _wrap_btn(b: Button) -> Button:
 ## Order button: full width, icon on the left; greyed out with its reason (_btn).
 func _obtn(t: String, icon: String, cb: Callable, reason := "", tip := "", variation := "") -> Button:
 	var b := Widgets.btn(t, cb, reason, tip, variation)
-	var col := UITheme.GOLD_INK if variation == "PrimaryButton" else (Color("#ffd9d1") if variation == "DangerButton" else UITheme.GOLD_HI)
+	var col := UITheme.GOLD_INK if variation == "PrimaryButton" else (UITheme.DANGER_TEXT if variation == "DangerButton" else UITheme.GOLD_HI)
 	b.icon = Icons.tex(icon, 20, col if reason == "" else UITheme.DISABLED)
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -2600,7 +2594,6 @@ func _fill_end() -> void:
 Reste : " + " · ".join(left) if not left.is_empty() else "") + ("
 La pastille %d : ordres encore possibles ce tour (héros sans ordre utile non comptés)." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "
 • " + it[0]))
-	_fill_alerts(poss)
 	_place_toasts.call_deferred()
 	if not get_viewport().size_changed.is_connected(_on_view_resized):
 		get_viewport().size_changed.connect(_on_view_resized)
@@ -2619,9 +2612,7 @@ func _fit_turn_btn() -> void:
 	turn_badge.reset_size()
 
 
-## Alert banner, at the centre under the top bar: one chip per thing still
-## possible this turn (recruit, march, battle, quest, Influence); a click leads there.
-# --- House seats, alerts and banners -------------------------------------------------------
+# --- House seats and banners -------------------------------------------------------
 
 ## Name of a house's player ("": no named human player).
 func _seat_name(pid: String) -> String:
@@ -2668,39 +2659,6 @@ func _owner_who(f: String) -> String:
 
 
 var menu_btn: Button   # top bar: opens the Escape menu (the tutorial shows it)
-var alerts: HBoxContainer
-func _build_alerts(hud: Control) -> void:
-	alerts = HBoxContainer.new()
-	alerts.add_theme_constant_override("separation", UITheme.SP_1)
-	alerts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	hud.add_child(alerts)
-	alerts.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
-	alerts.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	alerts.offset_top = TOP_H + 2.0
-
-
-func _fill_alerts(poss: Array) -> void:
-	if not is_instance_valid(alerts):
-		return
-	_clear(alerts)
-	for it in poss:
-		var b := Button.new()
-		b.theme_type_variation = "AlertButton"
-		b.icon = Icons.tex(it[2], 18, Color.WHITE)
-		b.text = it[3]
-		b.focus_mode = Control.FOCUS_NONE
-		b.tooltip_text = "%s
-Clic : y aller" % it[0]
-		b.pressed.connect(it[1])
-		alerts.add_child(b)
-	# not during an order in progress (map banner in the same place) nor under a central window
-	alerts.visible = not poss.is_empty() and mode == "" and open_center_window == ""
-	alerts.offset_top = players_table.bottom()
-	alerts.reset_size()
-	alerts.offset_left = -alerts.size.x / 2.0
-	alerts.offset_right = alerts.size.x / 2.0
-
-
 func _on_view_resized() -> void:
 	if game != null:
 		panel_layout.apply.call_deferred()
