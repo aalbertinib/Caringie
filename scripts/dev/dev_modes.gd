@@ -1795,8 +1795,18 @@ func nettest(kind: String, addr: String) -> void:
 	var mine := 0
 	var mj_done := false
 	var left_once := false
-	while not main.game.over and not waited.call(300.0):
+	while main.game != null and not main.game.over and not waited.call(300.0):
 		await main.get_tree().create_timer(0.05).timeout
+		if main.game == null:
+			break
+		if kind == "host" and addr.contains("quit") and main.game.turn >= 4:
+			print("nettest host : je quitte la partie au tour %d" % main.game.turn)
+			main._quit_action = "main"
+			main._do_quit()
+			await _frames(30)
+			print("nettest host : retour au menu sans plantage")
+			main.get_tree().quit(0)
+			return
 		if main.popup_dlg.visible:
 			main.popup_dlg.hide()
 			main._next_popup()
@@ -1837,6 +1847,13 @@ func nettest(kind: String, addr: String) -> void:
 			main._refresh()
 			await main.get_tree().create_timer(0.1).timeout
 			main._end_turn(true)
+	if main.game == null:
+		print("nettest %s : partie fermée (%s), essais de reconnexion restants %d" % [kind, main.net_msg, main.reconnect.tries_left])
+		await _wait_s(6.0)   # automatic reconnection tries against a closed host
+		print("nettest %s : toujours debout après la fermeture" % kind)
+		main.net.leave()
+		main.get_tree().quit(0)
+		return
 	if kind == "host":
 		print("nettest host : retours dans le journal : %s" % [main.game.logs.filter(func(l): return str(l.m).contains("revient") or str(l.m).contains("déconnecté")).map(func(l): return "T%d %s" % [l.t, l.m])])
 	var mj_logs: int = main.game.logs.filter(func(l): return str(l.m).begins_with("MJ :")).size()

@@ -75,7 +75,6 @@ func _panel(k: String) -> HudPanel:
 
 func build(parent: Control) -> void:
 	_rail_btns = {}
-	_edge = {}
 	if pins.is_empty():
 		reset_pins()
 	for k in ["ctx", "heroes", "journal"]:
@@ -200,7 +199,7 @@ func fill_rail() -> void:
 
 func sync_buttons() -> void:
 	for k in _rail_btns:
-		if is_instance_valid(_rail_btns[k]):
+		if is_instance_valid(_rail_btns[k]):   # _load_layout runs before build: the previous game's buttons may be gone
 			_rail_btns[k].set_pressed_no_signal(main._panel_open(k))
 
 
