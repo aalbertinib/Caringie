@@ -883,6 +883,57 @@ func reach_from(start: int, rng_: int, c: String, ignore_units: bool) -> Diction
 	return out
 
 
+## Why a march from start cannot reach dest in rng_ steps (c "" = ignores troops, heroes):
+## {"text": French reason, "blockers": provinces whose troops stop it}; {} if it can.
+func march_why(start: int, rng_: int, c: String, dest: int) -> Dictionary:
+	if dest == start or march_tree(start, rng_, c, c == "").dist.has(dest):
+		return {}
+	if rng_ <= 0:
+		return {"text": "plus aucun déplacement ce tour", "blockers": []}
+	var free: Dictionary = march_tree(start, 99, c, true).dist
+	var steps: int = free.get(dest, -1)
+	if steps < 0:
+		return {"text": "aucun chemin", "blockers": []}
+	if steps > rng_:
+		return {"text": "trop loin (%s, portée %d)" % [nb(steps, "province"), rng_], "blockers": []}
+	var back: Dictionary = march_tree(dest, rng_, c, true).dist
+	var bl := []
+	var names := []
+	var who := []
+	for p in free:
+		if p != start and p != dest and blocks(p, c) and free[p] + back.get(p, 99) <= rng_:
+			bl.append(p)
+			names.append(provinces[p].name)
+			for u in units_in(p):
+				if ctrl(u.fac) != c and not who.has(fname(u.fac)):
+					who.append(fname(u.fac))
+	return {"text": "passage barré par %s à %s" % [", ".join(who), " et ".join(names)], "blockers": bl}
+
+
+## march_why for the companies ids of pid: the first refusal, blockers of all of them.
+func move_why(pid: String, ids: Array, dest: int) -> Dictionary:
+	var out := {}
+	for id in ids:
+		var u := unit(id)
+		if u.is_empty():
+			continue
+		var w := march_why(u.prov, unit_range(u), pid, dest)
+		if w.is_empty():
+			continue
+		if out.is_empty():
+			out = w
+			if ids.size() > 1:
+				out.text = "%s à %s : %s" % [GameData.UNITS[u.type].s, provinces[u.prov].name, w.text]
+		for b in w.blockers:
+			if not out.blockers.has(b):
+				out.blockers.append(b)
+	return out
+
+
+func hero_why(h: Dictionary, dest: int) -> Dictionary:
+	return march_why(h.prov, 3 if h.moves == 0 else 2, "", dest)
+
+
 func unit_range(u: Dictionary) -> int:
 	return max(0, 2 - u.moves)  # 1st move: 2 provinces, 2nd: 1
 
@@ -956,7 +1007,8 @@ func move_reason(pid: String, ids: Array, dest: int) -> String:
 		if unit_range(u) <= 0:
 			return "%s a déjà fait 2 déplacements ce tour." % GameData.UNITS[u.type].s
 	if dest >= 0 and not unit_reach(pid, ids).has(dest):
-		return "Destination hors de portée."
+		var w := move_why(pid, ids, dest)
+		return "%s hors de portée%s." % [provinces[dest].name, (" : " + w.text + ("" if w.blockers.is_empty() else " (une compagnie s'arrête en entrant où sont des troupes étrangères)")) if not w.is_empty() else ""]
 	return ""
 
 
@@ -1501,7 +1553,8 @@ func hero_move_reason(pid: String, hid: int, dest: int) -> String:
 	if h.is_empty() or h.fac != pid:
 		return "Héros inconnu."
 	if dest >= 0 and not hero_reach(h).has(dest):
-		return "Destination hors de portée."
+		var w := hero_why(h, dest)
+		return "%s hors de portée%s." % [provinces[dest].name, (" : " + w.text) if not w.is_empty() else ""]
 	return hero_ready_reason(pid, hid)
 
 

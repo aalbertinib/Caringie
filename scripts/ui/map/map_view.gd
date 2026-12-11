@@ -19,6 +19,9 @@ var reach_fac := ""    # side that moves ("" = ignore troops, the case of heroes
 var flash := {}        # province -> colour (what the computer has just touched)
 var peek := -1         # province hovered in the log
 var hover := -1
+var why := {}         # hovered province out of reach: game.march_why ({text, blockers}), set by main
+var alt_i := 0        # which of the hovered province's equal marches is drawn (next_path key)
+var chosen := {}      # Vector2i(from, to) -> march picked by the player, for travel
 var emblems := true    # shape marker per house near the tokens (colour blindness)
 var ready_pid := ""    # house whose companies that can still march are marked ("": none)
 var viewer := ""       # house of the local player (Ether marker hidden once it has used it)
@@ -96,7 +99,7 @@ var _press_btn := 0
 var _dragging := false
 var _dist := {}        # reachable province -> fewest steps from a start
 var _trees := {}       # start -> game.march_tree
-var _best := {}        # Vector2i(start, target) -> chosen march
+var _best := {}        # Vector2i(start, target) -> equal marches, shortest line first
 var _tween: Tween
 var _hi := {}          # province index -> [highlight set by _draw, pulse?]
 var _pulse_t := 0.0
@@ -479,7 +482,9 @@ func burst(p: int, col: Color, strong := false) -> void:
 func travel(a: int, b: int, tex: Texture2D, col: Color, hero := false, c := "") -> void:
 	if game == null or a < 0 or b < 0 or a == b:
 		return
-	var path := best_path(a, b, c, 4)
+	var path: Array = chosen.get(Vector2i(a, b), [])
+	if path.is_empty():
+		path = best_path(a, b, c, 4)
 	if path.is_empty():
 		path = best_path(a, b, "", 4)
 	if path.is_empty():
@@ -624,6 +629,11 @@ func key_action(id: String) -> bool:
 			_zoom_at(size / 2.0, zoom / 1.25)
 		"map_mode":
 			cycle_mode()
+		"next_path":
+			if _alt_count() < 2:
+				return false
+			alt_i += 1
+			queue_redraw()
 		_:
 			return false
 	return true
@@ -673,6 +683,8 @@ func _gui_input(ev: InputEvent) -> void:
 		var id := _pick(ev.position)
 		if id != hover:
 			hover = id
+			alt_i = 0
+			why = {}
 			hovered.emit(id)
 			if not _dragging:
 				mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND if id >= 0 else Control.CURSOR_ARROW
@@ -702,16 +714,35 @@ func _compute_paths() -> void:
 
 
 func _path_to(st: int, p: int) -> Array:
+	var all := _paths_to(st, p)
+	return all[alt_i % all.size()] if not all.is_empty() else []
+
+
+## Every shortest march from st to p, shortest line first (at most 6).
+func _paths_to(st: int, p: int) -> Array:
 	if not _trees.has(st):
 		return []
 	var key := Vector2i(st, p)
 	if not _best.has(key):
-		_best[key] = _pick_path(st, p, _trees[st], reach_fac)
+		_best[key] = _sorted_paths(st, p, _trees[st], reach_fac)
 	return _best[key]
+
+
+func _alt_count() -> int:
+	var n := 0
+	if reach.has(hover):
+		for st in reach_starts:
+			n = maxi(n, _paths_to(st, hover).size())
+	return n
 
 
 ## Among the shortest marches of a tree (game.march_tree), the one with the shortest line on the map.
 func _pick_path(st: int, p: int, tree: Dictionary, c: String) -> Array:
+	var all := _sorted_paths(st, p, tree, c)
+	return all[0] if not all.is_empty() else []
+
+
+func _sorted_paths(st: int, p: int, tree: Dictionary, c: String) -> Array:
 	if not tree.dist.has(p) or p == st:
 		return []
 	var paths := [[p]]
@@ -723,17 +754,42 @@ func _pick_path(st: int, p: int, tree: Dictionary, c: String) -> Array:
 				if tree.dist.get(n, -1) == tree.dist[head] - 1 and (n == st or c == "" or not game.blocks(n, c)):
 					next.append([n] + path)
 		paths = next
-	var best: Array = paths[0]
-	var best_len := INF
+	var out := []
 	for path in paths.slice(0, 6):
 		var line: PackedVector2Array = route(path).line
 		var n := 0.0
 		for i in line.size() - 1:
 			n += line[i].distance_to(line[i + 1])
-		if n < best_len:
-			best_len = n
-			best = path
-	return best
+		out.append([n, path])
+	out.sort_custom(func(a, b): return a[0] < b[0])
+	return out.map(func(e): return e[1])
+
+
+## Banner line for the hovered province while a march is chosen: why it is out of reach,
+## or its other marches.
+func hint() -> String:
+	if not why.is_empty():
+		return "%s hors de portée : %s." % [game.provinces[hover].name, why.text]
+	_compute_paths()
+	var n := _alt_count()
+	if n < 2:
+		return ""
+	var vias := []
+	for st in reach_starts:
+		for path in _paths_to(st, hover):
+			var via: String = " puis ".join(path.slice(1, path.size() - 1).map(func(q): return game.provinces[q].name))
+			if not vias.has(via):
+				vias.append(via)
+	return "%d chemins vers %s : par %s · %s : chemin suivant (%d/%d)" % [n, game.provinces[hover].name, " ou par ".join(vias), Keybinds.first_label("next_path"), alt_i % n + 1, n]
+
+
+## The marches drawn to p become those the figurines walk (travel) when the move is played.
+func commit_path(p: int) -> void:
+	chosen = {}
+	for st in reach_starts:
+		var path := _path_to(st, p)
+		if path.size() >= 2:
+			chosen[Vector2i(st, p)] = path
 
 
 ## Best march from a to b for side c ("" = ignore troops), [] if out of reach.
@@ -964,7 +1020,9 @@ func _draw() -> void:
 		if reach.has(p.id):
 			hi = Color(reach_col, 0.55 if _dist.get(p.id, 1) <= 1 else 0.28)
 		if p.id == hover:
-			hi = Color(1, 1, 1, 0.25)
+			hi = Color(UITheme.DANGER, 0.4) if not why.is_empty() else Color(1, 1, 1, 0.25)
+		elif why.get("blockers", []).has(p.id):
+			hi = Color(UITheme.DANGER, 0.3)
 		if p.id == selected:
 			hi = Color(1, 1, 1, 0.45)
 		if p.id == peek:
@@ -1018,10 +1076,29 @@ func _draw_objective(c: Vector2, col: Color, icon: String, r: float, phase: floa
 	marks.draw_texture_rect(tx, Rect2(b - Vector2(10, 10), Vector2(20, 20)), false)
 
 
-## Ghost path from each starting province to the hovered province, border by border.
+## Ghost path from each starting province to the hovered province, border by border:
+## the other equal marches faint; out of reach, the march barred in red and a cross on each blocker.
 func _draw_path() -> void:
+	if not why.is_empty():
+		for st in reach_starts:
+			var w: Array = why.blockers
+			if w.is_empty():
+				break
+			var path := best_path(st, hover, "", 4)
+			if path.size() >= 2 and path.any(func(q): return w.has(q)):
+				var r := route(path)
+				_draw_arrow(r.line, r.stops, UITheme.DANGER, 0.6)
+		for b in why.blockers:
+			_draw_bar(game.provinces[b].pos)
+		return
 	if not reach.has(hover):
 		return
+	for st in reach_starts:
+		var all := _paths_to(st, hover)
+		for i in all.size():
+			if i != alt_i % all.size() and all[i].size() >= 2:
+				var r := route(all[i])
+				_draw_arrow(r.line, r.stops, reach_col, 0.55, 0.7)
 	for st in reach_starts:
 		var path := _path_to(st, hover)
 		if path.size() >= 2:
@@ -1029,11 +1106,22 @@ func _draw_path() -> void:
 			_draw_arrow(r.line, r.stops)
 
 
+## Red disc with a cross: troops here stop the march.
+func _draw_bar(c: Vector2) -> void:
+	var col := UITheme.DANGER
+	var ink := Color(BG, 0.9)
+	c += Vector2(-40, -4)   # left of the troops that bar
+	marks.draw_circle(c, 20.0, ink)
+	marks.draw_circle(c, 16.0, col)
+	for d in [Vector2(1, 1), Vector2(1, -1)]:
+		marks.draw_line(c - d * 8.0, c + d * 8.0, ink, 4.5, true)
+
+
 ## Arrow along a march: ring at the start, a dot on each province crossed, head on the target.
-func _draw_arrow(pts: PackedVector2Array, stops: Array) -> void:
-	var col := Color(reach_col, 0.95)
-	var ink := Color(BG, 0.85)
-	var head := 26.0
+func _draw_arrow(pts: PackedVector2Array, stops: Array, tint := Color(0, 0, 0, 0), alpha := 1.0, w := 1.0) -> void:
+	var col := Color(reach_col if tint.a == 0.0 else tint, 0.95 * alpha)
+	var ink := Color(BG, 0.85 * alpha)
+	var head := 26.0 * w
 	var tip := pts[pts.size() - 1]
 	var k := pts.size() - 2   # the head points along the last straight stretch, not a chord of the final bend
 	while k > 0 and pts[k].distance_to(tip) < head * 1.4:
@@ -1045,17 +1133,17 @@ func _draw_arrow(pts: PackedVector2Array, stops: Array) -> void:
 	body.append(tip - dir * head * 0.6)
 	var side := Vector2(-dir.y, dir.x)
 	var tri := PackedVector2Array([tip, tip - dir * head + side * head * 0.55, tip - dir * head - side * head * 0.55])
-	marks.draw_polyline(body, ink, 13.0, true)
+	marks.draw_polyline(body, ink, 13.0 * w, true)
 	marks.draw_colored_polygon(PackedVector2Array([tip + dir * 4, tri[1] - dir * 3 + side * 4, tri[2] - dir * 3 - side * 4]), ink)
-	marks.draw_arc(pts[0], 11.0, 0, TAU, 32, ink, 9.0, true)
+	marks.draw_arc(pts[0], 11.0 * w, 0, TAU, 32, ink, 9.0 * w, true)
 	for st in stops:
-		marks.draw_circle(st, 9.0, ink)
-	marks.draw_polyline(body, col, 7.0, true)
+		marks.draw_circle(st, 9.0 * w, ink)
+	marks.draw_polyline(body, col, 7.0 * w, true)
 	marks.draw_colored_polygon(tri, col)
-	marks.draw_arc(pts[0], 11.0, 0, TAU, 32, col, 5.0, true)
+	marks.draw_arc(pts[0], 11.0 * w, 0, TAU, 32, col, 5.0 * w, true)
 	for st in stops:
-		marks.draw_circle(st, 5.5, col)
-		marks.draw_circle(st, 2.5, ink)
+		marks.draw_circle(st, 5.5 * w, col)
+		marks.draw_circle(st, 2.5 * w, ink)
 
 
 ## One figurine per house present (the strongest company), with the count.
