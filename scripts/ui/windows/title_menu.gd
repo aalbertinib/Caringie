@@ -23,6 +23,7 @@ func build() -> void:
 	main._clear(main)
 	main.game = null
 	main.map = null
+	main.ai_running = false   # a computer turn left mid-way stops at its next step (_run_ai)
 	main.is_mj = false
 	main.mj_panel.box = null
 	main.lobby_card.ui = {}   # net callbacks only refill the setup screen when it exists

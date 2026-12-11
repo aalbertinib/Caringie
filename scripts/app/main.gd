@@ -232,7 +232,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(_peek_palette(targs))
 	get_window().theme = UITheme.build()
-	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--shot-look" in targs or "--shot-march" in targs or "--shot-tuto" in targs or "--autotest" in targs or "--tutotest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--edgetest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--shot-look" in targs or "--shot-march" in targs or "--shot-tuto" in targs or "--autotest" in targs or "--tutotest" in targs or "--lifetest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--edgetest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	if not settings_io:
 		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
@@ -241,11 +241,11 @@ func _ready() -> void:
 		# (moving it to another screen from here would take the focus)
 		if DisplayServer.get_screen_count() == 1:
 			w.position = Vector2i(-20000, -20000)
-	var idle_timer := Timer.new()
-	idle_timer.wait_time = 5.0
-	idle_timer.autostart = true
-	idle_timer.timeout.connect(_idle_check)
-	add_child(idle_timer)
+	_idle_timer = Timer.new()
+	_idle_timer.wait_time = 5.0
+	_idle_timer.autostart = true
+	_idle_timer.timeout.connect(_idle_check)
+	add_child(_idle_timer)
 	if DisplayServer.get_name() != "headless":
 		var scr := DisplayServer.screen_get_usable_rect(w.current_screen).size
 		w.min_size = Vector2i(mini(MIN_WINDOW.x, scr.x), mini(MIN_WINDOW.y, scr.y))
@@ -319,6 +319,8 @@ func _ready() -> void:
 		dev.shot_tuto()
 	if "--tutotest" in args:
 		dev.tutotest()
+	if "--lifetest" in args:
+		dev.lifetest()
 	if "--routetest" in args:
 		dev.routetest()
 	if "--followtest" in args:
@@ -346,7 +348,7 @@ func _ready() -> void:
 			dev.nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
 	# no capture mode (--shot, --shot-sizes, --shot-panels…): neither a registered link nor an
 	# automatic return to an online game left by another test
-	if not test and not "--tutotest" in args and not "--clicktest" in args and not "--routetest" in args and not "--followtest" in args and not "--edgetest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
+	if not test and not "--tutotest" in args and not "--lifetest" in args and not "--clicktest" in args and not "--routetest" in args and not "--followtest" in args and not "--edgetest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
 		_register_link()
 		reconnect.try_at_launch()
 
@@ -452,6 +454,9 @@ var pinned: Array = []
 const IDLE_NUDGE := 90.0
 const IDLE_REPEAT := 45.0
 var _idle_since := 0.0
+
+
+var _idle_timer: Timer   # kept across screens (_clear)
 
 
 func _idle_check() -> void:
@@ -1316,7 +1321,7 @@ func _sync_view_offset() -> void:
 
 func _clear(n: Node) -> void:
 	for c in n.get_children():
-		if c == net or c == overlay or c == updater:
+		if c == net or c == overlay or c == updater or c == _idle_timer:
 			continue
 		n.remove_child(c)
 		c.queue_free()
@@ -3298,12 +3303,15 @@ func _say_waiting() -> void:
 ## « Maison X joue » banner, touched provinces tinted in its colour.
 func _run_ai() -> void:
 	var guard := 0
+	var g0 := game
+	if g0 == null:
+		return
 	ai_running = true
-	while not game.over and not game.is_human_turn() and guard < 50:
+	while game == g0 and not game.over and not game.is_human_turn() and guard < 50:
 		guard += 1
 		while is_inside_tree() and (_halted() or (not ai_fast and is_instance_valid(popup_dlg) and popup_dlg.visible)):
 			await get_tree().process_frame  # paused, or a window (order draw, event) waits for an answer
-		if game.over or game.is_human_turn():
+		if game != g0 or game.over or game.is_human_turn():
 			break
 		var pid: String = game.cur_pid()
 		_refresh()
@@ -3325,6 +3333,8 @@ func _run_ai() -> void:
 				break
 		else:
 			AI.play_turn(game, pid)
+		if game != g0:
+			break
 		var touched := _touched(before)
 		game.end_turn()
 		if ai_fast or not is_inside_tree() or house_control.get(pid, "ai") == "idle":
@@ -3339,6 +3349,8 @@ func _run_ai() -> void:
 			await get_tree().process_frame
 		while is_instance_valid(popup_dlg) and popup_dlg.visible:  # an event or the end of the game waits for an answer (dlg redone if the screen is rebuilt)
 			await get_tree().process_frame
+	if game != g0 and game != null:
+		return   # another game started meanwhile: its own loop owns ai_running
 	ai_running = false
 	ai_fast = false
 	if map:
@@ -3968,6 +3980,8 @@ func _on_net_closed(reason: String) -> void:
 	net_msg = reason
 	var playing: bool = game != null and not game.over and net.role != "host"
 	var can_back: bool = FileAccess.file_exists(reconnect.file) and not net.refused
+	if dice_table:
+		dice_table.close(false)   # host gone during the turn-order draw
 	setup.build()
 	if can_back and playing:
 		reconnect.start(AutoReconnect.AUTO_TRIES)

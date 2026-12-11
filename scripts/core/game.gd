@@ -1585,6 +1585,8 @@ func hero_move_reason(pid: String, hid: int, dest: int) -> String:
 	var h := hero(hid)
 	if h.is_empty() or h.fac != pid:
 		return "Héros inconnu."
+	if dest >= provinces.size():
+		return "Province inconnue."
 	if dest >= 0 and not hero_reach(h).has(dest):
 		var w := hero_why(h, dest)
 		return "%s hors de portée%s." % [provinces[dest].name, (" : " + w.text) if not w.is_empty() else ""]

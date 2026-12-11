@@ -1511,6 +1511,70 @@ func _end_turn_idle(bad: Array, others_at: Dictionary) -> void:
 			return
 
 
+## Screen lifecycle trial (godot --headless -- --lifetest): solo games started, left and
+## resumed in one run, left mid computer turn, palette and layout changed mid-game,
+## window resized. A stale node from an old screen crashes the run (exit != 0).
+func lifetest() -> void:
+	main.layout_io = false
+	var fails := []
+	var to_title := func():
+		main._quit_action = "main"
+		main._do_quit()
+	for round in 3:
+		main.setup.pick_house = GameData.PLAYERS[round % GameData.PLAYERS.size()]
+		main.setup.pick_heroes = {"str": true, "cha": true}
+		main._start_game()
+		await _frames(5)
+		for i in 2:
+			var t0 := Time.get_ticks_msec()
+			while main.game != null and (not main._my_turn() or main.ai_running) and Time.get_ticks_msec() - t0 < 20000:
+				if main.popup_dlg.visible:
+					main.popup_dlg.hide()
+					main._next_popup()
+				await _frames(1)
+			main._act("recruit", [main._my_capital(), "dhuir"])
+			main._refresh()
+			main._end_turn(true)
+			await _frames(3)
+		main._set_cfg("layout", ["rail", "tabs", "float"][round])
+		await _frames(3)
+		main._set_cfg("palette", "sombre" if round % 2 == 0 else "parchemin")
+		await _frames(3)
+		for k in ["inf", "info", "stats", "rules", "journal"]:
+			main._set_panel(k, true)
+			await _frames(1)
+		main.get_viewport().size_changed.emit()
+		main.get_window().size_changed.emit()
+		await _frames(3)
+		main.save_store.save_game()
+		main._end_turn(false)   # left while the computer plays
+		await _frames(2)
+		to_title.call()
+		await _frames(5)
+		main.get_viewport().size_changed.emit()
+		await _frames(30)
+		if main.ai_running:
+			fails.append("tour %d : ordinateur toujours « en cours » après retour au menu" % round)
+		var saves: Array = main.save_store.list_all()
+		if saves.is_empty():
+			fails.append("tour %d : aucune sauvegarde" % round)
+			break
+		main.save_store.resume(saves[0], "solo")
+		await _frames(30)
+		if main.game == null:
+			fails.append("tour %d : reprise sans partie" % round)
+			continue
+		main._set_cfg("layout", "pinned")
+		await _frames(3)
+		to_title.call()
+		await _frames(10)
+	main._set_cfg("palette", "parchemin")
+	for f in fails:
+		print("lifetest ÉCHEC : ", f)
+	print("lifetest : %d échec(s)" % fails.size())
+	main.get_tree().quit(1 if not fails.is_empty() else 0)
+
+
 func _wait_s(s: float) -> void:
 	await main.get_tree().create_timer(s).timeout
 
@@ -1912,8 +1976,18 @@ func nettest(kind: String, addr: String) -> void:
 	var mine := 0
 	var mj_done := false
 	var left_once := false
-	while not main.game.over and not waited.call(300.0):
+	while main.game != null and not main.game.over and not waited.call(300.0):
 		await main.get_tree().create_timer(0.05).timeout
+		if main.game == null:
+			break
+		if kind == "host" and addr.contains("quit") and main.game.turn >= 4:
+			print("nettest host : je quitte la partie au tour %d" % main.game.turn)
+			main._quit_action = "main"
+			main._do_quit()
+			await _frames(30)
+			print("nettest host : retour au menu sans plantage")
+			main.get_tree().quit(0)
+			return
 		if main.popup_dlg.visible:
 			main.popup_dlg.hide()
 			main._next_popup()
@@ -1954,6 +2028,13 @@ func nettest(kind: String, addr: String) -> void:
 			main._refresh()
 			await main.get_tree().create_timer(0.1).timeout
 			main._end_turn(true)
+	if main.game == null:
+		print("nettest %s : partie fermée (%s), essais de reconnexion restants %d" % [kind, main.net_msg, main.reconnect.tries_left])
+		await _wait_s(6.0)   # automatic reconnection tries against a closed host
+		print("nettest %s : toujours debout après la fermeture" % kind)
+		main.net.leave()
+		main.get_tree().quit(0)
+		return
 	if kind == "host":
 		print("nettest host : retours dans le journal : %s" % [main.game.logs.filter(func(l): return str(l.m).contains("revient") or str(l.m).contains("déconnecté")).map(func(l): return "T%d %s" % [l.t, l.m])])
 	var mj_logs: int = main.game.logs.filter(func(l): return str(l.m).begins_with("MJ :")).size()
