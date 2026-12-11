@@ -683,6 +683,44 @@ func shot_look() -> void:
 	main.get_tree().quit()
 
 
+## Map edges (godot -- --edgetest): the outermost provinces (west, east, north, south), at zoom 1 and 2.5,
+## in every panel layout, must glide to the centre of the free area (within 8 px); user://shot_edge_*.png. Exit 1 on a failure.
+func edgetest() -> void:
+	main.layout_io = false
+	main.setup.pick_house = "ceste"
+	main.setup.pick_heroes = {"str": true, "cha": true}
+	await main._start_game()
+	if main.dice_table.is_open():
+		main.dice_table.close(true)
+	main.popup_dlg.hide()
+	main.game.popups.clear()
+	var m: MapView = main.map
+	var ps: Array = main.game.provinces
+	var ends := {"ouest": ps.reduce(func(a, q): return q if q.pos.x < a.pos.x else a),
+		"est": ps.reduce(func(a, q): return q if q.pos.x > a.pos.x else a),
+		"nord": ps.reduce(func(a, q): return q if q.pos.y < a.pos.y else a),
+		"sud": ps.reduce(func(a, q): return q if q.pos.y > a.pos.y else a)}
+	var fails := 0
+	for lay in ["pinned", "tabs", "rail", "float"]:
+		main._set_cfg("layout", lay)
+		await _frames(5)
+		for side in ends:
+			for z in [1.0, 2.5]:
+				m.reset_view()
+				m.zoom = z
+				m.focus(ends[side].id)
+				await _frames(40)
+				var at: Vector2 = m.board.get_global_transform() * ends[side].pos
+				var d := at.distance_to(main._map_safe().get_center())
+				if d > 8.0:
+					fails += 1
+				print("edgetest : %s %s (%s) zoom %s : %d px du centre" % [lay, side, ends[side].name, z, d])
+				if lay == "pinned":
+					main.get_viewport().get_texture().get_image().save_png(OS.get_user_data_dir() + "/shot_edge_%s_%s.png" % [side, z])
+	print("edgetest : ", "OK" if fails == 0 else "ÉCHEC (%d)" % fails)
+	main.get_tree().quit(0 if fails == 0 else 1)
+
+
 func routetest() -> void:
 	main.layout_io = false
 	main.setup.pick_house = "ceste"

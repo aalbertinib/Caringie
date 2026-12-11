@@ -57,6 +57,7 @@ const ZOOM_MIN := 0.8   # a bit farther than « the whole map »: some air aroun
 const PAN_PAD := 0.45   # margin around the map, as a share of the half-view: an edge province can be centred (even next to the right column)
 ## Margin in use per axis (main._sync_view_offset): only what panels and bars cover, so pinned columns leave no empty band.
 var pan_pad := Vector2(PAN_PAD, PAN_PAD)
+const PAN_EDGE := 0.2   # past a map edge at the free area's centre, as a share of the half-view
 const DRAG_PX := 6.0   # beyond this, a press becomes a drag
 const KEY_PAN := 900.0 # screen pixels per second
 const SEL_ZOOM := 1.7  # minimum zoom when choosing a province or a hero
@@ -342,13 +343,19 @@ func _scale() -> float:
 
 
 func _clamp_center() -> void:
-	var half := size / (2.0 * _scale())
+	var s := _scale()
+	var half := size / (2.0 * s)
+	var off := view_offset / s
 	for ax in 2:
 		var pad: float = half[ax] * pan_pad[ax]
-		if MapData.SIZE[ax] > 2.0 * half[ax]:
-			center[ax] = clampf(center[ax], half[ax] - pad, MapData.SIZE[ax] - half[ax] + pad)
-		else:
-			center[ax] = clampf(center[ax], MapData.SIZE[ax] / 2.0 - pad, MapData.SIZE[ax] / 2.0 + pad)
+		var lo: float = half[ax] - pad
+		var hi: float = MapData.SIZE[ax] - half[ax] + pad
+		if MapData.SIZE[ax] <= 2.0 * half[ax]:
+			lo = MapData.SIZE[ax] / 2.0 - pad
+			hi = MapData.SIZE[ax] / 2.0 + pad
+		# any map edge can reach the centre of the free area, a little past it
+		var edge: float = half[ax] * PAN_EDGE
+		center[ax] = clampf(center[ax], minf(lo, -off[ax] - edge), maxf(hi, MapData.SIZE[ax] - off[ax] + edge))
 
 
 func _layout() -> void:

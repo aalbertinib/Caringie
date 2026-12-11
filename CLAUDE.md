@@ -57,6 +57,7 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 | Tutorial stress test; prints failures, exit 1 if any | `godot --headless --path . -- --tutotest` |
 | Real mouse clicks on the bottom bar's pop-ups, toggles, chips and menus (open, close, reopen, on the bar's top line); exit 1 on a failure. Needs a window (xvfb) | `godot --path . -- --clicktest` |
 | March arrows: every 1- and 2-province march stays on its provinces' land, off mountains, no loop; shot_routes*.png; exit 1 on a failure. Needs a window (xvfb) | `godot --path . -- --routetest` |
+| Map edges: westmost, eastmost, northmost, southmost province glide to the free area's centre at zoom 1 and 2.5 in every panel layout; shot_edge_*.png; exit 1 on a failure. Needs a window (xvfb) | `godot --path . -- --edgetest` |
 | Other houses' pace: one computer round per « Vitesse des autres maisons », timings and follow zoom; exit 1 if Instantané is slow or paces out of order. Needs a window (xvfb) | `godot --path . -- --followtest` |
 | Screenshots / layout overflow at ×1 and ×1.5 / palette catalogue / map « Carte » presets / march hints only (other paths, barred, too far) (user data dir) | `godot --path . -- --shot` / `--shot-sizes`, `--shot-panels` / `--shot-catalog` / `--shot-look` / `--shot-march` |
 | Online, relay, resume and self-update tests | in `.claude/rules/net/online.md` |
