@@ -13,6 +13,7 @@ var fx                       # Node (scripts/ui/fx/fx.gd)
 var sfx                      # Node (scripts/ui/fx/sfx.gd)
 var steps: Array = []        # [{t, b, target: Callable -> Rect2, wait: Callable -> bool, todo, prov}]
 var busy: Callable           # -> bool: a window over the game
+var safe: Callable           # -> Rect2: free map area (the card stays off side panels and bars when it fits)
 var done := {}               # step index -> gesture made (kept across stop / start, cleared by reset)
 var idx := -1
 var _hole := Rect2()
@@ -219,24 +220,36 @@ func _check_all() -> void:
 
 
 func _place_card() -> void:
-	var vp := size
 	var cs := _card.get_combined_minimum_size()
 	cs.x = maxf(cs.x, CARD_W)
-	var pos := (vp - cs) / 2.0
+	var full := Rect2(Vector2(10, 10), size - Vector2(20, 20))
+	var pos := _pos_in(full, cs)
+	if safe.is_valid():
+		var sr: Rect2 = (safe.call() as Rect2).grow(-10.0)
+		if sr.size.x >= cs.x and sr.size.y >= cs.y:
+			var p2 := _pos_in(sr, cs)
+			if not _hole.has_area() or not Rect2(p2, cs).intersects(_hole):
+				pos = p2
+	_card.position = pos.round()
+
+
+## Card spot inside area: beside the hole if there is room, else the centre; clamped to area.
+func _pos_in(area: Rect2, cs: Vector2) -> Vector2:
+	var pos := area.get_center() - cs / 2.0
 	if _hole.has_area():
 		var h := _hole
 		var gap := 18.0
-		if h.end.x + gap + cs.x < vp.x - 10.0:
+		if h.end.x + gap + cs.x < area.end.x:
 			pos = Vector2(h.end.x + gap, h.get_center().y - cs.y / 2.0)
-		elif h.position.x - gap - cs.x > 10.0:
+		elif h.position.x - gap - cs.x > area.position.x:
 			pos = Vector2(h.position.x - gap - cs.x, h.get_center().y - cs.y / 2.0)
-		elif h.end.y + gap + cs.y < vp.y - 10.0:
+		elif h.end.y + gap + cs.y < area.end.y:
 			pos = Vector2(h.get_center().x - cs.x / 2.0, h.end.y + gap)
-		elif h.position.y - gap - cs.y > 10.0:
+		elif h.position.y - gap - cs.y > area.position.y:
 			pos = Vector2(h.get_center().x - cs.x / 2.0, h.position.y - gap - cs.y)
-	pos.x = clampf(pos.x, 10.0, maxf(10.0, vp.x - cs.x - 10.0))
-	pos.y = clampf(pos.y, 10.0, maxf(10.0, vp.y - cs.y - 10.0))
-	_card.position = pos.round()
+	pos.x = clampf(pos.x, area.position.x, maxf(area.position.x, area.end.x - cs.x))
+	pos.y = clampf(pos.y, area.position.y, maxf(area.position.y, area.end.y - cs.y))
+	return pos
 
 
 func _draw() -> void:

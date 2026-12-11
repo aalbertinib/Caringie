@@ -372,6 +372,7 @@ func _build_overlay() -> void:
 	tutorial.sfx = sfx
 	overlay_root.add_child(tutorial)
 	tutorial.busy = _tuto_busy
+	tutorial.safe = func(): return _map_safe() if game != null and map != null else get_viewport_rect()
 	tutorial.finished.connect(_on_tutorial_end)
 	tutorial.step_changed.connect(_on_tuto_step)
 	dice_table = DiceTable.new()
@@ -729,9 +730,18 @@ func _offer_tutorial() -> void:
 			_set_cfg("tutorial_ask", false)
 		d.queue_free()
 		if start and game != null and not learning:
+			if game_id != "":   # its turn-1 autosave goes with it
+				DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveStore.save_dir + game_id + ".save"))
+			var house := acting_house
+			var hs := {}
+			for h in game.heroes:
+				if h.fac == house:
+					hs[h.type] = true
 			game_id = ""
 			game = null
 			setup.build()
+			setup.pick_house = house   # same house and heroes
+			setup.pick_heroes = hs
 			_learning_game()
 	d.confirmed.connect(done.bind(true))
 	d.canceled.connect(done.bind(false))
@@ -909,7 +919,7 @@ func _learning_scope() -> Dictionary:
 func _tuto_busy() -> bool:
 	if menu.is_open() or dice_table.is_open() or saves_menu.is_open():
 		return true
-	for c in overlay_root.get_children():
+	for c in overlay_root.get_children() + get_children():
 		if c is Window and c.visible:
 			return true
 	return false
@@ -941,21 +951,21 @@ func _tutorial_steps() -> Array:
 	var prov_r := func(p): return map.screen_rect(p) if p >= 0 and map else Rect2()
 	var st := []
 	st.append({"t": "Partie d'apprentissage", "b": "Vous dirigez la maison %s. En partie normale, gagne qui a le plus de Prestige au tour %d, ou tient %d capitales sur 12.\n\nIci, la carte se limite à votre domaine et à ses voisins, et les autres maisons attendent. Des Routiers campent à %s : vous allez les chasser.\n\nChaque étape demande un geste ; faites-le quand vous voulez, même dans le désordre : l'étape se coche toute seule. « Passer » saute une étape." % [game.fname(acting_house), GameData.MAX_TURN, GameData.CAPITAL_MAJORITY, kname]})
-	st.append({"t": "Vos ressources", "b": "En haut : le tour, vos Richesses (R) et leur revenu par tour, votre Prestige et votre rang, vos capitales. Survolez un terme souligné pour son explication.\n\nChaque tour donne 3 Actions d'Autorité (affichées dans la barre du bas) : recruter, déplacer, attaquer, ravitailler ou influencer en coûte une. Vos héros ont en plus une activation par tour.",
+	st.append({"t": "Vos ressources", "b": "En haut : le tour, vos Richesses (R) et leur revenu par tour, votre Prestige et votre rang, vos capitales. Survolez un terme souligné pour son explication.\n\nChaque tour donne 3 Actions d'Autorité (affichées dans la barre du bas) : recruter, déplacer, attaquer, ravitailler ou influencer en coûte une. S'y ajoute une activation de héros gratuite.",
 		"target": func(): return _rect(top_bar.panel)})
-	st.append({"t": "Choisir une province", "b": "Un clic choisit une province ; la Sélection montre son propriétaire, son revenu, ses compagnies et ses héros (épée : Attaque, bouclier : Défense).\n\nGlisser déplace la carte, la molette zoome, F montre toute la carte, ⌂ ramène à votre capitale. Les hachures marquent une province disputée, comme %s." % kname,
+	st.append({"t": "Choisir une province", "b": "Un clic choisit une province ; la Sélection montre son propriétaire, son revenu, ses compagnies et ses héros (épée : Attaque, bouclier : Défense).\n\nGlisser déplace la carte, la molette zoome, %s montre toute la carte, ⌂ dans la barre du bas, ou %s, ramène à votre capitale. Les hachures marquent une province disputée, comme %s." % [Keybinds.first_label("view_all"), Keybinds.first_label("home"), kname],
 		"todo": "Cliquez sur votre capitale, %s." % cname, "prov": cap,
 		"target": prov_r.bind(cap), "wait": func(): return learn_seen.has("prov_%d" % cap)})
 	st.append({"t": "Recruter", "b": "Les ordres de la province choisie sont dans la barre du bas ; un ordre grisé dit pourquoi au survol.\n\nOn recrute dans une capitale : 1 Action et des Richesses. La compagnie arrive au début de votre prochain tour, grisée d'ici là.",
 		"todo": "%s choisie, cliquez « Recruter » et prenez une compagnie." % cname,
 		"target": _ord_rect, "wait": func(): return learn_seen.has("recruit")})
-	st.append({"t": "Marcher", "b": "Cochez des compagnies (en bas à gauche, ou dans la Sélection) : jusqu'à 3, même de provinces différentes, pour une seule Action. « Déplacer » montre en vert où elles peuvent aller ; cliquez la destination. Entrer chez l'ennemi arrête la marche.\n\nÉchap annule, N prend la prochaine compagnie qui peut marcher.",
+	st.append({"t": "Marcher", "b": "Cochez des compagnies (en bas à gauche, ou dans la Sélection) : jusqu'à 3, même de provinces différentes, pour une seule Action. « Déplacer » montre en vert où elles peuvent aller ; cliquez la destination. Entrer chez l'ennemi arrête la marche.\n\nÉchap ou clic droit annule ; %s coche la prochaine compagnie qui peut marcher." % Keybinds.first_label("next_ready"),
 		"todo": "Envoyez des compagnies de %s à %s." % [cname, kname], "prov": camp,
-		"target": prov_r.bind(camp), "wait": func(): return learn_seen.has("move_units")})
+		"target": func(): return prov_r.call(camp).merge(prov_r.call(cap)) if prov_r.call(camp).has_area() and prov_r.call(cap).has_area() else prov_r.call(camp), "wait": func(): return learn_seen.has("move_units")})
 	st.append({"t": "Attaquer", "b": "Avec l'ennemi dans la province, « Attaquer » apparaît dans la barre du bas. La fenêtre de bataille vous fait choisir les compagnies et un héros présent (+2, Stratège +3) et donne vos chances avant le dé.\n\nLe vaincu se replie ou perd des compagnies ; la victoire rapporte 2 de Prestige.",
 		"todo": "Choisissez %s, puis « Attaquer »." % kname, "prov": camp,
 		"target": prov_r.bind(camp), "wait": func(): return learn_seen.has("battle") or not game.units.any(func(u): return u.fac == "routiers")})
-	st.append({"t": "Vos héros", "b": "Vos héros sont au centre de la barre du bas. Leur fiche donne leurs actions : se déplacer, quête, Influence, duel ; l'activation du tour les paie.\n\nCasque : Combativité, cœur : Points de vie.",
+	st.append({"t": "Vos héros", "b": "Vos héros sont au centre de la barre du bas. Leur fiche donne leurs actions : se déplacer, quête, Influence, duel. Activer un héros lui donne 2 actions ; la première activation du tour est gratuite, une seconde coûte 1 Action.\n\nCasque : Combativité, cœur : Points de vie.",
 		"todo": "Cliquez sur un de vos héros.",
 		"target": func(): return _rect(command_bar.hub), "wait": func(): return sel_card.kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "« Fenêtres », en bas, ouvre les autres panneaux. L'Influence : vos paliers auprès des maisons neutres et de la Curie, jusqu'à l'alliance. La Partie : classement, quêtes, événements à venir.",
@@ -3288,7 +3298,7 @@ func _run_ai() -> void:
 			AI.play_turn(game, pid)
 		var touched := _touched(before)
 		game.end_turn()
-		if ai_fast or not is_inside_tree():
+		if ai_fast or not is_inside_tree() or house_control.get(pid, "ai") == "idle":
 			continue
 		map.flash = {}
 		for p in touched:

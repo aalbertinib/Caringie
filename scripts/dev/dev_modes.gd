@@ -676,6 +676,36 @@ func shot_tuto() -> void:
 		var misfit := UITheme.fit_issue(main.tutorial._card, main.get_viewport_rect())
 		print("tuto %d « %s » : %s%s" % [i + 1, main.tutorial.steps[i].t, "cadre" if main.tutorial._hole.has_area() else "—", (" fiche " + misfit) if misfit != "" else ""])
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_tuto_%d.png" % (i + 1))
+	# every step at other window sizes and interface scales: card fits, element on screen, card beside it
+	var w := main.get_window()
+	var issues := 0
+	for f in [1.0, 1.5]:
+		main.settings.scale = f
+		main._apply_settings()
+		for sz in [Vector2i(1000, 600), Vector2i(1280, 720), Vector2i(1900, 640), Vector2i(1280, 1000), Vector2i(2560, 1440)]:
+			w.size = sz
+			await _frames(5)
+			print("tuto ×%.1f fenêtre %s : canevas %s" % [f, w.size, main.get_viewport_rect().size.round()])
+			for i in main.tutorial.steps.size():
+				main.tutorial.go(i)
+				await _frames(3)
+				var vp := main.get_viewport_rect()
+				var c: Rect2 = main.tutorial._card.get_global_rect()
+				var h: Rect2 = main.tutorial._hole
+				var why := UITheme.fit_issue(main.tutorial._card, vp)
+				if main.tutorial.steps[i].has("target") and not h.has_area():
+					why += " élément introuvable"
+				elif h.has_area() and not vp.intersects(h):
+					why += " élément hors de l'écran"
+				if h.has_area() and c.intersection(h).get_area() > 0.15 * h.get_area():
+					why += " fiche sur l'élément (%d %%)" % roundi(100.0 * c.intersection(h).get_area() / h.get_area())
+				if why != "":
+					issues += 1
+					print("tuto ×%.1f %s étape %d « %s » :%s" % [f, sz, i + 1, main.tutorial.steps[i].t, why])
+					main.get_viewport().get_texture().get_image().save_png(dir + "/shot_tuto_bad_%d_%dx%d_%d.png" % [int(f * 10), sz.x, sz.y, i + 1])
+				if i == 4:
+					main.get_viewport().get_texture().get_image().save_png(dir + "/shot_tuto_size_%d_%dx%d.png" % [int(f * 10), sz.x, sz.y])
+	print("tuto tailles : %d problème(s)" % issues)
 	print("shots: ", dir)
 	main.get_tree().quit()
 
@@ -1538,6 +1568,12 @@ func tutotest() -> void:
 	for u in g.units:
 		if u.fac != me:
 			others_at[u.id] = u.prov
+	for pid in GameData.PLAYERS:   # every house gets a camp it can reach on turn 1
+		var tg := Game.new()
+		var k := tg.setup_learning({pid: ["str", "cha"]}, pid, 7)
+		var ids: Array = tg.units.filter(func(u): return u.fac == pid).map(func(u): return u.id)
+		if k < 0 or tg.provinces[k].owner != pid or not tg.unit_reach(pid, ids).has(k):
+			bad.append("apprentissage %s : camp %d mal placé ou hors de portée" % [pid, k])
 	var tag0 := "étape 1"
 	# off script, before the steps ask: march on the Routiers and attack them
 	main._on_province(cap)
@@ -1553,6 +1589,20 @@ func tutotest() -> void:
 	if not main._act("move_units", [mine, camp]):
 		bad.append("%s : marche vers les Routiers refusée (%s)" % [tag0, g.move_reason(me, mine, camp)])
 	main._refresh()
+	main._select_prov(camp, true)
+	main._attack("routiers")   # the battle window: the tutorial steps aside
+	await _frames(3)
+	var bd: ConfirmationDialog = null
+	for c in main.overlay_root.get_children():
+		if c is ConfirmationDialog and c.visible and not c.is_queued_for_deletion():
+			bd = c
+	if bd == null:
+		bad.append("%s : pas de fenêtre de bataille" % tag0)
+	elif main.tutorial._card.visible:
+		bad.append("%s : la fiche reste par-dessus la fenêtre de bataille" % tag0)
+	if bd != null:
+		bd.queue_free()
+	await _frames(2)
 	if not main._act("battle", [camp, [], "routiers", -1]):
 		bad.append("%s : attaque refusée (%s)" % [tag0, g.battle_reason(me, camp, "routiers")])
 	main._refresh()
