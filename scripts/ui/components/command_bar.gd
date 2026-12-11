@@ -17,6 +17,10 @@ var main: Main
 var root: Control
 var sel_zone: VBoxContainer
 var sep: VSeparator
+var _chips: HBoxContainer   # company chips of the selection (null if none)
+var _more: Label            # « +N » after them
+var _own_n := 0
+var _sel_clip: Control
 var turn_zone: HBoxContainer
 var orders_l: HBoxContainer
 var orders_r: HBoxContainer
@@ -44,10 +48,14 @@ func build(pc: PanelContainer) -> void:
 	sel_zone = VBoxContainer.new()
 	sel_zone.add_theme_constant_override("separation", 2)
 	sel_zone.alignment = BoxContainer.ALIGNMENT_CENTER
-	sel_zone.clip_contents = true
-	root.add_child(sel_zone)
+	_sel_clip = Control.new()   # a container would grow to the zone's minimum width: no clipping
+	_sel_clip.clip_contents = true
+	_sel_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(_sel_clip)
+	_sel_clip.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+	_sel_clip.offset_right = SEL_W
+	_sel_clip.add_child(sel_zone)
 	sel_zone.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	sel_zone.offset_right = SEL_W
 	sep = VSeparator.new()
 	sep.theme_type_variation = "BarVSeparator"
 	root.add_child(sep)
@@ -126,7 +134,7 @@ func fill() -> void:
 	var half := ceili(_btns.size() / 2.0)
 	for i in _btns.size():
 		(orders_l if i < half else orders_r).add_child(_btns[i])
-	_fit.call_deferred()
+	fit.call_deferred()
 	if is_instance_valid(_ring) and _ring.visible:
 		_open_ring()
 
@@ -138,10 +146,17 @@ func order_buttons() -> Array:
 
 ## The orders do not fit beside the hub: from the outside in, they keep their icon
 ## and their name goes to the tooltip, until each side fits.
-func _fit() -> void:
+## Fits the bar to its width; the divider lines up with a pinned left column's inner edge.
+func fit() -> void:
 	if root == null or root.size.x <= 0.0:
 		return
-	var sw := minf(SEL_W, sel_zone.get_combined_minimum_size().x)
+	var pl: PanelLayout = main.panel_layout
+	var aligned: bool = pl.left > 0.0 and pl.mode() != "rail"
+	var sw := pl.left - root.global_position.x - 3.5 - GAP if aligned else SEL_W   # aligned: divider on the centre of the column's 3 px edge
+	_trim_chips(sw)
+	_sel_clip.offset_right = sw
+	if not aligned:
+		sw = minf(SEL_W, sel_zone.get_combined_minimum_size().x)
 	sep.offset_left = sw + GAP
 	sep.offset_right = sep.offset_left + 2.0
 	var half := root.size.x / 2.0 - HUB / 2.0 - GAP
@@ -158,11 +173,29 @@ func _fit() -> void:
 				b.text = ""
 
 
+## Shows as many company chips as fit in w, the others counted in « +N ».
+func _trim_chips(w: float) -> void:
+	if not is_instance_valid(_chips):
+		return
+	var kids := _chips.get_children().filter(func(c): return c is Button)
+	for c in kids:
+		c.visible = true
+	var shown := kids.size()
+	_more.text = "+%d" % (_own_n - shown)
+	_more.visible = _own_n > shown
+	while shown > 1 and _chips.get_combined_minimum_size().x > w:
+		shown -= 1
+		kids[shown].visible = false
+		_more.text = "+%d" % (_own_n - shown)
+		_more.visible = true
+
+
 # --- Selection zone ---------------------------------------------------------------
 
 ## Left of the bar: the chosen hero or province, and your companies there to tick.
 func _fill_sel() -> void:
 	main._clear(sel_zone)
+	_chips = null
 	var g: Game = main.game
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", UITheme.SP_2)
@@ -216,11 +249,13 @@ func _fill_sel() -> void:
 		return
 	for u in own.slice(0, CHIPS):
 		chips.add_child(_chip(u))
-	if own.size() > CHIPS:
-		var more := Widgets.label("+%d" % (own.size() - CHIPS), "MutedLabel")
-		more.tooltip_text = "Les autres dans la Sélection"
-		more.mouse_filter = Control.MOUSE_FILTER_STOP
-		chips.add_child(more)
+	_more = Widgets.nowrap(Widgets.label("+%d" % (own.size() - CHIPS), "MutedLabel"))
+	_more.tooltip_text = "Les autres dans la Sélection"
+	_more.mouse_filter = Control.MOUSE_FILTER_STOP
+	_more.visible = own.size() > CHIPS
+	chips.add_child(_more)
+	_chips = chips
+	_own_n = own.size()
 
 
 ## Tickable company: its short name and moves; ticked ones march, fight or are resupplied.
