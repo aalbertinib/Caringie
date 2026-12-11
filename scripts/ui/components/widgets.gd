@@ -120,6 +120,9 @@ static func btn(t: String, cb: Callable, reason := "", tip := "", variation := "
 static func dialog_buttons(d: ConfirmationDialog, variation := "PrimaryButton") -> void:
 	d.get_ok_button().theme_type_variation = variation
 	d.get_cancel_button().theme_type_variation = "FlatButton"
+	d.window_input.connect(func(ev):   # right click: cancel
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			d.get_cancel_button().pressed.emit())
 
 
 ## Under a row of buttons: why the greyed-out buttons are so (one line per

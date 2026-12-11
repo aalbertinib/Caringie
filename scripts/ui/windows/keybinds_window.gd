@@ -94,6 +94,7 @@ func fill() -> void:
 				b.custom_minimum_size = Vector2(150, 0)
 				b.clip_text = true
 				b.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+				b.set_meta("own_right_click", true)
 				b.gui_input.connect(func(ev):
 					if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 						_remove(id, slot))
