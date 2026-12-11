@@ -13,6 +13,7 @@ var stat_vals := {}       # key -> [value, precision]
 var turn_bar: TurnBar     # centre timeline: turn / 20, events, quests
 var frame: StyleBoxFlat   # top bar frame: its left edge marks whose turn it is
 var scores: HBoxContainer # every house's Prestige, leader first (shield + figure)
+var _pr_word: Label   # « Prestige » before the scores, when there is room
 var _row: HBoxContainer   # the bar's content (scores hide when it is wider than the window)
 var panel: PanelContainer # the bar itself
 var shield: TextureRect   # your house's shield, in its colour
@@ -249,6 +250,9 @@ func _fill_scores() -> void:
 	lead.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED
 	lead.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	scores.add_child(lead)
+	_pr_word = Widgets.nowrap(Widgets.label("Prestige", "MutedLabel"))
+	_pr_word.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	scores.add_child(_pr_word)
 	for pid in ranked:
 		var r := HBoxContainer.new()
 		r.add_theme_constant_override("separation", UITheme.SP_1)
@@ -269,8 +273,12 @@ func _fill_scores() -> void:
 func _fit_scores() -> void:
 	if not is_instance_valid(scores):
 		return
+	var room: float = main.get_viewport_rect().size.x - 24.0
 	scores.visible = true
-	scores.visible = _row_w() <= main.get_viewport_rect().size.x - 24.0
+	if is_instance_valid(_pr_word):   # the word goes first, then the whole row
+		_pr_word.visible = true
+		_pr_word.visible = _row_w() <= room
+	scores.visible = _row_w() <= room
 
 
 ## Width the bar's row needs with what is visible now (sums the children: the

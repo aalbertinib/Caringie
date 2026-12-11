@@ -104,6 +104,8 @@ func build(pc: PanelContainer) -> void:
 	root.add_child(turn_zone)
 	turn_zone.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE, Control.PRESET_MODE_MINSIZE)
 	turn_zone.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	turn_zone.minimum_size_changed.connect(func(): fit.call_deferred())   # « Actions » filled after the orders, window resized
+	root.resized.connect(func(): fit.call_deferred())
 	acts = RichTextLabel.new()
 	acts.bbcode_enabled = true
 	acts.fit_content = true

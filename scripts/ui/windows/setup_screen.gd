@@ -8,6 +8,7 @@ extends RefCounted
 ## The main screen.
 var main: Main
 var columns: BoxContainer   # setup: its two frames
+var scroll: ScrollContainer
 var pick_house := ""
 var pick_heroes := {}
 var pick_set := ""        # chosen colour set ("" = that of the house)
@@ -61,6 +62,7 @@ func build() -> void:
 	var sc := ScrollContainer.new()   # short window or enlarged interface: the content scrolls
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	page.add_child(sc)
+	scroll = sc
 	# the frames fill the window (margins only), instead of a fixed block centred in it
 	var center := MarginContainer.new()
 	center.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -242,7 +244,9 @@ func build() -> void:
 			b.theme_type_variation = "ChipButton"
 			b.button_pressed = pick_gender[k] == gd
 			b.expand_icon = true
-			b.custom_minimum_size = Vector2(52, 52)
+			b.custom_minimum_size = Vector2(60, 60)
+			for st in ["normal", "hover"]:   # lighter ground: the dark figures stand out
+				b.add_theme_stylebox_override(st, UITheme.box(UITheme.RAISED_HI, UITheme.R_CTRL, Vector4(4, 4, 4, 4), UITheme.MUTED if st == "normal" else UITheme.TEXT, 1))
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			b.tooltip_text = "Homme" if gd == "m" else "Femme"
 			b.toggled.connect(func(on):

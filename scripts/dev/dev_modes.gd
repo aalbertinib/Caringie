@@ -56,6 +56,8 @@ func shot() -> void:
 	main.setup.house_btns["ceste"].button_pressed = true
 	await main.get_tree().process_frame
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_setup.png")
+	var ssc: ScrollContainer = main.setup.scroll
+	print("setup : marge %d px (≥ 0 attendu à 1600×900 : pas de barre de défilement)" % int(ssc.size.y - ssc.get_child(0).get_combined_minimum_size().y))
 	main.lobby_card.tab = "online"   # the « En ligne » tab, not connected
 	main.lobby_card.fill()
 	await _frames(2)
