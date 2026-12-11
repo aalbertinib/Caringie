@@ -34,8 +34,7 @@ var quit_dlg: ConfirmationDialog
 var _quit_action := ""     # "main", "quit" or "load" (see _pending_load): what quit_dlg confirms
 var _seen := {}            # last state seen by _feedback: positions, owners, resources
 var turn_banner: PanelContainer
-const FOLLOW_ZOOM := 1.3   # the camera follows another house's action (_follow) at least this close
-const FOLLOW_GLIDE := 0.7  # s, glide to it; then settings.ai_pause to read it
+const FOLLOW_ZOOM := 2.4   # the camera follows another house's action (_follow) at least this close
 const END_BANNER_S := 2.2   # banner shown before the results window (_banner: 0.35 + 1.3 + 0.4 s)
 var acting_house := ""
 var map
@@ -188,7 +187,7 @@ const OPT := {
 	"palette": [["parchemin", "Parchemin (chaud)"], ["sombre", "Sombre neutre"]],
 	"opacity": [[0.75, "75 %"], [0.85, "85 %"], [0.96, "96 %"], [1.0, "Opaque"]],
 	"portrait": [[44, "Petits"], [64, "Moyens"], [84, "Grands"]],
-	"ai_pause": [[0.0, "Instantané"], [0.3, "Rapide"], [0.7, "Normal"], [1.4, "Lent"]],
+	"ai_pause": [[1.4, "Lent"], [0.7, "Normal"], [0.3, "Rapide"], [0.0, "Instantané"]],
 	"dice": [["manual", "Je lance mes dés"], ["auto", "Automatique"]],
 	"toast": [[5.0, "5 s"], [9.0, "9 s"], [15.0, "15 s"], [30.0, "30 s"]],
 	"layout": [["pinned", "Deux colonnes épinglées"], ["tabs", "Une colonne à onglets"], ["rail", "Rail d'icônes et colonne"], ["float", "Panneaux flottants"]],
@@ -228,7 +227,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(_peek_palette(targs))
 	get_window().theme = UITheme.build()
-	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--clicktest" in targs or "--routetest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	if not settings_io:
 		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
@@ -303,6 +302,8 @@ func _ready() -> void:
 		dev.tutotest()
 	if "--routetest" in args:
 		dev.routetest()
+	if "--followtest" in args:
+		dev.followtest()
 	if "--clicktest" in args:
 		dev.clicktest()
 	if "--updatetest" in args:
@@ -324,7 +325,7 @@ func _ready() -> void:
 			dev.nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
 	# no capture mode (--shot, --shot-sizes, --shot-panels…): neither a registered link nor an
 	# automatic return to an online game left by another test
-	if not test and not "--tutotest" in args and not "--clicktest" in args and not "--routetest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
+	if not test and not "--tutotest" in args and not "--clicktest" in args and not "--routetest" in args and not "--followtest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
 		_register_link()
 		reconnect.try_at_launch()
 
@@ -880,6 +881,10 @@ func _feedback() -> void:
 	_seen = now
 	if old.is_empty() or old.me != acting_house or ai_fast or map == null or old.own.size() != now.own.size():
 		return
+	var others: bool = old.get("cur", "") != acting_house
+	var quiet: bool = others and settings.ai_pause <= 0.0
+	map.travel_k = _pace_k() if others else 1.0
+	map.anim = settings.anim and not quiet
 	var moves := 0
 	var spots := {}   # provinces where something happened
 	for id in now.u:
@@ -898,7 +903,7 @@ func _feedback() -> void:
 			spots[old.h[id]] = true
 			spots[now.h[id]] = true
 			moves += 1
-	if moves > 0:
+	if moves > 0 and not quiet:
 		sfx.play("march")
 	var lost: Array = old.u.keys().filter(func(id): return not now.u.has(id))
 	for id in lost:
@@ -911,9 +916,10 @@ func _feedback() -> void:
 			map.burst(i, Look.col(now.own[i]) if now.own[i] != "" else UITheme.GOLD, true)
 			spots[i] = true
 			taken = true
-	if old.get("cur", "") != acting_house:
+	map.anim = settings.anim
+	if others and not quiet:
 		_follow(spots)
-	if taken:
+	if taken and not quiet:
 		sfx.play("conquest")
 	_stat_delta("r", now.r - old.r, " R")
 	_stat_delta("pr", now.pr - old.pr, " Prestige")
@@ -925,8 +931,17 @@ func _follow(spots: Dictionary) -> void:
 	if spots.is_empty() or not settings.follow_others:
 		return
 	_sync_view_offset()
-	map.follow(spots.keys(), FOLLOW_ZOOM, FOLLOW_GLIDE)
+	map.follow(spots.keys(), FOLLOW_ZOOM, _pace_glide())
 	_followed = true
+
+
+## Pace of the other houses (settings.ai_pause, « Lent » … « Instantané »): camera glide (s), march speed factor.
+func _pace_glide() -> float:
+	return clampf(settings.ai_pause, 0.35, 1.0)
+
+
+func _pace_k() -> float:
+	return clampf(settings.ai_pause / 0.7, 0.5, 1.5)
 
 
 ## New combats in the journal (the same on every screen: the host sends it to all): sound
@@ -936,7 +951,7 @@ func _log_cues() -> void:
 	var top = game.logs[0] if not game.logs.is_empty() else null
 	var old = _cue_top
 	_cue_top = top
-	if old == null or top == null or old == top or ai_fast or map == null:
+	if old == null or top == null or old == top or ai_fast or map == null or (ai_running and settings.ai_pause <= 0.0):
 		return
 	var fresh := []
 	for l in game.logs:
@@ -3176,7 +3191,7 @@ func _ai_beat() -> void:
 	_followed = false
 	_refresh()
 	if _followed and not ai_fast:
-		await get_tree().create_timer(FOLLOW_GLIDE + settings.ai_pause).timeout
+		await get_tree().create_timer(_pace_glide() + settings.ai_pause).timeout
 	while is_inside_tree() and (_halted() or (not ai_fast and is_instance_valid(popup_dlg) and popup_dlg.visible)):
 		await get_tree().process_frame
 

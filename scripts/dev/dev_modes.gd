@@ -563,6 +563,48 @@ func _shot_march(dir: String) -> void:
 ## March arrows (godot -- --routetest, window): every march of 1 and 2 provinces, its line stays on
 ## the land of its own provinces off the mountains (provinces.png, relief.png), never crosses
 ## itself nor turns back; shot_routes*.png. Exit 1 on a failure.
+## Other houses' pace (godot -- --followtest, needs a window): one computer round per « Vitesse des
+## autres maisons » value, its length, the camera zoom at each followed action; shot_follow_<pace>_<n>.png.
+## Exit 1 if « Instantané » is not near instant or a slower pace is not longer.
+func followtest() -> void:
+	main.layout_io = false
+	main.setup.pick_house = "ceste"
+	main.setup.pick_heroes = {"str": true, "cha": true}
+	main.ai_fast = true
+	await main._start_game()
+	if main.dice_table.is_open():
+		main.dice_table.close(true)
+	main.ai_fast = false
+	var dir := OS.get_user_data_dir()
+	var took := {}
+	for pace in [1.4, 0.7, 0.3, 0.0]:
+		while not main.game.is_human_turn():
+			await main.get_tree().process_frame
+		main.popup_dlg.hide()
+		main.game.popups.clear()
+		main.map.reset_view()
+		main.settings.ai_pause = pace
+		await _frames(3)
+		var t0 := Time.get_ticks_msec()
+		var zooms := []
+		main._end_turn()
+		while main.ai_running:
+			if is_instance_valid(main.popup_dlg) and main.popup_dlg.visible:
+				main.popup_dlg.hide()
+			if main._followed and zooms.size() < 40:
+				main._followed = false
+				await main.get_tree().create_timer(main._pace_glide() + 0.05).timeout
+				zooms.append(snappedf(main.map.zoom, 0.01))
+				if zooms.size() <= 3:
+					main.get_viewport().get_texture().get_image().save_png(dir + "/shot_follow_%s_%d.png" % [str(pace), zooms.size()])
+			await main.get_tree().process_frame
+		took[pace] = Time.get_ticks_msec() - t0
+		print("followtest : rythme %s, %d ms, %d actions suivies, zoom %s" % [pace, took[pace], zooms.size(), zooms])
+	var ok: bool = took[0.0] < 2000 and took[1.4] > took[0.7] and took[0.7] > took[0.3] and took[0.3] > took[0.0]
+	print("followtest : ", "OK" if ok else "ÉCHEC")
+	main.get_tree().quit(0 if ok else 1)
+
+
 func routetest() -> void:
 	main.layout_io = false
 	main.setup.pick_house = "ceste"

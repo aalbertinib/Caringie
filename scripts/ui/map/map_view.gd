@@ -22,6 +22,7 @@ var emblems := true    # shape marker per house near the tokens (colour blindnes
 var ready_pid := ""    # house whose companies that can still march are marked ("": none)
 var viewer := ""       # house of the local player (Ether marker hidden once it has used it)
 var anim := true       # animations (setting « Animations »)
+var travel_k := 1.0    # march figure duration factor (pace of the other houses)
 ## Map mode (CK3 map modes / Civ lenses): "" houses, "inf" your Influence on the neutrals,
 ## "threat" how likely a neighbour wins attacking your provinces. Seen from `viewer`.
 var mode := ""
@@ -55,7 +56,7 @@ var pan_pad := Vector2(PAN_PAD, PAN_PAD)
 const DRAG_PX := 6.0   # beyond this, a press becomes a drag
 const KEY_PAN := 900.0 # screen pixels per second
 const SEL_ZOOM := 1.7  # minimum zoom when choosing a province or a hero
-const FOLLOW_FILL := 0.6  # share of the view the followed action may take
+const FOLLOW_FILL := 0.75  # share of the view the followed action may take
 
 var board: Control      # frame of the source map (MapData.SIZE), scaled
 var marks: Control      # tokens drawn over the names
@@ -383,9 +384,9 @@ func follow(ps: Array, zoom_to: float, dur: float) -> void:
 	var box := Rect2(game.provinces[ps[0]].pos, Vector2.ZERO)
 	for p in ps:
 		box = box.expand(game.provinces[p].pos)
-	box = box.grow(60.0)
+	box = box.grow(45.0)
 	var fits: Vector2 = size * FOLLOW_FILL / (box.size * _fit())
-	var z1 := clampf(minf(maxf(zoom, zoom_to), minf(fits.x, fits.y)), ZOOM_MIN, ZOOM_MAX)
+	var z1 := clampf(minf(zoom_to, minf(fits.x, fits.y)), ZOOM_MIN, ZOOM_MAX)
 	_glide(box.get_center(), z1, dur)
 
 
@@ -477,7 +478,7 @@ func travel(a: int, b: int, tex: Texture2D, col: Color, hero := false, c := "") 
 	var line := Curve2D.new()
 	for pt in route(path, off).line:
 		line.add_point(pt)
-	_fx.append({"k": "travel", "line": line, "t": 0.0, "dur": 0.4 + 0.3 * (path.size() - 1),
+	_fx.append({"k": "travel", "line": line, "t": 0.0, "dur": (0.4 + 0.3 * (path.size() - 1)) * travel_k,
 		"tex": tex, "col": col, "s": SPRITE * (0.8 if hero else 1.0)})
 
 
