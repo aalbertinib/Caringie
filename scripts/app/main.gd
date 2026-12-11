@@ -67,7 +67,7 @@ var layout_io := true          # read and write LAYOUT_FILE (not during --shot)
 var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "map_cb": false, "first_steps": true,
 	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.5, "mute_music": false,
-	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 280, "beta": false}.merged(MapView.LOOK_DEFAULT)
+	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 280, "beta": false, "map_mode": ""}.merged(MapView.LOOK_DEFAULT)
 const MUSIC_DIR := "res://assets/musics/"   # every track in it is the game's playlist
 ## « Paramètres » and « Licences » windows (scripts/ui/windows/settings_window.gd).
 var settings_win := SettingsWindow.new(self)
@@ -192,6 +192,7 @@ const OPT := {
 	"toast": [[5.0, "5 s"], [9.0, "9 s"], [15.0, "15 s"], [30.0, "30 s"]],
 	"layout": [["pinned", "Deux colonnes épinglées"], ["tabs", "Une colonne à onglets"], ["rail", "Rail d'icônes et colonne"], ["float", "Panneaux flottants"]],
 	"col_w": [[280, "Étroites"], [320, "Moyennes"], [380, "Larges"]],
+	"map_mode": [["", "Royaumes"], ["inf", "Influence"], ["threat", "Menaces"]],
 }
 
 ## Terms explained on hover: key -> [index entry, rules section].
@@ -227,7 +228,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(_peek_palette(targs))
 	get_window().theme = UITheme.build()
-	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--autotest" in targs or "--tutotest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--shot-look" in targs or "--autotest" in targs or "--tutotest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	if not settings_io:
 		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
@@ -298,6 +299,8 @@ func _ready() -> void:
 		dev.shot_catalog()
 	if "--shot-rules" in args:
 		dev.shot_rules()
+	if "--shot-look" in args:
+		dev.shot_look()
 	if "--tutotest" in args:
 		dev.tutotest()
 	if "--routetest" in args:
@@ -1498,6 +1501,8 @@ func _apply_settings() -> void:
 	HudPanel.opacity = settings.opacity
 	Look.cb = settings.map_cb
 	if map:
+		if map.mode != settings.map_mode:
+			map.set_mode(settings.map_mode)
 		map.queue_redraw()
 	HudPanel.animate = settings.anim and settings_io   # tests (--shot…): sizes set at once
 	if UITheme.text_mode != settings.text:
@@ -1860,7 +1865,9 @@ func _build_game_ui() -> void:
 	map.hovered.connect(_on_map_hover)
 	map.cancel_requested.connect(_cancel)
 	map.home_requested.connect(_go_capital)
+	map.mode_changed.connect(func(m): _set_cfg("map_mode", m))
 	add_child(map)
+	map.set_mode(settings.map_mode)
 	MapView.set_look(map.board_mat, settings)
 	var hud := Control.new()
 	hud.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -2071,6 +2078,11 @@ func _build_dock(hud: Control) -> void:
 	hud.add_child(pc)
 	command_bar.build(pc)
 	var bar: HBoxContainer = command_bar.turn_zone
+	var cap_btn := _icon_btn("home", "Votre capitale", "Recentre la carte sur votre capitale et la sélectionne.", "@home")
+	cap_btn.custom_minimum_size = Vector2(44, 44)
+	cap_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	cap_btn.pressed.connect(_go_capital)
+	bar.add_child(cap_btn)
 	# undo: an icon in the turn zone, what it undoes in its tooltip (_fill_end)
 	undo_btn.icon = Icons.tex("undo", 20, Color.WHITE)
 	undo_btn.theme_type_variation = "IconButton"
@@ -2098,13 +2110,10 @@ func _build_dock(hud: Control) -> void:
 		b.add_theme_constant_override("h_separation", UITheme.SP_2)
 		b.custom_minimum_size = Vector2(220, 36)
 		h.add_child(b)
-	for spec in [["home", "Votre capitale", "Recentre la carte sur votre capitale et la sélectionne.", "@home", _go_capital],
-			["map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all", func(): map.reset_view()],
-			["eye", "Mode de carte", "Royaumes → Influence → Menaces : colore la carte selon vos paliers d'Influence ou les attaques possibles contre vos provinces.", "@map_mode", func(): map.cycle_mode()]]:
-		var b := _icon_btn(spec[0], spec[1], spec[2], spec[3])
-		b.pressed.connect(spec[4])
-		b.pressed.connect(win_pop.hide)
-		row.call(b, spec[1])
+	var all_btn := _icon_btn("map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all")
+	all_btn.pressed.connect(func(): map.reset_view())
+	all_btn.pressed.connect(win_pop.hide)
+	row.call(all_btn, "Toute la carte")
 	h.add_child(HSeparator.new())
 	for spec in DOCK + mj_panel.dock():
 		if spec[0] in DOCK_MENU_ONLY:

@@ -605,6 +605,43 @@ func followtest() -> void:
 	main.get_tree().quit(0 if ok else 1)
 
 
+## Map look (godot -- --shot-look): every « Carte » preset of MapView.LOOK_PRESETS, whole map
+## and close up on Calande (roads, rivers, borders), panels hidden. user://shot_look_<preset>_<view>.png,
+## then Paramètres › Carte (shot_look_settings.png).
+func shot_look() -> void:
+	main.layout_io = false
+	main.setup.pick_heroes = {"str": true, "cha": true}
+	main.ai_fast = true
+	main.settings.layout = "float"
+	main.settings_win.section = 1   # « Carte »
+	main._start_game.call_deferred()
+	while main.game == null or main.ai_running:
+		if main.popup_dlg:
+			main.popup_dlg.hide()
+		await main.get_tree().process_frame
+	await _frames(6)
+	main.popup_dlg.hide()
+	main.game.popups.clear()
+	main.hud_layer.visible = false
+	main.toasts.visible = false
+	var m: MapView = main.map
+	var cal: int = main.game.provinces.filter(func(q): return q.name == "Calande")[0].id
+	for k in MapView.LOOK_PRESETS:
+		MapView.set_look(m.board_mat, MapView.LOOK_PRESETS[k][2])
+		for view in ["all", "near"]:
+			m.reset_view()
+			if view == "near":
+				m.focus(cal, 2.6)
+			await _frames(40)
+			main.get_viewport().get_texture().get_image().save_png(OS.get_user_data_dir() + "/shot_look_%s_%s.png" % [k, view])
+	main.hud_layer.visible = true
+	m.reset_view()
+	main._open_pop("settings")
+	await _frames(20)
+	main.get_viewport().get_texture().get_image().save_png(OS.get_user_data_dir() + "/shot_look_settings.png")
+	main.get_tree().quit()
+
+
 func routetest() -> void:
 	main.layout_io = false
 	main.setup.pick_house = "ceste"

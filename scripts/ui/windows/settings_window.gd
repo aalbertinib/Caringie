@@ -125,6 +125,7 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_option(v, "portrait", "Portraits des héros", "Petits portraits : plus de héros tiennent dans le panneau Héros")
 	_check(v, "map_cb", "Couleurs des territoires pour daltoniens", "Provinces de la carte dans des couleurs qui restent distinctes avec un daltonisme (palette Okabe-Ito). Les pions, blasons et le journal gardent les couleurs des maisons.")
 	v = card(root, "Carte", "map")
+	_option(v, "map_mode", "Mode de carte", "Royaumes : les couleurs des maisons.\nInfluence : vos paliers auprès des maisons neutres (or), une rivale qui vous devance (rouge).\nMenaces : chances qu'un voisin prenne chacune de vos provinces.\n%s : passer au mode suivant." % Keybinds.first_label("map_mode"))
 	_map_preview(v)
 	look_sliders = _look_sliders(v)
 	var fb := Widgets.btn("Voir la carte entière", _open_full_preview, "", "Toute la carte en grand, avec les mêmes réglages à côté")
@@ -229,7 +230,7 @@ func _nav(p: HudPanel, root: VBoxContainer) -> void:
 	p.body.move_child(foot, 1)
 
 
-## The five « Carte » sliders and « Valeurs d'origine » in parent; returns setting -> slider.
+## The five « Carte » sliders and the preset buttons in parent; returns setting -> slider.
 func _look_sliders(parent: Node) -> Dictionary:
 	var live := func(k: String): return func(x: float):
 		main.settings[k] = x
@@ -238,11 +239,19 @@ func _look_sliders(parent: Node) -> Dictionary:
 	sl["map_tint"] = _slider(parent, "map_tint", "Couleur des maisons", "Teinte de chaque province aux couleurs de sa maison, par-dessus le relief", live.call("map_tint"))
 	sl["map_glow"] = _slider(parent, "map_glow", "Lueur des frontières", "Bande claire et halo le long du bord d'une maison, face à une autre maison comme face à la mer", live.call("map_glow"))
 	sl["map_glow_sat"] = _slider(parent, "map_glow_sat", "Couleur de la lueur", "À gauche : lueur sourde, presque grise. À droite : couleur vive de la maison", live.call("map_glow_sat"))
-	sl["map_lines"] = _slider(parent, "map_lines", "Limites des provinces", "Fine ligne claire entre deux provinces d'une même maison", live.call("map_lines"))
+	sl["map_lines"] = _slider(parent, "map_lines", "Limites des provinces", "Fine ligne sombre entre deux provinces d'une même maison (les routes de la carte sont claires)", live.call("map_lines"))
 	sl["map_dim"] = _slider(parent, "map_dim", "Assombrir hors du jeu", "Mer et terres hors des provinces plus sombres et plus grises", live.call("map_dim"))
-	parent.add_child(Widgets.btn("Valeurs d'origine", func():
-		for k in sl:
-			sl[k].value = MapView.LOOK_DEFAULT[k], "", "Remet les cinq réglages de la carte à leur valeur de départ", "FlatButton"))   # value_changed saves it
+	var row := HFlowContainer.new()
+	row.add_theme_constant_override("h_separation", UITheme.SP_1)
+	parent.add_child(row)
+	var l := Widgets.nowrap(Widgets.label("Préréglages"))
+	l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	row.add_child(l)
+	for key in MapView.LOOK_PRESETS:
+		var pr: Array = MapView.LOOK_PRESETS[key]
+		row.add_child(Widgets.btn(pr[0], func():
+			for k in sl:
+				sl[k].value = pr[2][k], "", pr[1], "FlatButton"))   # value_changed saves it
 	return sl
 
 

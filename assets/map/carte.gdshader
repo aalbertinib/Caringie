@@ -1,6 +1,6 @@
 shader_type canvas_item;
 // Province look over the terrain (assets/map/carte.png): house colour, glowing house edges,
-// light lines between provinces of one house, out of play dimmed with a halo of the nearest
+// dark lines between provinces of one house, out of play dimmed with a halo of the nearest
 // house. The strengths are the « Carte » settings (MapView.set_look).
 // idx_tex = assets/map/provinces.png: R = province index + 1 (0 = out of play, 255 = mountain
 // inside the board); G = in a province, the nearest other province (0 = sea, outside, mountain),
@@ -12,11 +12,11 @@ shader_type canvas_item;
 
 uniform sampler2D idx_tex : filter_nearest;
 uniform sampler2D pal_tex : filter_nearest;
-uniform float tint = 0.45;       // house colour over the terrain
-uniform float glow = 1.0;        // glow along the edges of a house
-uniform float glow_sat = 0.75;   // colour of the glow: 0 = muted, 1 = vivid
+uniform float tint = 0.55;       // house colour over the terrain
+uniform float glow = 0.75;       // glow along the edges of a house
+uniform float glow_sat = 0.7;   // colour of the glow: 0 = muted, 1 = vivid
 uniform float lines = 1.0;       // lines between provinces of the same house
-uniform float dim = 1.0;         // out of play: darker and greyer
+uniform float dim = 0.9;        // out of play: darker and greyer
 
 const vec3 LW = vec3(0.3, 0.59, 0.11);
 const float BAND = 3.0;          // width of the light band along a house edge (map pixels)
@@ -65,9 +65,10 @@ vec3 shade(vec3 c, float l, vec4 t, vec2 px) {
 		o = mix(o, hatch.rgb, hatch.a * stripe);
 	}
 	if (nb > 0 && distance(owner(nb), col) < 0.01) {
-		// same house on the other side: thin light line tinted with the house, a hairline of shade
-		o = mix(o, col * 0.45 + 0.55, lines * 0.7 * (1.0 - smoothstep(1.2, 1.6, d)));
-		o *= 1.0 - lines * 0.4 * smoothstep(1.2, 1.6, d) * (1.0 - smoothstep(2.2, 2.6, d));
+		// same house on the other side: dark line in the house's shade, a light shoulder on each
+		// side (roads are light, so a dark seam never reads as one)
+		o = mix(o, col * 0.22, lines * 0.85 * (1.0 - smoothstep(1.3, 1.8, d)));
+		o = mix(o, col * 0.4 + 0.6, lines * 0.3 * smoothstep(1.3, 1.8, d) * (1.0 - smoothstep(2.4, 3.0, d)));
 	} else {
 		// edge of the house (another house, the sea, outside or a mountain):
 		// a light band of its own colour, then a glow fading inward

@@ -8,6 +8,7 @@ signal province_clicked(id: int)
 signal hovered(id: int)            # hovered province (-1: none)
 signal cancel_requested           # right click without dragging
 signal home_requested             # Origine or « Capitale » button
+signal mode_changed(m: String)     # map mode key: main saves it
 
 var game: Game
 var selected := -1
@@ -66,7 +67,18 @@ var pal_tex: ImageTexture
 var board_mat: ShaderMaterial   # look of the map image (set_look)
 ## Strengths of the map layers, « Carte » settings (Main.settings key -> shader uniform).
 const LOOK := {"map_tint": "tint", "map_glow": "glow", "map_glow_sat": "glow_sat", "map_lines": "lines", "map_dim": "dim"}
-const LOOK_DEFAULT := {"map_tint": 0.45, "map_glow": 1.0, "map_glow_sat": 0.75, "map_lines": 1.0, "map_dim": 1.0}
+## « Carte » presets (Paramètres › Carte): [name, tip, values]. The first is the default.
+const LOOK_PRESETS := {
+	"equilibre": ["Équilibré", "Couleurs des maisons nettes, lueur des frontières modérée (par défaut)",
+		{"map_tint": 0.55, "map_glow": 0.75, "map_glow_sat": 0.7, "map_lines": 1.0, "map_dim": 0.9}],
+	"franc": ["Couleurs franches", "Provinces pleinement teintées, lueur discrète : qui tient quoi d'un coup d'œil",
+		{"map_tint": 0.7, "map_glow": 0.55, "map_glow_sat": 0.6, "map_lines": 1.0, "map_dim": 1.0}],
+	"relief": ["Relief", "La carte peinte d'abord : teinte légère, frontières vives",
+		{"map_tint": 0.25, "map_glow": 1.0, "map_glow_sat": 1.0, "map_lines": 0.8, "map_dim": 0.5}],
+	"lueurs": ["Lueurs", "Halo lumineux et fort le long des frontières (ancien réglage par défaut)",
+		{"map_tint": 0.45, "map_glow": 1.0, "map_glow_sat": 0.75, "map_lines": 1.0, "map_dim": 1.0}],
+}
+const LOOK_DEFAULT: Dictionary = LOOK_PRESETS.equilibre[2]
 var by_idx := {}        # index of the map index -> province id
 var small_labels: Array = []  # « 2 R »: hidden when the map is small
 var name_labels := {}         # province -> [name Label, « 2 R » Label or null]
@@ -226,13 +238,16 @@ func _add_overlay() -> void:
 	add_child(legend)
 
 
-## Next map mode (dock button, key « map_mode »).
+## Next map mode (key « map_mode »; Paramètres › Carte sets it too).
 func cycle_mode() -> void:
 	set_mode(MODES[(MODES.find(mode) + 1) % MODES.size()])
+	mode_changed.emit(mode)
 
 
 func set_mode(m: String) -> void:
 	mode = m
+	if legend_label == null:
+		return
 	legend_label.text = MODE_HELP.get(m, "")
 	legend.visible = m != ""
 	_place_legend()
