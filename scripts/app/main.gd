@@ -460,8 +460,7 @@ func _input(ev: InputEvent) -> void:
 	var mb := ev as InputEventMouseButton
 	if mb == null or not mb.pressed:
 		return
-	if mb.button_index == MOUSE_BUTTON_RIGHT and todo_menu.menu and is_instance_valid(todo_menu.menu):
-		todo_menu.close()
+	if mb.button_index == MOUSE_BUTTON_RIGHT and not _owns_right_click(get_viewport().gui_get_hovered_control()) and _close_top():
 		get_viewport().set_input_as_handled()
 		return
 	# shortcut bound to a mouse button other than left / right (wheel, middle, 4, 5)
@@ -528,15 +527,7 @@ func _escape() -> void:
 	if quit_dlg.visible:
 		return
 	if game == null:
-		if rules_win.panel and rules_win.panel.visible:
-			rules_win.panel.visible = false
-		elif settings_win.panel and settings_win.panel.visible:
-			settings_win.panel.visible = false
-		elif keys_win.panel and keys_win.panel.visible:
-			keys_win.panel.visible = false
-		elif settings_win.licences_panel and settings_win.licences_panel.visible:
-			settings_win.licences_panel.visible = false
-		else:
+		if not _close_setup_window():
 			_open_menu()
 		return
 	if popup_dlg.visible:
@@ -549,6 +540,46 @@ func _escape() -> void:
 		_cancel()
 		return
 	_open_menu()
+
+
+## Right click: closes the topmost menu, pop-up or window; false if none is open.
+func _close_top() -> bool:
+	if _notif_open():
+		_notif_close()
+	elif todo_menu.menu and is_instance_valid(todo_menu.menu):
+		todo_menu.close()
+	elif pinned.any(func(p): return is_instance_valid(p)):
+		pinned = pinned.filter(func(p): return is_instance_valid(p))
+		pinned.pop_back().queue_free()
+	elif saves_menu.is_open():
+		saves_menu.close()
+	elif menu.is_open():
+		menu.close()
+	elif game == null:
+		return _close_setup_window()
+	elif open_center_window != "":
+		_close_pop()
+	else:
+		return false
+	return true
+
+
+## Setup screen: hides its open rules, settings, shortcuts or licences window.
+func _close_setup_window() -> bool:
+	for p in [rules_win.panel, settings_win.panel, keys_win.panel, settings_win.licences_panel]:
+		if p and p.visible:
+			p.visible = false
+			return true
+	return false
+
+
+## Controls with their own right click (text fields, toasts, shortcut chips).
+func _owns_right_click(c: Control) -> bool:
+	while c != null:
+		if c is LineEdit or c is TextEdit or c.has_meta("own_right_click"):
+			return true
+		c = c.get_parent() as Control
+	return false
 
 
 func _open_menu() -> void:
@@ -2303,6 +2334,9 @@ func _build_dialogs() -> void:
 	popup_dlg.add_child(popup_rt)
 	popup_dlg.confirmed.connect(_next_popup)
 	popup_dlg.canceled.connect(_next_popup)
+	popup_dlg.window_input.connect(func(ev):   # right click: same as OK
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			popup_dlg.get_ok_button().pressed.emit())
 	add_child(popup_dlg)
 	# veil over the map while a window waits for an answer
 	var dim := ColorRect.new()
@@ -3306,6 +3340,7 @@ func _toast(p: Dictionary) -> void:
 		if n != null and not n.is_queued_for_deletion():
 			fx.fade_free(n, 0.2)
 	x.pressed.connect(close)
+	b.set_meta("own_right_click", true)
 	b.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 			close.call()

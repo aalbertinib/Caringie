@@ -266,6 +266,10 @@ func close(completed: bool) -> void:
 func _input(ev: InputEvent) -> void:
 	if not visible:
 		return
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT and _done:
+		get_viewport().set_input_as_handled()
+		close(true)
+		return
 	var k := ev as InputEventKey
 	if k == null:
 		return
