@@ -40,6 +40,7 @@ var acting_house := ""
 var map
 var sel_prov := -1
 var sel_units := {}
+var _banner_base := ""   # move banner without the hovered province's line
 var mode := ""          # "", "move", "hero_move"
 var mode_hero := -1
 
@@ -228,7 +229,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(_peek_palette(targs))
 	get_window().theme = UITheme.build()
-	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--shot-look" in targs or "--autotest" in targs or "--tutotest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--shot-look" in targs or "--shot-march" in targs or "--autotest" in targs or "--tutotest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	if not settings_io:
 		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
@@ -301,6 +302,8 @@ func _ready() -> void:
 		dev.shot_rules()
 	if "--shot-look" in args:
 		dev.shot_look()
+	if "--shot-march" in args:
+		dev.shot_march()
 	if "--tutotest" in args:
 		dev.tutotest()
 	if "--routetest" in args:
@@ -906,6 +909,7 @@ func _feedback() -> void:
 			spots[old.h[id]] = true
 			spots[now.h[id]] = true
 			moves += 1
+	map.chosen = {}
 	if moves > 0 and not quiet:
 		sfx.play("march")
 	var lost: Array = old.u.keys().filter(func(id): return not now.u.has(id))
@@ -2507,6 +2511,7 @@ func _refresh() -> void:
 	map.emblems = settings.emblems
 	map.reach = {}
 	map.reach_starts = []
+	map.why = {}
 	if mode == "move":
 		map.reach = game.unit_reach(acting_house, sel_units.keys())
 		map.reach_col = UITheme.SUCCESS
@@ -2515,14 +2520,16 @@ func _refresh() -> void:
 				map.reach_starts.append(game.unit(id).prov)
 		map.reach_fac = acting_house
 		var left: int = game.move_budget_left()
-		map.set_banner("Déplacement de %s%s · clic droit / Échap : annuler" % [Game.nb(sel_units.size(), "compagnie"), (" · cet ordre peut encore en bouger %d" % left) if left > 0 and left < 3 else ""], true)
+		_banner_base = "Déplacement de %s%s · clic droit / Échap : annuler" % [Game.nb(sel_units.size(), "compagnie"), (" · cet ordre peut encore en bouger %d" % left) if left > 0 and left < 3 else ""]
+		_move_banner()
 	elif mode == "hero_move":
 		var h: Dictionary = game.hero(mode_hero)
 		map.reach = game.hero_reach(h)
 		map.reach_col = UITheme.GOLD
 		map.reach_starts = [h.prov]
 		map.reach_fac = ""
-		map.set_banner("%s se déplace%s · clic droit / Échap : annuler" % [h.name, sel_card.hero_tag(mode_hero, 1)], true)
+		_banner_base = "%s se déplace%s · clic droit / Échap : annuler" % [h.name, sel_card.hero_tag(mode_hero, 1)]
+		_move_banner()
 	elif mode == "mj_place":
 		map.set_banner("MJ : cliquez sur la province où placer %s · Échap : annuler" % ("la compagnie" if mj_panel.placing.get("kind") == "unit" else "le héros"), true)
 	elif _halted():
@@ -2861,6 +2868,7 @@ func _on_province(id: int) -> void:
 		return
 	if mode == "move" and map.reach.has(id):
 		var ids := sel_units.keys()
+		map.commit_path(id)
 		if _act("move_units", [ids, id]):
 			mode = ""
 			sel_prov = id
@@ -2870,6 +2878,7 @@ func _on_province(id: int) -> void:
 		_refresh()
 		return
 	if mode == "hero_move" and map.reach.has(id):
+		map.commit_path(id)
 		_act("hero_move", [mode_hero, id])
 		mode = ""
 		sel_prov = id
@@ -2878,7 +2887,8 @@ func _on_province(id: int) -> void:
 	if mode in ["move", "hero_move"] and id != sel_prov and id >= 0:
 		# out of range: we say so, the order stays open
 		sfx.play("error")
-		_snack("%s est hors de portée : seules les provinces en surbrillance sont atteignables. Clic droit ou Échap : annuler." % game.provinces[id].name, "warn")
+		var why: String = game.move_reason(acting_house, sel_units.keys(), id) if mode == "move" else game.hero_move_reason(acting_house, mode_hero, id)
+		_snack("%s Seules les provinces en surbrillance sont atteignables. Clic droit ou Échap : annuler." % (why if why != "" else "%s est hors de portée." % game.provinces[id].name), "warn")
 		return
 	_close_pop()
 	_select_prov(id, false)
@@ -2887,6 +2897,10 @@ func _on_province(id: int) -> void:
 ## Hovering a province: battle odds if your companies stand alongside
 ## the enemy (the ticked ones if it is the chosen province, otherwise all).
 func _on_map_hover(id: int) -> void:
+	if game != null and mode in ["move", "hero_move"]:
+		map.tooltip_text = ""
+		_move_banner()
+		return
 	if game == null or id < 0 or mode != "":
 		map.tooltip_text = ""
 		return
@@ -2905,6 +2919,16 @@ func _on_map_hover(id: int) -> void:
 		lines.append("Attaquer %s : %d %% de victoire · statu quo %d %% · repli %d %%\n  Attaque %d contre Défense %d : 1D10 %+d, chaque face vaut 10 %% (détail au survol du bouton Attaquer)" % [game.fname(t), od.win * 10, od.draw * 10, od.lose * 10, od.A, od.Df, od.A - od.Df])
 	map.tooltip_text = "
 ".join(lines) if lines.size() > 1 else ""
+
+
+## Move banner plus what the hovered province says (MapView.hint: why out of reach, other marches).
+func _move_banner() -> void:
+	var id: int = map.hover
+	map.why = {}
+	if id >= 0 and not map.reach.has(id) and id != sel_prov:
+		map.why = game.move_why(acting_house, sel_units.keys(), id) if mode == "move" else game.hero_why(game.hero(mode_hero), id)
+	var h: String = map.hint() if map.hover >= 0 else ""
+	map.set_banner(_banner_base + ("\n" + h if h != "" else ""), true)
 
 
 ## Leaves move mode (the Action is given back if nothing moved).
@@ -3022,6 +3046,10 @@ func _run_action(id: String) -> bool:
 			_step_prov(1 if id.begins_with("next") else -1, id.ends_with("_all"))
 		"undo":
 			_undo()
+		"next_path":
+			if map == null or not map.key_action(id):
+				return false
+			_move_banner()
 		_:
 			return map != null and map.key_action(id)
 	return true

@@ -38,6 +38,7 @@ const ACTIONS := [
 	["view_all", "Vue d'ensemble", "Carte", [{"k": KEY_F}]],
 	["map_mode", "Mode de carte", "Carte", [{"k": KEY_V}]],
 	["recenter", "Recentrer", "Carte", [{"k": KEY_C}]],
+	["next_path", "Autre chemin", "Carte", [{"k": KEY_R}]],
 	["zoom_in", "Zoom avant", "Carte", [{"k": KEY_EQUAL}]],
 	["zoom_out", "Zoom arrière", "Carte", [{"k": KEY_MINUS}]],
 	["pan_up", "Défiler en haut", "Carte", [{"k": KEY_UP}]],
@@ -50,6 +51,7 @@ const HINTS := {"undo": "Annuler la dernière action (en solo, sans jet de dé)"
 	"next_prov": "Vos provinces et celles où se trouvent vos troupes", "prev_prov": "Vos provinces et celles où se trouvent vos troupes",
 	"next_prov_all": "Toutes les provinces, une à une", "prev_prov_all": "Toutes les provinces, une à une",
 	"recenter": "Recentrer la carte sur la province choisie",
+	"next_path": "Pendant un déplacement : montrer un autre chemin vers la province survolée",
 	"mute": "Bruitages et voix ; la musique a sa propre touche", "mute_music": "Musique de fond ; les bruitages ont leur propre touche", "hide": "Masquer ou réafficher tous les panneaux",
 	"todo": "Ce qui reste possible ce tour : un clic le joue ou vous y amène"}
 const GROUPS := ["Partie", "Panneaux", "Carte"]

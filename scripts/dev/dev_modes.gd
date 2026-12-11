@@ -545,14 +545,31 @@ func _shot_march(dir: String) -> void:
 	for k in 2:
 		main.map._compute_paths()
 		main.map.hover = cal
+		main._on_map_hover(cal)
 		main.map.queue_redraw()
 		await _frames(3)
-		print("marche %s : voisins %s ; chemin %s ; flèche %s" % ["libre" if k == 0 else "Rambures tenue",
-			names.call(g.provinces[bar].adj), names.call(main.map.best_path(bar, cal, me, 2)), names.call(main.map._path_to(bar, cal))])
+		print("marche %s : voisins %s ; chemin %s ; flèche %s ; bandeau « %s »" % ["libre" if k == 0 else "Rambures tenue",
+			names.call(g.provinces[bar].adj), names.call(main.map.best_path(bar, cal, me, 2)), names.call(main.map._path_to(bar, cal)), main.map.banner_label.text])
 		main.get_viewport().get_texture().get_image().save_png(dir + ("/shot_march.png" if k == 0 else "/shot_march_blocked.png"))
+		if k == 0:
+			main._run_action("next_path")
+			await _frames(3)
+			print("autre chemin : flèche %s ; bandeau « %s »" % [names.call(main.map._path_to(bar, cal)), main.map.banner_label.text])
+			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_march_alt.png")
 		g._spawn(GameData.UNITS.keys()[0], foe, by["Rambures"])
 	g._spawn(GameData.UNITS.keys()[0], foe, by["Haguerue"])
 	print("marche Rambures et Haguerue tenues : Calande atteignable %s, Haguerue %s, Rambures %s" % [g.unit_reach(me, [u.id]).has(cal), g.unit_reach(me, [u.id]).has(by["Haguerue"]), g.unit_reach(me, [u.id]).has(by["Rambures"])])
+	main._refresh()
+	main.map.hover = cal
+	main._on_map_hover(cal)
+	await _frames(3)
+	print("barrée : bandeau « %s » ; refus « %s »" % [main.map.banner_label.text, g.move_reason(me, [u.id], cal)])
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_march_barred.png")
+	main.map.hover = by["Bruc"]
+	main._on_map_hover(by["Bruc"])
+	await _frames(3)
+	print("trop loin : bandeau « %s »" % main.map.banner_label.text)
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_march_far.png")
 	g.units = g.units.filter(func(x): return x.fac != foe or (x.prov != by["Haguerue"] and x.prov != by["Rambures"]))
 	main._cancel_mode()
 	main.map.travel(bar, cal, Look.unit_tex(me, u.type), Look.col(me), false, me)
@@ -608,6 +625,27 @@ func followtest() -> void:
 ## Map look (godot -- --shot-look): every « Carte » preset of MapView.LOOK_PRESETS, whole map
 ## and close up on Calande (roads, rivers, borders), panels hidden. user://shot_look_<preset>_<view>.png,
 ## then Paramètres › Carte (shot_look_settings.png).
+## Marches only (godot -- --shot-march): _shot_march into the user data dir.
+func shot_march() -> void:
+	main.layout_io = false
+	main.setup.pick_house = "ceste"
+	main.setup.pick_heroes = {"str": true, "cha": true}
+	main.ai_fast = true
+	await main._start_game()
+	if main.dice_table.is_open():
+		main.dice_table.close(true)
+	while not main.game.is_human_turn() or main.ai_running:
+		await main.get_tree().process_frame
+	main.ai_fast = false
+	main.tutorial.stop(false)
+	main.popup_dlg.hide()
+	main.game.popups.clear()
+	await _frames(6)
+	await _shot_march(OS.get_user_data_dir())
+	print("shots: ", OS.get_user_data_dir())
+	main.get_tree().quit()
+
+
 func shot_look() -> void:
 	main.layout_io = false
 	main.setup.pick_heroes = {"str": true, "cha": true}
