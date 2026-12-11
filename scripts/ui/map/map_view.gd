@@ -26,6 +26,7 @@ var emblems := true    # shape marker per house near the tokens (colour blindnes
 var ready_pid := ""    # house whose companies that can still march are marked ("": none)
 var viewer := ""       # house of the local player (Ether marker hidden once it has used it)
 var anim := true       # animations (setting « Animations »)
+var scope := {}        # learning game: provinces in play (others veiled, not clickable); {} = all
 var travel_k := 1.0    # march figure duration factor (pace of the other houses)
 ## Map mode (CK3 map modes / Civ lenses): "" houses, "inf" your Influence on the neutrals,
 ## "threat" how likely a neighbour wins attacking your provinces. Seen from `viewer`.
@@ -595,7 +596,8 @@ func _pick(pos: Vector2) -> int:
 	var m := _to_map(pos)
 	if m.x < 0 or m.y < 0 or m.x >= MapData.SIZE.x or m.y >= MapData.SIZE.y:
 		return -1
-	return by_idx.get(idx_img.get_pixel(int(m.x), int(m.y)).r8, -1)
+	var p: int = by_idx.get(idx_img.get_pixel(int(m.x), int(m.y)).r8, -1)
+	return p if scope.is_empty() or scope.has(p) else -1
 
 
 func _process(delta: float) -> void:
@@ -1036,6 +1038,8 @@ func _draw() -> void:
 			hi = Color(GOLD, 0.7)
 		if hi.a == 0.0 and mode != "":
 			hi = _mode_tint(p)
+		if not scope.is_empty() and not scope.has(p.id):
+			hi = Color(BG, 0.8)
 		pal_img.set_pixel(info.idx, 0, info.base)
 		pal_img.set_pixel(info.idx, 1, Look.map_col(p.owner))
 		pal_img.set_pixel(info.idx, 2, hi)

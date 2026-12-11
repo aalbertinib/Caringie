@@ -348,9 +348,13 @@ func build() -> void:
 	start.custom_minimum_size = Vector2(0, 52)
 	foot.add_child(start)
 	main.set_meta("start_btn", start)
+	var learn := Widgets.btn("Partie d'apprentissage", main._learning_game, "", "Une partie solo guidée par le tutoriel, sur votre domaine ; la maison et les héros choisis ici servent.", "FlatButton")
+	learn.icon = Icons.tex("tutorial", 18)
+	foot.add_child(learn)
+	main.set_meta("learn_btn", learn)
 	main.build_menu_windows()
 	if main.tutorial:
-		main.tutorial.stop(false)
+		main.tutorial.stop(false, true)
 	if main.dice_table:
 		main.dice_table.close(false)
 	check()
@@ -382,6 +386,9 @@ func check() -> void:
 	if not is_instance_valid(b):   # setup screen not built (title screen)
 		return
 	var online: bool = main.net.is_online()
+	var lb: Button = main.get_meta("learn_btn", null)
+	if is_instance_valid(lb):
+		lb.visible = not online and main.resume_data.is_empty()
 	if is_instance_valid(ai_box):   # online, the lobby table holds the styles
 		ai_box.visible = not online and main.resume_data.is_empty()
 		for f in ai_rows:

@@ -1,16 +1,19 @@
 class_name Tutorial
 extends Control
-## Step-by-step tutorial, over a real game: the screen darkens except
+## Step-by-step tutorial, over the learning game: the screen darkens except
 ## around the element shown (golden frame that pulses), a card explains and
-## offers Previous / Next / Quit. A step may wait for a gesture from the
-## player (wait): it moves on by itself when it is done. The steps come
-## from main.gd (set_steps). The mouse goes through the veil: you play during the tutorial.
+## offers Previous / Next / Quit. A step may wait for a gesture (wait: a check on
+## the game's state); every step's check runs each frame, and once true it stays done,
+## so gestures count in any order. While busy() is true (a dialog, the menu) the tutorial
+## steps aside. The steps come from main.gd (set_steps). The mouse goes through the veil.
 signal finished(completed: bool)
 signal step_changed(i: int)
 
 var fx                       # Node (scripts/ui/fx/fx.gd)
 var sfx                      # Node (scripts/ui/fx/sfx.gd)
-var steps: Array = []        # [{t, b, target: Callable -> Rect2, wait: Callable -> bool, todo, enter: Callable}]
+var steps: Array = []        # [{t, b, target: Callable -> Rect2, wait: Callable -> bool, todo, prov}]
+var busy: Callable           # -> bool: a window over the game
+var done := {}               # step index -> gesture made (kept across stop / start, cleared by reset)
 var idx := -1
 var _hole := Rect2()
 var _t := 0.0
@@ -103,6 +106,20 @@ func running() -> bool:
 	return visible and idx >= 0
 
 
+func reset() -> void:
+	done = {}
+
+
+## First step whose gesture is not made yet (0 if all are).
+func first_open() -> int:
+	if done.is_empty():
+		return 0
+	for i in steps.size():
+		if steps[i].has("wait") and not done.has(i):
+			return i
+	return steps.size() - 1
+
+
 func start(at := 0) -> void:
 	if steps.is_empty():
 		return
@@ -131,8 +148,6 @@ func go(i: int) -> void:
 	idx = clampi(i, 0, steps.size() - 1)
 	_done_at = -1.0
 	var s: Dictionary = steps[idx]
-	if s.has("enter"):
-		s.enter.call()
 	_prog.text = "Tutoriel · étape %d / %d" % [idx + 1, steps.size()]
 	_title.text = s.t
 	_body.text = s.b
@@ -172,12 +187,19 @@ func _process(delta: float) -> void:
 	if not running():
 		return
 	_t += delta
+	_check_all()
+	var away: bool = busy.is_valid() and busy.call()
+	_card.visible = not away
+	if away:
+		_hole = Rect2()
+		queue_redraw()
+		return
 	var before := _hole
 	_update_hole()
 	if before != _hole:
 		_place_card()
 	var s: Dictionary = steps[idx]
-	if s.has("wait") and _done_at < 0.0 and s.wait.call():
+	if s.has("wait") and _done_at < 0.0 and done.has(idx):
 		_done_at = _t
 		_todo.text = "✓ Bien joué"
 		_todo.add_theme_color_override("font_color", UITheme.SUCCESS)
@@ -187,6 +209,13 @@ func _process(delta: float) -> void:
 	if _auto and _done_at >= 0.0 and _t - _done_at > 1.1:
 		go(idx + 1)
 	queue_redraw()
+
+
+## Each step's gesture, whatever the step shown: done once, done for good.
+func _check_all() -> void:
+	for i in steps.size():
+		if not done.has(i) and steps[i].has("wait") and steps[i].wait.call():
+			done[i] = true
 
 
 func _place_card() -> void:
@@ -211,7 +240,7 @@ func _place_card() -> void:
 
 
 func _draw() -> void:
-	if not running():
+	if not running() or not _card.visible:
 		return
 	var dim := Color(0, 0, 0, 0.5)
 	var vp := Rect2(Vector2.ZERO, size)

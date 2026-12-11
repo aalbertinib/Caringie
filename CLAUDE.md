@@ -54,12 +54,12 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 | Load headless; script errors print | `godot --headless --path . --quit` |
 | Play | `godot --path .` |
 | Smoke test: 5 seeded AI-only games, prints stats and wins per AI profile (CI runs it; `--autotest-seeds=20` for more) | `godot --headless --path . -- --autotest` |
-| Tutorial stress test; prints failures, exit 1 if any | `godot --headless --path . -- --tutotest` |
+| Tutorial stress test on the learning game (gestures out of order, dialogs, menu, theme, quit and resume, end of turn, free game after); prints failures, exit 1 if any | `godot --headless --path . -- --tutotest` |
 | Real mouse clicks on the bottom bar's pop-ups, toggles, chips and menus (open, close, reopen, on the bar's top line); exit 1 on a failure. Needs a window (xvfb) | `godot --path . -- --clicktest` |
 | March arrows: every 1- and 2-province march stays on its provinces' land, off mountains, no loop; shot_routes*.png; exit 1 on a failure. Needs a window (xvfb) | `godot --path . -- --routetest` |
 | Map edges: westmost, eastmost, northmost, southmost province glide to the free area's centre at zoom 1 and 2.5 in every panel layout; shot_edge_*.png; exit 1 on a failure. Needs a window (xvfb) | `godot --path . -- --edgetest` |
 | Other houses' pace: one computer round per « Vitesse des autres maisons », timings and follow zoom; exit 1 if Instantané is slow or paces out of order. Needs a window (xvfb) | `godot --path . -- --followtest` |
-| Screenshots / layout overflow at ×1 and ×1.5 / palette catalogue / map « Carte » presets / march hints only (other paths, barred, too far) (user data dir) | `godot --path . -- --shot` / `--shot-sizes`, `--shot-panels` / `--shot-catalog` / `--shot-look` / `--shot-march` |
+| Screenshots / layout overflow at ×1 and ×1.5 / palette catalogue / map « Carte » presets / march hints only (other paths, barred, too far) / learning game, every tutorial step (user data dir) | `godot --path . -- --shot` / `--shot-sizes`, `--shot-panels` / `--shot-catalog` / `--shot-look` / `--shot-march` / `--shot-tuto` |
 | Online, relay, resume and self-update tests | in `.claude/rules/net/online.md` |
 | **Any windowed run (`--shot*`, `--trailer`, `--nettest*` without `--headless`)** | `GODOT=<exe> tools/godot_quiet.sh -- <args>`: the window never takes focus and opens on the second monitor (`QUIET_SCREEN=<n>` picks another; off-screen with one monitor). Never launch a window with plain `godot`. |
 `godot` stands for your Godot 4.7 executable (not on PATH here). `--autotest` ran clean with 4.7.1 on 2026-11-29 (5 games to turn 20, exit 0); the others were not tried.

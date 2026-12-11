@@ -28,7 +28,7 @@ func build() -> void:
 	main.lobby_card.ui = {}   # net callbacks only refill the setup screen when it exists
 	main.resume_data = {}
 	if main.tutorial:
-		main.tutorial.stop(false)
+		main.tutorial.stop(false, true)
 	if main.dice_table:
 		main.dice_table.close(false)
 	main.add_child(TitleBackdrop.new(main))
@@ -70,7 +70,7 @@ func build() -> void:
 	_saves_btn = _entry(col, "folder", "Parties sauvegardées", main.save_store.open_window)
 	_saves_btn.tooltip_text = "Reprendre une partie, seul ou en ligne, ou en supprimer."
 	fill_saves()
-	_entry(col, "tutorial", "Partie d'apprentissage", _learning).tooltip_text = "Une partie en solo, guidée pas à pas par le tutoriel."
+	_entry(col, "tutorial", "Partie d'apprentissage", _learning).tooltip_text = "Une partie solo sur votre seul domaine, guidée pas à pas : la carte, les ordres, les héros, la fin du tour."
 	var sep := HSeparator.new()
 	sep.custom_minimum_size = Vector2(380, 0)
 	sep.size_flags_horizontal = Control.SIZE_SHRINK_CENTER

@@ -122,10 +122,10 @@ func _fill_province() -> void:
 		return
 	# automatic: unfolded on the 1st turn only, and never on a short screen, where it pushed the province off the column
 	var folded: bool = steps_fold == 1 or (steps_fold == -1 and (main.game.turn > 1 or main.get_viewport_rect().size.y < 800.0))
-	if main.settings.first_steps and main.game.turn <= 3 and main._my_turn() and folded:
+	if main.settings.first_steps and not main.learning and main.game.turn <= 3 and main._my_turn() and folded:
 		# folded (by the player, or automatically after the first turn): one line, the province first
 		box.add_child(Widgets.btn("Premiers pas ›", func(): steps_fold = 0; main._refresh(), "", "Déplier les gestes de base", "FlatButton"))
-	elif main.settings.first_steps and main.game.turn <= 3 and main._my_turn():
+	elif main.settings.first_steps and not main.learning and main.game.turn <= 3 and main._my_turn():
 		var fpc := PanelContainer.new()
 		fpc.theme_type_variation = "ParchmentCard"
 		box.add_child(fpc)
@@ -142,7 +142,7 @@ func _fill_province() -> void:
 		fs.add_child(Widgets.label("1. %s : votre capitale. Recrutez depuis la barre du bas (la compagnie arrive au tour suivant).
 2. Cochez des compagnies, cliquez sur « Déplacer » dans la barre du bas, puis sur une province en vert. %s : la prochaine compagnie qui peut marcher.
 3. Le médaillon au centre de la barre du bas ouvre vos héros ; la première action d'un héros l'active.
-4. %s : fin du tour. %s annule une action sans dé. Échap : menu ; tutoriel complet dans Paramètres, section Aide." % [Keybinds.first_label("home"), Keybinds.first_label("next_ready"), Keybinds.first_label("end_turn"), Keybinds.first_label("undo")], "ParchmentLabel"))
+4. %s : fin du tour. %s annule une action sans dé. Échap : menu. Le tutoriel complet : « Partie d'apprentissage », au menu principal." % [Keybinds.first_label("home"), Keybinds.first_label("next_ready"), Keybinds.first_label("end_turn"), Keybinds.first_label("undo")], "ParchmentLabel"))
 		var fr := HBoxContainer.new()
 		fs.add_child(fr)
 		fr.add_child(main._wrap_btn(Widgets.btn("Compris, ne plus montrer", func(): main._set_cfg("first_steps", false); main._refresh(), "", "", "ParchmentButton")))

@@ -166,6 +166,29 @@ func order_roll_all() -> void:
 			order_roll(pid)
 
 
+## Learning game: pid plays first (no dice), Routiers camp in a free province of pid's
+## next to its capital. Returns that province (-1 if none).
+func setup_learning(human_heroes: Dictionary, pid: String, seed_v := 0) -> int:
+	setup(human_heroes, seed_v, true)
+	dice_wait = false
+	dice_slots = []
+	start_rolls = []
+	order.erase(pid)
+	order.push_front(pid)
+	cur = 0
+	var cap := capital_of(pid)
+	var near: Array = provinces[cap].adj.filter(func(p): return units_in(p).is_empty() and heroes_in(p).is_empty())
+	near.sort_custom(func(a, b): return int(provinces[a].owner != pid) * 10000 + a < int(provinces[b].owner != pid) * 10000 + b)
+	var camp: int = near[0] if not near.is_empty() else -1
+	if camp >= 0:
+		_spawn("rout", "routiers", camp)
+		log_msg("Des Routiers campent à %s." % provinces[camp].name, "", camp, "event")
+	log_msg("Ordre du tour : %s." % ", ".join(order.map(fname)), "", -1, "turn")
+	begin_round()
+	begin_turn()
+	return camp
+
+
 func _order_fixed() -> void:
 	order = []
 	for slot in dice_slots:

@@ -107,6 +107,8 @@ func autosave() -> void:
 
 ## Save the game; online, each player gets a copy.
 func save_game() -> String:
+	if main.game_id == "":
+		return "La partie d'apprentissage ne s'enregistre pas."
 	DirAccess.make_dir_recursive_absolute(save_dir)
 	var st: Dictionary = main.game.to_state()
 	st.popups = []

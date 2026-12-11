@@ -468,7 +468,11 @@ func shot() -> void:
 		main._refresh()
 	else:
 		print("bataille : aucune province avec 2 compagnies, capture sautée")
-	# tutorial: each step is displayed, its element is found; Escape menu; short banner
+	# tutorial (as in a learning game): each step is displayed, its element is found; Escape menu; short banner
+	main.learning = true
+	main.learn_camp = main.game.provinces[main._my_capital()].adj[0]
+	main.map.scope = main._learning_scope()
+	main.tutorial.reset()
 	main._start_tutorial()
 	var found := []
 	for i in main.tutorial.steps.size():
@@ -478,11 +482,13 @@ func shot() -> void:
 		var misfit := UITheme.fit_issue(main.tutorial._card, main.get_viewport_rect())
 		if misfit != "":
 			found[-1] += "(fiche %s)" % misfit
-		if i in [4, 6, 10]:
+		if i in [2, 3, 4]:
 			await main.get_tree().create_timer(0.3).timeout   # the card's pop-in fade (0.18 s) is over
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_tuto_%d.png" % (i + 1))
 	print("tutoriel : %d étapes · %s" % [main.tutorial.steps.size(), " ".join(found)])
-	main.tutorial.stop(false)
+	main.tutorial.stop(false, true)
+	main.learning = false
+	main.map.scope = {}
 	main._open_menu()
 	await main.get_tree().create_timer(0.5).timeout   # opening animations finished
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_menu.png")
@@ -642,12 +648,35 @@ func shot_march() -> void:
 	while not main.game.is_human_turn() or main.ai_running:
 		await main.get_tree().process_frame
 	main.ai_fast = false
-	main.tutorial.stop(false)
+	main.tutorial.stop(false, true)
 	main.popup_dlg.hide()
 	main.game.popups.clear()
 	await _frames(6)
 	await _shot_march(OS.get_user_data_dir())
 	print("shots: ", OS.get_user_data_dir())
+	main.get_tree().quit()
+
+
+## Learning game, each tutorial step as the player sees it: shot_tuto_<n>.png.
+func shot_tuto() -> void:
+	main.layout_io = false
+	main.setup.pick_house = "ceste"
+	main.setup.pick_heroes = {"str": true, "cha": true}
+	main.title.build()
+	await _frames(2)
+	main.setup.build()
+	main._learning_game()
+	while not main.tutorial.running():
+		await main.get_tree().process_frame
+	await _wait_s(1.0)   # the map's glide onto the domain
+	var dir := OS.get_user_data_dir()
+	for i in main.tutorial.steps.size():
+		main.tutorial.go(i)
+		await _wait_s(0.4)
+		var misfit := UITheme.fit_issue(main.tutorial._card, main.get_viewport_rect())
+		print("tuto %d « %s » : %s%s" % [i + 1, main.tutorial.steps[i].t, "cadre" if main.tutorial._hole.has_area() else "—", (" fiche " + misfit) if misfit != "" else ""])
+		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_tuto_%d.png" % (i + 1))
+	print("shots: ", dir)
 	main.get_tree().quit()
 
 
@@ -1428,14 +1457,39 @@ func updatetest() -> void:
 		main.get_tree().quit(1)
 
 
+## Frames with the result windows dismissed (they make the tutorial step aside).
+func _hide_popups(n: int) -> void:
+	for k in n:
+		if is_instance_valid(main.popup_dlg) and main.popup_dlg.visible:
+			main.popup_dlg.hide()
+		await main.get_tree().process_frame
+
+
+## Ends the player's turn in a learning game: the other houses pass, nothing of theirs moves.
+func _end_turn_idle(bad: Array, others_at: Dictionary) -> void:
+	var t0: int = main.game.turn
+	await main._end_turn(true)
+	for k in 3000:
+		if main._my_turn() and main.game.turn != t0:
+			break
+		await _hide_popups(1)
+	if main.game.turn == t0 or not main.tutorial.running():
+		bad.append("fin du tour : tour %d, tutoriel %s" % [main.game.turn, "actif" if main.tutorial.running() else "fermé"])
+	for u in main.game.units:
+		if others_at.has(u.id) and u.fac != "routiers" and others_at[u.id] != u.prov:
+			bad.append("fin du tour : une compagnie de %s a bougé" % u.fac)
+			return
+
+
 func _wait_s(s: float) -> void:
 	await main.get_tree().create_timer(s).timeout
 
 
-## Tutorial trial (godot --headless -- --tutotest): a learning game, each
-## step subjected to what could break it (Escape menu, centre windows, rules,
-## hide all, theme change, Previous / Next), the gestures made, Enter on
-## a button that has focus, then a turn ended mid-tutorial. Prints the failures.
+## Tutorial trial (godot --headless -- --tutotest): the learning game (scenario, no save,
+## other houses idle, map cut), then each step subjected to what could break it (Escape
+## menu, centre windows, hide all, theme change, a dialog over it, a cancelled march,
+## Previous), gestures made out of order and early, a turn ended mid-tutorial, quit and
+## resume, Enter on a focused button, then Finish into a free game. Prints the failures.
 func tutotest() -> void:
 	main.layout_io = false
 	var bad := []
@@ -1445,31 +1499,68 @@ func tutotest() -> void:
 	main.ai_fast = true
 	main.dice_test = true
 	main.settings.dice = "manual"
-	var dice_seen := {"open": false, "waited": false, "done": false}
+	main.title.build()
+	await _frames(2)
+	main.setup.build()
 	main._learning_game()
-	for i in 6000:
+	var dice_seen := false
+	for i in 600:
 		if main.tutorial.running():
 			break
-		if is_instance_valid(main.popup_dlg) and main.popup_dlg.visible:
-			main.popup_dlg.hide()
-		if main.dice_table.is_open():
-			dice_seen.open = true
-			if main.dice_table._waiting:
-				dice_seen.waited = true
-				main.dice_table._throw_mine()
-			elif main.dice_table._done:
-				dice_seen.done = true
-				main.dice_table.close(true)
+		dice_seen = dice_seen or main.dice_table.is_open()
 		await main.get_tree().process_frame
-	if not (dice_seen.open and dice_seen.waited and dice_seen.done):
-		bad.append("table des dés : ouverte %s, dé du joueur en attente %s, résultat %s" % [dice_seen.open, dice_seen.waited, dice_seen.done])
 	if not main.tutorial.running():
 		print("tutotest : ÉCHEC, le tutoriel ne démarre pas")
 		main.get_tree().quit(1)
 		return
-	if not main._my_turn():
-		bad.append("début : ce n'est pas le tour du joueur (tour %d, %s)" % [main.game.turn, main.game.cur_pid()])
-	var cap := main._my_capital()
+	var g: Game = main.game
+	var me: String = main.acting_house
+	var cap: int = g.capital_of(me)
+	var camp: int = main.learn_camp
+	# the scenario
+	if dice_seen:
+		bad.append("partie d'apprentissage : la table des dés s'ouvre")
+	if not main.learning or main.game_id != "":
+		bad.append("partie d'apprentissage : learning %s, game_id « %s » (attendu vide : pas de sauvegarde)" % [main.learning, main.game_id])
+	if main.save_store.save_game() == "":
+		bad.append("partie d'apprentissage : « Sauvegarder » écrit un fichier")
+	if g.order[0] != me or not main._my_turn():
+		bad.append("début : ce n'est pas le tour du joueur (ordre %s)" % [g.order])
+	if camp < 0 or not g.provinces[cap].adj.has(camp) or not g.units_in(camp).any(func(u): return u.fac == "routiers"):
+		bad.append("Routiers absents de la province voisine de la capitale (%d)" % camp)
+	for pid in g.order:
+		if pid != me and main.house_control.get(pid, "") != "idle":
+			bad.append("maison %s jouée par « %s » (attendu inactive)" % [pid, main.house_control.get(pid, "")])
+	var sc: Dictionary = main.map.scope
+	if sc.is_empty() or not sc.has(cap) or not sc.has(camp) or sc.size() >= g.provinces.size():
+		bad.append("carte réduite : %d provinces sur %d" % [sc.size(), g.provinces.size()])
+	var others_at := {}
+	for u in g.units:
+		if u.fac != me:
+			others_at[u.id] = u.prov
+	var tag0 := "étape 1"
+	# off script, before the steps ask: march on the Routiers and attack them
+	main._on_province(cap)
+	main.sel_units.clear()
+	var mine: Array = g.units_in(cap).filter(func(u): return u.fac == me).map(func(u): return u.id)
+	for id in mine:
+		main.sel_units[id] = true
+	main._begin_move()   # cancelled march: the Action is given back, the tutorial unmoved
+	main._cancel()
+	await _frames(2)
+	if main.tutorial.idx != 0 or g.players[me].acts != 3:
+		bad.append("%s : marche annulée → étape %d, %d Actions" % [tag0, main.tutorial.idx + 1, g.players[me].acts])
+	if not main._act("move_units", [mine, camp]):
+		bad.append("%s : marche vers les Routiers refusée (%s)" % [tag0, g.move_reason(me, mine, camp)])
+	main._refresh()
+	if not main._act("battle", [camp, [], "routiers", -1]):
+		bad.append("%s : attaque refusée (%s)" % [tag0, g.battle_reason(me, camp, "routiers")])
+	main._refresh()
+	await _frames(2)
+	if main.tutorial._card.visible and is_instance_valid(main.popup_dlg) and main.popup_dlg.visible:
+		bad.append("%s : la fiche reste par-dessus la fenêtre du résultat" % tag0)
+	if main.tutorial.idx != 0:
+		bad.append("%s : un geste fait en avance fait quitter l'accueil (étape %d)" % [tag0, main.tutorial.idx + 1])
 	var n: int = main.tutorial.steps.size()
 	var i := 0
 	while i < n and main.tutorial.running():
@@ -1477,7 +1568,7 @@ func tutotest() -> void:
 		var tag := "étape %d « %s »" % [i + 1, s.t]
 		if main.tutorial.idx != i:
 			main.tutorial.go(i)
-		await _frames(3)
+		await _hide_popups(3)
 		if s.has("target") and not main.tutorial._hole.has_area():
 			bad.append("%s : élément montré introuvable" % tag)
 		if s.has("target") and main.tutorial._hole.has_area() and not main.tutorial._hole.intersects(main.get_viewport_rect()):
@@ -1485,122 +1576,122 @@ func tutotest() -> void:
 		var misfit := UITheme.fit_issue(main.tutorial._card, main.get_viewport_rect())
 		if misfit != "":
 			bad.append("%s : fiche %s" % [tag, misfit])
-		# what could break the step: menu, centre windows, hide all
-		main._open_menu()
-		await _frames(2)
-		if main.menu.get_index() < main.tutorial.get_index():
-			bad.append("%s : le menu Échap passe sous le tutoriel" % tag)
-		main.menu.close()
-		for k in ["inf", "info", "stats", "rules", "settings", "keys"]:
-			main._set_panel(k, true)
+		var early: bool = main.tutorial.done.has(i)
+		if not early:
+			# what could break the step: menu, centre windows, hide all, a dialog
+			main._open_menu()
 			await _frames(2)
-			main._set_panel(k, false)
-		main._run_action("hide")
-		await _frames(2)
-		main._run_action("hide")
-		await _frames(3)
-		if not main.tutorial.running() or main.tutorial.idx != i:
-			bad.append("%s : fenêtres ouvertes / fermées → tutoriel %s, étape %d" % [tag, "actif" if main.tutorial.running() else "fermé", main.tutorial.idx + 1])
-			break
-		if s.has("target") and not main.tutorial._hole.has_area():
-			bad.append("%s : élément perdu après menus / fenêtres" % tag)
-		if i == 2:   # theme changed mid-step
+			if main.tutorial._card.visible:
+				bad.append("%s : la fiche reste visible sous le menu Échap" % tag)
+			main.menu.close()
+			for k in ["info", "stats", "rules", "settings", "keys"]:
+				main._set_panel(k, true)
+				await _frames(2)
+				main._set_panel(k, false)
+			if main.tutorial.done.has(i) != early:
+				bad.append("%s : ouvrir les fenêtres coche l'étape" % tag)
+			main._run_action("hide")
+			await _frames(2)
+			main._run_action("hide")
+			var dlg := ConfirmationDialog.new()
+			main.overlay_root.add_child(dlg)
+			dlg.popup_centered()
+			await _frames(2)
+			if main.tutorial._card.visible or main.tutorial._hole.has_area():
+				bad.append("%s : fiche ou cadre par-dessus une fenêtre" % tag)
+			dlg.queue_free()
+			await _frames(3)
+			if not main.tutorial.running() or main.tutorial.idx != i:
+				bad.append("%s : fenêtres ouvertes / fermées → tutoriel %s, étape %d" % [tag, "actif" if main.tutorial.running() else "fermé", main.tutorial.idx + 1])
+				break
+			if s.has("target") and not main.tutorial._hole.has_area():
+				bad.append("%s : élément perdu après menus / fenêtres" % tag)
+		if i == 1:   # theme changed mid-step
 			main._set_cfg("palette", "sombre")
 			await _frames(6)
-			if not main.tutorial.running() or main.tutorial.idx != i:
-				bad.append("%s : changement de thème → tutoriel %s, étape %d" % [tag, "actif" if main.tutorial.running() else "fermé", main.tutorial.idx + 1])
+			if not main.tutorial.running() or main.tutorial.idx != i or main.map.scope.is_empty():
+				bad.append("%s : changement de thème → tutoriel %s, étape %d, carte réduite %s" % [tag, "actif" if main.tutorial.running() else "fermé", main.tutorial.idx + 1, not main.map.scope.is_empty()])
 				break
 			main._set_cfg("palette", "parchemin")
 			await _frames(6)
-		# the expected gesture
 		if s.has("wait"):
-			var hs: Array = main.game.heroes.filter(func(hh): return hh.fac == main.acting_house)
-			if s.t == "Choisir une province":
-				main._select_prov(cap, true)
-			elif s.t == "Recruter":
-				var done := false
-				for t in GameData.RECRUITABLE:
-					if not done and main.game.recruit_reason(main.acting_house, cap, t) == "":
-						main._act("recruit", [cap, t])
+			if not early:
+				match s.t:
+					"Recruter":
+						var ok := false
+						for t in GameData.RECRUITABLE:
+							if not ok and g.recruit_reason(me, cap, t) == "":
+								ok = main._act("recruit", [cap, t])
+						if not ok:
+							bad.append("%s : aucun recrutement possible (%s)" % [tag, g.recruit_reason(me, cap, "levee")])
 						main._refresh()
-						done = true
-				if not done:
-					bad.append("%s : aucun recrutement possible (%s)" % [tag, main.game.recruit_reason(main.acting_house, cap, "levee")])
-			elif s.t == "Choisir des compagnies":
-				var mine: Array = main.game.units.filter(func(u): return u.fac == main.acting_house and main.game.unit_range(u) > 0)
-				if mine.is_empty():
-					bad.append("%s : aucune compagnie à cocher" % tag)
-				else:
-					main.sel_units[mine[0].id] = true
-					main._refresh()
-			elif s.t == "Déplacer":
-				var ids: Array = main.sel_units.keys()
-				var reach: Dictionary = main.game.unit_reach(main.acting_house, ids)
-				if reach.is_empty() or not main._act("move_units", [ids, reach.keys()[0]]):
-					bad.append("%s : déplacement impossible (%s)" % [tag, main.game.move_reason(main.acting_house, ids, -1)])
-				main._refresh()
-			elif s.t == "Influence et Partie":
-				main._open_pop("inf")
-			elif s.t == "Vos héros" and not hs.is_empty():
-				main._show_hero(hs[0].id)
-			await _wait_s(1.6)
+					"Vos héros":
+						var hs: Array = g.heroes.filter(func(h): return h.fac == me)
+						if not hs.is_empty():
+							main._show_hero(hs[0].id)
+					"Influence et Partie":
+						main._open_pop("inf")
+					"Finir le tour":
+						await _end_turn_idle(bad, others_at)
+					_:
+						bad.append("%s : pas encore fait alors que le geste a été fait plus tôt" % tag)
+			for k in 240:
+				if main.tutorial.idx != i:
+					break
+				await _hide_popups(1)
 			if main.tutorial.idx != i + 1:
-				bad.append("%s : le geste fait ne fait pas avancer (étape %d)" % [tag, main.tutorial.idx + 1])
+				bad.append("%s : %s ne fait pas avancer (étape %d)" % [tag, "le geste fait plus tôt" if early else "le geste", main.tutorial.idx + 1])
 				main.tutorial.go(i + 1)
-			# going back to a step already done: it must wait for « Suivant », not restart by itself
+			# going back to a step already done: it waits for « Suivant »
 			main.tutorial.go(i)
 			await _wait_s(1.6)
 			if main.tutorial.idx != i:
 				bad.append("%s : Précédent puis repart seule à l'étape %d" % [tag, main.tutorial.idx + 1])
+		if i == 4 and main.tutorial.running():   # quit with ×, then « Reprendre le tutoriel »
+			main.tutorial.stop(false)
+			await _frames(2)
+			var qd: ConfirmationDialog = null
+			for c in main.overlay_root.get_children():
+				if c is ConfirmationDialog and c.title == "Tutoriel quitté" and not c.is_queued_for_deletion():
+					qd = c
+			if qd == null:
+				bad.append("%s : quitter le tutoriel ne propose rien" % tag)
+				main._start_tutorial()
+			else:
+				qd.custom_action.emit("tuto")
+				await _frames(2)
+			if not main.tutorial.running() or main.tutorial.idx != main.tutorial.first_open():
+				bad.append("%s : reprise → %s, étape %d (attendu %d)" % [tag, "actif" if main.tutorial.running() else "fermé", main.tutorial.idx + 1, main.tutorial.first_open() + 1])
+			main.tutorial.go(i)
 		i += 1
-	# Enter when an order button has focus (after a click): no second order
+	# Enter when an order button has focus: no second order
 	if main.tutorial.running():
 		main._select_prov(cap, true)
 		await _frames(3)
-		var btn: Button = null
-		for b in main.sel_card.orders_box.find_children("*", "Button", true, false) + main.command_bar.order_buttons():
-			if btn == null and b.is_visible_in_tree() and not b.disabled and b.focus_mode == Control.FOCUS_ALL:
-				btn = b
-		if btn != null:
-			var acts0: int = main.game.players[main.acting_house].acts
-			var pend0: int = main.game.players[main.acting_house].pending.size()
-			var hits := [0]
-			var btn_text := btn.text   # the card may be rebuilt (btn freed) once Enter reaches the game
-			btn.pressed.connect(func(): hits[0] += 1)
-			btn.grab_focus()
-			var ev := InputEventKey.new()
-			ev.keycode = KEY_ENTER
-			ev.pressed = true
-			Input.parse_input_event(ev)
-			await _frames(2)
-			ev = ev.duplicate()
-			ev.pressed = false
-			Input.parse_input_event(ev)
-			await _frames(4)
-			if hits[0] > 0 or main.game.players[main.acting_house].acts != acts0 or main.game.players[main.acting_house].pending.size() != pend0:
-				bad.append("Entrée avec le focus sur « %s » : l'ordre est rejoué au lieu de finir le tour" % btn_text)
-			else:
-				print("tutotest : Entrée avec le focus sur « %s » : bouton non rejoué ; Entrée reçue par le jeu : %s" % [btn_text, main._enter_at > 0 or is_instance_valid(main.todo_menu.menu) or main.game.cur_pid() != main.acting_house])
-			main.todo_menu.close()
-		elif main.command_bar.order_buttons().all(func(b): return not (b is Button) or b.focus_mode == Control.FOCUS_NONE):
-			print("tutotest : essai Entrée : les ordres sont dans la barre du bas, sans focus ; Entrée ne peut pas les rejouer")
-		else:
-			bad.append("essai Entrée : aucun bouton d'ordre testable")
-	# end of the turn mid-tutorial, then Finish
+		if main.command_bar.order_buttons().any(func(b): return b is Button and b.is_visible_in_tree() and b.focus_mode != Control.FOCUS_NONE):
+			bad.append("un ordre de la barre du bas prend le focus : Entrée pourrait le rejouer")
+	# Finish: the learning game becomes a free game
 	if main.tutorial.running():
-		var turn0: int = main.game.turn
-		await main._end_turn(true)
-		for k in 3000:
-			if main._my_turn() and main.game.turn != turn0:
-				break
-			if is_instance_valid(main.popup_dlg) and main.popup_dlg.visible:
-				main.popup_dlg.hide()
-			await main.get_tree().process_frame
-		if not main.tutorial.running():
-			bad.append("fin du tour : le tutoriel s'est fermé")
 		main.tutorial.go(main.tutorial.steps.size())
+		await _frames(2)
 		if main.tutorial.running():
 			bad.append("Terminer ne ferme pas le tutoriel")
+		var fd: ConfirmationDialog = null
+		for c in main.overlay_root.get_children():
+			if c is ConfirmationDialog and c.title == "Tutoriel terminé" and not c.is_queued_for_deletion():
+				fd = c
+		if fd == null:
+			bad.append("Terminer : pas de choix partie libre / menu")
+		else:
+			fd.get_ok_button().pressed.emit()
+			await _frames(2)
+			if main.learning or main.game_id == "" or not main.map.scope.is_empty() or main.house_control.values().has("idle"):
+				bad.append("partie libre : learning %s, game_id « %s », carte réduite %s, contrôle %s" % [main.learning, main.game_id, not main.map.scope.is_empty(), main.house_control])
+		main._start_tutorial()
+		await _frames(2)
+		if main.tutorial.running():
+			bad.append("le tutoriel démarre hors partie d'apprentissage")
+	print("tutotest : %d étapes ; Routiers %s" % [n, "chassés" if not g.units.any(func(u): return u.fac == "routiers") else "encore là"])
 	# voices between turns: 100 house turns, rules kept, all three heard
 	var seq := []
 	for t in 100:

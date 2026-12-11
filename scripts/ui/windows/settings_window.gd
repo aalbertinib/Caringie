@@ -144,8 +144,11 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	if main.game == null and DisplayServer.get_name() != "headless":
 		v.add_child(Widgets.btn("Redémarrer le jeu maintenant", main._restart, "", "Relance le jeu pour appliquer le délai des infobulles", "FlatButton"))
 	_check(v, "first_steps", "Montrer « Premiers pas » en début de partie", "Un rappel des gestes de base sur la carte de la province, pendant les 3 premiers tours")
-	_check(v, "tutorial_ask", "Proposer le tutoriel au début d'une partie", "Une fenêtre propose la visite guidée ; « Ne plus demander » la décoche")
-	var tb := Widgets.btn("Lancer le tutoriel" if main.game != null else "Partie d'apprentissage (tutoriel)", main._tutorial_from_settings, "", "Visite guidée pas à pas de l'interface et des gestes du jeu")
+	_check(v, "tutorial_ask", "Proposer la partie d'apprentissage à la première partie solo", "Une fenêtre la propose tant que le tutoriel n'a pas été terminé ; « Ne plus demander » la décoche")
+	var why := ""
+	if main.game != null and not main.learning:
+		why = "Le tutoriel se suit dans une « Partie d'apprentissage » : menu principal, ou mise en place en solo."
+	var tb := Widgets.btn("Reprendre le tutoriel" if main.game != null else "Partie d'apprentissage (tutoriel)", main._tutorial_from_settings, why, "Partie solo guidée pas à pas, sur votre seul domaine : la carte, les ordres, les héros, la fin du tour")
 	tb.icon = Icons.tex("tutorial", 18)
 	v.add_child(tb)
 	var lb := Widgets.btn("Licences…", func(): main._on_menu("licences"), "", "Licences de la police Alegreya et du moteur Godot", "FlatButton")
