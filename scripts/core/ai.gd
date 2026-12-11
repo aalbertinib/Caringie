@@ -111,7 +111,7 @@ static func _try_move(game, pid: String) -> bool:
 			if here <= 1:
 				continue
 			movable = movable.slice(0, mini(movable.size(), here - 1))  # leave a garrison
-		movable = movable.slice(0, prof(game, pid).stack)
+		movable = movable.slice(0, mini(prof(game, pid).stack, 3))   # one march order moves 3 companies at most
 		if movable.is_empty():
 			continue
 		var target := _target_capital(game, pid, p)
