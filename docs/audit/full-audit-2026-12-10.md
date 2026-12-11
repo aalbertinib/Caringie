@@ -4,6 +4,16 @@ Branch `feature/ui-polish`, first pass at `81cac45` (2026-12-10), updated at `88
 Screenshots: project files `audit-2026-12-10/shots/` (not in the repo) (55 `--shot` images + 40 `--shot-sizes`).
 Not covered here: the second turn-order die (another thread).
 
+## Status (2026-12-11, branch `fix/audit-ui-code`)
+
+| Status | Items |
+|---|---|
+| Fixed | B-3 to B-9, U-1 to U-5, U-7, U-8, U-11 to U-14, C-1, C-2, C-3, C-5 |
+| Checked, no change | C-7: every client order with out-of-range ids is refused by its `*_reason()` with no script error (host `_args_ok` already checks types) |
+| Not done: rule call | B-1 (needs D1), C-4 (AI spending depends on D1/D2), D1–D4, Q1–Q17 |
+| Not done: would add height to the setup screen | U-9, U-10 |
+| Covered elsewhere | U-6 top bar (top-bar thread); march hints, bar dividers, event turn numbers, right-click closing (own branches) |
+
 ## Runs
 
 | Run | Result |
