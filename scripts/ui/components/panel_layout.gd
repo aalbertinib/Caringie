@@ -74,6 +74,8 @@ func _panel(k: String) -> HudPanel:
 
 
 func build(parent: Control) -> void:
+	_rail_btns = {}
+	_edge = {}
 	if pins.is_empty():
 		reset_pins()
 	for k in ["ctx", "heroes", "journal"]:
@@ -198,7 +200,8 @@ func fill_rail() -> void:
 
 func sync_buttons() -> void:
 	for k in _rail_btns:
-		_rail_btns[k].set_pressed_no_signal(main._panel_open(k))
+		if is_instance_valid(_rail_btns[k]):
+			_rail_btns[k].set_pressed_no_signal(main._panel_open(k))
 
 
 ## Places the columns and the panels in them, then shrinks the map view and moves
