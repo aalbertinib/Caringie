@@ -250,6 +250,7 @@ func apply() -> void:
 				p.place()
 	main.map.banner_bottom = dh + UITheme.SP_4   # order prompts: just above the hero hub
 	_place_edges(vp, top, on)
+	main.command_bar.fit.call_deferred()   # its divider follows the left column
 	main._sync_dock()   # a folded column's panels show as closed
 	main._place_toasts()
 	main._sync_view_offset.call_deferred()
