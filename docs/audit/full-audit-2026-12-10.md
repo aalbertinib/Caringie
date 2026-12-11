@@ -1,6 +1,6 @@
 # Caringie — full audit: UI/UX, code, rules (2026-12-10)
 
-Branch `feature/ui-polish` at `81cac45` (line numbers updated to `e740e0e`). Godot 4.7.1 linux, xvfb 1600×900. **No game code changed by this audit.**
+Branch `feature/ui-polish`, first pass at `81cac45` (2026-12-10), updated at `8834bda` (v0.5.1, 2026-12-11): every finding re-checked, line numbers current. French versions for sharing: Claude docs « Caringie — audit (11/12/2026) » and « Caringie — questions de règles à trancher ». Godot 4.7.1 linux, xvfb 1600×900. **No game code changed by this audit.**
 Screenshots: project files `audit-2026-12-10/shots/` (not in the repo) (55 `--shot` images + 40 `--shot-sizes`).
 Not covered here: the second turn-order die (another thread).
 
@@ -9,11 +9,11 @@ Not covered here: the second turn-order die (another thread).
 | Run | Result |
 |---|---|
 | `--headless --quit` | loads, no script error |
-| `--autotest --autotest-seeds=20` | 20/20 games finish, exit 0, no error. **4 military wins / 20**. **21 of 100 houses end with 0 capitals and 0 companies.** Average 63 R unspent at the end, 29 % of houses above 100 R. Profile wins: Équilibré 10/29, Prudent 7/25, Diplomate 3/20, **Conquérant 0/26**. |
+| `--autotest --autotest-seeds=20` | 20/20 games finish, exit 0, no error. 12-10: 4 military wins / 20, 21/100 houses wiped out, 63 R unspent on average, 29 % above 100 R. 12-11 (8834bda): 5 / 20, 12/100, 56 R, 22 %. Profile wins swing between runs (see section 5). |
 | `--tutotest` | 17 steps ok, exit 0 |
 | `--clicktest` | all checks ok, exit 0 |
 | `--routetest` | 278 marches, 0 failures |
-| `--shot` | exit 0; 2 checks print an unexpected value (see C-5, C-6) |
+| `--shot` | exit 0; 1 stale check (C-5). Re-run 2026-12-11 on 8834bda. |
 | `--shot-sizes` | « rien ne déborde » at every size and scale |
 
 Severity: **P1** = wrong behaviour or misleading the player · **P2** = friction, worth doing soon · **P3** = polish.
@@ -26,25 +26,25 @@ Status of every open item of `docs/audit/rules-audit.md`, re-checked in `scripts
 
 | ID | Status today | Where |
 |---|---|---|
-| R-1 paliers never spent | **Decided in code, contradicted on screen.** « Choix de cette version » says « l'Influence ne baisse jamais ici », but the Règles window and tooltips still say « payer 1 palier », « Dépense 3 paliers », « Alliance rompue si votre Influence tombe à 2 ou moins » (`shot_rules_focus.png`). The player reads a rule that never happens. → **P1, see Decision D1.** | `game.gd:1350`, `1377`; `rules_data.gd` |
+| R-1 paliers never spent | **Decided in code, contradicted on screen.** « Choix de cette version » says « l'Influence ne baisse jamais ici », but the Règles window and tooltips still say « payer 1 palier », « Dépense 3 paliers », « Alliance rompue si votre Influence tombe à 2 ou moins » (`shot_rules_focus.png`). The player reads a rule that never happens. → **P1, see Decision D1.** | `game.gd:1374`, `1404`; `rules_data.gd` |
 | R-2, R-3, R-9, R-13 | fixed (2026-11-28) | — |
-| R-4 winner chooses | Partly decided: « le perdant perd sa compagnie la plus chère » is recorded. Result 9/10 « recule là où l'attaquant veut » still sends the loser to the province best **for the loser** (`_retreat`). | `game.gd:1161` |
+| R-4 winner chooses | Partly decided: « le perdant perd sa compagnie la plus chère » is recorded. Result 9/10 « recule là où l'attaquant veut » still sends the loser to the province best **for the loser** (`_retreat`). | `game.gd:1185` |
 | R-6 first player | fixed (order dice) | — |
 | R-7 promised R between players | open (needs UI + net) | — |
-| R-8 duel quest | fixed (first winner, challenger or not). **R-8b open**: your own home capital never sets its `cap%d` flag, so losing and retaking it pays +3 Prestige. | `game.gd:979` |
-| R-10 Diplomate discount on the Curie, levy and Curie Dhuir | open, and **the aid is ambiguous**: hero card says « capitale neutre », Influence rule says « Un Diplomate dans leur capitale : −1 R ». → Decision D2. | `game.gd:1229` |
-| R-10b Routiers retreat | open: Routiers lose → `_retreat` moves them; tip says they never leave. | `game.gd:1086` |
-| R-11 palier-3 gift | open: silently lost when you have no enemy-free capital (no log line). | `game.gd:1291` |
-| R-15 allied neutral heroes | open: `hero_bonus` keys on `h.fac == c`, so Reynalt stops defending Vertcastel once Carmes is allied. | `game.gd:1021` |
+| R-8 duel quest | fixed (first winner, challenger or not). **R-8b open**: your own home capital never sets its `cap%d` flag, so losing and retaking it pays +3 Prestige. | `game.gd:1003` |
+| R-10 Diplomate discount on the Curie, levy and Curie Dhuir | open, and **the aid is ambiguous**: hero card says « capitale neutre », Influence rule says « Un Diplomate dans leur capitale : −1 R ». → Decision D2. | `game.gd:1253` |
+| R-10b Routiers retreat | open: Routiers lose → `_retreat` moves them; tip says they never leave. | `game.gd:1110` |
+| R-11 palier-3 gift | open: silently lost when you have no enemy-free capital (no log line). | `game.gd:1315` |
+| R-15 allied neutral heroes | open: `hero_bonus` keys on `h.fac == c`, so Reynalt stops defending Vertcastel once Carmes is allied. | `game.gd:1045` |
 | R-16 duel 4–6 « peut reculer » | open (no choice offered) | — |
-| R-17 +1 PV at 6 PV | open: silently becomes +1 Combativité. | `game.gd:1536` |
-| R-18 conquered neutral's troops | open: deleted map-wide when its capital falls; the rules text does not say what happens to them (« Neutres vaincus : ils reculent… » is about battle retreats, which the engine follows). → Decision D4. | `game.gd:996` |
-| R-19 elimination | open, and now measured: 21 % of houses are wiped out and keep « playing » empty turns until turn 20; their recruits wait forever in `pending`. | `game.gd:682` |
+| R-17 +1 PV at 6 PV | open: silently becomes +1 Combativité. | `game.gd:1560` |
+| R-18 conquered neutral's troops | open: deleted map-wide when its capital falls; the rules text does not say what happens to them (« Neutres vaincus : ils reculent… » is about battle retreats, which the engine follows). → Decision D4. | `game.gd:1020` |
+| R-19 elimination | open, and now measured: 21 % of houses are wiped out and keep « playing » empty turns until turn 20; their recruits wait forever in `pending`. | `game.gd:706` |
 | R-20 Éther choice | fixed in the engine (`ether_reason` refuses non-neutral). « Once per house » is still a prototype addition. | — |
 
 New rule observations (unverified against the full aid; worth a decision):
 
-- **Curie tier 3 passage when the Curie is someone else's sacred ally.** `blocks()` lets you cross Curie troops at tier 3 even when they are commanded by a rival (`game.gd:832`). Probably unintended.
+- **Curie tier 3 passage when the Curie is someone else's sacred ally.** `blocks()` lets you cross Curie troops at tier 3 even when they are commanded by a rival (`game.gd:856`). Probably unintended.
 - **Influence on a house allied to someone else** is still sold (`+1 palier (2 R)` on Danebois « alliée à Contus », `shot_inf.png`). Rules: « les autres gardent leurs paliers, sans effet tant que l'alliance dure ». Allowed, but the button should say it has no effect now.
 
 ## 2 · Bugs and clear defects
@@ -56,7 +56,7 @@ New rule observations (unverified against the full aid; worth a decision):
 | B-4 | P2 | **Resource gain float lands on the Journal header** (« +4 R », « +3 R +2 Prestige » drawn over the pin/close icons of the pinned Journal). `_stat_delta` drops it to `TOP_H + 18` under the stat, which is the left column. | `shot_game.png`, `shot_rules_focus.png`, `main.gd:958` |
 | B-5 | P2 | **0 % battles offered as orders**: « Carmes 0 % » in the bar, « Bataille possible à Vertcastel · 0 % » in Actions possibles, and the « Bataille » alert chip. A battle you cannot win is noise in a list of « things left to do ». | `shot_battle_pick.png`, `shot_todo_end.png` |
 | B-6 | P3 | Setup screen at 1600×900 shows a vertical scroll bar for a few pixels of overflow (thumb almost full height). | `shot_setup.png` |
-| B-7 | P3 | March log line says « de X vers Y » with X = province of the **last** company; wrong when the ticked companies come from different provinces. | `game.gd:949` |
+| B-7 | P3 | March log line says « de X vers Y » with X = province of the **last** company; wrong when the ticked companies come from different provinces. | `game.gd:973` |
 | B-8 | P3 | Hub medallion and hero ring stay visible after the game ends. | `shot_end.png` |
 | B-9 | P3 | Quest texts (`data.gd` 100–149) have French typos the player reads: « il à été », « questionné » → questionnée, « pourrai » → pourraient, « remplir » (capital R), « maison à plus contribué » → a, « autres.. », « un crypte » → une, « ont doit » → on doit, « Entrevue discrètes » → Entrevues, « Chaque année Haguerue, accueille », « Un de nos informateurs, voudrait », « à été repéré » → a été repérée, « Le tournois » → tournoi, « dictat » → diktat. They come from your quest list file, so I left them for you to OK. | `data.gd` |
 
@@ -91,13 +91,13 @@ New rule observations (unverified against the full aid; worth a decision):
 - **C-3** Hard-coded colours outside the theme: `main.gd:1968` `Color("#ffd9d1")`, `settings_window.gd:300` `Color(0.05, 0.04, 0.03, 0.96)` (rule: tokens only).
 - **C-4** AI never calls `levy`, `curie_dhuir`, and always takes Éther as 3 R (`ai.gd`). This is the main reason R pile up (63 R average left).
 - **C-5** `--shot` « journal déplacé » check drags a **pinned** Journal, which by design no longer drags (`hud_panel.gd:416`): the test is stale (prints a miss every run). Unpin before the drag.
-- **C-6** `--shot` « relance attend votre clic **false** »: after a tie, your die did not wait for your click in the trial run. Either a regression or a timing issue in the test. Unverified which; **handed to the dice thread**.
+- **C-6** ~~`--shot` « relance attend votre clic false »~~ — **fixed** with the second turn-order die (737302e): the check prints true on 8834bda.
 - **C-7** Engine contract leftovers from the rules audit still hold: malformed ids from a client raise errors instead of a refusal (unknown hero, unknown unit type). Host behaviour after such an error: unverified.
 
 ## 5 · Balance (autotest ×20)
 
-- **Conquérant never wins (0/26).** It attacks at edge 0 and keeps 15 companies; attacks disorganise the attacker and disorganised losers die. Tune the profile (edge ≥ 1, resupply before attacking) before touching rules.
-- **Wipe-outs: 21 %** of houses end with nothing. With no elimination rule (R-19) a human in that state clicks « Fin du tour » for many turns. Needs D3.
+- **Profile results are noise at 20 games.** 12-10: Conquérant 0/26, Diplomate 3/20. 12-11 (after the 2nd die shifted the RNG): Conquérant 3/22, Diplomate 10/30, Équilibré 2/23, Prudent 5/25. Run 100+ seeds before tuning profiles.
+- **Wipe-outs: 21 % (12-10), 12 % (12-11)** of houses end with nothing. With no elimination rule (R-19) a human in that state clicks « Fin du tour » for many turns. Needs D3.
 - **R hoarding**: see C-4.
 
 ## 6 · Decisions needed from you
@@ -113,7 +113,7 @@ New rule observations (unverified against the full aid; worth a decision):
 2. B-3 drop the alert strip (bottom bar has it all) (S). B-5 hide 0 % battles from orders/todo (S). B-4 float near the stat, over the top bar (S).
 3. U-1 names in the ring, U-2 Fiche header, U-4 1280 width (S–M).
 4. R-15, R-17, R-8b, R-11 log line, R-10b in one engine pass (S each), then autotest.
-5. AI: levy / Curie Dhuir / resupply spending; Conquérant tuning (M).
+5. AI: levy / Curie Dhuir / resupply spending; profile tuning over 100+ seeds (M).
 6. U-7 Partie table merge, U-9 setup figures, U-11, U-12 (S each).
 7. C-1 docs, C-2 dead code, C-3 tokens, C-5 test (S).
 8. R-4 winner's choice UI, R-7 promised R, elimination (M–L).
