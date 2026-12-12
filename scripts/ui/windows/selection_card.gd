@@ -105,7 +105,7 @@ func _march_used(u: Dictionary) -> String:
 ## Rich line of a company (stat icons, in colour col); link: its name opens the rule.
 func unit_line(u: Dictionary, col := UITheme.TEXT, link := false) -> String:
 	var ut: Dictionary = GameData.UNITS[u.type]
-	var s := "%s  ·  %s  %s" % [main._bbh(ut.s, u.type) if link else ut.s, main._stat_bb("att", str(ut.a), col), main._stat_bb("def", str(ut.d), col)]
+	var s := "%s  ·  %s  %s" % [main.hints.bbh(ut.s, u.type) if link else ut.s, main.hints.stat_bb("att", str(ut.a), col), main.hints.stat_bb("def", str(ut.d), col)]
 	if u.fac != main.acting_house and main.game.ctrl(u.fac) == main.acting_house:
 		s += "  ·  allié %s" % main.game.fname(u.fac)
 	if u.dis:
@@ -149,15 +149,15 @@ func _fill_province() -> void:
 	var p: Dictionary = main.game.provinces[main.sel_prov]
 	var reg: Dictionary = main.game.regions[p.region]
 	var head := Widgets.card(box, Look.col(p.owner))
-	main._faction_title(head, p.owner, p.name)   # the name alone: one line in the narrow column
+	main.hints.faction_title(head, p.owner, p.name)   # the name alone: one line in the narrow column
 	var st: String = main.game.status(main.sel_prov, main.acting_house)
-	head.add_child(main._rich(("[b]Capitale[/b]  ·  " if p.capital else "") + "Région %s  ·  [color=%s]%s[/color]  ·  %s  ·  %s" % [reg.name, main._hex(main._fc(p.owner)), main.game.fname(p.owner), main._bbh(st, st), main._bbh("rapporte", "r") + " " + Icons.res("R", "%d R" % p.inc)]))
-	head.add_child(main._rich(main._owner_who(p.owner)))
+	head.add_child(main.hints.rich(("[b]Capitale[/b]  ·  " if p.capital else "") + "Région %s  ·  [color=%s]%s[/color]  ·  %s  ·  %s" % [reg.name, main._hex(main._fc(p.owner)), main.game.fname(p.owner), main.hints.bbh(st, st), main.hints.bbh("rapporte", "r") + " " + Icons.res("R", "%d R" % p.inc)]))
+	head.add_child(main.hints.rich(main._owner_who(p.owner)))
 	for q in main.game.quests:
 		if q.kind == "prov" and not q.closed and q.prov == main.sel_prov:
 			head.add_child(Widgets.lore_rich(("%sQuête ici : il faut %s et 2 actions de héros." % [main.game.quest_head(q), main.game.quest_who(q.req)]).replace("[", "[lb]"), UITheme.FS_BODY, UITheme.GOLD_HI))
 	if main.game.ether_prov == main.sel_prov and main.game.ether_open(main.acting_house):
-		head.add_child(main._rich("[color=%s]Émanation d'Éther : un héros sur place peut, pour 1 action, gagner[/color] %s [color=%s]ou[/color] %s." % [main._hex(UITheme.ETHER), Icons.res("R", "3 R"), main._hex(UITheme.ETHER), Icons.res("palier", "+2 paliers")]))
+		head.add_child(main.hints.rich("[color=%s]Émanation d'Éther : un héros sur place peut, pour 1 action, gagner[/color] %s [color=%s]ou[/color] %s." % [main._hex(UITheme.ETHER), Icons.res("R", "3 R"), main._hex(UITheme.ETHER), Icons.res("palier", "+2 paliers")]))
 
 	# companies and heroes present
 	var here: Array = main.game.units_in(main.sel_prov)
@@ -183,12 +183,12 @@ func _fill_province() -> void:
 		Widgets.section(box, g[0])
 		for u in g[1]:
 			if main.game.ctrl(u.fac) != main.acting_house:
-				box.add_child(main._line_rich(unit_line(u, main._fc(u.fac), true), main._fc(u.fac)))
+				box.add_child(main.hints.line_rich(unit_line(u, main._fc(u.fac), true), main._fc(u.fac)))
 				continue
 			var used := _march_used(u)
-			var crow: Array = main._check_row(unit_line(u) + used, UITheme.TEXT)
+			var crow: Array = main.hints.check_row(unit_line(u) + used, UITheme.TEXT)
 			var cb: CheckBox = crow[1]
-			cb.tooltip_text = main._tip(u.type) + ("\n\n" + main._tip("dis") if u.dis else "")
+			cb.tooltip_text = main.hints.tip(u.type) + ("\n\n" + main.hints.tip("dis") if u.dis else "")
 			crow[2].tooltip_text = cb.tooltip_text   # the stat icons show their own term
 			cb.button_pressed = main.sel_units.has(u.id)
 			cb.disabled = not main._my_turn()
@@ -205,7 +205,7 @@ func _fill_province() -> void:
 		Widgets.section(rest, "Recrutées · arrivent au prochain tour")
 		for pd in coming:
 			var ut: Dictionary = GameData.UNITS[pd.type]
-			var cl := main._line_rich("%s  ·  %s  %s  ·  pas encore utilisable" % [main._bbh(ut.s, pd.type), main._stat_bb("att", str(ut.a), UITheme.TEXT), main._stat_bb("def", str(ut.d), UITheme.TEXT)], UITheme.TEXT)
+			var cl := main.hints.line_rich("%s  ·  %s  %s  ·  pas encore utilisable" % [main.hints.bbh(ut.s, pd.type), main.hints.stat_bb("att", str(ut.a), UITheme.TEXT), main.hints.stat_bb("def", str(ut.d), UITheme.TEXT)], UITheme.TEXT)
 			cl.modulate.a = 0.5
 			rest.add_child(cl)
 	var away: Array = main.sel_units.keys().filter(func(id): return not main._sel_here().has(id))
@@ -234,7 +234,7 @@ func _fill_province() -> void:
 			var own: bool = h.fac == main.acting_house
 			# yours: the name opens its sheet (underlined link)
 			var nm: String = "[url=hero:%d][hint=\"Ouvrir sa fiche\"]%s[/hint][/url]" % [h.id, h.name] if own else h.name
-			var hl := main._line_rich("◆ %s  ·  %s  ·  %s  ·  %s" % [nm, main.game.fname(h.fac), main._stat_bb("comb", str(main.game.comb(h)), hc), main._stat_bb("pv", "%d/%d" % [h.pv, main.game.max_pv(h)], hc)], hc)
+			var hl := main.hints.line_rich("◆ %s  ·  %s  ·  %s  ·  %s" % [nm, main.game.fname(h.fac), main.hints.stat_bb("comb", str(main.game.comb(h)), hc), main.hints.stat_bb("pv", "%d/%d" % [h.pv, main.game.max_pv(h)], hc)], hc)
 			hl.meta_underlined = own
 			rest.add_child(hl)
 	if not main._my_turn():
@@ -262,10 +262,10 @@ func _fill_province() -> void:
 			var r: String = main.game.move_reason(main.acting_house, ids, -1)
 			var left: int = main.game.move_budget_left()
 			var txt := "Déplacer (%d%s)" % [ids.size(), " dont %d ailleurs" % (ids.size() - ids_here.size()) if ids.size() > ids_here.size() else ""] + (" · 1 action" if main.game.move_needs_new_order(ids) else " · ordre en cours, reste %d" % left)
-			row.append(main._obtn(txt, "move", main._begin_move, r, main._tip("move"), "PrimaryButton" if r == "" else ""))
+			row.append(main._obtn(txt, "move", main._begin_move, r, main.hints.tip("move"), "PrimaryButton" if r == "" else ""))
 		var rt: Array = main.game.resupply_targets(main.acting_house, main.sel_prov, ids_here)
 		if not rt.is_empty():
-			row.append(main._obtn("Ravitailler %d %s(%d R)" % [rt.size(), ("cochées " if rt.size() > 1 else "cochée ") if not ids_here.is_empty() else "", 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov, ids_here]); main._refresh(), main.game.resupply_reason(main.acting_house, main.sel_prov, ids_here), main._tip("supply")))
+			row.append(main._obtn("Ravitailler %d %s(%d R)" % [rt.size(), ("cochées " if rt.size() > 1 else "cochée ") if not ids_here.is_empty() else "", 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov, ids_here]); main._refresh(), main.game.resupply_reason(main.acting_house, main.sel_prov, ids_here), main.hints.tip("supply")))
 		Widgets.why(foot, row)   # the buttons are in the bottom bar: here, only why they are greyed
 		_drop(row)
 		if foot.get_child_count() == head_n:   # nothing refused, no march open: no empty heading
@@ -287,7 +287,7 @@ func _fill_province() -> void:
 		var rr := []
 		for t in GameData.RECRUITABLE:
 			var ut: Dictionary = GameData.UNITS[t]
-			rr.append(main._obtn("%s · %d R  (%d/%d en jeu)" % [ut.s, ut.c, main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t)], "recruit", func(): main._act("recruit", [main.sel_prov, t]); main._refresh(), main.game.recruit_reason(main.acting_house, main.sel_prov, t), "En jeu : %d/%d\n\n%s" % [main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t), main._tip(t)]))
+			rr.append(main._obtn("%s · %d R  (%d/%d en jeu)" % [ut.s, ut.c, main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t)], "recruit", func(): main._act("recruit", [main.sel_prov, t]); main._refresh(), main.game.recruit_reason(main.acting_house, main.sel_prov, t), "En jeu : %d/%d\n\n%s" % [main.game.count_type(main.acting_house, t), main.game.type_limit(main.acting_house, t), main.hints.tip(t)]))
 		foot.add_child(Widgets.label("« Recruter ▴ » dans la barre du bas.", "MutedLabel"))
 		Widgets.why(foot, rr)
 		_drop(rr)
@@ -527,7 +527,7 @@ func _fill_hero(h: Dictionary) -> void:
 				ed.visible = false)
 	if act:
 		card.add_child(Widgets.label("Activé · %s" % Game.nb(main.game.hap, "action"), "SectionLabel", UITheme.GOLD_HI))
-	card.add_child(main._rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main._stat_bb("comb", str(main.game.comb(h)), UITheme.MUTED, true), main._stat_bb("pv", "%d/%d" % [h.pv, main.game.max_pv(h)], UITheme.MUTED, true), main._bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.game.provinces[h.prov].name]))
+	card.add_child(main.hints.rich("%s · %s · %s · %s · à %s" % [GameData.HERO_TYPES[h.type].tal, main.hints.stat_bb("comb", str(main.game.comb(h)), UITheme.MUTED, true), main.hints.stat_bb("pv", "%d/%d" % [h.pv, main.game.max_pv(h)], UITheme.MUTED, true), main.hints.bbh("bonus %d/3" % (h.cb + h.pb), "bonus"), main.game.provinces[h.prov].name]))
 	if is_instance_valid(rename_btn):
 		card.add_child(rename_btn)
 		rename_btn = null

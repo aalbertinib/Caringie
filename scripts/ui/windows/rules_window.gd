@@ -53,11 +53,11 @@ func build(parent: Control, y := 0.0):
 	list.add_theme_constant_override("separation", 0)
 	sc.add_child(list)
 	section_btns = []
-	var secs := main._rule_sections()
+	var secs := main.hints.rule_sections()
 	var group := ""
 	for i in range(-1, secs.size()):
-		if i >= 0 and main._rule_group(secs[i].t) != group:   # theme heading
-			group = main._rule_group(secs[i].t)
+		if i >= 0 and main.hints.rule_group(secs[i].t) != group:   # theme heading
+			group = main.hints.rule_group(secs[i].t)
 			var gap := Control.new()
 			gap.custom_minimum_size.y = UITheme.SP_4
 			list.add_child(gap)
@@ -118,7 +118,7 @@ func build(parent: Control, y := 0.0):
 		nb.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if d < 0 else HORIZONTAL_ALIGNMENT_RIGHT
 		nb.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		nb.pressed.connect(func():
-			var n := main._rule_sections().size()
+			var n := main.hints.rule_sections().size()
 			selected = clampi(selected + d, 0, n - 1); focus_term = ""; fill())
 		nav.add_child(nb)
 	panel = p
@@ -190,7 +190,7 @@ func _rule_line(line: String) -> String:
 	var m := head.search(line)
 	if m:   # subtitle: gap above, icon, name in large golden serif, italic detail
 		var nm := m.get_string(1)
-		var ic: String = Icons.img(main.RULE_ICONS[nm], 22, UITheme.GOLD) + " " if main.RULE_ICONS.has(nm) else ""
+		var ic: String = Icons.img(main.hints.RULE_ICONS[nm], 22, UITheme.GOLD) + " " if main.hints.RULE_ICONS.has(nm) else ""
 		var det := "   [i][color=%s]%s[/color][/i]" % [main._hex(UITheme.MUTED), m.get_string(2)] if m.get_string(2) != "" else ""
 		return SPACER + "\n%s[font_size=%d][color=%s][b]%s[/b][/color][/font_size]%s" % [ic, UITheme.FS_H2, main._hex(UITheme.GOLD_HI), nm, det]
 	if line.begins_with("• "):
@@ -208,7 +208,7 @@ func fill() -> void:
 	if view == null:
 		return
 	var q := _fold(search.text.strip_edges())
-	var secs := main._rule_sections()
+	var secs := main.hints.rule_sections()
 	var parts := []
 	var focus_par := -1
 	search.right_icon = Icons.tex("search", 18, UITheme.MUTED)
@@ -226,7 +226,7 @@ func fill() -> void:
 		b.add_theme_color_override("font_hover_color", UITheme.GOLD_HI if hit or q == "" else UITheme.MUTED)
 		for st in ["font_pressed_color", "font_hover_pressed_color"]:
 			b.add_theme_color_override(st, UITheme.GOLD_HI)
-		b.icon = Icons.tex(main.RULE_ICONS.get(s.t, "rules"), 18, col)
+		b.icon = Icons.tex(main.hints.RULE_ICONS.get(s.t, "rules"), 18, col)
 		b.text = s.t + ("  (%d)" % n if hit else "")
 		b.set_pressed_no_signal(i == selected)
 		# one chosen section: it alone (search highlighted); otherwise all, or those found
@@ -247,7 +247,7 @@ func fill() -> void:
 		if selected < 0:   # overview: the title leads to its section
 			title = "[url=sec:%d]%s[/url]" % [i, s.t]
 		parts.append("%s [font_size=%d][color=%s][b]%s[/b][/color][/font_size]\n[font_size=%d][i][color=%s]%s[/color][/i][/font_size]\n[hr color=#%s height=2 width=100%%]\n%s" % [
-			Icons.img(main.RULE_ICONS.get(s.t, "rules"), 30, UITheme.GOLD_HI), UITheme.FS_H1 + 6, main._hex(UITheme.GOLD_HI), title,
+			Icons.img(main.hints.RULE_ICONS.get(s.t, "rules"), 30, UITheme.GOLD_HI), UITheme.FS_H1 + 6, main._hex(UITheme.GOLD_HI), title,
 			UITheme.FS_H3, main._hex(UITheme.MUTED), s.sub, Color(UITheme.GOLD, 0.5).to_html(true), body])
 	section_btns[0].add_theme_color_override("font_color", UITheme.GOLD_HI if selected < 0 else UITheme.MUTED)
 	section_btns[0].icon = Icons.tex("rules", 18, UITheme.GOLD_HI if selected < 0 else UITheme.MUTED)
@@ -283,7 +283,7 @@ func _focus_rule(body: String) -> Array:
 			break
 	# otherwise: the first line that cites the term, then its longest word (« palier »)
 	var tries := [want]
-	var desc: String = main._term_index().get(focus_term, [""])[0]   # its definition (tooltip), if the section repeats it
+	var desc: String = main.hints.term_index().get(focus_term, [""])[0]   # its definition (tooltip), if the section repeats it
 	if desc.length() >= 12:
 		tries.append(desc.left(28).to_lower())
 	var words: Array = Array(want.replace("'", " ").replace("(", " ").replace(")", " ").split(" ", false)).filter(func(w): return w.length() >= 5)
@@ -319,9 +319,9 @@ func open(title := "", focus := "") -> void:
 				focus_hot = false
 				fill())
 	selected = -1
-	var secs := main._rule_sections()
+	var secs := main.hints.rule_sections()
 	if focus != "":   # the term has its « [b]term[/b] : … » line: go to that section
-		var where: String = main._term_index().get(focus, ["", ""])[1]
+		var where: String = main.hints.term_index().get(focus, ["", ""])[1]
 		if where != "":
 			title = where
 	for i in secs.size():

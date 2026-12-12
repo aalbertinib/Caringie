@@ -152,7 +152,7 @@ func house_table(parent_box: Node) -> void:
 	parent_box.add_child(grid)
 	for h in [["Maison", ""], ["Pour gagner", "cap"], ["Compagnies", ""]]:
 		var hl := Widgets.nowrap(Widgets.label(h[0], "SectionLabel"))
-		grid.add_child(main._hintify(hl, h[1]) if h[1] != "" else hl)
+		grid.add_child(main.hints.hintify(hl, h[1]) if h[1] != "" else hl)
 	var ranked: Array = main.game.order.duplicate()
 	ranked.sort_custom(func(a, b): return main.game.players[a].pr > main.game.players[b].pr)
 	var top_pr: int = main.game.players[ranked[0]].pr if not ranked.is_empty() else 0

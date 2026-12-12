@@ -32,11 +32,11 @@ func offer(force := false) -> void:
 	v.add_child(never)
 	d.add_child(v)
 	main.overlay_root.add_child(d)
-	var done := func(start: bool):
+	var done := func(accepted: bool):
 		if never.button_pressed:
 			main._set_cfg("tutorial_ask", false)
 		d.queue_free()
-		if start and main.game != null and not main.learning:
+		if accepted and main.game != null and not main.learning:
 			if main.game_id != "":   # its turn-1 autosave goes with it
 				DirAccess.remove_absolute(ProjectSettings.globalize_path(SaveStore.save_dir + main.game_id + ".save"))
 			var house := main.acting_house

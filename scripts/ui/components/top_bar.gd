@@ -60,7 +60,7 @@ func build(hud: Control) -> void:
 	# Richesses, Prestige, capitals: one chip each (icon, figure, precision)
 	for key in ["r", "pr", "cap"]:
 		var chip := _chip(h)
-		main._hintify(chip, key)
+		main.hints.hintify(chip, key)
 		var row: HBoxContainer = chip.get_child(0)
 		var ic := TextureRect.new()
 		if key in ["r", "pr"]:
@@ -83,7 +83,7 @@ func build(hud: Control) -> void:
 	turn_bar.custom_minimum_size = Vector2(240, 0)
 	turn_bar.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(turn_bar)
-	main._hintify(turn_bar, "turn")
+	main.hints.hintify(turn_bar, "turn")
 	h.add_child(_sep())
 	scores = HBoxContainer.new()
 	scores.add_theme_constant_override("separation", UITheme.SP_2)

@@ -84,7 +84,7 @@ func fill() -> void:
 		var pl := Widgets.label(txt, "MutedLabel", Widgets.color_if(lead and rivals[0][0] >= 4, UITheme.DANGER))
 		pl.size_flags_horizontal = Control.SIZE_EXPAND_FILL   # without a width, the text broke letter by letter
 		pl.custom_minimum_size.x = 120
-		rival_row.add_child(main._hintify(pl, "palier"))
+		rival_row.add_child(main.hints.hintify(pl, "palier"))
 		if not main._my_turn():
 			continue
 		var row := main._flow()

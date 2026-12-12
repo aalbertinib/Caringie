@@ -98,7 +98,7 @@ func shot() -> void:
 	main.saves_menu.close()
 	await _frames(12)
 	for k in ["r", "cap", "acts", "dis", "garde", "arch", "Disputée", "palier"]:
-		print("infobulle %s : %s" % [k, main._tip(k).replace("\n", " | ")])
+		print("infobulle %s : %s" % [k, main.hints.tip(k).replace("\n", " | ")])
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true
 	await main._start_game()
@@ -414,7 +414,7 @@ func shot() -> void:
 	print("règles : section %d choisie, recherche « %s », surlignage %s" % [main.rules_win.selected, main.rules_win.search.text, main.rules_win.view.text.contains("[bgcolor=")])
 	main._close_pop()
 	# click on a term (as _hintify): the section, its passage marked ▶ and pulsing
-	main.rules_win.open(main._tip_sec("palier"), main._tip_name("palier"))
+	main.rules_win.open(main.hints.tip_section("palier"), main.hints.tip_name("palier"))
 	await _frames(4)
 	print("règles : terme « %s » marqué %s" % [main.rules_win.focus_term, main.rules_win.view.text.contains("[pulse")])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_focus.png")
@@ -1455,7 +1455,7 @@ func shot_rules() -> void:
 	var shots := [["overview", func(): rw.open()],
 		["section", func(): rw.open("Bataille")],
 		["search", func(): rw.open(); rw.search.text = "ravitaill"; rw.fill()],
-		["focus", func(): rw.open(main._tip_sec("palier"), main._tip_name("palier"))]]
+		["focus", func(): rw.open(main.hints.tip_section("palier"), main.hints.tip_name("palier"))]]
 	for s in shots:
 		s[1].call()
 		await _frames(6)

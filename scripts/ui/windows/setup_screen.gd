@@ -208,7 +208,7 @@ func build() -> void:
 		cb.custom_minimum_size = Vector2(150, 92)
 		for st in ["normal", "hover", "pressed", "hover_pressed", "focus", "disabled"]:
 			cb.add_theme_stylebox_override(st, StyleBoxEmpty.new())
-		cb.tooltip_text = Widgets.wrap_tip("%s\nCombativité %d, 3 PV. %s.\n\n%s" % [ht.n, ht.c, ht.tal, main._term_index().get("Combativité", [""])[0]])
+		cb.tooltip_text = Widgets.wrap_tip("%s\nCombativité %d, 3 PV. %s.\n\n%s" % [ht.n, ht.c, ht.tal, main.hints.term_index().get("Combativité", [""])[0]])
 		var tv := VBoxContainer.new()
 		tv.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 		tv.add_theme_constant_override("separation", 2)
@@ -216,7 +216,7 @@ func build() -> void:
 		cb.add_child(tv)
 		for spec in [[ht.n, "HeadingLabel"], ["", ""], [ht.tal, "BodyLabel"]]:
 			if spec[0] == "":   # its icon with the word: the icon used in the game
-				var st: Control = main._stat_chip("comb", "Combativité %d" % ht.c, UITheme.MUTED)
+				var st: Control = main.hints.stat_chip("comb", "Combativité %d" % ht.c, UITheme.MUTED)
 				st.mouse_filter = Control.MOUSE_FILTER_IGNORE
 				tv.add_child(st)
 				continue

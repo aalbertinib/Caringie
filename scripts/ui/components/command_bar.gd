@@ -222,7 +222,7 @@ func _fill_sel() -> void:
 			line.scroll_active = false
 			var act: bool = g.active_hero == h.id and g.hap > 0
 			var cl: Array = main.sel_card._hero_cost_line(h.id) if main._my_turn() else ["", ""]
-			line.text = "%s   %s   [color=%s]%s[/color]" % [main._stat_bb("pv", "%d/%d" % [h.pv, g.max_pv(h)], UITheme.TEXT), main._stat_bb("comb", str(g.comb(h)), UITheme.TEXT),
+			line.text = "%s   %s   [color=%s]%s[/color]" % [main.hints.stat_bb("pv", "%d/%d" % [h.pv, g.max_pv(h)], UITheme.TEXT), main.hints.stat_bb("comb", str(g.comb(h)), UITheme.TEXT),
 				main._hex(UITheme.ETHER if act or cl[0].begins_with("Activation gratuite") else UITheme.MUTED), ("Activé · %s" % Game.nb(g.hap, "action")) if act else cl[0]]
 			line.tooltip_text = cl[1]
 			sel_zone.add_child(line)
@@ -505,14 +505,14 @@ func _prov_orders(p: int) -> void:
 	var ids: Array = main.sel_units.keys()
 	var here: Array = main._sel_here()
 	if main.mode != "move":
-		_order("move", "Déplacer" + (" %d" % ids.size() if not ids.is_empty() else ""), main._tip("move"), main._begin_move, g.move_reason(main.acting_house, ids, -1))
+		_order("move", "Déplacer" + (" %d" % ids.size() if not ids.is_empty() else ""), main.hints.tip("move"), main._begin_move, g.move_reason(main.acting_house, ids, -1))
 	if g.provinces[p].capital and g.provinces[p].owner == main.acting_house:
 		var ok := GameData.RECRUITABLE.any(func(t): return g.recruit_reason(main.acting_house, p, t) == "")
 		var rb := _order("recruit", "Recruter ▴", "Choisir une compagnie à recruter ici ; elle arrive au prochain tour", Callable(), "" if ok else "Aucune compagnie possible ici")
 		toggler(rb, "recruit", func(): _recruit_menu(rb))
 	var rt: Array = g.resupply_targets(main.acting_house, p, here)
 	if not rt.is_empty():
-		_order("supply", "Ravitailler", "%s\n\n%d compagnie%s, %d R" % [main._tip("supply"), rt.size(), "s" if rt.size() > 1 else "", 2 * rt.size()],
+		_order("supply", "Ravitailler", "%s\n\n%d compagnie%s, %d R" % [main.hints.tip("supply"), rt.size(), "s" if rt.size() > 1 else "", 2 * rt.size()],
 			func(): main._act("resupply", [p, here]); main._refresh(), g.resupply_reason(main.acting_house, p, here))
 	for t in g.battle_targets(main.acting_house, p):
 		var od: Dictionary = g.battle_odds(main.acting_house, p, here, t, -1)
@@ -632,7 +632,7 @@ func _recruit_menu(anchor: Control) -> void:
 		b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		b.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		b.text = "%s\n%d R\n%d/%d en jeu" % [ut.s, ut.c, g.count_type(main.acting_house, t), g.type_limit(main.acting_house, t)]
-		b.tooltip_text = (("✕ " + why + "\n\n") if why != "" else "") + main._tip(t)
+		b.tooltip_text = (("✕ " + why + "\n\n") if why != "" else "") + main.hints.tip(t)
 		b.pressed.connect(func():
 			_popup.hide()
 			main._act("recruit", [p, t])

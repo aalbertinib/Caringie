@@ -84,7 +84,7 @@ ACTIVÉ : %s" % Game.nb(g.hap, "action") if act else ""]
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		nm.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		top.add_child(nm)
-		var cb := main._stat_chip("comb", str(g.comb(h)), UITheme.MUTED)
+		var cb := main.hints.stat_chip("comb", str(g.comb(h)), UITheme.MUTED)
 		cb.mouse_filter = Control.MOUSE_FILTER_IGNORE   # the card's tooltip names it
 		top.add_child(cb)
 		# hit points: a segmented bar, then the figure

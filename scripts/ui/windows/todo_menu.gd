@@ -49,7 +49,7 @@ func items() -> Array:
 		if g.resupply_reason(main.acting_house, pr.id) == "":
 			var n: int = g.resupply_targets(main.acting_house, pr.id).size()
 			out.append(["Ravitailler", "Ravitailler à %s" % pr.name, "supply",
-				func(): main._act("resupply", [pr.id]), true, main._tip("supply"), "%d compagnie%s" % [n, "s" if n > 1 else ""], "%d R" % (2 * n)])
+				func(): main._act("resupply", [pr.id]), true, main.hints.tip("supply"), "%d compagnie%s" % [n, "s" if n > 1 else ""], "%d R" % (2 * n)])
 	for h in g.heroes:
 		if h.fac != main.acting_house:
 			continue
