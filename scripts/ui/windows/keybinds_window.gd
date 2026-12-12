@@ -192,8 +192,7 @@ func _ask(id: String, slot: int, s: Dictionary, other: String) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", UITheme.SP_2)
 	pc.add_child(v)
-	var l := Widgets.label("%s sert déjà à « %s ».
-La donner à « %s » ? « %s » la perdra." % [Keybinds.label(s), Keybinds.title(other), Keybinds.title(id), Keybinds.title(other)], "BodyLabel")
+	var l := Widgets.label("%s sert déjà à « %s ».\nLa donner à « %s » ? « %s » la perdra." % [Keybinds.label(s), Keybinds.title(other), Keybinds.title(id), Keybinds.title(other)], "BodyLabel")
 	l.custom_minimum_size = Vector2(380, 0)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(l)

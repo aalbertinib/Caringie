@@ -473,8 +473,7 @@ func log_msg(m: String, who: String = "", p := -1, k := "", d := "") -> void:
 ## to: houses the message is addressed to ([]: all human players).
 func popup(title: String, text: String, popup_kind := "info", prov := -1, to: Array = []) -> void:
 	var mood := Flavour.pick(popup_kind, "%d %s" % [turn, text])
-	popups.append({"title": title, "text": text + ("
-" + mood if mood != "" else ""), "kind": popup_kind, "prov": prov, "to": to})
+	popups.append({"title": title, "text": text + ("\n" + mood if mood != "" else ""), "kind": popup_kind, "prov": prov, "to": to})
 
 
 func involves_human(a: String, b: String = "") -> bool:

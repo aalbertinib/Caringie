@@ -139,10 +139,7 @@ func _fill_province() -> void:
 		var fold := Widgets.btn("▴", func(): steps_fold = 1; main._refresh(), "", "Replier « Premiers pas » (une ligne les rouvre)", "ParchmentButton")   # arrow only: the column is narrow
 		fold.focus_mode = Control.FOCUS_NONE
 		fh.add_child(fold)
-		fs.add_child(Widgets.label("1. %s : votre capitale. Recrutez depuis la barre du bas (la compagnie arrive au tour suivant).
-2. Cochez des compagnies, cliquez sur « Déplacer » dans la barre du bas, puis sur une province en vert. %s : la prochaine compagnie qui peut marcher.
-3. Le médaillon au centre de la barre du bas ouvre vos héros ; la première action d'un héros l'active.
-4. %s : fin du tour. %s annule une action sans dé. Échap : menu. Le tutoriel complet : « Partie d'apprentissage », au menu principal." % [Keybinds.first_label("home"), Keybinds.first_label("next_ready"), Keybinds.first_label("end_turn"), Keybinds.first_label("undo")], "ParchmentLabel"))
+		fs.add_child(Widgets.label("1. %s : votre capitale. Recrutez depuis la barre du bas (la compagnie arrive au tour suivant).\n2. Cochez des compagnies, cliquez sur « Déplacer » dans la barre du bas, puis sur une province en vert. %s : la prochaine compagnie qui peut marcher.\n3. Le médaillon au centre de la barre du bas ouvre vos héros ; la première action d'un héros l'active.\n4. %s : fin du tour. %s annule une action sans dé. Échap : menu. Le tutoriel complet : « Partie d'apprentissage », au menu principal." % [Keybinds.first_label("home"), Keybinds.first_label("next_ready"), Keybinds.first_label("end_turn"), Keybinds.first_label("undo")], "ParchmentLabel"))
 		var fr := HBoxContainer.new()
 		fs.add_child(fr)
 		fr.add_child(main._wrap_btn(Widgets.btn("Compris, ne plus montrer", func(): main.prefs.set_value("first_steps", false); main._refresh(), "", "", "ParchmentButton")))

@@ -196,8 +196,7 @@ func toast(p: Dictionary) -> void:
 		main.sfx.play("notify")
 	var mine: bool = p.kind in ["battle", "duel"] and main.game.fname(main.acting_house) in (String(p.title) + " " + String(p.text))
 	if mine:
-		b.tooltip_text += "
-Votre combat : reste affiché jusqu'au clic."
+		b.tooltip_text += "\nVotre combat : reste affiché jusqu'au clic."
 	else:
 		var tm := Timer.new()   # paused while the mouse is over it
 		tm.one_shot = true

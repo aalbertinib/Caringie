@@ -141,8 +141,7 @@ func income_detail() -> String:
 	if not blocked.is_empty():
 		lines.append("• Sans revenu (ennemi présent) : " + ", ".join(blocked))
 	lines.append("Réserve actuelle : %d R. Les Richesses non dépensées se gardent." % g.players[main.acting_house].r)
-	return "
-".join(lines)
+	return "\n".join(lines)
 
 
 ## Where the Prestige comes from, by source (Game._gain_pr).
@@ -156,8 +155,7 @@ func prestige_detail(P: Dictionary) -> String:
 	if P.pr != known:
 		lines.append("• Autres (début de partie, maître du jeu) : %+d" % (P.pr - known))
 	lines.append("Barème : bataille gagnée +2, capitale prise +3 (Demetras +5), alliance +3, quête +3 (1er) ou +2.")
-	return "
-".join(lines)
+	return "\n".join(lines)
 
 
 func fill() -> void:
@@ -200,9 +198,7 @@ func fill() -> void:
 	elif tied == 0 and second >= 0:
 		prs += " · +%d" % (P.pr - second)
 	stat_vals.pr[1].text = "· " + ("%de" % rank if rank > 1 else "1er") + (" ex æquo" if tied > 0 else "")   # « 2 · 5e »: Prestige, then rank
-	_set_tip(stat_vals.pr, prs + "
-
-" + prestige_detail(P))
+	_set_tip(stat_vals.pr, prs + "\n\n" + prestige_detail(P))
 	# Capitals: the threat closest to a military victory
 	stat_vals.cap[0].text = "%d" % main.game.capitals_for_victory(main.acting_house)
 	var best := ""
@@ -220,8 +216,7 @@ func fill() -> void:
 		stat_vals.cap[1].add_theme_color_override("font_color", UITheme.DANGER)
 	else:
 		stat_vals.cap[1].remove_theme_color_override("font_color")
-	stat_vals.cap[1].tooltip_text = capsub.trim_prefix("/ ") + (".
-En rouge : une maison est à 2 capitales ou moins de la victoire militaire." if danger else ".")
+	stat_vals.cap[1].tooltip_text = capsub.trim_prefix("/ ") + (".\nEn rouge : une maison est à 2 capitales ou moins de la victoire militaire." if danger else ".")
 	stat_vals.cap[1].mouse_filter = Control.MOUSE_FILTER_STOP
 	turn_bar.tooltip_text = next_events() + "\nClic : règles, déroulé du tour."
 	shield.texture = Icons.crest(main.acting_house, 30, Look.col(main.acting_house))
@@ -242,9 +237,7 @@ func _fill_scores() -> void:
 	var g: Game = main.game
 	var ranked: Array = g.order.duplicate()
 	ranked.sort_custom(func(a, b): return g.players[a].pr > g.players[b].pr)
-	scores.tooltip_text = "Prestige de chaque maison, de la première à la dernière :
-" + "
-".join(ranked.map(func(pid): return "%s : %d" % [g.fname(pid), g.players[pid].pr])) + "\nClic : fenêtre Influence."
+	scores.tooltip_text = "Prestige de chaque maison, de la première à la dernière :\n" + "\n".join(ranked.map(func(pid): return "%s : %d" % [g.fname(pid), g.players[pid].pr])) + "\nClic : fenêtre Influence."
 	var lead := TextureRect.new()   # names the row: these figures are Prestige
 	lead.texture = Icons.tex("prestige", 16, Icons.res_col("Prestige"))
 	lead.stretch_mode = TextureRect.STRETCH_KEEP_CENTERED

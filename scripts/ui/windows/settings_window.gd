@@ -46,9 +46,7 @@ func _option(parent: Node, k: String, title: String, tip: String, host_only := f
 	ob.item_selected.connect(func(i): main.prefs.set_value(k, type_convert(main.prefs.OPT[k][i][0], typeof(main.settings[k]))))
 	if host_only and main.net.role == "client":
 		ob.disabled = true
-		ob.tooltip_text = tip + "
-
-Partie en ligne : seul l'hôte règle ce paramètre."
+		ob.tooltip_text = tip + "\n\nPartie en ligne : seul l'hôte règle ce paramètre."
 		l.add_theme_color_override("font_color", UITheme.MUTED)
 	row.add_child(ob)
 
@@ -111,8 +109,7 @@ func build(parent: Control, y := 0.0):
 	var root := main._fit_scroll(p)
 	root.add_theme_constant_override("separation", UITheme.SP_4)
 	var v := card(root, "Affichage", "eye")
-	_option(v, "palette", "Thème", "Parchemin : panneaux chauds, cadre de bronze autour de la carte.
-Sombre neutre : l'ancien thème, gris-bleu.")
+	_option(v, "palette", "Thème", "Parchemin : panneaux chauds, cadre de bronze autour de la carte.\nSombre neutre : l'ancien thème, gris-bleu.")
 	_check(v, "fullscreen", "Plein écran", "Basculer entre fenêtre et plein écran")
 	_option(v, "scale_mode", "Mise à l'échelle", "Suit la fenêtre : l'interface grandit avec la fenêtre.\nPixels de l'écran : un pixel de l'interface est un pixel de l'écran (selon sa mise à l'échelle) ; le texte est le plus net, la taille se règle ci-dessous jusqu'à 300 %.")
 	_option(v, "scale", "Taille de l'interface", "Agrandit ou réduit tout l'affichage (texte, panneaux, carte)")
@@ -163,11 +160,7 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_option(v, "toast", "Durée des notifications", "Temps avant qu'une notification se ferme seule (clic droit : la fermer)")
 	_check(v, "confirm_end", "Montrer les actions possibles avant de finir le tour", "« Fin du tour » ouvre d'abord la liste de ce qui reste possible ; « Passer le tour quand même » la termine")
 	v = card(root, "Disposition", "pin")
-	_option(v, "layout", "Disposition des panneaux", "Deux colonnes épinglées : Héros et Journal à gauche, Sélection à droite ; la carte se réduit entre les deux au lieu d'être cachée.
-Une colonne à onglets : Sélection, Héros et Journal à droite, un à la fois ; la carte la plus large.
-Rail d'icônes : vos héros et les panneaux dans un rail à gauche, Sélection à droite.
-Panneaux flottants : comme avant, par-dessus la carte.
-La punaise d'un panneau l'épingle ou le détache.")
+	_option(v, "layout", "Disposition des panneaux", "Deux colonnes épinglées : Héros et Journal à gauche, Sélection à droite ; la carte se réduit entre les deux au lieu d'être cachée.\nUne colonne à onglets : Sélection, Héros et Journal à droite, un à la fois ; la carte la plus large.\nRail d'icônes : vos héros et les panneaux dans un rail à gauche, Sélection à droite.\nPanneaux flottants : comme avant, par-dessus la carte.\nLa punaise d'un panneau l'épingle ou le détache.")
 	_option(v, "col_w", "Largeur des colonnes", "Place que prennent les colonnes épinglées (au plus 30 % de l'écran)")
 	v.add_child(Widgets.label("Glisser la barre de titre d'un panneau le déplace ; son coin le redimensionne ; double clic sur le titre : replier. H masque tous les panneaux ; Tab passe d'un bouton à l'autre (Entrée ou Espace l'active).", "MutedLabel"))
 	v.add_child(Widgets.btn("Réinitialiser la disposition des panneaux", main._reset_layout, "", "Remet chaque panneau à sa place et à sa taille d'origine"))

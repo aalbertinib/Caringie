@@ -1833,10 +1833,7 @@ func _fill_end() -> void:
 	_fit_turn_btn()
 	var head := "Nouvelle partie" if game.over else ("Fin du tour · l'ordinateur joue…" if ai_running else "Fin du tour")
 	if not turn_btn.disabled:   # greyed out: the « who is playing » tooltip set above stays
-		turn_btn.tooltip_text = head + Keybinds.hint("end_turn") + ("
-Reste : " + " · ".join(left) if not left.is_empty() else "") + ("
-La pastille %d : ordres encore possibles ce tour (héros sans ordre utile non comptés)." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "
-• " + it[0]))
+		turn_btn.tooltip_text = head + Keybinds.hint("end_turn") + ("\nReste : " + " · ".join(left) if not left.is_empty() else "") + ("\nLa pastille %d : ordres encore possibles ce tour (héros sans ordre utile non comptés)." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "\n• " + it[0]))
 	notifs.place_toasts.call_deferred()
 	if not get_viewport().size_changed.is_connected(_on_view_resized):
 		get_viewport().size_changed.connect(_on_view_resized)
@@ -2099,8 +2096,7 @@ func _on_map_hover(id: int) -> void:
 	for t in game.battle_targets(acting_house, id):
 		var od: Dictionary = game.battle_odds(acting_house, id, ids, t, -1)
 		lines.append("Attaquer %s : %d %% de victoire · statu quo %d %% · repli %d %%\n  Attaque %d contre Défense %d : 1D10 %+d, chaque face vaut 10 %% (détail au survol du bouton Attaquer)" % [game.fname(t), od.win * 10, od.draw * 10, od.lose * 10, od.A, od.Df, od.A - od.Df])
-	map.tooltip_text = "
-".join(lines) if lines.size() > 1 else ""
+	map.tooltip_text = "\n".join(lines) if lines.size() > 1 else ""
 
 
 ## Move banner plus what the hovered province says (MapView.hint: why out of reach, other marches).

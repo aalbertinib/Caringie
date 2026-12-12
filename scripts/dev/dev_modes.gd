@@ -143,8 +143,7 @@ func shot() -> void:
 	print("dés : autres lancés sans vous %s, relance attend votre clic %s" % [others_rolled, rival_waited])
 	await _wait_s(1.0)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_dice_result.png")
-	print("dés : votre dé attendait %s, résultat %s, ordre « %s »" % [wait_mine, main.dice_table._done, main.dice_table._status.text.replace("
-", " | ")])
+	print("dés : votre dé attendait %s, résultat %s, ordre « %s »" % [wait_mine, main.dice_table._done, main.dice_table._status.text.replace("\n", " | ")])
 	main.dice_table.close(true)
 	for i in 6:
 		AI.play_turn(main.game, main.acting_house)

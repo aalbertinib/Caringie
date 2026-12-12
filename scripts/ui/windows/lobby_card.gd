@@ -275,8 +275,7 @@ func save_details(d: Dictionary) -> Dictionary:
 	if st.get("over", false):
 		var w := str(st.get("winner", ""))
 		facts.append(["Résultat", (GameData.FACTIONS[w].n + " l'emporte" if GameData.FACTIONS.has(w) else "partie terminée")])
-		var why := str(st.get("win_reason", "")).split("
-")[0]
+		var why := str(st.get("win_reason", "")).split("\n")[0]
 		if why != "":
 			facts.append(["", why])
 	else:
@@ -486,8 +485,7 @@ func _fill_seats() -> void:
 			var ob := OptionButton.new()
 			ob.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 			ob.clip_text = true
-			ob.tooltip_text = "Qui joue cette maison si aucun joueur ne la prend.
-%s" % ("Réservée : aucun joueur ne peut la prendre." if locked else "Libre : un joueur peut la prendre à gauche.")
+			ob.tooltip_text = "Qui joue cette maison si aucun joueur ne la prend.\n%s" % ("Réservée : aucun joueur ne peut la prendre." if locked else "Libre : un joueur peut la prendre à gauche.")
 			if styles_on:
 				for k in [""] + AI.PROFILES.keys():
 					ob.add_item("Ordinateur · " + SetupScreen.ai_style_name(k))

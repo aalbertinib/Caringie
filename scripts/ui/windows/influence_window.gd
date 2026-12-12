@@ -65,8 +65,7 @@ func fill() -> void:
 		bar.fill = Look.col(f)
 		bar.rivals = rivals
 		bar.custom_minimum_size = Vector2(0, 22)
-		bar.tooltip_text = "Votre palier : %d / 10" % n + "".join(rivals.map(func(r): return "
-%s : %d" % [r[2], r[0]]))
+		bar.tooltip_text = "Votre palier : %d / 10" % n + "".join(rivals.map(func(r): return "\n%s : %d" % [r[2], r[0]]))
 		card.add_child(bar)
 		var txt := "%d / 10" % n
 		var star := TextureRect.new()   # tier: the Influence star, as in the journal

@@ -50,9 +50,7 @@ func fill() -> void:
 		pc.add_theme_stylebox_override("panel", UITheme.box(UITheme.RAISED if act or shown else Color(UITheme.SURFACE, 0.94), 6, Vector4(6, 4, 8, 4), UITheme.GOLD if act or shown else UITheme.BORDER, 1))
 		pc.mouse_filter = Control.MOUSE_FILTER_STOP
 		pc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-		pc.tooltip_text = "%s · Combativité %d · Points de vie %d/%d · à %s%s
-Clic : sa fiche et ses actions." % [h.name, g.comb(h), h.pv, mx, g.provinces[h.prov].name, "
-ACTIVÉ : %s" % Game.nb(g.hap, "action") if act else ""]
+		pc.tooltip_text = "%s · Combativité %d · Points de vie %d/%d · à %s%s\nClic : sa fiche et ses actions." % [h.name, g.comb(h), h.pv, mx, g.provinces[h.prov].name, "\nACTIVÉ : %s" % Game.nb(g.hap, "action") if act else ""]
 		var hid: int = h.id
 		pc.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
