@@ -94,7 +94,7 @@ func edgetest() -> void:
 	main.get_tree().quit(0 if fails == 0 else 1)
 
 
-## Notifications and the banner keep clear of every open bar menu (Recruter, orders, heroes ring,
+## Notifications and short messages keep clear of every open bar menu (Recruter, orders, heroes ring,
 ## Fenêtres, bell list) at several sizes and scales; shot_toasts_*.png; exit 1 on a failure. Needs a window.
 func toasttest() -> void:
 	main.windows.layout_io = false
@@ -136,19 +136,19 @@ func toasttest() -> void:
 				for i in 2:
 					main.game.popup("Recrutement", "Une compagnie arrive au prochain tour à votre capitale.", "info", main.my_capital())
 				main.notifs.show_popups()
-				main.snack("Bannière d'essai : elle reste hors du menu ouvert.", "info")
+				main.snack("Message d'essai : il reste hors du menu ouvert.", "info")
 				await main.get_tree().create_timer(0.4).timeout
 				var open: Array = main.notifs.open_menu_rects()
-				var notes := [main.notifs.toasts.get_global_rect() if main.notifs.toasts.visible else Rect2(), main.snackbar._pc.get_global_rect()]
+				var notes := [main.notifs.toasts.get_global_rect() if main.notifs.toasts.visible else Rect2(), main.snackbar.rect()]
 				var hit := []
 				if open.is_empty():
 					hit.append("menu fermé")
 				for a in open:
 					for n in notes.size():
 						if notes[n].intersects(a.grow(-1)):
-							hit.append(["notifications", "bannière"][n])
+							hit.append(["notifications", "message court"][n])
 				if notes[0].intersects(notes[1].grow(-1)):
-					hit.append("bannière sur les notifications")
+					hit.append("message court sur les notifications")
 				var tag := "%s_%d_%dx%d" % [k, int(f * 100), sz.x, sz.y]
 				print("toasttest %s : %s" % [tag, "ok" if hit.is_empty() else "ÉCHEC " + ", ".join(hit)])
 				if not hit.is_empty():
@@ -163,6 +163,49 @@ func toasttest() -> void:
 				if absf(toast_rect.end.y - (main.get_viewport_rect().size.y - main.windows.dock_height() - 8.0)) > 1.0:
 					bad.append(tag + " retour")
 					print("toasttest %s : notifications pas revenues au-dessus de la barre (%s)" % [tag, toast_rect])
+	# short messages: closed by their cross, a right click, a left click; the same text twice keeps one card
+	main.settings.scale = 1.0   # canvas = window: the pushed clicks land where the cards are
+	main.prefs.apply()
+	w.size = Vector2i(1600, 900)
+	await main.dev.frames(5)
+	var cards := func() -> Array: return main.snackbar._box.get_children().filter(func(c): return not c.is_queued_for_deletion())
+	main.snackbar.dismiss()
+	await main.dev.frames(2)
+	var ways := {"croix": func(c): return [c.get_child(0).get_child(2), MOUSE_BUTTON_LEFT], "clic droit": func(c): return [c, MOUSE_BUTTON_RIGHT], "clic": func(c): return [c, MOUSE_BUTTON_LEFT]}
+	for way in ways:
+		main.snack("Lien copié.", "copy")
+		main.snack("Lien copié.", "copy")
+		await main.get_tree().create_timer(0.3).timeout
+		var live: Array = cards.call()
+		if live.size() != 1:
+			bad.append("doublon %d cartes" % live.size())
+		var tr: Rect2 = main.notifs.toasts.get_global_rect()
+		var sr: Rect2 = main.snackbar.rect()
+		if main.notifs.toasts.get_child_count() > 0 and (absf(sr.end.x - tr.end.x) > 1.0 or sr.end.y > tr.position.y):
+			bad.append("message pas au-dessus des notifications (%s / %s)" % [sr, tr])
+		var target: Array = ways[way].call(live[0])
+		await _click(target[0], target[1])
+		await main.get_tree().create_timer(0.4).timeout
+		print("toasttest fermer par %s : %s" % [way, "ok" if cards.call().is_empty() else "ÉCHEC"])
+		if not cards.call().is_empty():
+			bad.append("fermer par " + way)
+	# a centre window open (keybinds, settings…): its messages stay outside it
+	main.windows.set_panel("settings", true)
+	await main.dev.frames(3)
+	main.snack("Rapport prêt : caringie-rapport.zip", "ok")
+	await main.get_tree().create_timer(0.4).timeout
+	var win: Rect2 = main.windows.center_windows.settings.get_global_rect()
+	var in_win: bool = main.snackbar.rect().intersects(win.grow(-1))
+	print("toasttest fenêtre Réglages : %s" % ("ÉCHEC message sur la fenêtre (%s / %s)" % [main.snackbar.rect(), win] if in_win else "ok"))
+	if in_win:
+		bad.append("message sur la fenêtre")
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toasts_window.png")
+	main.windows.set_panel("settings", false)
+	main.setup.build()   # outside a game: bottom right
+	await main.dev.frames(3)
+	main.snack("Lien d'invitation copié : envoyez-le aux autres joueurs.", "copy")
+	await main.get_tree().create_timer(0.4).timeout
+	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toasts_setup.png")
 	print("toasttest : %s" % ("ok" if bad.is_empty() else "ÉCHEC " + ", ".join(bad)))
 	main.get_tree().quit(1 if not bad.is_empty() else 0)
 

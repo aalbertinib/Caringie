@@ -1,7 +1,7 @@
 class_name Notifications
 extends RefCounted
 ## Game messages: modal popups (events, end of game), toasts at the bottom right,
-## the bell list above the bottom bar, and where toasts and the short banner sit so
+## the bell list above the bottom bar, and where toasts and the short messages sit so
 ## they keep clear of open menus.
 
 const MODAL_KINDS := ["event", "end"]   # the other messages go to notifications
@@ -43,25 +43,29 @@ static func has_kind_color(kind: String) -> bool:
 	return kind in ["battle", "conquest", "duel", "quest", "influence", "event"]
 
 
-## Where the short banner goes: above the bottom bar wherever it is (lifted on narrow
-## screens); under the top bar when a centre window fills the middle, over its title row
-## rather than its text.
+## Where the short messages stack (Snackbar): right above the toasts, in their column;
+## from under the top bar when a centre window fills the middle; bottom centre outside a game.
 func snack_spot() -> void:
-	main.snackbar.bottom = 36.0
-	if main.game != null and is_instance_valid(main.windows.dock_pc) and main.windows.dock_pc.is_visible_in_tree():
-		main.snackbar.bottom = main.get_viewport_rect().size.y - main.windows.dock_pc.get_global_rect().position.y + UITheme.SP_3
-	main.snackbar.top = main.TOP_H + UITheme.SP_2 if main.game != null and main.windows.open_key != "" else -1.0
-	var safe := main.map_safe() if main.game != null else main.get_viewport_rect()
-	main.snackbar.left_limit = safe.position.x + (PanelLayout.EDGE_W if main.game != null else 0.0)
-	main.snackbar.right_limit = safe.end.x - (PanelLayout.EDGE_W if main.game != null else 0.0)
-	if is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0:
-		main.snackbar.right_limit = minf(main.snackbar.right_limit, toasts.get_global_rect().position.x)
-	main.snackbar.ceiling = main.TOP_H + UITheme.SP_2
-	main.snackbar.avoid = open_menu_rects() if main.game != null else []
-	if main.game != null and is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0:
-		var th := toasts.get_combined_minimum_size().y   # from the offsets: the box sorts one frame later
-		var vp := main.get_viewport_rect().size
-		main.snackbar.avoid.append(Rect2(vp.x + toasts.offset_left, vp.y + toasts.offset_bottom - th, main.JOURNAL_W, th))
+	var s: Snackbar = main.snackbar
+	var vp := main.get_viewport_rect().size
+	s.width = main.JOURNAL_W
+	if is_instance_valid(toasts) and toasts.get_child_count() > 0:
+		s.width = maxf(s.width, toasts.get_combined_minimum_size().x)   # same width as the toasts under them
+	s.ceiling = main.TOP_H + UITheme.SP_2
+	s.top = -1.0
+	s.avoid = []
+	if main.game == null or not is_instance_valid(toasts):
+		s.right = (vp.x + s.width) / 2.0   # bottom centre: clear of the screens' corner buttons
+		s.bottom = 36.0
+		return
+	s.right = vp.x + toasts.offset_right
+	var low := vp.y + toasts.offset_bottom
+	if toasts.visible and toasts.get_child_count() > 0:
+		low -= toasts.get_combined_minimum_size().y + UITheme.SP_1
+	s.bottom = vp.y - low
+	if main.windows.open_key != "":
+		s.top = main.TOP_H + UITheme.SP_2
+	s.avoid = open_menu_rects()
 
 
 ## Notifications stack at the centre, just above the bottom bar; an open
@@ -100,11 +104,12 @@ func open_menu_rects() -> Array:
 		if is_instance_valid(p) and p.visible:
 			out.append(Rect2(p.position, p.size))
 	if is_open() and list_menu.get_child_count() > 0:
-		out.append((list_menu.get_child(0) as Control).get_global_rect())
+		var card := list_menu.get_child(0) as Control
+		out.append(Rect2(card.position, card.size))   # not its global rect: scaled while it pops in
 	return out
 
 
-## Re-places the toasts and the banner when a menu opens or closes.
+## Re-places the toasts and the short messages when a menu opens or closes.
 func place() -> void:
 	if main.game == null:
 		return

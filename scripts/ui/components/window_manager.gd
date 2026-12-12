@@ -316,8 +316,6 @@ func load_layout() -> void:
 ## A central window takes the place of the selection card (hidden, not
 ## closed): they no longer stack; the card comes back when the window closes.
 func open_center(key: String) -> void:
-	if open_key != key and main.snackbar != null:
-		main.snackbar.dismiss()   # a message from before the window sits over its title row
 	open_key = key
 	if main.sel_card.panel.visible and not main.sel_card.panel.pinned():   # a pinned column stays beside the window
 		ctx_hidden = true
@@ -369,9 +367,9 @@ func build_scrim(parent: Control) -> void:
 	parent.add_child(scrim)
 
 
-## Veil shown with a centre window, under it; the short banner moves out of the way.
+## Veil shown with a centre window, under it; the short messages move out of the way.
 func sync_scrim() -> void:
-	if main.snackbar != null:   # a banner already shown moves out of the window's way, or back
+	if main.snackbar != null:   # short messages already shown move out of the window's way, or back
 		main.notifs.snack_spot()
 		main.snackbar.place()
 	if not is_instance_valid(scrim):

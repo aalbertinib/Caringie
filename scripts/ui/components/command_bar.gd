@@ -387,7 +387,6 @@ func _open_ring() -> void:
 		nm.position = bt.position + Vector2(px / 2.0 - nm.get_minimum_size().x / 2.0, px + 1.0)
 	main.add_child(_ring)
 	above(_ring, hub)
-	main.snackbar.dismiss()   # it would show through the ring
 
 
 ## Round portrait frame: gold can act, purple activated, light shown in the Fiche.

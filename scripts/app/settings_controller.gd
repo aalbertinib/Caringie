@@ -139,6 +139,7 @@ func apply() -> void:
 	if main.fx:
 		main.fx.anim = main.settings.anim
 		main.snackbar.anim = main.settings.anim
+		main.snackbar.hold = main.settings.toast
 	if main.map:
 		main.map.anim = main.settings.anim
 		MapView.set_look(main.map.board_mat, main.settings)
@@ -247,7 +248,7 @@ func toggle_mute() -> void:
 	save_file()
 	main.sfx.play("confirm")
 	if is_instance_valid(main.snackbar):
-		main.snackbar.show_msg("Sons coupés (%s pour les rétablir)" % Keybinds.first_label("mute") if sounds_muted() else "Sons rétablis")
+		main.snack("Sons coupés (%s pour les rétablir)" % Keybinds.first_label("mute") if sounds_muted() else "Sons rétablis")
 
 
 ## Shift+M: music off or back on.
@@ -262,7 +263,7 @@ func toggle_music() -> void:
 	save_file()
 	main.sfx.play("confirm")
 	if is_instance_valid(main.snackbar):
-		main.snackbar.show_msg("Musique coupée (%s pour la rétablir)" % Keybinds.first_label("mute_music") if music_muted() else "Musique rétablie")
+		main.snack("Musique coupée (%s pour la rétablir)" % Keybinds.first_label("mute_music") if music_muted() else "Musique rétablie")
 
 
 ## Writes the settings Godot reads only at launch (tooltip delay) to engine.cfg.

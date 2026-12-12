@@ -170,7 +170,7 @@ no base class.
 | `sel_card`, `influence_win`, `info_win`, `end_screen` | `SelectionCard`, `InfluenceWindow`, `GameInfoWindow`, `EndScreen` | selection card and its orders, Influence, « Partie », end of game |
 | `top_bar`, `hero_bar`, `command_bar`, `players_table`, `panel_layout` | `TopBar`, `HeroBar`, `CommandBar`, `PlayersTable`, `PanelLayout` | bars and side columns |
 | `windows` | `WindowManager` | side panels opened, closed, fitted; centre windows and their veil (`open_key`); the bottom bar's « Fenêtres » list; `interface.cfg` |
-| `notifs` | `Notifications` | modal popups, toasts, the bell list, where toasts and the short banner sit |
+| `notifs` | `Notifications` | modal popups, toasts, the bell list, where toasts and the short messages (`Snackbar` cards) sit |
 | `hints` | `RuleHints` | rule terms on hover and click (tooltips from the game aid), rich-text builders that wire them |
 | `feedback` | `TurnFeedback` | what changed, shown: marches, bursts, floating numbers, camera follow, voices, banners |
 | `prefs` | `SettingsController` | `settings.cfg` / `engine.cfg`: load, save, `set_value`, apply; palette; mute and music |

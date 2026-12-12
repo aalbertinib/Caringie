@@ -53,7 +53,7 @@ func enter_end_turn() -> void:
 		on_turn_button()
 		return
 	enter_at = Time.get_ticks_msec()
-	main.snackbar.show_msg("Entrée à nouveau pour finir le tour")
+	main.snack("Entrée à nouveau pour finir le tour")
 
 
 ## Ends the player's turn (sent to the host online), then lets the computer play.

@@ -670,6 +670,7 @@ func build_game_ui() -> void:
 	notifs.toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	notifs.toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	notifs.place_toasts()
+	notifs.toasts.minimum_size_changed.connect(notifs.place, CONNECT_DEFERRED)   # short messages follow the toasts' top
 	influence_win.box = windows.build_center_window(center_host, "inf", "Influence")
 	info_win.box = windows.build_center_window(center_host, "info", "Partie")
 	stats_box = windows.build_center_window(center_host, "stats", "Statistiques", Vector2(1120, 780))
@@ -1166,10 +1167,12 @@ func owner_who(f: String) -> String:
 
 # --- Screen helpers: banners, map area, small UI bricks (the rest: Widgets) ------------------
 
-## Short banner at the bottom centre (see scripts/ui/components/snackbar.gd).
+## Short message as a closable notification card (see scripts/ui/components/snackbar.gd).
 func snack(text: String, kind := "info") -> void:
 	if snackbar == null:
 		return
+	if game != null:
+		notifs.place_toasts()
 	notifs.snack_spot()
 	snackbar.show_msg(text, kind)
 	if kind == "ok" or kind == "copy":
