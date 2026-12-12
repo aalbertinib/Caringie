@@ -63,7 +63,7 @@ func host() -> void:
 func join() -> void:
 	main.reconnect.stop()
 	var rc := ConfigFile.new()
-	if rc.load(main.reconnect.file) == OK and rc.get_value("last", "key", "") != "" and Net.parse_link(main.lobby_card.ui.addr.text) == rc.get_value("last", "addr", ""):
+	if rc.load(main.reconnect.file) == OK and rc.get_value("last", "key", "") != "" and NetLink.parse_link(main.lobby_card.ui.addr.text) == rc.get_value("last", "addr", ""):
 		main.reconnect.reconnect()   # same game: we take our place back instead of joining as a newcomer
 		return
 	main.net_msg = main.net.join(main.lobby_card.ui.addr.text)
