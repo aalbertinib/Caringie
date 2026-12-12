@@ -65,7 +65,7 @@ func _bande() -> void:
 	m.setup.house_btns[HOUSE].button_pressed = true
 	m.settings.ai_pause = 0.0
 	m.turns.ai_fast = true
-	m._start_game()
+	m.start_game()
 	await _until(func(): return m.game != null and m.game.is_human_turn() and not m.turns.ai_running)
 	m.game.humans[m.acting_house] = false   # all the houses played by the computer
 	_fast_turns(4)
@@ -99,7 +99,7 @@ func _bande() -> void:
 	# 6 · heroes, Influence
 	_cut()
 	_ui(true)
-	m._show_hero(_my_hero())
+	m.show_hero(_my_hero())
 	_lower("Des héros : duels, quêtes, Éther.", 2.6)
 	await _wait(3.0)
 	_cut()
@@ -127,7 +127,7 @@ func _bande() -> void:
 	_ui(true)
 	m.popup_dlg.hide()
 	m.game._win(m.acting_house, "%s monte sur le trône d'Almyr." % m.game.fname(m.acting_house))
-	m._refresh()
+	m.refresh()
 	await _wait(3.2)
 	# 10 · title, short, on the map
 	_cut(0.5)
@@ -163,7 +163,7 @@ func _demo() -> void:
 	_cut()
 	m.dice.test = true
 	m.settings.dice = "auto"
-	m._start_game()
+	m.start_game()
 	_chapter("L'ordre du tour")
 	_lower("Chaque maison lance un dé : la plus haute commence.", 4.0)
 	await _until(func(): return m.dice_table.is_open())
@@ -174,7 +174,7 @@ func _demo() -> void:
 	await _until(func(): return m.game != null and m.game.is_human_turn() and not m.turns.ai_running)
 	m.popup_dlg.hide()
 	m.game.popups.clear()
-	m._refresh()
+	m.refresh()
 	# the map, without interface
 	_cut()
 	_ui(false)
@@ -183,7 +183,7 @@ func _demo() -> void:
 	_drift(1.15, Vector2(40, -20), 5.0)
 	_lower("Douze régions, douze capitales. La vôtre porte vos couleurs.", 4.4)
 	await _wait(5.0)
-	var cap: int = m._my_capital()
+	var cap: int = m.my_capital()
 	_cut()
 	_at(cap, 2.6)
 	_drift(1.05, Vector2(-20, 0), 3.5)
@@ -193,7 +193,7 @@ func _demo() -> void:
 	_cut()
 	_ui(true)
 	_chapter("Votre tour")
-	m._select_prov(cap, true)
+	m.select_province(cap, true)
 	_lower("Cliquez une province : ses troupes, vos ordres.", 3.6)
 	await _wait(4.0)
 	var rec := ""
@@ -204,7 +204,7 @@ func _demo() -> void:
 	_lower("Recrutez avec vos Richesses : chaque ordre coûte une Action.", 3.6)
 	await _wait(1.0)
 	if rec != "":
-		m._act("recruit", [cap, rec])
+		m.act("recruit", [cap, rec])
 	await _wait(3.0)
 	var dest := await _move_preview(3.4, "La carte montre jusqu'où vos compagnies marchent.")
 	if dest >= 0:
@@ -224,7 +224,7 @@ func _demo() -> void:
 	_cut()
 	_ui(true)
 	_chapter("Héros")
-	m._show_hero(_my_hero())
+	m.show_hero(_my_hero())
 	_lower("Vos héros gagnent de l'Influence, se battent en duel, partent en quête.", 4.6)
 	await _wait(5.0)
 	_cut()
@@ -271,7 +271,7 @@ func _demo() -> void:
 	_ui(true)
 	m.popup_dlg.hide()
 	m.game._win(m.acting_house, "%s monte sur le trône d'Almyr." % m.game.fname(m.acting_house))
-	m._refresh()
+	m.refresh()
 	_lower("Seul contre l'ordinateur, ou en ligne avec un lien d'invitation.", 3.6)
 	await _wait(4.0)
 	_cut(0.5)
@@ -319,7 +319,7 @@ func _play_house() -> void:
 	m.map.flash = {}
 	for p in touched:
 		m.map.flash[p] = Look.col(pid)
-	m._refresh()
+	m.refresh()
 
 
 ## Plays off screen up to the house turn where one of `kinds` arrives; restores the state to the
@@ -378,9 +378,9 @@ func _sync() -> void:
 	m.popup_dlg.hide()
 	m.map.flash = {}
 	m.turns.ai_fast = true
-	m._refresh()
+	m.refresh()
 	m.turns.ai_fast = false
-	m._refresh()
+	m.refresh()
 
 
 ## Preview of a move from a province of mine: range and path; returns a
@@ -394,7 +394,7 @@ func _move_preview(hold: float, label: String) -> int:
 			break
 	if from < 0:
 		return -1
-	m._select_prov(from, true)
+	m.select_province(from, true)
 	m.sel_units.clear()
 	for u in game.units_in(from):
 		if game.ctrl(u.fac) == m.acting_house and m.sel_units.size() < 2 and game.move_reason(m.acting_house, [u.id], -1) == "":
@@ -434,7 +434,7 @@ func _battle_pick(hold: float, label: String) -> void:
 			foe = f
 			break
 	var tmp: Dictionary = game._spawn("garde", foe, bp)
-	m._select_prov(bp, true)
+	m.select_province(bp, true)
 	m.orders.attack(foe)
 	_lower(label, hold - 0.4)
 	await _wait(hold)

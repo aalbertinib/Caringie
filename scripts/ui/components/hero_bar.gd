@@ -34,7 +34,7 @@ func build(parent: Control) -> void:
 
 
 func fill() -> void:
-	main._clear(grid)
+	main.clear_children(grid)
 	var g: Game = main.game
 	var mine: Array = g.heroes.filter(func(x): return x.fac == main.acting_house)
 	var recount := mine.size() != _shown_count
@@ -54,7 +54,7 @@ func fill() -> void:
 		var hid: int = h.id
 		pc.gui_input.connect(func(ev):
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-				main._show_hero(hid))
+				main.show_hero(hid))
 		grid.add_child(pc)
 		var r := HBoxContainer.new()
 		r.add_theme_constant_override("separation", UITheme.SP_2)

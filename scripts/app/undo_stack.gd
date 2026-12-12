@@ -44,14 +44,14 @@ func snap(method: String) -> bool:
 	return true
 
 func can_undo() -> bool:
-	return main.net.role == "" and not stack.is_empty() and not main.game.over and main._my_turn() and not main.turns.ai_running
+	return main.net.role == "" and not stack.is_empty() and not main.game.over and main.my_turn() and not main.turns.ai_running
 
 ## Ctrl+Z: goes back to the state before the last undoable action.
 func undo_last() -> void:
 	if main.mode == "move":
 		main.orders.cancel_mode()   # gives the Action back if nothing moved (and removes its kept state)
 	if not can_undo():
-		main._refresh()
+		main.refresh()
 		return
 	main.mode = ""
 	open_move = false
@@ -61,8 +61,8 @@ func undo_last() -> void:
 		if main.game.unit(id).is_empty():
 			main.sel_units.erase(id)
 	main.sfx.play("undo")
-	main._snack("Annulé : %s" % what, "info")
-	main._refresh()
+	main.snack("Annulé : %s" % what, "info")
+	main.refresh()
 
 
 ## Forgets every kept state (end of the player's turn).

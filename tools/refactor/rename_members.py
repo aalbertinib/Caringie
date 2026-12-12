@@ -14,27 +14,49 @@ from make_component_lib import code_segments  # noqa: E402
 
 # main.gd members: bare in main.gd, `main.X` / `m.X` everywhere else
 RENAMES = {
-    "g": "game",                     # the Game being played (null on the setup screen)
-    "me": "acting_house",            # the house this screen plays now (the player's, or the one a game master runs)
-    "home": "player_house",          # the player's own house ("" for a game master without one)
-    "ctrl": "house_control",         # house -> "player" / "ai" / "mj" / "idle"
-    "cfg": "settings",               # player settings (settings.cfg)
-    "ov_root": "overlay_root",       # root Control of the permanent CanvasLayer
-    "snack": "snackbar",
-    "tuto": "tutorial",
-    "layer": "hud_layer",            # everything H hides at once
-    "dlg": "popup_dlg",              # the modal popup (events, end of game)
-    "pops": "center_windows",        # key -> HudPanel opened in the centre
-    "open_pop": "open_center_window",
+    "_refresh": "refresh",
+    "_act": "act",
+    "_hex": "hex",
+    "_my_turn": "my_turn",
+    "_snack": "snack",
+    "_select_prov": "select_province",
+    "_clear": "clear_children",
+    "_fc": "faction_color",
+    "_start_game": "start_game",
+    "_obtn": "order_button",
+    "_icon_btn": "icon_btn",
+    "_show_hero": "show_hero",
+    "_my_capital": "my_capital",
+    "_rect": "rect_of",
+    "_map_safe": "map_safe",
+    "_sel_here": "sel_here",
+    "_flow": "flow",
+    "_scroll": "scroll",
+    "_go_capital": "go_capital",
+    "_sync_view_offset": "sync_view_offset",
+    "_quit_action": "quit_action",
+    "_player_label": "player_label",
+    "_last_cur": "last_cur",
+    "_do_quit": "do_quit",
+    "_wrap_btn": "wrap_btn",
+    "_seat_who": "seat_who",
+    "_copy": "copy_text",
+    "_build_game_ui": "build_game_ui",
+    "_ask_quit": "ask_quit",
+    "_still_to_play": "still_to_play",
+    "_stack_setup": "stack_setup",
+    "_pending_load": "pending_load",
+    "_owner_who": "owner_who",
+    "_ord_rect": "ord_rect",
+    "_new_game_id": "new_game_id",
+    "_focus_sel": "focus_sel",
+    "_fill_end": "fill_end",
+    "_seat_name": "seat_name",
+    "_refusal": "refusal",
 }
 # other scripts whose own variable `g` (a Game) gets the same name
-LOCAL_RENAMES = {
-    "scripts/ui/map/map_view.gd": {"g": "game"},
-    "scripts/core/ai.gd": {"g": "game"},
-    "scripts/ui/windows/stats_view.gd": {"g": "game"},
-    "scripts/app/trailer.gd": {"g": "game"},
-}
-EXTRA_RECEIVERS = {"g": ["map."]}   # main sets map.g: the map's own member, renamed above
+LOCAL_RENAMES = {}
+EXTRA_RECEIVERS = {}
 
 
 def rename_text(text, names, receivers):
@@ -68,9 +90,6 @@ for f in sorted(Path("scripts").rglob("*.gd")) + sorted(Path("tools").glob("*.gd
         new = rename_text(t, RENAMES, ["main.", "m."])
         if key in LOCAL_RENAMES:
             new = rename_text(new, LOCAL_RENAMES[key], [""])
-        if key == "scripts/dev/dev_modes.gd":
-            new = rename_text(new, {"game": "game"}, [""])
-            new = new.replace("main.map.g.", "main.map.game.").replace("main.map.g ", "main.map.game ")
     if new != t:
         f.write_text(new, encoding="utf-8", newline="\n")
         print("renamed in", key)

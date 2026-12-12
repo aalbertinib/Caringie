@@ -16,7 +16,7 @@ func _init(m: Main) -> void:
 
 
 func fill() -> void:
-	main._clear(box)
+	main.clear_children(box)
 	var tr := HBoxContainer.new()
 	tr.add_theme_constant_override("separation", UITheme.SP_1)
 	box.add_child(tr)
@@ -68,7 +68,7 @@ func _quests() -> void:
 			continue
 		if q.kind == "prov":
 			var b := Widgets.btn("%s%s · pour %s · retirée T%d · réussie par : %s" % ["« %s » · " % q.title if q.get("title", "") != "" else "", main.game.provinces[q.prov].name, main.game.quest_who(q.req), q.ann + 4, ", ".join(q.done.map(func(x): return main.game.fname(x))) if not q.done.is_empty() else "personne"],
-				func(): main.windows.close_center(); main._select_prov(q.prov, true), "", (q.get("text", "") + "\n\n" if q.get("text", "") != "" else "") + "Voir sur la carte", "FlatButton")
+				func(): main.windows.close_center(); main.select_province(q.prov, true), "", (q.get("text", "") + "\n\n" if q.get("text", "") != "" else "") + "Voir sur la carte", "FlatButton")
 			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 			b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 			b.add_theme_color_override("font_color", UITheme.GOLD_HI)

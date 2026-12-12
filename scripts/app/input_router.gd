@@ -29,7 +29,7 @@ func pin_tip(text: String, at: Vector2) -> void:
 	var l := Widgets.label(text, "BodyLabel")
 	l.custom_minimum_size = Vector2(320, 0)
 	h.add_child(l)
-	var x := main._icon_btn("close", "Fermer", "Désépingle cette infobulle.")
+	var x := main.icon_btn("close", "Fermer", "Désépingle cette infobulle.")
 	x.custom_minimum_size = Vector2(30, 30)
 	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	x.pressed.connect(func(): pinned.erase(pc); pc.queue_free())
@@ -73,7 +73,7 @@ func escape() -> void:
 		return
 	if main.turns.ai_running and not main.turns.ai_fast:
 		main.turns.ai_fast = true
-		main._snack("L'ordinateur joue sans pause. Échap à nouveau : menu.", "info")
+		main.snack("L'ordinateur joue sans pause. Échap à nouveau : menu.", "info")
 		return
 	if main.mode != "" or main.windows.open_key != "":
 		main.orders.cancel()
@@ -175,9 +175,9 @@ func on_menu(id: String) -> void:
 			main.save_store.open_window()
 		"save":
 			var err := main.save_store.save_game()
-			main._snack(err if err != "" else "Partie enregistrée (tour %d)." % main.game.turn, "error" if err != "" else "ok")
+			main.snack(err if err != "" else "Partie enregistrée (tour %d)." % main.game.turn, "error" if err != "" else "ok")
 		"main", "quit":
-			main._ask_quit(id)
+			main.ask_quit(id)
 
 ## Plays action id (scripts/app/keybinds.gd); false if it does nothing here.
 func run_action(id: String) -> bool:

@@ -57,7 +57,7 @@ func offer(force := false) -> void:
 ## Learning game, solo only: the house and heroes picked at setup, else the first house with Stratège and Champion.
 func start() -> void:
 	if main.net.is_online():
-		main._snack("Quittez d'abord le salon en ligne pour lancer une partie d'apprentissage.", "warn")
+		main.snack("Quittez d'abord le salon en ligne pour lancer une partie d'apprentissage.", "warn")
 		return
 	main.resume_data = {}
 	if main.setup.pick_house == "":
@@ -65,12 +65,12 @@ func start() -> void:
 	if main.setup.pick_heroes.size() != 2:
 		main.setup.pick_heroes = {"str": true, "cha": true}
 	next_game = true
-	main._start_game()
+	main.start_game()
 
 ## The guided tour, in a learning game only; resumes at the first step not done.
 func start_tutorial() -> void:
 	if main.game == null or not main.learning:
-		main._snack("Le tutoriel se suit dans une « Partie d'apprentissage » : menu principal, ou mise en place en solo.", "info")
+		main.snack("Le tutoriel se suit dans une « Partie d'apprentissage » : menu principal, ou mise en place en solo.", "info")
 		return
 	main.menu.close()
 	main.windows.close_center()
@@ -105,8 +105,8 @@ func on_tutorial_end(completed: bool) -> void:
 		if a == "tuto":
 			start_tutorial()
 		elif a == "main":
-			main._quit_action = "main"
-			main._do_quit())
+			main.quit_action = "main"
+			main.do_quit())
 	d.popup_centered(Vector2i(500, 0))
 
 ## The learning game becomes an ordinary solo game: whole map, the other houses play, saved.
@@ -119,12 +119,12 @@ func make_free() -> void:
 	for pid in main.house_control:
 		if main.house_control[pid] == "idle":
 			main.house_control[pid] = "ai"
-	main.game_id = main._new_game_id()
+	main.game_id = main.new_game_id()
 	main.save_store.saved_turn = -1
 	main.map.scope = {}
 	main.game.log_msg("La partie d'apprentissage devient une partie libre : les autres maisons entrent en jeu.", "", -1, "turn")
-	main._snack("Partie libre : toute la carte, les autres maisons jouent dès leur tour.", "ok")
-	main._refresh()
+	main.snack("Partie libre : toute la carte, les autres maisons jouent dès leur tour.", "ok")
+	main.refresh()
 
 ## Provinces of the learning map: the player's region and its neighbours.
 func scope() -> Dictionary:
@@ -155,7 +155,7 @@ func on_tutorial_step(i: int) -> void:
 	if not main.hud_layer.visible:
 		main.hud_layer.visible = true
 	if s.has("prov") and s.prov >= 0 and main.map:
-		main.map.ensure_visible(s.prov, main._map_safe())
+		main.map.ensure_visible(s.prov, main.map_safe())
 	main.windows.sync_dock()
 
 ## The steps: text, element shown, gesture expected. A gesture is checked on the game's state
@@ -169,13 +169,13 @@ func steps() -> Array:
 	var st := []
 	st.append({"t": "Partie d'apprentissage", "b": "Vous dirigez la maison %s. En partie normale, gagne qui a le plus de Prestige au tour %d, ou tient %d capitales sur 12.\n\nIci, la carte se limite à votre domaine et à ses voisins, et les autres maisons attendent. Des Routiers campent à %s : vous allez les chasser.\n\nChaque étape demande un geste ; faites-le quand vous voulez, même dans le désordre : l'étape se coche toute seule. « Passer » saute une étape." % [main.game.fname(main.acting_house), GameData.MAX_TURN, GameData.CAPITAL_MAJORITY, kname]})
 	st.append({"t": "Vos ressources", "b": "En haut : le tour, vos Richesses (R) et leur revenu par tour, votre Prestige et votre rang, vos capitales. Survolez un terme souligné pour son explication.\n\nChaque tour donne 3 Actions d'Autorité (affichées dans la barre du bas) : recruter, déplacer, attaquer, ravitailler ou influencer en coûte une. S'y ajoute une activation de héros gratuite.",
-		"target": func(): return main._rect(main.top_bar.panel)})
+		"target": func(): return main.rect_of(main.top_bar.panel)})
 	st.append({"t": "Choisir une province", "b": "Un clic choisit une province ; la Sélection montre son propriétaire, son revenu, ses compagnies et ses héros (épée : Attaque, bouclier : Défense).\n\nGlisser déplace la carte, la molette zoome, %s montre toute la carte, ⌂ dans la barre du bas, ou %s, ramène à votre capitale. Les hachures marquent une province disputée, comme %s." % [Keybinds.first_label("view_all"), Keybinds.first_label("home"), kname],
 		"todo": "Cliquez sur votre capitale, %s." % cname, "prov": cap,
 		"target": prov_r.bind(cap), "wait": func(): return seen.has("prov_%d" % cap)})
 	st.append({"t": "Recruter", "b": "Les ordres de la province choisie sont dans la barre du bas ; un ordre grisé dit pourquoi au survol.\n\nOn recrute dans une capitale : 1 Action et des Richesses. La compagnie arrive au début de votre prochain tour, grisée d'ici là.",
 		"todo": "%s choisie, cliquez « Recruter » et prenez une compagnie." % cname,
-		"target": main._ord_rect, "wait": func(): return seen.has("recruit")})
+		"target": main.ord_rect, "wait": func(): return seen.has("recruit")})
 	st.append({"t": "Marcher", "b": "Cochez des compagnies (en bas à gauche, ou dans la Sélection) : jusqu'à 3, même de provinces différentes, pour une seule Action. « Déplacer » montre en vert où elles peuvent aller ; cliquez la destination. Entrer chez l'ennemi arrête la marche.\n\nÉchap ou clic droit annule ; %s coche la prochaine compagnie qui peut marcher." % Keybinds.first_label("next_ready"),
 		"todo": "Envoyez des compagnies de %s à %s." % [cname, kname], "prov": camp,
 		"target": func(): return prov_r.call(camp).merge(prov_r.call(cap)) if prov_r.call(camp).has_area() and prov_r.call(cap).has_area() else prov_r.call(camp), "wait": func(): return seen.has("move_units")})
@@ -184,15 +184,15 @@ func steps() -> Array:
 		"target": prov_r.bind(camp), "wait": func(): return seen.has("battle") or not main.game.units.any(func(u): return u.fac == "routiers")})
 	st.append({"t": "Vos héros", "b": "Vos héros sont au centre de la barre du bas. Leur fiche donne leurs actions : se déplacer, quête, Influence, duel. Activer un héros lui donne 2 actions ; la première activation du tour est gratuite, une seconde coûte 1 Action.\n\nCasque : Combativité, cœur : Points de vie.",
 		"todo": "Cliquez sur un de vos héros.",
-		"target": func(): return main._rect(main.command_bar.hub), "wait": func(): return main.sel_card.kind == "hero"})
+		"target": func(): return main.rect_of(main.command_bar.hub), "wait": func(): return main.sel_card.kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "« Fenêtres », en bas, ouvre les autres panneaux. L'Influence : vos paliers auprès des maisons neutres et de la Curie, jusqu'à l'alliance. La Partie : classement, quêtes, événements à venir.",
 		"todo": "Ouvrez la fenêtre Influence.",
-		"target": func(): return main._rect(main.windows.win_btn), "wait": func(): return main.windows.open_key == "inf"})
+		"target": func(): return main.rect_of(main.windows.win_btn), "wait": func(): return main.windows.open_key == "inf"})
 	st.append({"t": "Finir le tour", "b": "Ce bouton%s dit ce qu'il vous reste ; s'il reste des ordres possibles, il les liste d'abord. %s annule un ordre joué sans dé.\n\nLes autres maisons jouent, puis la compagnie recrutée arrive. Le Journal raconte tout ; un clic sur une ligne montre la province." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")],
 		"todo": "Finissez le tour.",
-		"target": func(): return main._rect(main.end_row), "wait": func(): return main.game.turn > 1})
+		"target": func(): return main.rect_of(main.end_row), "wait": func(): return main.game.turn > 1})
 	st.append({"t": "À vous de jouer", "b": "Échap ouvre le menu : règles, paramètres, reprendre ce tutoriel, quitter.\n\n« Terminer » propose de continuer cette partie en partie libre (toute la carte, les autres maisons jouent) ou de revenir au menu.",
-		"target": func(): return main._rect(main.menu_btn)})
+		"target": func(): return main.rect_of(main.menu_btn)})
 	return st
 
 func start_from_settings() -> void:

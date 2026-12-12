@@ -2,7 +2,7 @@ class_name SetupScreen
 extends RefCounted
 ## Setup screen: house, colour set, heroes (and their gender), player
 ## name on the left; « Jouer » frame (LobbyCard) on the right. Keeps the choices (pick_*)
-## that main._start_game reads and that the lobby sends to the host; check() updates the
+## that main.start_game reads and that the lobby sends to the host; check() updates the
 ## start button and the reason when it is greyed out.
 
 ## The main screen.
@@ -35,7 +35,7 @@ func _init(m: Main) -> void:
 
 
 func build() -> void:
-	main._clear(main)
+	main.clear_children(main)
 	main.game = null
 	main.map = null
 	main.turns.ai_running = false   # a computer turn left mid-way stops at its next step (_run_ai)
@@ -99,7 +99,7 @@ func build() -> void:
 	for spec in [["rules", "Règles du jeu", "Toutes les règles, par section, avec recherche.", "F1", func(): main.rules_win.open()],
 			["settings", "Paramètres", "Affichage, texte, sons, animations, vitesse de l'ordinateur, notifications.", "@p_settings", func(): main.settings_win.panel.set_open(not main.settings_win.panel.visible)],
 			["keys", "Raccourcis", "Touches et boutons de la souris de chaque commande, à changer.", "@p_keys", func(): main.keys_win.panel.set_open(not main.keys_win.panel.visible)]]:
-		var ib := main._icon_btn(spec[0], spec[1], spec[2], spec[3])
+		var ib := main.icon_btn(spec[0], spec[1], spec[2], spec[3])
 		ib.pressed.connect(spec[4])
 		ib.text = {"rules": "Règles", "settings": "Paramètres", "keys": "Raccourcis"}[spec[0]]   # named: found without hovering
 		ib.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -109,7 +109,7 @@ func build() -> void:
 	cols.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	root.add_child(cols)
 	columns = cols
-	main._stack_setup()
+	main.stack_setup()
 	var v := Widgets.card(cols)
 	v.custom_minimum_size = Vector2(960, 0)
 	v.get_parent().size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -345,7 +345,7 @@ func build() -> void:
 	foot.reparent(bar_row)
 	foot.custom_minimum_size = Vector2(420, 0)
 	foot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	var start := Widgets.btn("Commencer la partie", main._start_game, "", "", "PrimaryButton")
+	var start := Widgets.btn("Commencer la partie", main.start_game, "", "", "PrimaryButton")
 	start.custom_minimum_size = Vector2(0, 52)
 	foot.add_child(start)
 	main.set_meta("start_btn", start)

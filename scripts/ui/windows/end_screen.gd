@@ -16,7 +16,7 @@ func _init(m: Main) -> void:
 ## End of game: winner and reason, then the ranking with Prestige bars and the curves
 ## on the left, how to win and the key moments on the right.
 func fill() -> void:
-	main._clear(box)
+	main.clear_children(box)
 	var g: Game = main.game
 	var won: bool = g.winner == main.acting_house
 	var head := HBoxContainer.new()
@@ -33,7 +33,7 @@ func fill() -> void:
 	var eb := Widgets.label("Fin du tour %d%s" % [g.turn, " · " + reason if reason != "" else ""], "MutedLabel")
 	eb.custom_minimum_size = Vector2(420, 0)
 	tv.add_child(eb)
-	var t := Widgets.label("%s monte sur le trône d'Almyr" % g.fname(g.winner), "TitleLabel", UITheme.GOLD_HI if won else main._fc(g.winner))
+	var t := Widgets.label("%s monte sur le trône d'Almyr" % g.fname(g.winner), "TitleLabel", UITheme.GOLD_HI if won else main.faction_color(g.winner))
 	t.add_theme_font_size_override("font_size", UITheme.FS_HERO - 8)
 	t.custom_minimum_size = Vector2(420, 0)
 	tv.add_child(t)
@@ -160,7 +160,7 @@ func house_table(parent_box: Node) -> void:
 		var Q: Dictionary = main.game.players[pid]
 		var you: bool = pid == main.acting_house
 		var first: bool = Q.pr == top_pr
-		var nm := Widgets.nowrap(Widgets.label(main.game.fname(pid) + (" (vous)" if you else "") + ("  ★" if first else ""), "BodyLabel", main._fc(pid)))
+		var nm := Widgets.nowrap(Widgets.label(main.game.fname(pid) + (" (vous)" if you else "") + ("  ★" if first else ""), "BodyLabel", main.faction_color(pid)))
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		if first:
 			nm.tooltip_text = "En tête au Prestige"

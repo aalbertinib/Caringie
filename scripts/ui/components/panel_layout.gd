@@ -169,7 +169,7 @@ func build(parent: Control) -> void:
 	v.add_child(_rail_heroes)
 	v.add_child(HSeparator.new())
 	for spec in RAIL_PANELS:
-		var b: Button = main._icon_btn(spec[1], spec[2], "Ouvre ou ferme le panneau " + spec[2] + ".")
+		var b: Button = main.icon_btn(spec[1], spec[2], "Ouvre ou ferme le panneau " + spec[2] + ".")
 		b.toggle_mode = true
 		b.toggled.connect(func(on): main.windows.set_panel(spec[0], on))
 		v.add_child(b)
@@ -177,11 +177,11 @@ func build(parent: Control) -> void:
 	apply()
 
 
-## Hero portraits of the rail, with their hit points (main._refresh).
+## Hero portraits of the rail, with their hit points (main.refresh).
 func fill_rail() -> void:
 	if not is_instance_valid(_rail) or not _rail.visible:
 		return
-	main._clear(_rail_heroes)
+	main.clear_children(_rail_heroes)
 	for h in main.game.heroes.filter(func(x): return x.fac == main.acting_house):
 		var b := Button.new()
 		b.theme_type_variation = "FlatButton"
@@ -190,7 +190,7 @@ func fill_rail() -> void:
 		b.custom_minimum_size = Vector2(44, 44)
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = "%s · Points de vie %d/%d\nClic : sa fiche." % [h.name, h.pv, main.game.max_pv(h)]
-		b.pressed.connect(main._show_hero.bind(h.id))
+		b.pressed.connect(main.show_hero.bind(h.id))
 		_rail_heroes.add_child(b)
 		var pv := Widgets.nowrap(Widgets.label("%d/%d" % [h.pv, main.game.max_pv(h)], "MutedLabel", Widgets.color_if(h.pv < main.game.max_pv(h), UITheme.DANGER)))
 		pv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -255,7 +255,7 @@ func apply() -> void:
 	main.command_bar.fit.call_deferred()   # its divider follows the left column
 	main.windows.sync_dock()   # a folded column's panels show as closed
 	main.notifs.place_toasts()
-	main._sync_view_offset.call_deferred()
+	main.sync_view_offset.call_deferred()
 
 
 ## Pins the side panels for mode m, in columns from top to bot; sets left and right.

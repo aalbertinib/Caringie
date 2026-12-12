@@ -84,5 +84,5 @@ func wait_all() -> void:
 			return
 		if not told:
 			told = true
-			main._snack("En attente des autres joueurs : ils regardent encore la table des dés (%s)." % ", ".join(left.map(main.net.name_of)), "info")
+			main.snack("En attente des autres joueurs : ils regardent encore la table des dés (%s)." % ", ".join(left.map(main.net.name_of)), "info")
 		await main.get_tree().process_frame

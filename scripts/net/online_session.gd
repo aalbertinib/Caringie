@@ -83,7 +83,7 @@ func resume_solo(d: Dictionary) -> void:
 	var hs := save_houses(d)
 	main.setup.pick_house = hs[0] if hs.size() == 1 else ""
 	if hs.size() == 1:
-		main._start_game()
+		main.start_game()
 	else:
 		main.setup.check()
 
@@ -131,7 +131,7 @@ func lead_decide(pid: String, c: String) -> void:
 		main.net_sync.send("lead_away", [pid, c])
 		return
 	await lead_away([pid, c])
-	main._refresh()
+	main.refresh()
 
 func lead_away(args: Array) -> void:
 	if args.size() != 2 or not args[0] is String or not args[1] is String:
@@ -155,13 +155,13 @@ func fill_away() -> void:
 	main.away_panel.visible = not main.waiting.is_empty() and not main.game.over
 	if not main.away_panel.visible:
 		return
-	main._clear(main.away_box)
+	main.clear_children(main.away_box)
 	main.away_box.add_child(Widgets.label("Partie suspendue", "HeadingLabel"))
 	for pid in main.waiting:
-		main.away_box.add_child(Widgets.label("%s (maison %s) s'est déconnecté. La partie l'attend : de son côté, « Reconnecter » lui rend sa place." % [main.waiting[pid], main.game.fname(pid)], "BodyLabel", main._fc(pid)))
+		main.away_box.add_child(Widgets.label("%s (maison %s) s'est déconnecté. La partie l'attend : de son côté, « Reconnecter » lui rend sa place." % [main.waiting[pid], main.game.fname(pid)], "BodyLabel", main.faction_color(pid)))
 		if not is_lead():
 			continue
-		var row := main._flow()
+		var row := main.flow()
 		row.add_child(Widgets.nowrap(Widgets.label("Ne plus attendre :", "MutedLabel")))
 		row.add_child(Widgets.btn("L'ordinateur la joue", func(): lead_decide(pid, "ai")))
 		row.add_child(Widgets.btn("Maison inactive", func(): lead_decide(pid, "idle"), "", "Elle passe ses tours."))

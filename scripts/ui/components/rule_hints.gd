@@ -258,7 +258,7 @@ func check_row(bb: String, col: Color, min_w := 0.0) -> Array:
 func on_rule_meta(meta) -> void:
 	var m := str(meta)
 	if m.begins_with("hero:"):
-		main._show_hero(int(m.substr(5)))
+		main.show_hero(int(m.substr(5)))
 		return
 	if m.begins_with("regle:"):
 		var sec := tip_section(m.substr(6))

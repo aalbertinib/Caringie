@@ -89,7 +89,7 @@ func build_center_window(parent: Control, key: String, title: String, sz := Vect
 ## Scrolling content of a central window, which takes its height at first opening
 ## (HudPanel.grow_fit): nothing hidden as long as the screen allows it.
 func fit_scroll(p) -> VBoxContainer:
-	var v := main._scroll(p.body)
+	var v := main.scroll(p.body)
 	p.grow_fit = true
 	p.fit = func() -> float:
 		if not v.is_inside_tree() or v.size.x < 10.0:
@@ -118,10 +118,10 @@ func build_dock(hud: Control) -> void:
 	hud.add_child(pc)
 	main.command_bar.build(pc)
 	var bar: HBoxContainer = main.command_bar.turn_zone
-	var cap_btn := main._icon_btn("home", "Votre capitale", "Recentre la carte sur votre capitale et la sélectionne.", "@home")
+	var cap_btn := main.icon_btn("home", "Votre capitale", "Recentre la carte sur votre capitale et la sélectionne.", "@home")
 	cap_btn.custom_minimum_size = Vector2(44, 44)
 	cap_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	cap_btn.pressed.connect(main._go_capital)
+	cap_btn.pressed.connect(main.go_capital)
 	bar.add_child(cap_btn)
 	# undo: an icon in the turn zone, what it undoes in its tooltip (_fill_end)
 	main.undo_btn.icon = Icons.tex("undo", 20, Color.WHITE)
@@ -130,7 +130,7 @@ func build_dock(hud: Control) -> void:
 	main.undo_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(main.undo_btn)
 	# window icons: one « Fenêtres » button, their list opens above it
-	win_btn = main._icon_btn("panels", "Fenêtres", "Sélection, journal, Influence, Partie, statistiques, règles ; chaque fenêtre garde son raccourci.")
+	win_btn = main.icon_btn("panels", "Fenêtres", "Sélection, journal, Influence, Partie, statistiques, règles ; chaque fenêtre garde son raccourci.")
 	win_btn.custom_minimum_size = Vector2(44, 44)
 	win_btn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	bar.add_child(win_btn)
@@ -150,7 +150,7 @@ func build_dock(hud: Control) -> void:
 		b.add_theme_constant_override("h_separation", UITheme.SP_2)
 		b.custom_minimum_size = Vector2(220, 36)
 		h.add_child(b)
-	var all_btn := main._icon_btn("map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all")
+	var all_btn := main.icon_btn("map", "Toute la carte", "Vue d'ensemble : toute la carte, sans zoom.", "@view_all")
 	all_btn.pressed.connect(func(): main.map.reset_view())
 	all_btn.pressed.connect(win_pop.hide)
 	row.call(all_btn, "Toute la carte")
@@ -158,7 +158,7 @@ func build_dock(hud: Control) -> void:
 	for spec in DOCK + main.mj_panel.dock():
 		if spec[0] in DOCK_MENU_ONLY:
 			continue   # settings and shortcuts: keys and menu (Escape)
-		var b := main._icon_btn(spec[1], spec[2], spec[3], spec[4])
+		var b := main.icon_btn(spec[1], spec[2], spec[3], spec[4])
 		b.toggle_mode = true
 		b.toggled.connect(func(on): set_panel(spec[0], on))
 		if spec[0] == "notifs":   # beside « Fin du tour »: its list and the toasts open there
@@ -171,7 +171,7 @@ func build_dock(hud: Control) -> void:
 		b.visible = spec[0] != "heroes"   # the medallions of the bar open the heroes
 		dock_btns[spec[0]] = b
 	h.add_child(HSeparator.new())
-	var hide_btn := main._icon_btn("hide", "Masquer les panneaux", "Masque ou réaffiche tous les panneaux : la carte seule.", "@hide")
+	var hide_btn := main.icon_btn("hide", "Masquer les panneaux", "Masque ou réaffiche tous les panneaux : la carte seule.", "@hide")
 	hide_btn.toggle_mode = true
 	hide_btn.toggled.connect(func(on): main.hud_layer.visible = not on; sync_dock(); main.panel_layout.apply(); win_pop.hide())
 	row.call(hide_btn, "Masquer les panneaux")
@@ -198,7 +198,7 @@ func set_panel(k: String, on: bool) -> void:
 				close_center()   # the central window gives its place back
 			main.sel_card.panel.set_open(on)
 			if on:
-				main._refresh()
+				main.refresh()
 		"heroes":
 			main.hero_bar.panel.set_open(on)
 		"journal":
@@ -246,7 +246,7 @@ func on_panel_changed() -> void:
 	main.panel_layout.apply()
 	save_layout()
 	if main.game != null and is_instance_valid(main.turn_btn):
-		main._fill_end()   # the Orders panel may have moved: the end-of-turn box readjusts
+		main.fill_end()   # the Orders panel may have moved: the end-of-turn box readjusts
 
 ## Panel layout (open, folded, sizes) in user://; central
 ## windows keep their size but reopen closed.
@@ -308,7 +308,7 @@ func open_center(key: String) -> void:
 		center_windows[k].visible = k == key
 	sync_scrim()
 	sync_dock()
-	main._refresh()
+	main.refresh()
 	hide_covered.call_deferred(key)
 
 ## A central window does not sit on top of the side panels: those it covers

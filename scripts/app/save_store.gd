@@ -56,8 +56,8 @@ func load_from_menu(d: Dictionary, how: String) -> void:
 	if main.game == null:
 		resume(d, how)
 		return
-	main._pending_load = {"d": d, "how": how}
-	main._ask_quit("load")
+	main.pending_load = {"d": d, "how": how}
+	main.ask_quit("load")
 
 
 func resume(d: Dictionary, how: String) -> void:
@@ -83,9 +83,9 @@ func delete_files(files: Array) -> void:
 		else:
 			fail += 1
 	if fail > 0:
-		main._snack("%d sauvegarde%s n'a pas pu être effacée." % [fail, "s" if fail > 1 else ""] if fail == 1 else "%d sauvegardes n'ont pas pu être effacées." % fail, "error")
+		main.snack("%d sauvegarde%s n'a pas pu être effacée." % [fail, "s" if fail > 1 else ""] if fail == 1 else "%d sauvegardes n'ont pas pu être effacées." % fail, "error")
 	elif n > 0:
-		main._snack("%d sauvegarde%s supprimée%s." % [n, "s" if n > 1 else "", "s" if n > 1 else ""], "ok")
+		main.snack("%d sauvegarde%s supprimée%s." % [n, "s" if n > 1 else "", "s" if n > 1 else ""], "ok")
 	if main.saves_menu.is_open():
 		main.saves_menu.refresh(_rows())
 	main.title.fill_saves()

@@ -19,7 +19,7 @@ func _run() -> void:
 	m.setup.house_btns["ceste"].button_pressed = true
 	m.setup.pick_heroes = {"str": true, "cha": true}
 	m.turns.ai_fast = true
-	await m._start_game()
+	await m.start_game()
 	for i in 12:
 		AI.play_turn(m.game, m.acting_house)
 		m.turns.ai_fast = true
@@ -30,7 +30,7 @@ func _run() -> void:
 	var n := 30
 	var t0 := Time.get_ticks_usec()
 	for i in n:
-		m._refresh()
+		m.refresh()
 	print("_refresh : %.2f ms" % (_ms(t0) / n))
 	for f in ["_fill_topbar", "_fill_hero_bar", "_fill_end", "_fill_ctx", "_fill_journal", "_fill_info", "_fill_inf", "_fill_away"]:
 		if m.has_method(f):

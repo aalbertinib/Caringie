@@ -27,7 +27,7 @@ func shot_mine() -> void:
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
 	main.windows.layout_io = true   # read by _load_layout at the start
-	main._start_game.call_deferred()   # shortcut: layout_io is on for the first frames of the game (it may write the same layout back)
+	main.start_game.call_deferred()   # shortcut: layout_io is on for the first frames of the game (it may write the same layout back)
 	await _frames(2)
 	main.windows.layout_io = false
 	while main.game == null:
@@ -101,7 +101,7 @@ func shot() -> void:
 		print("infobulle %s : %s" % [k, main.hints.tip(k).replace("\n", " | ")])
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
-	await main._start_game()
+	await main.start_game()
 	# dice table (trial rolls, with a tie): in progress, tie, result
 	# the faces only arrive when your die is clicked, as Game.order_roll would draw them
 	var rival: String = GameData.PLAYERS.filter(func(p): return p != main.acting_house)[0]
@@ -151,12 +151,12 @@ func shot() -> void:
 		await main.turns.end_turn(true)
 	main.popup_dlg.hide()
 	main.game.popups.clear()
-	main._clear(main.notifs.toasts)
-	main._refresh()
+	main.clear_children(main.notifs.toasts)
+	main.refresh()
 	await _frames(3)
 	print("résumé : %d entrée(s), carte « %s » ouverte %s, provinces teintées %d" % [main.sel_card.recap.size(), main.sel_card.kind, main.sel_card.panel.visible, main.map.flash.size()])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_recap.png")
-	main._go_capital()
+	main.go_capital()
 	main.map._zoom_at(main.map.size / 2.0, 1.8)
 	main.map.center = main.game.provinces[main.sel_prov].pos
 	main.map._layout()
@@ -238,7 +238,7 @@ func shot() -> void:
 	for u in main.game.units:
 		if ids0.is_empty() and main.game.ctrl(u.fac) == main.acting_house and main.game.move_reason(main.acting_house, [u.id], -1) == "":
 			ids0.append(u.id)
-			main._select_prov(u.prov, false)
+			main.select_province(u.prov, false)
 			main.sel_units[u.id] = true
 	var acts0: int = main.game.players[main.acting_house].acts
 	var pos0 := ids0.map(func(id): return main.game.unit(id).prov)
@@ -263,7 +263,7 @@ func shot() -> void:
 		if h.fac == main.acting_house:
 			hid = h.id
 			break
-	main._show_hero(hid)
+	main.show_hero(hid)
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_hero.png")
 	main.command_bar._open_ring()
@@ -272,7 +272,7 @@ func shot() -> void:
 	main.command_bar._ring.hide()
 	var bar_txt := func() -> Array: return main.command_bar.order_buttons().map(func(c): return c.text if c is Button or c is Label else "?")
 	print("barre, héros : ", bar_txt.call())
-	main._select_prov(main._my_capital(), false)
+	main.select_province(main.my_capital(), false)
 	await _frames(2)
 	print("barre, capitale : ", bar_txt.call())
 	var rb = main.command_bar.order_buttons().filter(func(c): return c is Button and c.text.begins_with("Recruter"))
@@ -286,7 +286,7 @@ func shot() -> void:
 	await _frames(3)
 	print("barre, rien : ", bar_txt.call(), " (sélection %d)" % main.sel_prov)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_bar_none.png")
-	main._show_hero(hid)
+	main.show_hero(hid)
 	await _frames(2)
 	# renaming: refused when empty, too long or not yours; accepted otherwise
 	var other: Dictionary = main.game.heroes.filter(func(x): return main.game.ctrl(x.fac) != main.acting_house)[0]
@@ -294,7 +294,7 @@ func shot() -> void:
 	assert(main.game.rename_hero_reason(main.acting_house, hid, "x".repeat(Game.HERO_NAME_MAX + 1)) != "")
 	assert(main.game.rename_hero_reason(main.acting_house, other.id, "Intrus") != "")
 	var old_name: String = main.game.hero(hid).name
-	print("renommer : %s → %s" % [main._act("rename_hero", [hid, " Aldric le Brave "]), main.game.hero(hid).name])
+	print("renommer : %s → %s" % [main.act("rename_hero", [hid, " Aldric le Brave "]), main.game.hero(hid).name])
 	main.game.hero(hid).name = old_name
 	# objectives on the map: a province quest open where the hero is, the Ether next to it
 	var qp: int = main.game.hero(hid).prov
@@ -328,7 +328,7 @@ func shot() -> void:
 	main.sel_card.panel.place()
 	main.windows.set_panel("heroes", false)
 	main.journal_panel.selected = null
-	main._refresh()
+	main.refresh()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panels.png")
 	main.journal_panel.panel.set_collapsed(false)
@@ -356,8 +356,8 @@ func shot() -> void:
 	print("journal déplacé : %s (attendu près de %s) ; état %s" % [main.journal_panel.panel.get_global_rect().get_center().round(), to, main.journal_panel.panel.save_state()])
 	# many heroes: the grid wraps and scrolls
 	for i in 7:
-		main.game._spawn_hero("Héros d'essai %d" % (i + 1), ["dip", "str", "cha"][i % 3], main.acting_house, main._my_capital())
-	main._refresh()
+		main.game._spawn_hero("Héros d'essai %d" % (i + 1), ["dip", "str", "cha"][i % 3], main.acting_house, main.my_capital())
+	main.refresh()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_moved.png")
 	var zp: int = main.game.provinces.filter(func(q): return q.name == "Caunelat")[0].id
@@ -395,7 +395,7 @@ func shot() -> void:
 	var r0: int = main.game.players[main.acting_house].r
 	main.game.players[main.acting_house].r = 0
 	main.windows.open_center("inf")
-	main._refresh()
+	main.refresh()
 	await _wait_s(0.5)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_inf_poor.png")
 	main.windows.center_windows["inf"].size.x = 430   # narrowest the user can drag it to
@@ -403,7 +403,7 @@ func shot() -> void:
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_inf_narrow.png")
 	main.windows.center_windows["inf"].reset()
 	main.game.players[main.acting_house].r = r0
-	main._refresh()
+	main.refresh()
 	main.rules_win.open()
 	main.rules_win.search.text = "ravitaill"
 	main.rules_win.fill()
@@ -438,7 +438,7 @@ func shot() -> void:
 				foe = f
 				break
 		var tmp: Dictionary = main.game._spawn("garde", foe, bp)   # trial company, removed after the screenshot
-		main._select_prov(bp, false)
+		main.select_province(bp, false)
 		main.orders.attack(foe)
 		await _frames(4)
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_battle_pick.png")
@@ -450,7 +450,7 @@ func shot() -> void:
 		var big := []
 		for i in 12:
 			big.append(main.game._spawn("arch" if i % 2 else "dhuir", main.acting_house, bp))
-		main._refresh()   # the Selection card counts the trial companies too, so its odds match the dialog
+		main.refresh()   # the Selection card counts the trial companies too, so its odds match the dialog
 		main.orders.attack(foe)
 		await _frames(4)
 		for c in main.overlay_root.get_children():
@@ -464,12 +464,12 @@ func shot() -> void:
 		main.game.units.erase(tmp)
 		if not tmp_own.is_empty():
 			main.game.units.erase(tmp_own)
-		main._refresh()
+		main.refresh()
 	else:
 		print("bataille : aucune province avec 2 compagnies, capture sautée")
 	# tutorial (as in a learning game): each step is displayed, its element is found; Escape menu; short banner
 	main.learning = true
-	main.learn_camp = main.game.provinces[main._my_capital()].adj[0]
+	main.learn_camp = main.game.provinces[main.my_capital()].adj[0]
 	main.map.scope = main.learn.scope()
 	main.tutorial.reset()
 	main.learn.start_tutorial()
@@ -492,7 +492,7 @@ func shot() -> void:
 	await main.get_tree().create_timer(0.5).timeout   # opening animations finished
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_menu.png")
 	main.menu.close()
-	main._snack("Lien d'invitation copié : envoyez-le aux autres joueurs.", "copy")
+	main.snack("Lien d'invitation copié : envoyez-le aux autres joueurs.", "copy")
 	await _frames(12)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_snack.png")
 	main.game.popup("Bataille à Exemple", "Notification d'essai : un clic centre la carte.", "battle", main.sel_prov)
@@ -502,11 +502,11 @@ func shot() -> void:
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toast.png")
 	main.panel_layout.folded = {"right": true}
 	main.panel_layout.apply()
-	main._snack("Bannière d'essai : elle reste entre les colonnes.", "info")
+	main.snack("Bannière d'essai : elle reste entre les colonnes.", "info")
 	await _frames(12)
 	var tr: Rect2 = main.notifs.toasts.get_global_rect()
 	var sr: Rect2 = main.snackbar._pc.get_global_rect()
-	var safe: Rect2 = main._map_safe()
+	var safe: Rect2 = main.map_safe()
 	print("toasts, colonne droite repliée : %s ; bannière %s ; carte libre x %d..%d ; dans la carte %s" % [tr, sr, safe.position.x, safe.end.x,
 		tr.position.x >= safe.position.x and tr.end.x <= safe.end.x and sr.position.x >= safe.position.x and sr.end.x <= safe.end.x])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toast_folded.png")
@@ -520,7 +520,7 @@ func shot() -> void:
 	# forced end of game: the results screen replaces the window
 	main.todo_menu.close()
 	main.game._win(main.acting_house, "Victoire d'essai (--shot).")
-	main._refresh()
+	main.refresh()
 	await main.get_tree().create_timer(Main.END_BANNER_S + 0.1).timeout   # the results window waits for the banner
 	await _frames(3)
 	print("fin : fenêtre « %s » ouverte, bouton « %s »" % [main.windows.open_key, main.turn_btn.text])
@@ -545,7 +545,7 @@ func _shot_march(dir: String) -> void:
 	var u: Dictionary = g._spawn(GameData.UNITS.keys()[0], me, bar)
 	g.players[me].acts = maxi(g.players[me].acts, 1)
 	main.orders.cancel_mode()
-	main._select_prov(bar, false)
+	main.select_province(bar, false)
 	main.sel_units.clear()
 	main.sel_units[u.id] = true
 	main.orders.begin_move()
@@ -569,7 +569,7 @@ func _shot_march(dir: String) -> void:
 		g._spawn(GameData.UNITS.keys()[0], foe, by["Rambures"])
 	g._spawn(GameData.UNITS.keys()[0], foe, by["Haguerue"])
 	print("marche Rambures et Haguerue tenues : Calande atteignable %s, Haguerue %s, Rambures %s" % [g.unit_reach(me, [u.id]).has(cal), g.unit_reach(me, [u.id]).has(by["Haguerue"]), g.unit_reach(me, [u.id]).has(by["Rambures"])])
-	main._refresh()
+	main.refresh()
 	main.map.hover = cal
 	main.orders.on_map_hover(cal)
 	await _frames(3)
@@ -598,7 +598,7 @@ func followtest() -> void:
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
-	await main._start_game()
+	await main.start_game()
 	if main.dice_table.is_open():
 		main.dice_table.close(true)
 	main.turns.ai_fast = false
@@ -641,7 +641,7 @@ func shot_march() -> void:
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
-	await main._start_game()
+	await main.start_game()
 	if main.dice_table.is_open():
 		main.dice_table.close(true)
 	while not main.game.is_human_turn() or main.turns.ai_running:
@@ -715,7 +715,7 @@ func shot_look() -> void:
 	main.turns.ai_fast = true
 	main.settings.layout = "float"
 	main.settings_win.section = 1   # « Carte »
-	main._start_game.call_deferred()
+	main.start_game.call_deferred()
 	while main.game == null or main.turns.ai_running:
 		if main.popup_dlg:
 			main.popup_dlg.hide()
@@ -749,7 +749,7 @@ func edgetest() -> void:
 	main.windows.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	await main._start_game()
+	await main.start_game()
 	if main.dice_table.is_open():
 		main.dice_table.close(true)
 	main.popup_dlg.hide()
@@ -771,7 +771,7 @@ func edgetest() -> void:
 				m.focus(ends[side].id)
 				await _frames(40)
 				var at: Vector2 = m.board.get_global_transform() * ends[side].pos
-				var d := at.distance_to(main._map_safe().get_center())
+				var d := at.distance_to(main.map_safe().get_center())
 				if d > 8.0:
 					fails += 1
 				print("edgetest : %s %s (%s) zoom %s : %d px du centre" % [lay, side, ends[side].name, z, d])
@@ -788,7 +788,7 @@ func toasttest() -> void:
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
-	await main._start_game()
+	await main.start_game()
 	if main.dice_table.is_open():
 		main.dice_table.close(true)
 	main.popup_dlg.hide()
@@ -799,7 +799,7 @@ func toasttest() -> void:
 	var bad := []
 	var menus := {
 		"recruter": func():
-			main._select_prov(main._my_capital(), false)
+			main.select_province(main.my_capital(), false)
 			await _frames(2)
 			var rb = cb.order_buttons().filter(func(c): return c is Button and (c.text + c.tooltip_text).begins_with("Recruter"))
 			if not rb.is_empty():
@@ -821,9 +821,9 @@ func toasttest() -> void:
 				await menus[k].call()
 				await _frames(3)
 				for i in 2:
-					main.game.popup("Recrutement", "Une compagnie arrive au prochain tour à votre capitale.", "info", main._my_capital())
+					main.game.popup("Recrutement", "Une compagnie arrive au prochain tour à votre capitale.", "info", main.my_capital())
 				main.notifs.show_popups()
-				main._snack("Bannière d'essai : elle reste hors du menu ouvert.", "info")
+				main.snack("Bannière d'essai : elle reste hors du menu ouvert.", "info")
 				await main.get_tree().create_timer(0.4).timeout
 				var open: Array = main.notifs.open_menu_rects()
 				var notes := [main.notifs.toasts.get_global_rect() if main.notifs.toasts.visible else Rect2(), main.snackbar._pc.get_global_rect()]
@@ -858,7 +858,7 @@ func routetest() -> void:
 	main.windows.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	await main._start_game()
+	await main.start_game()
 	if main.dice_table.is_open():
 		main.dice_table.close(true)
 	main.popup_dlg.hide()
@@ -974,14 +974,14 @@ func _barante_check(dir: String, bad: Array) -> void:
 			g._spawn(GameData.UNITS.keys()[0], foe, by["Mansle"])
 		main.orders.cancel_mode()
 		if cs[0].begins_with("compagnie"):
-			main._select_prov(bar, false)
+			main.select_province(bar, false)
 			main.sel_units.clear()
 			main.sel_units[u.id] = true
 			main.orders.begin_move()
 		else:
 			main.mode = "hero_move"
 			main.mode_hero = h.id
-			main._refresh()
+			main.refresh()
 		var t: int = by[cs[1]]
 		m._compute_paths()
 		m.hover = t
@@ -1021,8 +1021,8 @@ func shot_sizes() -> void:
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
-	await main._start_game()
-	main._go_capital()
+	await main.start_game()
+	main.go_capital()
 	for f in [0.5, 1.0, 1.5]:
 		main.settings.scale = f
 		main.prefs.apply()
@@ -1086,7 +1086,7 @@ func shot_panels() -> void:
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
-	await main._start_game()
+	await main.start_game()
 	var lay0: String = main.settings.layout
 	var runs := []   # every layout (Paramètres › Disposition); the default one at every size
 	for lay in ["pinned", "tabs", "rail", "float"]:
@@ -1100,9 +1100,9 @@ func shot_panels() -> void:
 		await _frames(5)
 		if run[0] == "pinned":
 			await _hero_column_check(f)
-		var views := [["province", func(): main._go_capital()],
-			["héros", func(): main._show_hero(main.game.heroes.filter(func(h): return h.fac == main.acting_house)[0].id)],
-			["résumé", func(): main.sel_card.kind = "recap"; main._refresh()]]
+		var views := [["province", func(): main.go_capital()],
+			["héros", func(): main.show_hero(main.game.heroes.filter(func(h): return h.fac == main.acting_house)[0].id)],
+			["résumé", func(): main.sel_card.kind = "recap"; main.refresh()]]
 		for k in main.windows.center_windows:
 			views.append([k, func(): main.windows.set_panel(k, true)])
 		for vw in views:
@@ -1128,7 +1128,7 @@ func shot_panels() -> void:
 		AI.play_turn(main.game, main.game.cur_pid())
 		main.game.end_turn()
 	main.game.popups.clear()   # messages of the turns played automatically: nothing over the window
-	main._clear(main.notifs.toasts)
+	main.clear_children(main.notifs.toasts)
 	main.popup_dlg.hide()
 	# by a simulated press: checks the shortcut chain (scripts/app/keybinds.gd)
 	var kev := InputEventKey.new()
@@ -1182,7 +1182,7 @@ func shot_panels() -> void:
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_todo.png")
 		main.todo_menu.close()
 	else:
-		print("actions possibles : le menu ne s'est pas ouvert (tour %d, à moi : %s)" % [main.game.turn, main._my_turn()])
+		print("actions possibles : le menu ne s'est pas ouvert (tour %d, à moi : %s)" % [main.game.turn, main.my_turn()])
 	# Notifications: list above the bell, no veil (a few trial messages)
 	for i in 6:
 		@warning_ignore("integer_division")
@@ -1212,7 +1212,7 @@ func shot_panels() -> void:
 	print("thème sombre en jeu : %s, Paramètres %s" % [UITheme.palette, "ouverts" if main.windows.open_key == "settings" else "fermés"])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_sombre.png")
 	main.shortcuts.open_menu()
-	main._snack("Message après changement de thème", "ok")
+	main.snack("Message après changement de thème", "ok")
 	await main.get_tree().create_timer(0.5).timeout
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_menu_sombre.png")
 	main.get_tree().quit()
@@ -1278,7 +1278,7 @@ func shot_catalog() -> void:
 		for vr in ["", "PrimaryButton", "DangerButton", "FlatButton", "ChipButton"]:
 			bt.add_child(Widgets.btn(vr if vr != "" else "Button", func(): pass, "", "", vr))
 		bt.add_child(Widgets.btn("Inactif", func(): pass, "Raison du refus"))
-		var ib := main._icon_btn("sound", "IconButton", "")
+		var ib := main.icon_btn("sound", "IconButton", "")
 		bt.add_child(ib)
 		var al := Button.new()
 		al.theme_type_variation = "AlertButton"
@@ -1340,7 +1340,7 @@ func clicktest() -> void:
 	main.turns.ai_fast = true
 	main.setup.pick_house = "ceste"
 	print("clicktest : début")
-	await main._start_game()
+	await main.start_game()
 	print("clicktest : partie lancée")
 	if main.dice_table.is_open():
 		main.dice_table.close(true)
@@ -1417,7 +1417,7 @@ func clicktest() -> void:
 		await _click(acts, MOUSE_BUTTON_LEFT, acts.get_global_rect().position + at)
 		check.call("Actions referme le menu (x=%d)" % at.x, not todo_open.call())
 	# capital: Recruter opens its menu on the bar's line; a second click closes it
-	main._select_prov(main._my_capital(), false)
+	main.select_province(main.my_capital(), false)
 	await _frames(3)
 	var rb: Array = cb.order_buttons().filter(func(c): return c is Button and c.text.begins_with("Recruter"))
 	if rb.is_empty() or rb[0].disabled:
@@ -1442,7 +1442,7 @@ func clicktest() -> void:
 			chips += c.get_children().filter(func(b): return b is Button and b.toggle_mode)
 	if not chips.is_empty():
 		main.sel_units.clear()
-		main._refresh()
+		main.refresh()
 		await _frames(2)
 		chips = []
 		for c in cb.sel_zone.get_children():
@@ -1484,7 +1484,7 @@ func clicktest() -> void:
 	await _frames(3)
 	await _click(main.map, MOUSE_BUTTON_RIGHT)
 	check.call("menu fermé au clic droit", not main.menu.is_open())
-	main._select_prov(main._my_capital(), false)
+	main.select_province(main.my_capital(), false)
 	await _frames(3)
 	await _click(main.map, MOUSE_BUTTON_RIGHT)
 	check.call("clic droit carte sans fenêtre : désélection", main.sel_prov == -1, "%d" % main.sel_prov)
@@ -1521,7 +1521,7 @@ func shot_rules() -> void:
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
-	await main._start_game()
+	await main.start_game()
 	await _frames(5)
 	var rw: RulesWindow = main.rules_win
 	var shots := [["overview", func(): rw.open()],
@@ -1572,7 +1572,7 @@ func _end_turn_idle(bad: Array, others_at: Dictionary) -> void:
 	var t0: int = main.game.turn
 	await main.turns.end_turn(true)
 	for k in 3000:
-		if main._my_turn() and main.game.turn != t0:
+		if main.my_turn() and main.game.turn != t0:
 			break
 		await _hide_popups(1)
 	if main.game.turn == t0 or not main.tutorial.running():
@@ -1590,22 +1590,22 @@ func lifetest() -> void:
 	main.windows.layout_io = false
 	var fails := []
 	var to_title := func():
-		main._quit_action = "main"
-		main._do_quit()
+		main.quit_action = "main"
+		main.do_quit()
 	for round in 3:
 		main.setup.pick_house = GameData.PLAYERS[round % GameData.PLAYERS.size()]
 		main.setup.pick_heroes = {"str": true, "cha": true}
-		main._start_game()
+		main.start_game()
 		await _frames(5)
 		for i in 2:
 			var t0 := Time.get_ticks_msec()
-			while main.game != null and (not main._my_turn() or main.turns.ai_running) and Time.get_ticks_msec() - t0 < 20000:
+			while main.game != null and (not main.my_turn() or main.turns.ai_running) and Time.get_ticks_msec() - t0 < 20000:
 				if main.popup_dlg.visible:
 					main.popup_dlg.hide()
 					main.notifs.next_popup()
 				await _frames(1)
-			main._act("recruit", [main._my_capital(), "dhuir"])
-			main._refresh()
+			main.act("recruit", [main.my_capital(), "dhuir"])
+			main.refresh()
 			main.turns.end_turn(true)
 			await _frames(3)
 		main.prefs.set_value("layout", ["rail", "tabs", "float"][round])
@@ -1669,9 +1669,9 @@ func tutotest() -> void:
 	main.setup.build()
 	main.setup.pick_house = "contus"
 	main.setup.pick_heroes = {"dip": true, "cha": true}
-	main._start_game()
+	main.start_game()
 	for k in 3000:
-		if main.game != null and main._my_turn() and not main.turns.ai_running and not main.dice_table.is_open():
+		if main.game != null and main.my_turn() and not main.turns.ai_running and not main.dice_table.is_open():
 			break
 		if main.dice_table.is_open() and main.dice_table._waiting:
 			main.dice_table._throw_mine()
@@ -1727,7 +1727,7 @@ func tutotest() -> void:
 		bad.append("partie d'apprentissage : learning %s, game_id « %s » (attendu vide : pas de sauvegarde)" % [main.learning, main.game_id])
 	if main.save_store.save_game() == "":
 		bad.append("partie d'apprentissage : « Sauvegarder » écrit un fichier")
-	if g.order[0] != me or not main._my_turn():
+	if g.order[0] != me or not main.my_turn():
 		bad.append("début : ce n'est pas le tour du joueur (ordre %s)" % [g.order])
 	if camp < 0 or not g.provinces[cap].adj.has(camp) or not g.units_in(camp).any(func(u): return u.fac == "routiers"):
 		bad.append("Routiers absents de la province voisine de la capitale (%d)" % camp)
@@ -1761,10 +1761,10 @@ func tutotest() -> void:
 	await _frames(2)
 	if main.tutorial.idx != 0 or g.players[me].acts != 3:
 		bad.append("%s : marche annulée → étape %d, %d Actions" % [tag0, main.tutorial.idx + 1, g.players[me].acts])
-	if not main._act("move_units", [mine, camp]):
+	if not main.act("move_units", [mine, camp]):
 		bad.append("%s : marche vers les Routiers refusée (%s)" % [tag0, g.move_reason(me, mine, camp)])
-	main._refresh()
-	main._select_prov(camp, true)
+	main.refresh()
+	main.select_province(camp, true)
 	main.orders.attack("routiers")   # the battle window: the tutorial steps aside
 	await _frames(3)
 	var bd: ConfirmationDialog = null
@@ -1778,9 +1778,9 @@ func tutotest() -> void:
 	if bd != null:
 		bd.queue_free()
 	await _frames(2)
-	if not main._act("battle", [camp, [], "routiers", -1]):
+	if not main.act("battle", [camp, [], "routiers", -1]):
 		bad.append("%s : attaque refusée (%s)" % [tag0, g.battle_reason(me, camp, "routiers")])
-	main._refresh()
+	main.refresh()
 	await _frames(2)
 	if main.tutorial._card.visible and is_instance_valid(main.popup_dlg) and main.popup_dlg.visible:
 		bad.append("%s : la fiche reste par-dessus la fenêtre du résultat" % tag0)
@@ -1846,14 +1846,14 @@ func tutotest() -> void:
 						var ok := false
 						for t in GameData.RECRUITABLE:
 							if not ok and g.recruit_reason(me, cap, t) == "":
-								ok = main._act("recruit", [cap, t])
+								ok = main.act("recruit", [cap, t])
 						if not ok:
 							bad.append("%s : aucun recrutement possible (%s)" % [tag, g.recruit_reason(me, cap, "levee")])
-						main._refresh()
+						main.refresh()
 					"Vos héros":
 						var hs: Array = g.heroes.filter(func(h): return h.fac == me)
 						if not hs.is_empty():
-							main._show_hero(hs[0].id)
+							main.show_hero(hs[0].id)
 					"Influence et Partie":
 						main.windows.open_center("inf")
 					"Finir le tour":
@@ -1891,7 +1891,7 @@ func tutotest() -> void:
 		i += 1
 	# Enter when an order button has focus: no second order
 	if main.tutorial.running():
-		main._select_prov(cap, true)
+		main.select_province(cap, true)
 		await _frames(3)
 		if main.command_bar.order_buttons().any(func(b): return b is Button and b.is_visible_in_tree() and b.focus_mode != Control.FOCUS_NONE):
 			bad.append("un ordre de la barre du bas prend le focus : Entrée pourrait le rejouer")
@@ -2002,7 +2002,7 @@ func nettest(kind: String, addr: String) -> void:
 		var hs := main.online.save_houses(saves[0])
 		main.resume_data = saves[0]
 		main.setup.pick_house = hs[0]
-		main._start_game()
+		main.start_game()
 	else:
 		main.player_name = {"host": "Hôte-test", "join": "Client-test", "mj": "MJ-test", "rejoin": "Revenant-test"}[kind]
 		main.setup.pick_mj = kind == "mj"
@@ -2034,7 +2034,7 @@ func nettest(kind: String, addr: String) -> void:
 				print("nettest host : maisons réservées au lancement %s" % [main.net.locked.keys()])
 				if DisplayServer.get_name() != "headless":   # window: screenshot of the lobby
 					main.get_viewport().get_texture().get_image().save_png(OS.get_user_data_dir() + "/shot_lobby.png")
-				main._start_game()
+				main.start_game()
 			await main.get_tree().create_timer(0.2).timeout
 		print("nettest %s : discussion du salon : %s" % [kind, " | ".join(main.net.chat.map(func(e): return "%s: %s" % [e.who, e.text]))])
 	if main.game == null:
@@ -2054,8 +2054,8 @@ func nettest(kind: String, addr: String) -> void:
 			break
 		if kind == "host" and addr.contains("quit") and main.game.turn >= 4:
 			print("nettest host : je quitte la partie au tour %d" % main.game.turn)
-			main._quit_action = "main"
-			main._do_quit()
+			main.quit_action = "main"
+			main.do_quit()
 			await _frames(30)
 			print("nettest host : retour au menu sans plantage")
 			main.get_tree().quit(0)
@@ -2092,12 +2092,12 @@ func nettest(kind: String, addr: String) -> void:
 				return
 			print("nettest rejoin : revenu au tour %d, maison %s jouée par %s" % [main.game.turn, main.player_house, main.house_control.get(main.player_house, "?")])
 			await _frames(30)   # next state from the host: it carries the player names
-			print("nettest rejoin : noms après retour %s" % str(main.game.order.filter(func(f): return main.house_control.get(f, "") == "player").map(func(f): return main._seat_who(f)[0])))
+			print("nettest rejoin : noms après retour %s" % str(main.game.order.filter(func(f): return main.house_control.get(f, "") == "player").map(func(f): return main.seat_who(f)[0])))
 			continue
-		if main._my_turn() and not main.turns.ai_running and not main.net_sync.waiting_host:
+		if main.my_turn() and not main.turns.ai_running and not main.net_sync.waiting_host:
 			mine += 1
-			main._act("recruit", [main._my_capital(), "dhuir"])
-			main._refresh()
+			main.act("recruit", [main.my_capital(), "dhuir"])
+			main.refresh()
 			await main.get_tree().create_timer(0.1).timeout
 			main.turns.end_turn(true)
 	if main.game == null:

@@ -69,7 +69,7 @@ func apply_palette() -> void:
 		if main.settings_win.panel:
 			main.settings_win.panel.set_open(true)
 	else:
-		main._build_game_ui()
+		main.build_game_ui()
 		main.windows.set_panel("settings", true)
 		if tuto_at >= 0:
 			main.tutorial.set_steps(main.learn.steps())

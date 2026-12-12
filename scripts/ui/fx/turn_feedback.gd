@@ -95,7 +95,7 @@ func update() -> void:
 func follow(spots: Dictionary) -> void:
 	if spots.is_empty() or not main.settings.follow_others:
 		return
-	main._sync_view_offset()
+	main.sync_view_offset()
 	main.map.follow(spots.keys(), FOLLOW_ZOOM, pace_glide())
 	followed = true
 
@@ -140,7 +140,7 @@ func stat_delta(key: String, d: int, suffix: String) -> void:
 	var col := UITheme.SUCCESS if d > 0 else UITheme.DANGER
 	# under the top bar, drifting down: rising would cover the figure it reports
 	var at := Vector2(l.get_global_position().x + l.size.x / 2.0, main.TOP_H + 18.0)   # before the pulse (scale)
-	at.x = maxf(at.x, main._map_safe().position.x + 48.0)   # over the map, not on a pinned column's title bar
+	at.x = maxf(at.x, main.map_safe().position.x + 48.0)   # over the map, not on a pinned column's title bar
 	main.fx.pulse(l, 1.3, col)
 	var rk := "R" if key == "r" else "Prestige"
 	main.fx.float_text(at, "%+d%s" % [d, suffix], col, UITheme.FS_H3, Icons.tex(Icons.RES[rk][0], 20, Icons.res_col(rk)), 26.0)
@@ -187,7 +187,7 @@ func maybe_voice() -> void:
 ## the status line), with no banner covering the map.
 func turn_cue() -> void:
 	main.sfx.play("turn")
-	main.fx.pulse(main.top_bar.house_lbl, 1.25, main._fc(main.acting_house))
+	main.fx.pulse(main.top_bar.house_lbl, 1.25, main.faction_color(main.acting_house))
 	main.fx.pulse(main.top_bar.whose_lbl, 1.4, UITheme.SUCCESS)
 
 ## Large banner at the top centre: victory, defeat…

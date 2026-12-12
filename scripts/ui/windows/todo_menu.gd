@@ -49,7 +49,7 @@ func items() -> Array:
 		if g.resupply_reason(main.acting_house, pr.id) == "":
 			var n: int = g.resupply_targets(main.acting_house, pr.id).size()
 			out.append(["Ravitailler", "Ravitailler à %s" % pr.name, "supply",
-				func(): main._act("resupply", [pr.id]), true, main.hints.tip("supply"), "%d compagnie%s" % [n, "s" if n > 1 else ""], "%d R" % (2 * n)])
+				func(): main.act("resupply", [pr.id]), true, main.hints.tip("supply"), "%d compagnie%s" % [n, "s" if n > 1 else ""], "%d R" % (2 * n)])
 	for h in g.heroes:
 		if h.fac != main.acting_house:
 			continue
@@ -114,7 +114,7 @@ func _row(it: Array) -> Button:
 
 func _move(p: int, ids: Array) -> void:
 	close()
-	main._select_prov(p, true)
+	main.select_province(p, true)
 	main.sel_units.clear()
 	for id in ids:
 		main.sel_units[id] = true
@@ -123,16 +123,16 @@ func _move(p: int, ids: Array) -> void:
 
 func _go(p: int) -> void:
 	close()
-	main._select_prov(p, true)
+	main.select_province(p, true)
 	main.sel_card.panel.set_open(true)
-	main._refresh()
+	main.refresh()
 
 
 func _hero(hid: int) -> void:
 	close()
-	main._show_hero(hid)
+	main.show_hero(hid)
 	main.sel_card.panel.set_open(true)
-	main._refresh()
+	main.refresh()
 
 
 func toggle() -> void:
@@ -152,7 +152,7 @@ func close() -> void:
 func open() -> void:
 	var keep := menu != null and is_instance_valid(menu)
 	close()
-	if main.game == null or main.game.over or not main._my_turn() or main.turns.ai_running:
+	if main.game == null or main.game.over or not main.my_turn() or main.turns.ai_running:
 		return
 	var veil := Control.new()
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -177,7 +177,7 @@ func open() -> void:
 	var t := Widgets.nowrap(Widgets.label("Actions possibles", "HeadingLabel"))
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	var x := main._icon_btn("close", "Fermer", "Échap ou clic à côté.")
+	var x := main.icon_btn("close", "Fermer", "Échap ou clic à côté.")
 	x.custom_minimum_size = Vector2(30, 30)
 	x.pressed.connect(close)
 	head.add_child(x)
@@ -209,7 +209,7 @@ func open() -> void:
 		var max_h: float = vp.y * 0.6
 		sc.custom_minimum_size = Vector2(0, minf(list.get_combined_minimum_size().y, max_h))
 		card.reset_size()
-		var r := main._rect(main.turn_btn)
+		var r := main.rect_of(main.turn_btn)
 		card.position = Vector2(clampf(r.end.x - card.size.x, 8, vp.x - card.size.x - 8), maxf(main.command_bar.top() - card.size.y, main.TOP_H))
 	UITheme.keep_fitted(card, place)
 	place.call_deferred()
@@ -222,16 +222,16 @@ func open() -> void:
 func _pick(cb: Callable, direct: bool) -> void:
 	cb.call()
 	if direct:
-		main._refresh()   # the open menu rebuilds itself there
+		main.refresh()   # the open menu rebuilds itself there
 
 
 ## « Actions possibles »: what the engine's *_reason() still allow this turn,
 ## [label, Callable]. At most 5 rows.
 func possible() -> Array:
 	var out := []
-	var cap := main._my_capital()
+	var cap := main.my_capital()
 	if cap >= 0 and main.game.provinces[cap].owner == main.acting_house and GameData.RECRUITABLE.any(func(t): return main.game.recruit_reason(main.acting_house, cap, t) == ""):
-		out.append(["Recruter à %s" % main.game.provinces[cap].name, main._select_prov.bind(cap, true), "recruit", "Recruter"])
+		out.append(["Recruter à %s" % main.game.provinces[cap].name, main.select_province.bind(cap, true), "recruit", "Recruter"])
 	var ready: Array = main.game.units.filter(func(u): return main.game.ctrl(u.fac) == main.acting_house and main.game.move_reason(main.acting_house, [u.id], -1) == "")
 	if not ready.is_empty():
 		out.append(["%s %s marcher (N)" % [Game.nb(ready.size(), "compagnie"), "peuvent" if ready.size() > 1 else "peut"], main.orders.next_ready, "move", "%d prête%s" % [ready.size(), "s" if ready.size() > 1 else ""]])
@@ -241,10 +241,10 @@ func possible() -> Array:
 			if main.game.battle_reason(main.acting_house, pr.id, t) == "" and not fights.has(pr.id) and main.game.battle_odds(main.acting_house, pr.id, [], t, -1).win > 0:
 				fights.append(pr.id)
 	if not fights.is_empty():
-		out.append(["Bataille possible à %s%s" % [main.game.provinces[fights[0]].name, " (+%d)" % (fights.size() - 1) if fights.size() > 1 else ""], main._select_prov.bind(fights[0], true), "attack", "Bataille" + (" ×%d" % fights.size() if fights.size() > 1 else "")])
+		out.append(["Bataille possible à %s%s" % [main.game.provinces[fights[0]].name, " (+%d)" % (fights.size() - 1) if fights.size() > 1 else ""], main.select_province.bind(fights[0], true), "attack", "Bataille" + (" ×%d" % fights.size() if fights.size() > 1 else "")])
 	for h in main.game.heroes:
 		if h.fac == main.acting_house and main.game.quest_reason(main.acting_house, h.id) == "":
-			out.append(["Quête : %s" % h.name, main._show_hero.bind(h.id), "quest", "Quête"])
+			out.append(["Quête : %s" % h.name, main.show_hero.bind(h.id), "quest", "Quête"])
 			break
 	if main.game.alive.keys().any(func(f): return main.game.influence_reason(main.acting_house, f) == ""):
 		out.append(["Influence possible" + Keybinds.hint("p_inf"), main.windows.open_center.bind("inf"), "influence", "Influence"])

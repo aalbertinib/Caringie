@@ -94,7 +94,7 @@ func build(hud: Control) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			main.windows.set_panel("inf", main.windows.open_key != "inf"))
 	h.add_child(scores)
-	var mb: Button = main._icon_btn("menu", "Menu", "Règles, paramètres, sauvegarde, quitter.", "Échap")
+	var mb: Button = main.icon_btn("menu", "Menu", "Règles, paramètres, sauvegarde, quitter.", "Échap")
 	mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	mb.pressed.connect(main.shortcuts.open_menu)
 	main.menu_btn = mb   # the tutorial points at it
@@ -161,18 +161,18 @@ func prestige_detail(P: Dictionary) -> String:
 func fill() -> void:
 	var P: Dictionary = main.game.players[main.acting_house]
 	house_lbl.text = ("MJ · vue %s" if main.is_mj else "Maison %s") % main.game.fname(main.acting_house)
-	house_lbl.add_theme_color_override("font_color", main._fc(main.acting_house))
+	house_lbl.add_theme_color_override("font_color", main.faction_color(main.acting_house))
 	if main.game.over:
 		whose_lbl.text = "Partie terminée : %s l'emporte" % main.game.fname(main.game.winner)
 		whose_lbl.add_theme_color_override("font_color", UITheme.GOLD_HI)
 	else:
-		whose_lbl.text = "À vous de jouer" if main._my_turn() else "Maison %s joue…" % main.game.fname(main.game.cur_pid())
-		whose_lbl.add_theme_color_override("font_color", UITheme.SUCCESS if main._my_turn() else UITheme.MUTED)
+		whose_lbl.text = "À vous de jouer" if main.my_turn() else "Maison %s joue…" % main.game.fname(main.game.cur_pid())
+		whose_lbl.add_theme_color_override("font_color", UITheme.SUCCESS if main.my_turn() else UITheme.MUTED)
 		whose_lbl.tooltip_text = ""
-		var wait := main._still_to_play()
-		if not main._my_turn() and not wait.is_empty():
+		var wait := main.still_to_play()
+		if not main.my_turn() and not wait.is_empty():
 			whose_lbl.text += " · %d joueur%s avant le tour %d" % [wait.size(), "s" if wait.size() > 1 else "", main.game.turn + 1]
-			whose_lbl.tooltip_text = "Pas encore fini leur tour : %s.\nLe tour %d commence quand toute la table a joué." % [", ".join(wait.map(main._player_label)), main.game.turn + 1]
+			whose_lbl.tooltip_text = "Pas encore fini leur tour : %s.\nLe tour %d commence quand toute la table a joué." % [", ".join(wait.map(main.player_label)), main.game.turn + 1]
 	stat_vals.r[0].text = "%d R" % P.r
 	stat_vals.r[1].text = "+%d" % main.game.income(main.acting_house)
 	_set_tip(stat_vals.r, income_detail())
@@ -227,13 +227,13 @@ func fill() -> void:
 		turn_bar.queue_redraw()
 	# frame: the bottom edge, gold when it is your turn
 	if frame:
-		frame.border_color = UITheme.GOLD if main._my_turn() and not main.game.over else UITheme.BORDER
+		frame.border_color = UITheme.GOLD if main.my_turn() and not main.game.over else UITheme.BORDER
 	_fill_scores()
 
 
 ## Every house's Prestige, leader first: its crest, then the figure.
 func _fill_scores() -> void:
-	main._clear(scores)
+	main.clear_children(scores)
 	var g: Game = main.game
 	var ranked: Array = g.order.duplicate()
 	ranked.sort_custom(func(a, b): return g.players[a].pr > g.players[b].pr)
@@ -291,7 +291,7 @@ func _row_w() -> float:
 ## The bar's Actions line: Authority pips, then the hero activation pip.
 func acts_text(P: Dictionary) -> String:
 	var pip := func(on: bool, col: Color) -> String:
-		return "[color=%s]%s[/color]" % [main._hex(col if on else UITheme.FAINT), "◆" if on else "◇"]
+		return "[color=%s]%s[/color]" % [main.hex(col if on else UITheme.FAINT), "◆" if on else "◇"]
 	var pips := ""
 	for i in 3:
 		pips += pip.call(i < P.acts, UITheme.GOLD_HI)
@@ -302,17 +302,17 @@ func acts_text(P: Dictionary) -> String:
 ## What to do now, one line: whose turn, what is still possible, or the end of the turn.
 func now_text(P: Dictionary) -> String:
 	if main.game.over:
-		return "[color=%s]Partie terminée[/color]" % main._hex(UITheme.MUTED)
+		return "[color=%s]Partie terminée[/color]" % main.hex(UITheme.MUTED)
 	if main.online.halted():
-		return "[color=%s]Partie suspendue[/color]" % main._hex(UITheme.DANGER)
-	if not main._my_turn() or main.turns.ai_running:
+		return "[color=%s]Partie suspendue[/color]" % main.hex(UITheme.DANGER)
+	if not main.my_turn() or main.turns.ai_running:
 		var cur: String = main.game.cur_pid()
-		return "[color=%s]En attente · %s joue[/color]" % [main._hex(UITheme.MUTED), "[color=%s]%s[/color]" % [main._hex(main._fc(cur)), main._player_label(cur)]]
+		return "[color=%s]En attente · %s joue[/color]" % [main.hex(UITheme.MUTED), "[color=%s]%s[/color]" % [main.hex(main.faction_color(cur)), main.player_label(cur)]]
 	var hero_on: bool = P.activ > 0 and main.game.heroes.any(func(h): return h.fac == main.acting_house)
 	var n: int = main.todo_menu.items().size() if P.acts > 0 or hero_on else 0
 	if n > 0:
-		return "[color=%s]À vous · %d possible%s ›[/color]" % [main._hex(UITheme.SUCCESS), n, "s" if n > 1 else ""]
-	return "[color=%s]Tout est joué · %s : fin du tour[/color]" % [main._hex(UITheme.GOLD_HI), Keybinds.first_label("end_turn")]
+		return "[color=%s]À vous · %d possible%s ›[/color]" % [main.hex(UITheme.SUCCESS), n, "s" if n > 1 else ""]
+	return "[color=%s]Tout est joué · %s : fin du tour[/color]" % [main.hex(UITheme.GOLD_HI), Keybinds.first_label("end_turn")]
 
 
 ## Next event, next quest and the last turn, for the timeline's tooltip.

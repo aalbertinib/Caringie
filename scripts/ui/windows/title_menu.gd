@@ -20,7 +20,7 @@ func shown() -> bool:
 
 
 func build() -> void:
-	main._clear(main)
+	main.clear_children(main)
 	main.game = null
 	main.map = null
 	main.turns.ai_running = false   # a computer turn left mid-way stops at its next step (_run_ai)

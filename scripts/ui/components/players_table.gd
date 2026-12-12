@@ -27,13 +27,13 @@ func build(parent: Control) -> void:
 func fill() -> void:
 	if not is_instance_valid(bar) or main.game == null:
 		return
-	main._clear(bar)
+	main.clear_children(bar)
 	var cur: String = "" if main.game.over else main.game.cur_pid()
 	for i in main.game.order.size():
 		var pid: String = main.game.order[i]
 		var now := pid == cur
 		var done := not main.game.over and i < main.game.cur
-		var who := main._seat_who(pid)
+		var who := main.seat_who(pid)
 		var chip := PanelContainer.new()
 		var sb := UITheme.box(Color(UITheme.SURFACE, 0.94), UITheme.R_CTRL, Vector4(10, 4, 10, 4), UITheme.GOLD_HI if now else UITheme.BORDER, 2 if now else 1)
 		sb.border_width_left = 4
@@ -50,12 +50,12 @@ func fill() -> void:
 			if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 				var cap: int = main.game.capital_of(pid)
 				if cap >= 0:
-					main._select_prov(cap, true))
+					main.select_province(cap, true))
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		chip.add_child(v)
-		var top := Widgets.nowrap(Widgets.label("%d %s%s" % [i + 1, "▶ " if now else "· ", main.game.fname(pid)], "BodyLabel", UITheme.GOLD_HI if now else main._fc(pid)))   # rank in turn order
+		var top := Widgets.nowrap(Widgets.label("%d %s%s" % [i + 1, "▶ " if now else "· ", main.game.fname(pid)], "BodyLabel", UITheme.GOLD_HI if now else main.faction_color(pid)))   # rank in turn order
 		top.add_theme_font_size_override("font_size", UITheme.FS_SMALL)
 		top.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(top)

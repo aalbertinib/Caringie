@@ -56,7 +56,7 @@ const BOX := Vector2(26, 20)   # company-count box at zoom 1, map pixels
 const ZOOM_MAX := 4.5
 const ZOOM_MIN := 0.8   # a bit farther than « the whole map »: some air around
 const PAN_PAD := 0.45   # margin around the map, as a share of the half-view: an edge province can be centred (even next to the right column)
-## Margin in use per axis (main._sync_view_offset): only what panels and bars cover, so pinned columns leave no empty band.
+## Margin in use per axis (main.sync_view_offset): only what panels and bars cover, so pinned columns leave no empty band.
 var pan_pad := Vector2(PAN_PAD, PAN_PAD)
 const PAN_EDGE := 0.2   # past a map edge at the free area's centre, as a share of the half-view
 const DRAG_PX := 6.0   # beyond this, a press becomes a drag

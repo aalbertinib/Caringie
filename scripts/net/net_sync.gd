@@ -143,7 +143,7 @@ func on_act(peer: int, method: String, args: Array) -> void:
 			main.game.callv(method, [pid] + args)
 	if main.game != null:
 		force_push = true   # _refresh sends the state (a single byte conversion)
-		main._refresh()
+		main.refresh()
 
 func _args_ok(method: String, args: Array) -> bool:
 	if not NET_ACTS.has(method):
@@ -182,16 +182,16 @@ func on_started(cfg: Dictionary) -> void:
 	main.player_house = e.get("house", "")
 	main.acting_house = main.player_house if main.player_house != "" else main.game.order[0]
 	main.lead_peer = cfg.get("lead", 1)
-	main._last_cur = ""
+	main.last_cur = ""
 	main.waiting = {}
 	waiting_host = false
 	sent_count = 0
 	log_seq = -1   # the host's first state brings the whole journal
 	_resync = false
-	main._build_game_ui()
+	main.build_game_ui()
 	main.prefs.play_music()
-	main.sel_prov = main._my_capital()
-	main._refresh()
+	main.sel_prov = main.my_capital()
+	main.refresh()
 	if cfg.get("fresh", false) and not await main.dice.show():
 		return
 	if main.net.role == "client":
@@ -239,9 +239,9 @@ func on_state(s: Dictionary) -> void:
 		main.map.flash = s.get("flash", {})
 	if main.game.over:
 		main.reconnect.forget()
-	if not main._my_turn() and main.mode != "mj_place":
+	if not main.my_turn() and main.mode != "mj_place":
 		main.mode = ""
-	main._refresh()
+	main.refresh()
 
 ## Host: a player (or the game master) left mid-game. Their house goes to
 ## the computer; if it was the game master, the host becomes the lead and keeps their "MJ" houses.
@@ -253,7 +253,7 @@ func on_peer_lost(peer: int, e: Dictionary) -> void:
 	if peer == main.lead_peer:
 		main.lead_peer = 1
 		main.paused = false
-		main._last_cur = ""
+		main.last_cur = ""
 		if main.house_control.values().has("mj"):
 			t += " L'hôte joue désormais les maisons du maître du jeu."
 	var pid: String = e.get("house", "")
@@ -265,7 +265,7 @@ func on_peer_lost(peer: int, e: Dictionary) -> void:
 	main.game.popup("Joueur déconnecté", t, "info")
 	if not main.turns.ai_running and not main.online.halted():
 		await main.turns.run_ai()
-	main._refresh()
+	main.refresh()
 
 ## Host: a player comes back with their key. They get their house back (even if given in the meantime
 ## to the computer, to the lead or left idle), the game resumes if it was waiting for them,
@@ -284,13 +284,13 @@ func on_peer_back(peer: int, e: Dictionary) -> void:
 		t += " Il reprend la maison %s." % main.game.fname(pid)
 	if e.get("mj", false):
 		main.lead_peer = peer
-		main._last_cur = ""
+		main.last_cur = ""
 	main.game.log_msg(t, pid, -1, "mj")
 	main.game.popup("Retour", t, "info")
 	main.net.send_rejoin(peer, {"state": main.game.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": main.house_control,
 		"id": main.game_id, "lead": main.lead_peer, "you": e})
 	force_push = true
-	main._refresh()
+	main.refresh()
 	if not main.turns.ai_running and not main.online.halted():
 		await main.turns.run_ai()
-		main._refresh()
+		main.refresh()

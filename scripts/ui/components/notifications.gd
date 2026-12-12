@@ -37,7 +37,7 @@ func snack_spot() -> void:
 	if main.game != null and is_instance_valid(main.windows.dock_pc) and main.windows.dock_pc.is_visible_in_tree():
 		main.snackbar.bottom = main.get_viewport_rect().size.y - main.windows.dock_pc.get_global_rect().position.y + UITheme.SP_3
 	main.snackbar.top = main.TOP_H + UITheme.SP_2 if main.game != null and main.windows.open_key != "" else -1.0
-	var safe := main._map_safe() if main.game != null else main.get_viewport_rect()
+	var safe := main.map_safe() if main.game != null else main.get_viewport_rect()
 	main.snackbar.left_limit = safe.position.x + (PanelLayout.EDGE_W if main.game != null else 0.0)
 	main.snackbar.right_limit = safe.end.x - (PanelLayout.EDGE_W if main.game != null else 0.0)
 	if is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0:
@@ -57,7 +57,7 @@ func place_toasts() -> void:
 		# left of the Selection panel when it is open
 		var vp := main.get_viewport_rect().size
 		var top := vp.y - main.windows.dock_height()
-		var safe := main._map_safe()
+		var safe := main.map_safe()
 		var right := safe.end.x - 12.0 - PanelLayout.EDGE_W
 		var sp: Control = main.sel_card.panel
 		if is_instance_valid(sp) and sp.is_visible_in_tree() and sp.get_global_rect().end.y > top - 80.0 and sp.get_global_rect().position.x > safe.position.x:
@@ -107,7 +107,7 @@ func show_popups() -> void:
 	if p.kind == "end":
 		main.end_screen.reason = p.text
 		var won: bool = main.game.winner == main.acting_house
-		main.feedback.banner("Victoire" if won else "Fin de la partie", "%s monte sur le trône d'Almyr" % main.game.fname(main.game.winner), UITheme.GOLD_HI if won else main._fc(main.game.winner), "victory" if won else "defeat")
+		main.feedback.banner("Victoire" if won else "Fin de la partie", "%s monte sur le trône d'Almyr" % main.game.fname(main.game.winner), UITheme.GOLD_HI if won else main.faction_color(main.game.winner), "victory" if won else "defeat")
 		# the results window opens once the banner is gone, so it does not cover its title
 		var g := main.game
 		main.get_tree().create_timer(main.END_BANNER_S).timeout.connect(func(): if main.game == g: main.windows.open_center("end"))
@@ -165,7 +165,7 @@ func toast(p: Dictionary) -> void:
 	rt.add_theme_font_size_override("italics_font_size", UITheme.FS_SMALL)
 	rt.text = "[b]%s[/b]\n%s" % [str(p.title).replace("[", "[lb]"), Icons.rich(Widgets.lore(str(p.text).replace("[", "[lb]")), 15)]
 	row.add_child(rt)
-	var x := main._icon_btn("close", "Fermer", "Ferme cette notification (elle reste dans la liste de la cloche).")
+	var x := main.icon_btn("close", "Fermer", "Ferme cette notification (elle reste dans la liste de la cloche).")
 	x.custom_minimum_size = Vector2(28, 28)
 	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	row.add_child(x)
@@ -182,7 +182,7 @@ func toast(p: Dictionary) -> void:
 			close_toast.call()
 		elif ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 			if p.prov >= 0:
-				main._select_prov(p.prov, true)
+				main.select_province(p.prov, true)
 			close_toast.call())
 	toasts.add_child(b)
 	place()
@@ -261,7 +261,7 @@ func fill() -> void:
 	head.add_child(t)
 	if not entries.is_empty():
 		head.add_child(Widgets.btn("Tout effacer", func(): entries.clear(); seen = 0; fill(), "", "Vide cette liste (le journal garde tout)", "FlatButton"))
-	var x := main._icon_btn("close", "Fermer", "Échap ou clic à côté.")
+	var x := main.icon_btn("close", "Fermer", "Échap ou clic à côté.")
 	x.custom_minimum_size = Vector2(30, 30)
 	x.pressed.connect(close)
 	head.add_child(x)
@@ -276,7 +276,7 @@ func fill() -> void:
 	var place_card := func():
 		sc.custom_minimum_size = Vector2(0, minf(notif_box.get_combined_minimum_size().y, vp.y * 0.6))
 		card.reset_size()
-		var r := main._rect(main.windows.dock_btns.get("notifs"))
+		var r := main.rect_of(main.windows.dock_btns.get("notifs"))
 		var cx := r.get_center().x if r.size.x > 0 else vp.x / 2.0
 		card.position = Vector2(clampf(cx - card.size.x / 2.0, 8, vp.x - card.size.x - 8), maxf(main.command_bar.top() - card.size.y, main.TOP_H))
 		place()
@@ -310,7 +310,7 @@ func fill() -> void:
 		nr.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		nc.add_child(nr)
 		nr.add_child(rt)
-		var del := main._icon_btn("trash", "Supprimer", "Retire cette notification de la liste (le journal la garde).")
+		var del := main.icon_btn("trash", "Supprimer", "Retire cette notification de la liste (le journal la garde).")
 		del.custom_minimum_size = Vector2(28, 28)
 		del.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 		var entry: Dictionary = n
@@ -329,7 +329,7 @@ func fill() -> void:
 			nc.gui_input.connect(func(ev):
 				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 					close()
-					main._select_prov(pv, true))
+					main.select_province(pv, true))
 
 func next_popup() -> void:
 	show_popups.call_deferred()

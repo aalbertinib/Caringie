@@ -31,7 +31,7 @@ static var hidden := {}     # house -> true: curve hidden
 
 ## Fills box. m: main.gd (its _label, _section, _card… helpers), g: the game, me: your house.
 static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
-	m._clear(box)
+	m.clear_children(box)
 	if _stat_rows(game).is_empty():
 		box.add_child(Widgets.label("Pas encore de données : elles sont relevées au début de chaque tour.", "MutedLabel"))
 		return
@@ -74,7 +74,7 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 		b.theme_type_variation = "FlatButton"
 		b.focus_mode = Control.FOCUS_NONE
 		b.tooltip_text = "Clic : montrer ou masquer sa courbe"
-		b.add_theme_color_override("font_color", m._fc(pid) if not hidden.has(pid) else UITheme.FAINT)
+		b.add_theme_color_override("font_color", m.faction_color(pid) if not hidden.has(pid) else UITheme.FAINT)
 		b.pressed.connect(func():
 			if hidden.has(pid): hidden.erase(pid)
 			else: hidden[pid] = true
@@ -120,7 +120,7 @@ static func fill(m: Main, box: VBoxContainer, game: Game, me: String) -> void:
 	for pid in game.order:
 		var t: Dictionary = game.tally.get(pid, {})
 		var you: bool = pid == me
-		var nm: Label = Widgets.nowrap(Widgets.label(game.fname(pid) + (" (vous)" if you else ""), "BodyLabel", m._fc(pid)))   # same face as the other rows; your row stands out by its gold values
+		var nm: Label = Widgets.nowrap(Widgets.label(game.fname(pid) + (" (vous)" if you else ""), "BodyLabel", m.faction_color(pid)))   # same face as the other rows; your row stands out by its gold values
 		nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		tb.add_child(nm)
 		for c in TALLY_COLS:

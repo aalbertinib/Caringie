@@ -159,7 +159,7 @@ func build(parent: Node) -> void:
 	lr.add_child(code)
 	var cp: Button
 	cp = Widgets.btn("  Copier le lien", func():
-		main._copy(main.net.link(), "Lien d'invitation copié : envoyez-le aux autres joueurs.")
+		main.copy_text(main.net.link(), "Lien d'invitation copié : envoyez-le aux autres joueurs.")
 		cp.text = "  Lien copié ✓"   # the state, rather than reading the cut address
 		main.get_tree().create_timer(2.5).timeout.connect(func(): if is_instance_valid(cp): cp.text = "  Copier le lien"), "", "Copie le lien d'invitation : cliquable dans Discord et les autres messageries, il ouvre le jeu. L'adresse n'y est pas en clair ; sans son jeton, personne n'entre", "PrimaryButton")
 	cp.icon = Icons.tex("copy", 18, UITheme.GOLD_INK)
@@ -180,10 +180,10 @@ func build(parent: Node) -> void:
 	var apply_pub := func():
 		var err: String = main.net.set_public_addr(pub.text)
 		if err != "":
-			main._snack(err, "warn")
+			main.snack(err, "warn")
 		else:
 			pub.clear()
-			main._snack("Lien d'invitation recréé avec cette adresse : copiez-le à nouveau.", "ok")
+			main.snack("Lien d'invitation recréé avec cette adresse : copiez-le à nouveau.", "ok")
 	pub.text_submitted.connect(func(_t): apply_pub.call())
 	ar.add_child(pub)
 	ar.add_child(Widgets.btn("Appliquer", apply_pub, "", "Recréer le lien d'invitation avec cette adresse", "FlatButton"))
@@ -198,9 +198,9 @@ func build(parent: Node) -> void:
 	var apply_rel := func():
 		var err: String = main.net.set_relay(rel.text)
 		if err != "":
-			main._snack(err, "warn")
+			main.snack(err, "warn")
 		else:
-			main._snack("Relais enregistré : le lien sera recréé dès qu'il répond." if rel.text.strip_edges() != "" else "Plus de relais.", "ok")
+			main.snack("Relais enregistré : le lien sera recréé dès qu'il répond." if rel.text.strip_edges() != "" else "Plus de relais.", "ok")
 	rel.text_submitted.connect(func(_t): apply_rel.call())
 	rr.add_child(rel)
 	rr.add_child(Widgets.btn("Utiliser", apply_rel, "", "Passer aussi par ce serveur relais (gardé pour les prochaines parties)", "FlatButton"))
@@ -341,7 +341,7 @@ func _fill_update_row() -> void:
 ## « Votre partie »: house and colour, heroes, opponents, length.
 func _fill_summary() -> void:
 	var g: GridContainer = ui.sum
-	main._clear(g)
+	main.clear_children(g)
 	var st: SetupScreen = main.setup
 	var rows := []
 	var s: String = st.pick_set if st.pick_set != "" else Look.DEFAULT.get(st.pick_house, "")
@@ -350,7 +350,7 @@ func _fill_summary() -> void:
 	rows.append(["Héros", ", ".join(hn) + ("" if hn.size() == 2 else " (%d sur 2)" % hn.size()) if not hn.is_empty() else "à choisir (2)"])
 	rows.append(["Adversaires", "%d ordinateurs" % (GameData.PLAYERS.size() - 1)])
 	rows.append(["Durée", "20 tours"])
-	main._clear(ui.figs)
+	main.clear_children(ui.figs)
 	for k in st.pick_heroes:
 		var fv := VBoxContainer.new()
 		var tr := TextureRect.new()
@@ -416,7 +416,7 @@ func fill() -> void:
 ## a house nobody took; the host can remove a player.
 func _fill_seats() -> void:
 	var box: VBoxContainer = ui.seats
-	main._clear(box)
+	main.clear_children(box)
 	if not main.net.is_online():
 		return
 	var lead: bool = main.net.i_lead()
@@ -564,9 +564,9 @@ func fill_chat() -> void:
 	for e in main.net.chat:
 		var t: String = str(e.text).replace("[", "[lb]")
 		if e.who == "":
-			out.append("[color=%s][i]%s[/i][/color]" % [main._hex(UITheme.MUTED), t])
+			out.append("[color=%s][i]%s[/i][/color]" % [main.hex(UITheme.MUTED), t])
 		else:
-			out.append("[color=%s][b]%s[/b][/color] : %s" % [main._hex(UITheme.GOLD_HI), str(e.who).replace("[", "[lb]"), t])
+			out.append("[color=%s][b]%s[/b][/color] : %s" % [main.hex(UITheme.GOLD_HI), str(e.who).replace("[", "[lb]"), t])
 	ui.chat.text = "\n".join(out)
 
 

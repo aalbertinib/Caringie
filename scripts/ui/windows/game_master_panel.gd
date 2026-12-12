@@ -25,7 +25,7 @@ func send(method: String, args: Array = []) -> void:
 		main.net_sync.send(method, args)
 		return
 	await apply(method, args)
-	main._refresh()
+	main.refresh()
 
 
 ## Host: applies a GM command. Rule tweaks go through game.mj_edit().
@@ -65,10 +65,10 @@ func apply(method: String, args: Array) -> void:
 func fill() -> void:
 	if box == null:
 		return
-	main._clear(box)
+	main.clear_children(box)
 	Widgets.section(box, "Partie")
 	box.add_child(Widgets.label("Tour %d · %s joue%s" % [main.game.turn, main.game.fname(main.game.cur_pid()), " · en pause" if main.paused else ""], "BodyLabel"))
-	var row := main._flow()
+	var row := main.flow()
 	row.add_child(Widgets.btn("Reprendre" if main.paused else "Pause", func(): send("mj_pause", [not main.paused]), "", "En pause, personne ne joue, ni l'ordinateur.", "PrimaryButton"))
 	row.add_child(Widgets.btn("Finir le tour de %s" % main.game.fname(main.game.cur_pid()), func(): send("mj_end_turn"), "L'ordinateur joue en ce moment." if main.turns.ai_running else "", "La maison perd ce qui lui reste ce tour."))
 	for t in GameData.EVENTS:
@@ -81,8 +81,8 @@ func fill() -> void:
 	for pid in main.game.order:
 		var r := HBoxContainer.new()
 		r.add_theme_constant_override("separation", UITheme.SP_1)
-		var nb := Widgets.btn(("▶ " if pid == main.acting_house else "") + main.game.fname(pid) + (" (vous)" if pid == main.player_house else ""), func(): main.acting_house = pid; main._refresh(), "", "Voir la partie comme cette maison", "FlatButton")
-		nb.add_theme_color_override("font_color", main._fc(pid))
+		var nb := Widgets.btn(("▶ " if pid == main.acting_house else "") + main.game.fname(pid) + (" (vous)" if pid == main.player_house else ""), func(): main.acting_house = pid; main.refresh(), "", "Voir la partie comme cette maison", "FlatButton")
+		nb.add_theme_color_override("font_color", main.faction_color(pid))
 		nb.custom_minimum_size = Vector2(140, 0)
 		nb.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		r.add_child(nb)
@@ -107,7 +107,7 @@ func fill() -> void:
 		return
 	var pr: Dictionary = main.game.provinces[main.sel_prov]
 	var facs: Array = GameData.FACTIONS.keys()
-	box.add_child(Widgets.label("%s · à %s" % [pr.name, main.game.fname(pr.owner)], "BodyLabel", main._fc(pr.owner)))
+	box.add_child(Widgets.label("%s · à %s" % [pr.name, main.game.fname(pr.owner)], "BodyLabel", main.faction_color(pr.owner)))
 	var orow := HBoxContainer.new()
 	orow.add_child(Widgets.nowrap(Widgets.label("Donner à", "MutedLabel")))
 	var ob := OptionButton.new()
@@ -117,7 +117,7 @@ func fill() -> void:
 	ob.item_selected.connect(func(i): send("mj_edit", ["owner", [main.sel_prov, facs[i]]]))
 	orow.add_child(ob)
 	box.add_child(orow)
-	var arow := main._flow()
+	var arow := main.flow()
 	arow.add_child(Widgets.nowrap(Widgets.label("Ajouter pour", "MutedLabel")))
 	var fb := OptionButton.new()
 	for f in facs:
@@ -131,7 +131,7 @@ func fill() -> void:
 	box.add_child(arow)
 	for u in main.game.units_in(main.sel_prov):
 		var ur := HBoxContainer.new()
-		var ul := Widgets.label("%s · %s%s" % [GameData.UNITS[u.type].s, main.game.fname(u.fac), " · désorganisée" if u.dis else ""], "BodyLabel", main._fc(u.fac))
+		var ul := Widgets.label("%s · %s%s" % [GameData.UNITS[u.type].s, main.game.fname(u.fac), " · désorganisée" if u.dis else ""], "BodyLabel", main.faction_color(u.fac))
 		ul.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		ur.add_child(ul)
 		ur.add_child(Widgets.btn("Placer ailleurs", func(): start_placing("unit", u.id)))
@@ -139,7 +139,7 @@ func fill() -> void:
 		box.add_child(ur)
 	for h in main.game.heroes_in(main.sel_prov):
 		var hr := HBoxContainer.new()
-		var hl := Widgets.label("%s · %d/%d PV" % [h.name, h.pv, main.game.max_pv(h)], "BodyLabel", main._fc(h.fac))
+		var hl := Widgets.label("%s · %d/%d PV" % [h.name, h.pv, main.game.max_pv(h)], "BodyLabel", main.faction_color(h.fac))
 		hl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		hr.add_child(hl)
 		for d in [-1, 1]:
@@ -153,4 +153,4 @@ func start_placing(kind: String, id: int) -> void:
 	placing = {"kind": kind, "id": id}
 	main.windows.close_center()
 	main.mode = "mj_place"
-	main._refresh()
+	main.refresh()

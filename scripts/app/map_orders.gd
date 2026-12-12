@@ -14,10 +14,10 @@ func _init(m: Main) -> void:
 
 
 func begin_move() -> void:
-	if not main._act("start_move"):
+	if not main.act("start_move"):
 		return
 	main.mode = "move"
-	main._refresh()
+	main.refresh()
 
 ## Attack: first choose the companies involved (ticked by default: those already
 ## ticked in the province, otherwise all), with the odds recomputed at each checkbox.
@@ -32,7 +32,7 @@ func attack(t: String) -> void:
 		return
 	var hero := [-1]   # hero who declares: none unless chosen
 	var picked := {}
-	var here := main._sel_here()
+	var here := main.sel_here()
 	for u in own:
 		if here.is_empty() or here.has(u.id):
 			picked[u.id] = true
@@ -58,12 +58,12 @@ func attack(t: String) -> void:
 		var ids: Array = picked.keys()
 		d.get_ok_button().disabled = ids.is_empty()
 		if ids.is_empty():
-			odds.text = "[color=%s]Cochez au moins une compagnie.[/color]" % main._hex(UITheme.DANGER)
+			odds.text = "[color=%s]Cochez au moins une compagnie.[/color]" % main.hex(UITheme.DANGER)
 			return
 		var od: Dictionary = main.game.battle_odds(main.acting_house, p, ids, t, hero[0])
 		Widgets.set_outcomes(obar, main.sel_card.battle_parts(od))
 		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%" % [od.win * 10, od.draw * 10, od.lose * 10]
-		detail.text = "[color=%s]%s[/color]" % [main._hex(UITheme.MUTED), main.sel_card.odds_detail(od).replace("[", "[lb]")]
+		detail.text = "[color=%s]%s[/color]" % [main.hex(UITheme.MUTED), main.sel_card.odds_detail(od).replace("[", "[lb]")]
 	# companies and heroes in a scrolling list, capped (deferred below): a big stack keeps the title, odds and buttons on screen
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
@@ -125,9 +125,9 @@ func attack(t: String) -> void:
 			d.move_to_center()).call_deferred()
 
 func do_attack(p: int, ids: Array, t: String, hid := -1) -> void:
-	main._act("battle", [p, ids, t, hid])
+	main.act("battle", [p, ids, t, hid])
 	main.sel_units.clear()
-	main._refresh()
+	main.refresh()
 
 func on_province(id: int) -> void:
 	if main.net_sync.waiting_host:
@@ -143,29 +143,29 @@ func on_province(id: int) -> void:
 	if main.mode == "move" and main.map.reach.has(id):
 		var ids := main.sel_units.keys()
 		main.map.commit_path(id)
-		if main._act("move_units", [ids, id]):
+		if main.act("move_units", [ids, id]):
 			main.mode = ""
 			main.sel_prov = id
 			main.sel_units.clear()
 			for u in ids:
 				main.sel_units[u] = true
-		main._refresh()
+		main.refresh()
 		return
 	if main.mode == "hero_move" and main.map.reach.has(id):
 		main.map.commit_path(id)
-		main._act("hero_move", [main.mode_hero, id])
+		main.act("hero_move", [main.mode_hero, id])
 		main.mode = ""
 		main.sel_prov = id
-		main._refresh()  # the hero's card stays open: they may have an action left
+		main.refresh()  # the hero's card stays open: they may have an action left
 		return
 	if main.mode in ["move", "hero_move"] and id != main.sel_prov and id >= 0:
 		# out of range: we say so, the order stays open
 		main.sfx.play("error")
 		var why: String = main.game.move_reason(main.acting_house, main.sel_units.keys(), id) if main.mode == "move" else main.game.hero_move_reason(main.acting_house, main.mode_hero, id)
-		main._snack("%s Seules les provinces en surbrillance sont atteignables. Clic droit ou Échap : annuler." % (why if why != "" else "%s est hors de portée." % main.game.provinces[id].name), "warn")
+		main.snack("%s Seules les provinces en surbrillance sont atteignables. Clic droit ou Échap : annuler." % (why if why != "" else "%s est hors de portée." % main.game.provinces[id].name), "warn")
 		return
 	main.windows.close_center()
-	main._select_prov(id, false)
+	main.select_province(id, false)
 
 ## Hovering a province: battle odds if your companies stand alongside
 ## the enemy (the ticked ones if it is the chosen province, otherwise all).
@@ -186,7 +186,7 @@ func on_map_hover(id: int) -> void:
 				" « %s »" % q.title if q.get("title", "") != "" else "", main.game.quest_who(q.req),("\n  Déjà faite par " + ", ".join(by) + ".") if not by.is_empty() else ""])
 	if main.game.ether_prov == id and main.game.ether_open(main.acting_house):
 		lines.append("Émanation d'Éther (cercle violet) : un de vos héros présent ici peut y puiser, une fois par partie : +3 R ou +2 paliers auprès d'une maison neutre.")
-	var ids: Array = main._sel_here() if id == main.sel_prov else []
+	var ids: Array = main.sel_here() if id == main.sel_prov else []
 	for t in main.game.battle_targets(main.acting_house, id):
 		var od: Dictionary = main.game.battle_odds(main.acting_house, id, ids, t, -1)
 		lines.append("Attaquer %s : %d %% de victoire · statu quo %d %% · repli %d %%\n  Attaque %d contre Défense %d : 1D10 %+d, chaque face vaut 10 %% (détail au survol du bouton Attaquer)" % [main.game.fname(t), od.win * 10, od.draw * 10, od.lose * 10, od.A, od.Df, od.A - od.Df])
@@ -204,7 +204,7 @@ func move_banner() -> void:
 ## Leaves move mode (the Action is given back if nothing moved).
 func cancel_mode() -> void:
 	if main.mode == "move":
-		main._act("close_orders")
+		main.act("close_orders")
 	main.mode = ""
 
 ## Escape / right click: closes the central window, otherwise speeds up the computer,
@@ -218,12 +218,12 @@ func cancel() -> void:
 		return
 	if main.mode != "":
 		cancel_mode()
-		main._refresh()
+		main.refresh()
 	elif main.sel_prov >= 0 or main.sel_card.kind == "hero":   # nothing to cancel: drops the selection, the bottom bar shows what is left to play
 		main.sel_prov = -1
 		main.sel_card.kind = "prov"
 		main.sel_units.clear()
-		main._refresh()
+		main.refresh()
 
 ## Page down / up: chooses the next / previous province where you have something
 ## (your provinces and those where your companies or heroes are); Shift: all provinces.
@@ -242,18 +242,18 @@ func step_province(dir: int, everything: bool) -> void:
 	var i := ids.find(main.sel_prov)
 	var nxt: int = ids[0] if i < 0 and dir > 0 else (ids[-1] if i < 0 else ids[posmod(i + dir, ids.size())])
 	main.windows.close_center()
-	main._select_prov(nxt, true)
+	main.select_province(nxt, true)
 
 ## N: next province (after the chosen one) where one of my companies can still march.
 func next_ready() -> void:
-	if not main._my_turn() or main.turns.ai_running or main.mode != "":
+	if not main.my_turn() or main.turns.ai_running or main.mode != "":
 		return
 	var ps := {}
 	for u in main.game.units:
 		if main.game.ctrl(u.fac) == main.acting_house and main.game.move_reason(main.acting_house, [u.id], -1) == "":
 			ps[u.prov] = true
 	if ps.is_empty():
-		main._snack("Aucune compagnie ne peut encore marcher ce tour.", "info")
+		main.snack("Aucune compagnie ne peut encore marcher ce tour.", "info")
 		return
 	var ids: Array = ps.keys()
 	ids.sort()
@@ -263,4 +263,4 @@ func next_ready() -> void:
 			nxt = p
 			break
 	main.windows.close_center()
-	main._select_prov(nxt, true)
+	main.select_province(nxt, true)

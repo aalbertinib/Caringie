@@ -104,21 +104,21 @@ func fill() -> void:
 		if l.k == "turn":
 			# turn separator, no link; useless at the head of an empty filter
 			if not lines.is_empty() and not lines[-1].begins_with("[font_size=12]"):
-				lines.append("[font_size=12][color=%s]%s[/color][/font_size]" % [main._hex(UITheme.FAINT), l.m])
+				lines.append("[font_size=12][color=%s]%s[/color][/font_size]" % [main.hex(UITheme.FAINT), l.m])
 			continue
 		var i := shown.size()
 		shown.append(l)
 		# house colour on its mark only: whole lines in colour outshouted the map
 		var c: Color = UITheme.TEXT if l.f == main.acting_house else UITheme.MUTED
-		var mark := "[color=%s]●[/color] " % main._hex(main.notifs.KIND_COL[l.k]) if main.notifs.KIND_COL.has(l.k) else ""
+		var mark := "[color=%s]●[/color] " % main.hex(main.notifs.KIND_COL[l.k]) if main.notifs.KIND_COL.has(l.k) else ""
 		if Look.has_crest(l.f):
 			mark += Icons.crest_img(l.f, 16, Look.col(l.f)) + " "
 		elif l.f != "":
-			mark += (Icons.img(Look.emblem_icon(l.f), 12, main._fc(l.f)) if main.settings.emblems else "[color=%s]■[/color]" % main._hex(main._fc(l.f))) + " "
-		var more := " [color=%s]›[/color]" % main._hex(UITheme.FAINT) if l.d != "" else ""
-		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [main._hex(UITheme.FAINT), l.t, mark, main._hex(c), Icons.rich(Widgets.lore(str(l.m).replace("[", "[lb]")), 15), more]
+			mark += (Icons.img(Look.emblem_icon(l.f), 12, main.faction_color(l.f)) if main.settings.emblems else "[color=%s]■[/color]" % main.hex(main.faction_color(l.f))) + " "
+		var more := " [color=%s]›[/color]" % main.hex(UITheme.FAINT) if l.d != "" else ""
+		var body := "[color=%s]T%d[/color]  %s[color=%s]%s[/color]%s" % [main.hex(UITheme.FAINT), l.t, mark, main.hex(c), Icons.rich(Widgets.lore(str(l.m).replace("[", "[lb]")), 15), more]
 		if selected != null and l == selected:
-			body = "[bgcolor=%s]%s[/bgcolor]" % [main._hex(UITheme.RAISED_HI), body]
+			body = "[bgcolor=%s]%s[/bgcolor]" % [main.hex(UITheme.RAISED_HI), body]
 		lines.append("[url=%d]%s[/url]" % [i, body])
 	if not lines.is_empty() and lines[-1].begins_with("[font_size=12]"):
 		lines.pop_back()
@@ -141,9 +141,9 @@ func _on_meta(meta) -> void:
 	else:
 		selected = l
 	if selected != null and l.p >= 0:
-		main._select_prov(l.p, true)
+		main.select_province(l.p, true)
 	else:
-		main._refresh()
+		main.refresh()
 
 
 ## Hovering a journal line: its province lights up on the map.

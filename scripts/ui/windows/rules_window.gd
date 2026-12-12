@@ -168,7 +168,7 @@ func _mark_text(t: String, q: String) -> String:
 		var j := low.find(q, i)
 		if j < 0:
 			break
-		out += t.substr(i, j - i) + "[bgcolor=%s][color=%s]%s[/color][/bgcolor]" % [main._hex(UITheme.GOLD), main._hex(UITheme.GOLD_INK), t.substr(j, q.length())]
+		out += t.substr(i, j - i) + "[bgcolor=%s][color=%s]%s[/color][/bgcolor]" % [main.hex(UITheme.GOLD), main.hex(UITheme.GOLD_INK), t.substr(j, q.length())]
 		i = j + q.length()
 	return out + t.substr(i)
 
@@ -185,14 +185,14 @@ func _rule_hits(s: Dictionary, q: String) -> int:
 ## « [b]Name[/b] · detail », bullets « • », sub-bullets « – », lines « [b]term[/b] : … ».
 ## The « [b]term » stays stuck together, _focus_rule looks for it afterwards.
 func _rule_line(line: String) -> String:
-	var gold := main._hex(UITheme.GOLD)
+	var gold := main.hex(UITheme.GOLD)
 	var head := RegEx.create_from_string("^\\[b\\]([^\\[]+)\\[/b\\](?: · (.*))?$")
 	var m := head.search(line)
 	if m:   # subtitle: gap above, icon, name in large golden serif, italic detail
 		var nm := m.get_string(1)
 		var ic: String = Icons.img(main.hints.RULE_ICONS[nm], 22, UITheme.GOLD) + " " if main.hints.RULE_ICONS.has(nm) else ""
-		var det := "   [i][color=%s]%s[/color][/i]" % [main._hex(UITheme.MUTED), m.get_string(2)] if m.get_string(2) != "" else ""
-		return SPACER + "\n%s[font_size=%d][color=%s][b]%s[/b][/color][/font_size]%s" % [ic, UITheme.FS_H2, main._hex(UITheme.GOLD_HI), nm, det]
+		var det := "   [i][color=%s]%s[/color][/i]" % [main.hex(UITheme.MUTED), m.get_string(2)] if m.get_string(2) != "" else ""
+		return SPACER + "\n%s[font_size=%d][color=%s][b]%s[/b][/color][/font_size]%s" % [ic, UITheme.FS_H2, main.hex(UITheme.GOLD_HI), nm, det]
 	if line.begins_with("• "):
 		return "[color=%s]•[/color]  %s" % [gold, line.substr(2)]
 	if line.begins_with("    – "):
@@ -200,7 +200,7 @@ func _rule_line(line: String) -> String:
 	var term := RegEx.create_from_string("^\\[b\\]([^\\[]+)\\[/b\\] : ")
 	m = term.search(line)
 	if m:   # table line: the term in gold
-		return "[color=%s]▸[/color] [color=%s][b]%s[/b][/color] : %s" % [gold, main._hex(UITheme.GOLD_HI), m.get_string(1), line.substr(m.get_end())]
+		return "[color=%s]▸[/color] [color=%s][b]%s[/b][/color] : %s" % [gold, main.hex(UITheme.GOLD_HI), m.get_string(1), line.substr(m.get_end())]
 	return line
 
 
@@ -247,12 +247,12 @@ func fill() -> void:
 		if selected < 0:   # overview: the title leads to its section
 			title = "[url=sec:%d]%s[/url]" % [i, s.t]
 		parts.append("%s [font_size=%d][color=%s][b]%s[/b][/color][/font_size]\n[font_size=%d][i][color=%s]%s[/color][/i][/font_size]\n[hr color=#%s height=2 width=100%%]\n%s" % [
-			Icons.img(main.hints.RULE_ICONS.get(s.t, "rules"), 30, UITheme.GOLD_HI), UITheme.FS_H1 + 6, main._hex(UITheme.GOLD_HI), title,
-			UITheme.FS_H3, main._hex(UITheme.MUTED), s.sub, Color(UITheme.GOLD, 0.5).to_html(true), body])
+			Icons.img(main.hints.RULE_ICONS.get(s.t, "rules"), 30, UITheme.GOLD_HI), UITheme.FS_H1 + 6, main.hex(UITheme.GOLD_HI), title,
+			UITheme.FS_H3, main.hex(UITheme.MUTED), s.sub, Color(UITheme.GOLD, 0.5).to_html(true), body])
 	section_btns[0].add_theme_color_override("font_color", UITheme.GOLD_HI if selected < 0 else UITheme.MUTED)
 	section_btns[0].icon = Icons.tex("rules", 18, UITheme.GOLD_HI if selected < 0 else UITheme.MUTED)
 	section_btns[0].set_pressed_no_signal(selected < 0)
-	view.text = "\n\n".join(parts) if not parts.is_empty() else "%s  [color=%s]Aucune règle ne contient « %s ».[/color]" % [Icons.img("search", 18, UITheme.MUTED), main._hex(UITheme.MUTED), q]
+	view.text = "\n\n".join(parts) if not parts.is_empty() else "%s  [color=%s]Aucune règle ne contient « %s ».[/color]" % [Icons.img("search", 18, UITheme.MUTED), main.hex(UITheme.MUTED), q]
 	# previous / next section
 	nav.visible = selected >= 0
 	if selected >= 0:
@@ -301,7 +301,7 @@ func _focus_rule(body: String) -> Array:
 	var line: String = lines[at]
 	if focus_hot:
 		line = "[pulse freq=1.4 color=#%s ease=-2.0]%s[/pulse]" % [UITheme.GOLD_HI.to_html(true).left(6) + "66", line]
-	lines[at] = "[bgcolor=#%s][color=%s]▶[/color] %s[/bgcolor]" % [bg.to_html(true), main._hex(UITheme.GOLD_HI), line]
+	lines[at] = "[bgcolor=#%s][color=%s]▶[/color] %s[/bgcolor]" % [bg.to_html(true), main.hex(UITheme.GOLD_HI), line]
 	return ["\n".join(lines), at]
 
 

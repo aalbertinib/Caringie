@@ -402,7 +402,7 @@ func build_licences(parent: Control, y := 0.0):
 func _export_report() -> void:
 	var zip := CrashReport.export_now()
 	if zip == "":
-		main._snack("Rapport impossible à écrire.", "warn")
+		main.snack("Rapport impossible à écrire.", "warn")
 		return
-	main._snack("Rapport prêt : %s" % zip.get_file(), "ok")
+	main.snack("Rapport prêt : %s" % zip.get_file(), "ok")
 	CrashReport.open_folder(zip)

@@ -61,13 +61,13 @@ func end_turn(fast := false) -> void:
 		main.sel_card.kind = "prov"
 	say_waiting()
 	if main.net.role == "client":
-		main._act("end_turn")
-		main._refresh()
+		main.act("end_turn")
+		main.refresh()
 		return
 	main.game.end_turn()
 	ai_fast = fast
 	await run_ai()
-	main._refresh()
+	main.refresh()
 
 ## Online, at the end of one's turn: the other players who still have to play before
 ## the round ends (and the turn counter advances).
@@ -81,7 +81,7 @@ func say_waiting() -> void:
 			after.append(pid)
 	if after.is_empty():
 		return
-	main._snack("Tour fini. Encore %d joueur%s avant le tour %d : %s." % [after.size(), "s" if after.size() > 1 else "", main.game.turn + 1, ", ".join(after.map(main._player_label))], "info")
+	main.snack("Tour fini. Encore %d joueur%s avant le tour %d : %s." % [after.size(), "s" if after.size() > 1 else "", main.game.turn + 1, ", ".join(after.map(main.player_label))], "info")
 
 ## The computer's houses play one after the other, with a short pause:
 ## « Maison X joue » banner, touched provinces tinted in its colour.
@@ -98,7 +98,7 @@ func run_ai() -> void:
 		if main.game != g0 or main.game.over or main.game.is_human_turn():
 			break
 		var pid: String = main.game.cur_pid()
-		main._refresh()
+		main.refresh()
 		var before := snapshot()
 		if main.house_control.get(pid, "ai") == "idle":
 			main.game.log_msg("%s passe son tour (maison inactive)." % main.game.fname(pid), pid, -1, "turn")
@@ -126,7 +126,7 @@ func run_ai() -> void:
 		main.map.flash = {}
 		for p in changed:
 			main.map.flash[p] = Look.col(pid)
-		main._refresh()
+		main.refresh()
 		if main.settings.ai_pause > 0.0:
 			await main.get_tree().create_timer(main.settings.ai_pause).timeout
 		else:
@@ -143,7 +143,7 @@ func run_ai() -> void:
 ## One computer order shown: the camera goes to it, then a pause to read it (Échap: no pause).
 func ai_beat() -> void:
 	main.feedback.followed = false
-	main._refresh()
+	main.refresh()
 	if main.feedback.followed and not ai_fast:
 		await main.get_tree().create_timer(main.feedback.pace_glide() + main.settings.ai_pause).timeout
 	while main.is_inside_tree() and (main.online.halted() or (not ai_fast and is_instance_valid(main.popup_dlg) and main.popup_dlg.visible)):

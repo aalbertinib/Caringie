@@ -54,7 +54,7 @@ func open() -> void:
 func fill() -> void:
 	if box == null or not is_instance_valid(box):
 		return
-	main._clear(box)
+	main.clear_children(box)
 	# a single grid: name · main key · secondary key · restore, columns
 	# aligned from one group to the next
 	var grid := GridContainer.new()
@@ -159,7 +159,7 @@ func capture_input(ev: InputEvent) -> void:
 		var s := Keybinds.spec_of(ev)
 		if s.get("b", 0) == MOUSE_BUTTON_LEFT and s.size() == 1:
 			# left click alone: the basic gesture (choose, click a button), never a shortcut
-			main._snack("Le clic gauche seul ne peut pas être un raccourci : appuyez sur une touche (Échap : annuler).", "warn")
+			main.snack("Le clic gauche seul ne peut pas être un raccourci : appuyez sur une touche (Échap : annuler).", "warn")
 			return
 		_bind(s)
 
@@ -173,7 +173,7 @@ func _bind(s: Dictionary) -> void:
 	if Keybinds.specs(id).has(s):
 		_end_capture()
 		fill()
-		main._snack("« %s » : %s y est déjà." % [Keybinds.title(id), Keybinds.label(s)], "info")
+		main.snack("« %s » : %s y est déjà." % [Keybinds.title(id), Keybinds.label(s)], "info")
 		return
 	var other := Keybinds.owner_of(s, id)
 	if other != "":
@@ -221,7 +221,7 @@ func _apply(id: String, slot: int, s: Dictionary, other := "") -> void:
 	Keybinds.set_specs(id, sp)
 	_end_capture()
 	_changed()
-	main._snack("« %s » : %s%s" % [Keybinds.title(id), Keybinds.label(s), (" (retiré de « %s »)" % Keybinds.title(other)) if other != "" else ""], "ok")
+	main.snack("« %s » : %s%s" % [Keybinds.title(id), Keybinds.label(s), (" (retiré de « %s »)" % Keybinds.title(other)) if other != "" else ""], "ok")
 
 
 func _remove(id: String, i: int) -> void:
