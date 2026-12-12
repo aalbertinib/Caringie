@@ -189,7 +189,7 @@ func on_started(cfg: Dictionary) -> void:
 	log_seq = -1   # the host's first state brings the whole journal
 	_resync = false
 	main._build_game_ui()
-	main._play_music()
+	main.prefs.play_music()
 	main.sel_prov = main._my_capital()
 	main._refresh()
 	if cfg.get("fresh", false) and not await main.dice.show():

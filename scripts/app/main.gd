@@ -67,7 +67,6 @@ var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait":
 	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "map_cb": false, "first_steps": true,
 	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.5, "mute_music": false,
 	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 280, "beta": false, "map_mode": ""}.merged(MapView.LOOK_DEFAULT)
-const MUSIC_DIR := "res://assets/musics/"   # every track in it is the game's playlist
 ## « Paramètres » and « Licences » windows (scripts/ui/windows/settings_window.gd).
 var settings_win := SettingsWindow.new(self)
 ## « Raccourcis » window (scripts/ui/windows/keybinds_window.gd).
@@ -116,6 +115,8 @@ var learn := LearningGame.new(self)
 var feedback := TurnFeedback.new(self)
 ## RuleHints (scripts/ui/components/rule_hints.gd).
 var hints := RuleHints.new(self)
+## SettingsController (scripts/app/settings_controller.gd).
+var prefs := SettingsController.new(self)
 ## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
@@ -180,32 +181,12 @@ const RAIL_W := 320.0     # wanted width of the selection column…
 const RAIL_FRAC := 0.22   # … at most 22 % of the view, so « Sélection » fits beside its buttons at 1280 (measured: map covered below 25 % at 100 % and 150 %)
 const LAYOUT_VERSION := 3 # 3: larger centre windows, two pinned columns; an older layout is not restored
 const LAYOUT_FILE := "user://interface.cfg"   # open, folded panels, sizes, places
-const SETTINGS_FILE := "user://settings.cfg"
-## Choices offered by Settings: [value, label].
-const OPT := {
-	# « Suit la fenêtre »: 125 % gives the 1280×720 canvas (MIN_CANVAS), beyond that the window must
-	# be larger; « Pixels de l'écran »: up to 300 % on a large screen
-	"scale": [[0.5, "50 %"], [0.6, "60 %"], [0.7, "70 %"], [0.8, "80 %"], [0.9, "90 %"], [1.0, "100 %"], [1.1, "110 %"], [1.25, "125 %"],
-		[1.5, "150 %"], [1.75, "175 %"], [2.0, "200 %"], [2.5, "250 %"], [3.0, "300 %"]],
-	"scale_mode": [["fit", "Suit la fenêtre"], ["native", "Pixels de l'écran (le plus net)"]],
-	"text": [["net", "Net (recommandé)"], ["lisse", "Lisse"], ["lcd", "Écran LCD (sous-pixels)"], ["msdf", "Vectoriel (MSDF)"]],
-	"tip_delay": [[0.05, "Immédiat"], [0.25, "Rapide"], [0.5, "Normal"], [0.9, "Lent"], [1.5, "Très lent"]],
-	"palette": [["parchemin", "Parchemin (chaud)"], ["sombre", "Sombre neutre"]],
-	"opacity": [[0.75, "75 %"], [0.85, "85 %"], [0.96, "96 %"], [1.0, "Opaque"]],
-	"portrait": [[44, "Petits"], [64, "Moyens"], [84, "Grands"]],
-	"ai_pause": [[1.4, "Lent"], [0.7, "Normal"], [0.3, "Rapide"], [0.0, "Instantané"]],
-	"dice": [["manual", "Je lance mes dés"], ["auto", "Automatique"]],
-	"toast": [[5.0, "5 s"], [9.0, "9 s"], [15.0, "15 s"], [30.0, "30 s"]],
-	"layout": [["pinned", "Deux colonnes épinglées"], ["tabs", "Une colonne à onglets"], ["rail", "Rail d'icônes et colonne"], ["float", "Panneaux flottants"]],
-	"col_w": [[280, "Étroites"], [320, "Moyennes"], [380, "Larges"]],
-	"map_mode": [["", "Royaumes"], ["inf", "Influence"], ["threat", "Menaces"]],
-}
 
 
 
 func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
-	UITheme.use_palette(_peek_palette(targs))
+	UITheme.use_palette(prefs.peek_palette(targs))
 	get_window().theme = UITheme.build()
 	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--shot-look" in targs or "--shot-march" in targs or "--shot-tuto" in targs or "--autotest" in targs or "--tutotest" in targs or "--lifetest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--edgetest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	if not settings_io:
@@ -224,10 +205,10 @@ func _ready() -> void:
 	if DisplayServer.get_name() != "headless":
 		var scr := DisplayServer.screen_get_usable_rect(w.current_screen).size
 		w.min_size = Vector2i(mini(MIN_WINDOW.x, scr.x), mini(MIN_WINDOW.y, scr.y))
-	w.size_changed.connect(_fit_scale)
+	w.size_changed.connect(prefs.fit_scale)
 	get_viewport().size_changed.connect(_stack_setup)
 	_build_overlay()
-	_load_settings()
+	prefs.load_file()
 	net = Net.new()
 	net.name = "Net"
 	add_child(net)
@@ -887,145 +868,16 @@ func _clear(n: Node) -> void:
 
 
 
-## Palette to set before building the theme: the settings one, or --palette=name
-## (captures), otherwise parchment.
-func _peek_palette(targs: PackedStringArray) -> String:
-	for a in targs:
-		if a.begins_with("--palette="):
-			return a.get_slice("=", 1)
-	var cf := ConfigFile.new()
-	if not ("--shot" in targs or "--shot-sizes" in targs or "--shot-panels" in targs) and cf.load(SETTINGS_FILE) == OK:
-		settings.palette = str(cf.get_value("ui", "palette", "parchemin"))
-	return settings.palette
 
 
-## Changes the theme in game: new theme, then the current screen rebuilt
-## (Settings reopened) so that every control takes the colours again.
-func _apply_palette() -> void:
-	UITheme.use_palette(settings.palette)
-	var th := UITheme.build()
-	get_window().theme = th
-	if overlay_root:
-		overlay_root.theme = th
-	menu.restyle()   # Escape menu and tutorial bubble: backgrounds set at their creation
-	tutorial.restyle()
-	var tuto_at: int = tutorial.idx if tutorial.running() else -1
-	tutorial.stop(false, true)   # the interface is rebuilt: the tutorial resumes at the same step
-	if game == null:
-		if title.shown():
-			title.build()
-		else:
-			setup.build()
-		if settings_win.panel:
-			settings_win.panel.set_open(true)
-	else:
-		_build_game_ui()
-		_set_panel("settings", true)
-		if tuto_at >= 0:
-			tutorial.set_steps(learn.steps())
-			tutorial.start(tuto_at)
-	sfx.play("confirm")
 
 
-func _load_settings() -> void:
-	var cf := ConfigFile.new()
-	if settings_io and cf.load(SETTINGS_FILE) == OK:
-		for k in settings:
-			var v = cf.get_value("ui", k, settings[k])
-			if typeof(v) == typeof(settings[k]) or (v is float and settings[k] is int) or (v is int and settings[k] is float):
-				settings[k] = type_convert(v, typeof(settings[k]))
-		if not cf.has_section_key("ui", "sound_volume") and cf.has_section_key("ui", "volume"):
-			settings.sound_volume = float(cf.get_value("ui", "volume", settings.sound_volume))   # setting from before the music
-	var keys := {}   # shortcuts changed by the player: action -> [bindings]
-	if settings_io and cf.has_section("keys"):
-		for id in cf.get_section_keys("keys"):
-			keys[id] = cf.get_value("keys", id, [])
-	Keybinds.install(keys)
-	_apply_settings()
 
 
-func _save_settings() -> void:
-	if not settings_io:
-		return
-	var cf := ConfigFile.new()
-	for k in settings:
-		cf.set_value("ui", k, settings[k])
-	var keys := Keybinds.changed()
-	for id in keys:
-		cf.set_value("keys", id, keys[id])
-	cf.save(SETTINGS_FILE)
 
 
-## Applies the display settings (window, panels, portraits).
-func _apply_settings() -> void:
-	var w := get_window()
-	_fit_scale()
-	if DisplayServer.get_name() != "headless":
-		var fs: bool = w.mode == Window.MODE_FULLSCREEN or w.mode == Window.MODE_EXCLUSIVE_FULLSCREEN
-		if settings.fullscreen != fs:
-			w.mode = Window.MODE_FULLSCREEN if settings.fullscreen else Window.MODE_WINDOWED
-	HudPanel.opacity = settings.opacity
-	Look.cb = settings.map_cb
-	if map:
-		if map.mode != settings.map_mode:
-			map.set_mode(settings.map_mode)
-		map.queue_redraw()
-	HudPanel.animate = settings.anim and settings_io   # tests (--shot…): sizes set at once
-	if UITheme.text_mode != settings.text:
-		UITheme.apply_text(settings.text)
-		var th := w.theme
-		w.theme = null   # controls take their fonts again (text re-layout)
-		w.theme = th
-		if overlay_root:
-			overlay_root.theme = null
-			overlay_root.theme = th
-	ProjectSettings.set_setting("gui/timers/tooltip_delay_sec", settings.tip_delay)   # windows created afterwards
-	if sfx:
-		sfx.sound_volume = 0.0 if settings.mute else settings.sound_volume
-		sfx.music_volume = 0.0 if settings.mute_music else settings.music_volume
-	if fx:
-		fx.anim = settings.anim
-		snackbar.anim = settings.anim
-	if map:
-		map.anim = settings.anim
-		MapView.set_look(map.board_mat, settings)
-	if game != null and sel_card.panel != null:
-		for p in _panels():
-			p.restyle()
-		hero_bar._shown_count = -1   # the portrait size may have changed
-		hero_bar.fill()
-	elif settings_win.panel:
-		settings_win.panel.restyle()
-		if keys_win.panel:
-			keys_win.panel.restyle()
-		if settings_win.licences_panel:
-			settings_win.licences_panel.restyle()
-		if rules_win.panel:
-			rules_win.panel.restyle()
 
 
-## Applies « Taille de l'interface », reduced if needed so that the canvas stays
-## at least MIN_CANVAS in this window. Called again on every size change.
-## « Mise à l'échelle »: fit, the 1600×900 base canvas follows the window size;
-## native, one canvas pixel is one screen pixel (× screen DPI / 96), the
-## sharpest, and the interface size can go up to 300 % on a large screen.
-func _fit_scale() -> void:
-	var w := get_window()
-	var base := Vector2i(1600, 900)
-	var k := 1.0
-	if settings.scale_mode == "native" and DisplayServer.get_name() != "headless" and w.size.x > 0 and w.size.y > 0:
-		base = w.size
-		k = maxf(1.0, DisplayServer.screen_get_dpi(w.current_screen) / 96.0)
-	if w.content_scale_size != base:
-		w.content_scale_size = base
-	var c1 := get_viewport_rect().size * w.content_scale_factor   # canvas at 100 %
-	var cap := minf(c1.x / MIN_CANVAS.x, c1.y / MIN_CANVAS.y)
-	var f := minf(settings.scale * k, maxf(cap, 0.5))
-	if absf(w.content_scale_factor - f) > 0.005:
-		w.content_scale_factor = f
-	if settings_win.scale_note and is_instance_valid(settings_win.scale_note):
-		settings_win.scale_note.visible = f < settings.scale * k - 0.005
-		settings_win.scale_note.text = "Fenêtre trop petite pour %d %% : %d %% appliqués. Agrandissez-la (ou choisissez « Pixels de l'écran ») pour aller plus loin." % [roundi(settings.scale * k * 100), roundi(f * 100)]
 
 
 ## Rules, settings, shortcuts and licences windows: built with the title and setup screens.
@@ -1046,100 +898,22 @@ func _stack_setup() -> void:
 		setup.columns.vertical = get_viewport_rect().size.x < SETUP_W
 
 
-func _set_cfg(k: String, v) -> void:
-	settings[k] = v
-	if k == "palette":
-		_save_settings()
-		_apply_palette.call_deferred()
-		return
-	if k == "sound_volume":
-		settings.mute = false   # choosing a volume restores the sounds
-	if k == "music_volume":
-		settings.mute_music = false   # likewise for the music
-	if k == "confirm_end":
-		end_ask = v
-	if k == "tip_delay":
-		_write_engine_cfg()
-	if k == "beta" and updater:
-		updater.set_beta(v)
-	if k == "layout" and game != null and sel_card.panel != null:
-		_reset_layout()   # each mode starts from its own places
-	elif k == "col_w":
-		panel_layout.apply()
-	_apply_settings()
-	_save_settings()
-	if k == "sound_volume" and sfx:
-		sfx.play("confirm")
 
 
-## Sounds and music muted separately: bottom-bar buttons (and setup),
-## M and Shift+M keys. Restoring gives back the chosen volume (70 % if it was 0).
-func _silent() -> bool:
-	return settings.mute or settings.sound_volume <= 0.001
 
 
-## Background music of a game (new, resumed or online); keeps going if it is already
-## playing. Not in the videos (--trailer): their music is added at editing.
-func _play_music() -> void:
-	if not Array(OS.get_cmdline_user_args()).any(func(x): return x.begins_with("--trailer")):
-		sfx.play_music(music_tracks())
 
 
-## The tracks of MUSIC_DIR (list_directory also sees them in an exported game).
-static func music_tracks() -> PackedStringArray:
-	var out := PackedStringArray()
-	for f in ResourceLoader.list_directory(MUSIC_DIR):
-		if f.get_extension() in ["mp3", "ogg", "wav"]:
-			out.append(MUSIC_DIR + f)
-	return out
 
 
-func _music_silent() -> bool:
-	return settings.mute_music or settings.music_volume <= 0.001
 
 
-func _toggle_mute() -> void:
-	if _silent():
-		settings.mute = false
-		if settings.sound_volume <= 0.001:
-			settings.sound_volume = 0.7
-	else:
-		settings.mute = true
-	_apply_settings()
-	_save_settings()
-	sfx.play("confirm")
-	if is_instance_valid(snackbar):
-		snackbar.show_msg("Sons coupés (%s pour les rétablir)" % Keybinds.first_label("mute") if _silent() else "Sons rétablis")
 
 
-func _toggle_music() -> void:
-	if _music_silent():
-		settings.mute_music = false
-		if settings.music_volume <= 0.001:
-			settings.music_volume = 0.5
-	else:
-		settings.mute_music = true
-	_apply_settings()
-	_save_settings()
-	sfx.play("confirm")
-	if is_instance_valid(snackbar):
-		snackbar.show_msg("Musique coupée (%s pour la rétablir)" % Keybinds.first_label("mute_music") if _music_silent() else "Musique rétablie")
 
 
-## Settings that Godot only reads at launch (tooltip delay): file read by
-## project.godot (application/config/project_settings_override).
-const ENGINE_FILE := "user://engine.cfg"
-func _write_engine_cfg() -> void:
-	if not settings_io:
-		return
-	var cf := ConfigFile.new()
-	cf.set_value("gui", "timers/tooltip_delay_sec", settings.tip_delay)
-	cf.save(ENGINE_FILE)
 
 
-func _restart() -> void:
-	OS.set_restart_on_exit(true, OS.get_cmdline_args())
-	get_tree().quit()
 
 
 
@@ -1280,7 +1054,7 @@ func _start_game() -> void:
 		net.start({"state": game.to_state(), "sets": Look.sets, "genders": Look.genders, "ctrl": house_control, "id": game_id, "lead": lead_peer, "fresh": fresh})
 	learn.next_game = false
 	_build_game_ui()
-	_play_music()
+	prefs.play_music()
 	sel_prov = _my_capital()
 	_refresh()
 	if map and learning:
@@ -1338,7 +1112,7 @@ func _build_game_ui() -> void:
 	map.hovered.connect(_on_map_hover)
 	map.cancel_requested.connect(_cancel)
 	map.home_requested.connect(_go_capital)
-	map.mode_changed.connect(func(m): _set_cfg("map_mode", m))
+	map.mode_changed.connect(func(m): prefs.set_value("map_mode", m))
 	add_child(map)
 	map.set_mode(settings.map_mode)
 	MapView.set_look(map.board_mat, settings)
@@ -2438,9 +2212,9 @@ func _run_action(id: String) -> bool:
 				if keys_win.panel:
 					keys_win.panel.set_open(not keys_win.panel.visible)
 			"mute":
-				_toggle_mute()
+				prefs.toggle_mute()
 			"mute_music":
-				_toggle_music()
+				prefs.toggle_music()
 			_:
 				return false
 		return true
@@ -2463,9 +2237,9 @@ func _run_action(id: String) -> bool:
 		"p_rules":
 			_toggle_pop("rules")
 		"mute":
-			_toggle_mute()
+			prefs.toggle_mute()
 		"mute_music":
-			_toggle_music()
+			prefs.toggle_music()
 		"p_mj":
 			if is_mj:
 				_toggle_pop("mj")

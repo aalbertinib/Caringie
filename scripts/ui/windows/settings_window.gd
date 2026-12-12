@@ -1,8 +1,8 @@
 class_name SettingsWindow
 extends RefCounted
 ## « Paramètres » windows (Affichage, Son, Partie… cards: one control per setting of
-## main.settings, described in Main.OPT) and « Licences ». Changing a setting goes through
-## main._set_cfg, which applies and saves it (settings.cfg).
+## main.settings, described in SettingsController.OPT) and « Licences ». Changing a setting goes through
+## main.prefs.set_value, which applies and saves it (settings.cfg).
 
 ## The main screen (settings, panels).
 var main: Main
@@ -35,15 +35,15 @@ func _option(parent: Node, k: String, title: String, tip: String, host_only := f
 	ob.custom_minimum_size = Vector2(150, 0)
 	ob.tooltip_text = tip
 	var best := 0
-	for i in main.OPT[k].size():
-		ob.add_item(main.OPT[k][i][1], i)
+	for i in main.prefs.OPT[k].size():
+		ob.add_item(main.prefs.OPT[k][i][1], i)
 		if main.settings[k] is String:
-			if main.OPT[k][i][0] == main.settings[k]:
+			if main.prefs.OPT[k][i][0] == main.settings[k]:
 				best = i
-		elif absf(float(main.OPT[k][i][0]) - float(main.settings[k])) < absf(float(main.OPT[k][best][0]) - float(main.settings[k])):
+		elif absf(float(main.prefs.OPT[k][i][0]) - float(main.settings[k])) < absf(float(main.prefs.OPT[k][best][0]) - float(main.settings[k])):
 			best = i
 	ob.select(best)
-	ob.item_selected.connect(func(i): main._set_cfg(k, type_convert(main.OPT[k][i][0], typeof(main.settings[k]))))
+	ob.item_selected.connect(func(i): main.prefs.set_value(k, type_convert(main.prefs.OPT[k][i][0], typeof(main.settings[k]))))
 	if host_only and main.net.role == "client":
 		ob.disabled = true
 		ob.tooltip_text = tip + "
@@ -77,12 +77,12 @@ func _slider(parent: Node, k: String, title: String, tip: String, live := Callab
 	sl.value_changed.connect(func(v): cur.text = "%d %%" % roundi(v * 100))
 	var drag := [false]
 	sl.drag_started.connect(func(): drag[0] = true)
-	sl.drag_ended.connect(func(_changed): drag[0] = false; main._set_cfg(k, sl.value))
+	sl.drag_ended.connect(func(_changed): drag[0] = false; main.prefs.set_value(k, sl.value))
 	sl.value_changed.connect(func(v):
 		if live.is_valid():
 			live.call(v)   # the preview follows clicks and keys too
 		if not drag[0]:
-			main._set_cfg(k, v)
+			main.prefs.set_value(k, v)
 		elif not live.is_valid() and main.sfx:
 			main.sfx.set(k, v))
 	for x in [sl, cur]:
@@ -95,7 +95,7 @@ func _check(parent: Node, k: String, title: String, tip: String) -> void:
 	c.text = title
 	c.tooltip_text = tip
 	c.button_pressed = main.settings[k]
-	c.toggled.connect(func(on): main._set_cfg(k, on))
+	c.toggled.connect(func(on): main.prefs.set_value(k, on))
 	parent.add_child(c)
 
 
@@ -118,7 +118,7 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_option(v, "scale", "Taille de l'interface", "Agrandit ou réduit tout l'affichage (texte, panneaux, carte)")
 	scale_note = Widgets.label("", "MutedLabel", UITheme.GOLD_HI)
 	v.add_child(scale_note)
-	main._fit_scale.call_deferred()
+	main.prefs.fit_scale.call_deferred()
 	_option(v, "text", "Rendu du texte", "Net : lettres calées sur les pixels (le plus lisible).\nLisse : rendu d'origine, plus doux.\nÉcran LCD : lissage sous-pixel (écrans classiques).\nVectoriel : net à toutes les tailles, un peu plus doux en petit.\nLes noms de la carte sont toujours vectoriels (nets au zoom).")
 	_option(v, "opacity", "Opacité des panneaux", "Plus bas, la carte se devine sous les panneaux")
 	_check(v, "emblems", "Repères de forme des maisons sur la carte", "Une forme par maison (rond, carré, triangle…) près de ses pions : les maisons se distinguent sans la couleur")
@@ -142,7 +142,7 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	_option(v, "tip_delay", "Délai des infobulles", "Temps de survol avant qu'une infobulle s'ouvre")
 	v.add_child(Widgets.label("Godot ne lit ce délai qu'au lancement : il s'applique au prochain démarrage du jeu.", "MutedLabel"))
 	if main.game == null and DisplayServer.get_name() != "headless":
-		v.add_child(Widgets.btn("Redémarrer le jeu maintenant", main._restart, "", "Relance le jeu pour appliquer le délai des infobulles", "FlatButton"))
+		v.add_child(Widgets.btn("Redémarrer le jeu maintenant", main.prefs.restart, "", "Relance le jeu pour appliquer le délai des infobulles", "FlatButton"))
 	_check(v, "first_steps", "Montrer « Premiers pas » en début de partie", "Un rappel des gestes de base sur la carte de la province, pendant les 3 premiers tours")
 	_check(v, "tutorial_ask", "Proposer la partie d'apprentissage à la première partie solo", "Une fenêtre la propose tant que le tutoriel n'a pas été terminé ; « Ne plus demander » la décoche")
 	var why := ""

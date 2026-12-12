@@ -252,7 +252,7 @@ func _reset_all() -> void:
 
 ## After a change: saved, list and tooltips up to date.
 func _changed() -> void:
-	main._save_settings()
+	main.prefs.save_file()
 	fill()
 	tip_btns = tip_btns.filter(func(b): return is_instance_valid(b))
 	for b in tip_btns:

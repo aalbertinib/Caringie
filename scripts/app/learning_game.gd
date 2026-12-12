@@ -34,7 +34,7 @@ func offer(force := false) -> void:
 	main.overlay_root.add_child(d)
 	var done := func(accepted: bool):
 		if never.button_pressed:
-			main._set_cfg("tutorial_ask", false)
+			main.prefs.set_value("tutorial_ask", false)
 		d.queue_free()
 		if accepted and main.game != null and not main.learning:
 			if main.game_id != "":   # its turn-1 autosave goes with it
@@ -81,7 +81,7 @@ func start_tutorial() -> void:
 func on_tutorial_end(completed: bool) -> void:
 	if completed:
 		main.settings.tutorial_done = true
-		main._save_settings()
+		main.prefs.save_file()
 	if main.game == null or not main.learning or main.game.over:
 		return
 	var d := ConfirmationDialog.new()

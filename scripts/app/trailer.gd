@@ -45,7 +45,7 @@ func run(kind: String) -> void:
 	m.settings.follow_sel = true
 	m.settings.follow_others = false
 	m.settings.toast = 4.0
-	m._set_cfg("scale_mode", "fit")   # 1600×900 canvas enlarged to the size of the video
+	m.prefs.set_value("scale_mode", "fit")   # 1600×900 canvas enlarged to the size of the video
 	_build_overlay()
 	await _frames(2)
 	if kind == "demo":

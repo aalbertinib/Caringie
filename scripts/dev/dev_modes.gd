@@ -19,9 +19,9 @@ func _init(m: Main) -> void:
 ## you see it, to reproduce a layout bug. user://shot_mine.png. Neither file is written.
 func shot_mine() -> void:
 	main.settings_io = true
-	main._load_settings()
+	main.prefs.load_file()
 	main.settings_io = false
-	main._apply_settings()
+	main.prefs.apply()
 	main.setup.build()
 	await _frames(2)
 	main.setup.pick_heroes = {"str": true, "cha": true}
@@ -227,7 +227,7 @@ func shot() -> void:
 	main.map.queue_redraw()
 	# the other panel layouts (Paramètres › Disposition), then back to the default one
 	for lay in ["tabs", "rail", "float", "pinned"]:
-		main._set_cfg("layout", lay)
+		main.prefs.set_value("layout", lay)
 		await _frames(4)
 		if lay != "pinned":
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_layout_%s.png" % lay)
@@ -379,13 +379,13 @@ func shot() -> void:
 	main._open_pop("settings")
 	await _frames(3)
 	# vector text rendering and « screen pixels » scaling, then back
-	main._set_cfg("text", "msdf")
-	main._set_cfg("scale_mode", "native")
+	main.prefs.set_value("text", "msdf")
+	main.prefs.set_value("scale_mode", "native")
 	await _frames(4)
 	print("réglages : texte %s, échelle %s → canevas %s, facteur %.2f" % [UITheme.text_mode, main.settings.scale_mode, main.get_viewport_rect().size.round(), main.get_window().content_scale_factor])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_settings_msdf_native.png")
-	main._set_cfg("text", "net")
-	main._set_cfg("scale_mode", "fit")
+	main.prefs.set_value("text", "net")
+	main.prefs.set_value("scale_mode", "fit")
 	await _frames(4)
 	main.journal_panel.panel.reset()
 	for k in ["inf", "info"]:
@@ -681,7 +681,7 @@ func shot_tuto() -> void:
 	var issues := 0
 	for f in [1.0, 1.5]:
 		main.settings.scale = f
-		main._apply_settings()
+		main.prefs.apply()
 		for sz in [Vector2i(1000, 600), Vector2i(1280, 720), Vector2i(1900, 640), Vector2i(1280, 1000), Vector2i(2560, 1440)]:
 			w.size = sz
 			await _frames(5)
@@ -763,7 +763,7 @@ func edgetest() -> void:
 		"sud": ps.reduce(func(a, q): return q if q.pos.y > a.pos.y else a)}
 	var fails := 0
 	for lay in ["pinned", "tabs", "rail", "float"]:
-		main._set_cfg("layout", lay)
+		main.prefs.set_value("layout", lay)
 		await _frames(5)
 		for side in ends:
 			for z in [1.0, 2.5]:
@@ -953,7 +953,7 @@ func shot_sizes() -> void:
 	main._go_capital()
 	for f in [0.5, 1.0, 1.5]:
 		main.settings.scale = f
-		main._apply_settings()
+		main.prefs.apply()
 		for sz in sizes:
 			w.size = sz
 			await _frames(5)
@@ -1022,9 +1022,9 @@ func shot_panels() -> void:
 			runs.append([lay, f])
 	for run in runs:
 		var f: float = run[1]
-		main._set_cfg("layout", run[0])
+		main.prefs.set_value("layout", run[0])
 		main.settings.scale = f
-		main._apply_settings()
+		main.prefs.apply()
 		await _frames(5)
 		if run[0] == "pinned":
 			await _hero_column_check(f)
@@ -1050,7 +1050,7 @@ func shot_panels() -> void:
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_%s_%d_%s.png" % [run[0], int(f * 100), vw[0]])
 			if main.open_center_window != "":
 				main._close_pop()
-	main._set_cfg("layout", lay0)
+	main.prefs.set_value("layout", lay0)
 	# Statistics mid-game: the computer plays to turn 9, curves filled
 	while not main.game.over and main.game.turn < 9:
 		AI.play_turn(main.game, main.game.cur_pid())
@@ -1135,7 +1135,7 @@ func shot_panels() -> void:
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_keybinds.png")
 	main._close_pop()
 	# theme change mid-game: everything rebuilds, Settings reopened
-	main._set_cfg("palette", "sombre")
+	main.prefs.set_value("palette", "sombre")
 	await _frames(8)
 	print("thème sombre en jeu : %s, Paramètres %s" % [UITheme.palette, "ouverts" if main.open_center_window == "settings" else "fermés"])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_sombre.png")
@@ -1536,9 +1536,9 @@ func lifetest() -> void:
 			main._refresh()
 			main._end_turn(true)
 			await _frames(3)
-		main._set_cfg("layout", ["rail", "tabs", "float"][round])
+		main.prefs.set_value("layout", ["rail", "tabs", "float"][round])
 		await _frames(3)
-		main._set_cfg("palette", "sombre" if round % 2 == 0 else "parchemin")
+		main.prefs.set_value("palette", "sombre" if round % 2 == 0 else "parchemin")
 		await _frames(3)
 		for k in ["inf", "info", "stats", "rules", "journal"]:
 			main._set_panel(k, true)
@@ -1564,11 +1564,11 @@ func lifetest() -> void:
 		if main.game == null:
 			fails.append("tour %d : reprise sans partie" % round)
 			continue
-		main._set_cfg("layout", "pinned")
+		main.prefs.set_value("layout", "pinned")
 		await _frames(3)
 		to_title.call()
 		await _frames(10)
-	main._set_cfg("palette", "parchemin")
+	main.prefs.set_value("palette", "parchemin")
 	for f in fails:
 		print("lifetest ÉCHEC : ", f)
 	print("lifetest : %d échec(s)" % fails.size())
@@ -1760,12 +1760,12 @@ func tutotest() -> void:
 			if s.has("target") and not main.tutorial._hole.has_area():
 				bad.append("%s : élément perdu après menus / fenêtres" % tag)
 		if i == 1:   # theme changed mid-step
-			main._set_cfg("palette", "sombre")
+			main.prefs.set_value("palette", "sombre")
 			await _frames(6)
 			if not main.tutorial.running() or main.tutorial.idx != i or main.map.scope.is_empty():
 				bad.append("%s : changement de thème → tutoriel %s, étape %d, carte réduite %s" % [tag, "actif" if main.tutorial.running() else "fermé", main.tutorial.idx + 1, not main.map.scope.is_empty()])
 				break
-			main._set_cfg("palette", "parchemin")
+			main.prefs.set_value("palette", "parchemin")
 			await _frames(6)
 		if s.has("wait"):
 			if not early:
