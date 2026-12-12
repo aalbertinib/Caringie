@@ -141,6 +141,7 @@ func show_popups() -> void:
 		main.map.burst(p.prov, UITheme.ETHER)
 
 
+## A message as a toast at the bottom right (kept in the bell list): click shows the province.
 func toast(p: Dictionary) -> void:
 	entries.push_front({"t": main.game.turn, "title": str(p.title), "text": str(p.text), "kind": p.kind, "prov": p.prov})
 	if entries.size() > 200:
@@ -240,10 +241,12 @@ func badge() -> void:
 	b.add_theme_color_override("font_color", UITheme.GOLD_HI)
 
 
+## The bell list is open.
 func is_open() -> bool:
 	return list_menu != null and is_instance_valid(list_menu)
 
 
+## Closes the bell list.
 func close() -> void:
 	if is_open():
 		list_menu.queue_free()
@@ -252,6 +255,7 @@ func close() -> void:
 	main.windows.sync_dock()
 
 
+## Opens (or refills) the bell list above the bottom bar.
 func fill() -> void:
 	var keep := is_open()
 	if keep:
@@ -355,5 +359,6 @@ func fill() -> void:
 					main.select_province(pv, true))
 
 
+## The modal popup closed: the next message, once the dialog is gone.
 func next_popup() -> void:
 	show_popups.call_deferred()

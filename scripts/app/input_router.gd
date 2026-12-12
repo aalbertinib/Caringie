@@ -17,6 +17,7 @@ func _init(m: Main) -> void:
 	main = m
 
 
+## Middle click: keeps a tooltip open in a small card near the mouse (PIN_MAX at most).
 func pin_tip(text: String, at: Vector2) -> void:
 	pinned = pinned.filter(func(p): return is_instance_valid(p))
 	if pinned.size() >= PIN_MAX:
@@ -122,6 +123,7 @@ func owns_right_click(c: Control) -> bool:
 	return false
 
 
+## Escape menu: setup or in-game items.
 func open_menu() -> void:
 	var items := []
 	if main.game == null:
@@ -155,6 +157,7 @@ func open_menu() -> void:
 	main.sfx.play("open")
 
 
+## An item of the Escape menu chosen.
 func on_menu(id: String) -> void:
 	main.menu.close()
 	match id:

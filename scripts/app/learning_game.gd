@@ -81,6 +81,7 @@ func start_tutorial() -> void:
 	main.tutorial.start(main.tutorial.first_open())
 
 
+## Tutorial finished or left: offers the free game, the main menu or staying here.
 func on_tutorial_end(completed: bool) -> void:
 	if completed:
 		main.settings.tutorial_done = true
@@ -204,6 +205,7 @@ func steps() -> Array:
 	return st
 
 
+## « Tutoriel » in Paramètres: resumes it in a learning game, otherwise starts one.
 func start_from_settings() -> void:
 	if main.game != null:
 		start_tutorial()

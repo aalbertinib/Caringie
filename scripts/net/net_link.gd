@@ -9,6 +9,7 @@ extends RefCounted
 const _MIX := "Almyr-trone-vacant"
 
 
+## Scrambles (or unscrambles: it is its own inverse) bytes with the fixed _MIX key.
 static func _mix(b: PackedByteArray) -> PackedByteArray:
 	var k := _MIX.to_utf8_buffer()
 	var out := b.duplicate()
@@ -114,6 +115,7 @@ static func _default_relay() -> String:
 	return Relay.Wire.join_addr(hp[0], hp[1]) if not hp.is_empty() else ""
 
 
+## Form 2 of a code: raw "address,…/token" packed into bytes; [] if it cannot be.
 static func _enc2(raw: String) -> PackedByteArray:
 	var slash := raw.rfind("/")
 	if slash < 0:
@@ -282,6 +284,7 @@ static func _room_pack(room: String) -> PackedByteArray:
 	return out
 
 
+## A relay room name back from its 7 packed bytes.
 static func _room_unpack(b: PackedByteArray) -> String:
 	var al: String = Relay.ROOM_CHARS
 	var n := 0
@@ -321,6 +324,7 @@ static func parse_link(t: String) -> String:
 	return t
 
 
+## This PC's IPv4 addresses on its networks (no loopback, no link-local).
 static func local_addresses() -> Array:
 	return Array(IP.get_local_addresses()).filter(func(a: String):
 		return a.count(".") == 3 and not a.begins_with("127.") and not a.begins_with("169.254."))
@@ -332,6 +336,7 @@ static func global_v6() -> Array:
 		return a.contains(":") and not a.contains("%") and (a.begins_with("2") or a.begins_with("3")))
 
 
+## The 4 numbers of an IPv4 address; [] if it is not one.
 static func _octets(a: String) -> Array:
 	var p := a.split(".")
 	if p.size() != 4 or not Array(p).all(func(x: String): return x.is_valid_int() and x.to_int() >= 0 and x.to_int() <= 255):

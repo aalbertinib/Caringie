@@ -44,6 +44,7 @@ func snap(method: String) -> bool:
 	return true
 
 
+## Undo possible now: solo, something kept, your turn, the computer not playing.
 func can_undo() -> bool:
 	return main.net.role == "" and not stack.is_empty() and not main.game.over and main.my_turn() and not main.turns.ai_running
 

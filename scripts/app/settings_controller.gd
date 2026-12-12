@@ -78,6 +78,7 @@ func apply_palette() -> void:
 	main.sfx.play("confirm")
 
 
+## Reads settings.cfg (and its shortcuts) into main.settings, then applies them.
 func load_file() -> void:
 	var cf := ConfigFile.new()
 	if main.settings_io and cf.load(SETTINGS_FILE) == OK:
@@ -95,6 +96,7 @@ func load_file() -> void:
 	apply()
 
 
+## Writes main.settings and the changed shortcuts to settings.cfg (not during tests).
 func save_file() -> void:
 	if not main.settings_io:
 		return
@@ -179,6 +181,7 @@ func fit_scale() -> void:
 		main.settings_win.scale_note.text = "Fenêtre trop petite pour %d %% : %d %% appliqués. Agrandissez-la (ou choisissez « Pixels de l'écran ») pour aller plus loin." % [roundi(main.settings.scale * k * 100), roundi(f * 100)]
 
 
+## One setting changed by the player: kept, applied and saved, with its side effects.
 func set_value(k: String, v) -> void:
 	main.settings[k] = v
 	if k == "palette":
@@ -227,10 +230,12 @@ static func music_tracks() -> PackedStringArray:
 	return out
 
 
+## Music off (muted, or volume at 0).
 func music_muted() -> bool:
 	return main.settings.mute_music or main.settings.music_volume <= 0.001
 
 
+## M: sounds off or back on.
 func toggle_mute() -> void:
 	if sounds_muted():
 		main.settings.mute = false
@@ -245,6 +250,7 @@ func toggle_mute() -> void:
 		main.snackbar.show_msg("Sons coupés (%s pour les rétablir)" % Keybinds.first_label("mute") if sounds_muted() else "Sons rétablis")
 
 
+## Shift+M: music off or back on.
 func toggle_music() -> void:
 	if music_muted():
 		main.settings.mute_music = false
@@ -259,6 +265,7 @@ func toggle_music() -> void:
 		main.snackbar.show_msg("Musique coupée (%s pour la rétablir)" % Keybinds.first_label("mute_music") if music_muted() else "Musique rétablie")
 
 
+## Writes the settings Godot reads only at launch (tooltip delay) to engine.cfg.
 func write_engine_cfg() -> void:
 	if not main.settings_io:
 		return
@@ -267,6 +274,7 @@ func write_engine_cfg() -> void:
 	cf.save(ENGINE_FILE)
 
 
+## Restarts the game with the same arguments.
 func restart() -> void:
 	OS.set_restart_on_exit(true, OS.get_cmdline_args())
 	main.get_tree().quit()

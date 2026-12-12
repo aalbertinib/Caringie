@@ -16,6 +16,7 @@ func _init(m: Main) -> void:
 	main = m
 
 
+## « Fin du tour » pressed: lists what is still possible first (once), else ends the turn.
 func on_turn_button() -> void:
 	if main.game.over:
 		main.net.leave()
@@ -55,6 +56,7 @@ func enter_end_turn() -> void:
 	main.snackbar.show_msg("Entrée à nouveau pour finir le tour")
 
 
+## Ends the player's turn (sent to the host online), then lets the computer play.
 func end_turn(fast := false) -> void:
 	main.orders.cancel_mode()
 	main.sel_units.clear()
@@ -170,6 +172,7 @@ func snapshot() -> Dictionary:
 	return s
 
 
+## Provinces whose owner, companies or heroes changed since snapshot s.
 func touched(s: Dictionary) -> Dictionary:
 	var out := {}
 	for p in main.game.provinces:

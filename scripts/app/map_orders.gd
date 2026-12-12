@@ -13,6 +13,7 @@ func _init(m: Main) -> void:
 	main = m
 
 
+## « Déplacer »: opens the move order (one Action) and the march mode.
 func begin_move() -> void:
 	if not main.act("start_move"):
 		return
@@ -126,12 +127,14 @@ func attack(t: String) -> void:
 			d.move_to_center()).call_deferred()
 
 
+## Plays the battle with the chosen companies and hero, then clears the ticks.
 func do_attack(p: int, ids: Array, t: String, hid := -1) -> void:
 	main.act("battle", [p, ids, t, hid])
 	main.sel_units.clear()
 	main.refresh()
 
 
+## Click on a province: GM placement, march or hero-move destination, else selection.
 func on_province(id: int) -> void:
 	if main.net_sync.waiting_host:
 		return  # client: the host's state has not come back yet

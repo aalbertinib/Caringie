@@ -96,6 +96,7 @@ func rich(t: String) -> RichTextLabel:
 	return r
 
 
+## Rules sections of the game aid plus PROTO, in RULE_GROUPS order.
 func rule_sections() -> Array:
 	var all: Array = RulesData.SECTIONS + [PROTO]
 	var out := []
@@ -114,6 +115,7 @@ func rule_group(title: String) -> String:
 	return RULE_GROUPS[-1][0]
 
 
+## Term -> [description, section], from the aid's bold table lines and its tooltips (built once).
 func term_index() -> Dictionary:
 	if not terms.is_empty():
 		return terms
@@ -164,6 +166,7 @@ func tip_name(key: String) -> String:
 	return key
 
 
+## Rules section a term's click opens ("": none).
 func tip_section(key: String) -> String:
 	if HINTS.has(key):
 		return HINTS[key][1]

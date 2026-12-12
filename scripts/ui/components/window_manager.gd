@@ -49,6 +49,7 @@ func _init(m: Main) -> void:
 	main = m
 
 
+## « Réinitialiser la disposition »: every panel back to its default place and size.
 func reset_layout() -> void:
 	if main.game == null or main.sel_card.panel == null:
 		for p in [main.rules_win.panel, main.settings_win.panel, main.keys_win.panel, main.settings_win.licences_panel]:
@@ -223,6 +224,7 @@ func set_panel(k: String, on: bool) -> void:
 	sync_dock()
 
 
+## Panel or window k is open (folded counts as closed).
 func is_panel_open(k: String) -> bool:
 	match k:
 		"ctx":
@@ -238,12 +240,14 @@ func is_panel_open(k: String) -> bool:
 	return open_key == k
 
 
+## Bottom-bar toggles and rail buttons follow what is open.
 func sync_dock() -> void:
 	for k in dock_btns:
 		dock_btns[k].set_pressed_no_signal(is_panel_open(k))
 	main.panel_layout.sync_buttons()
 
 
+## A panel opened, closed or moved: open_key, veil, bar, columns and layout file follow.
 func on_panel_changed() -> void:
 	open_key = ""
 	for k in center_windows:
@@ -277,6 +281,7 @@ func save_layout() -> void:
 	cf.save(LAYOUT_FILE)
 
 
+## Restores interface.cfg (same layout mode and version only), or the first-game defaults.
 func load_layout() -> void:
 	var cf := ConfigFile.new()
 	if layout_io and cf.load(LAYOUT_FILE) == OK:
@@ -341,6 +346,7 @@ func hide_covered(key: String) -> void:
 	sync_dock()
 
 
+## Closes the centre window; the panels it hid come back.
 func close_center() -> void:
 	open_key = ""
 	for k in center_windows:
@@ -350,6 +356,7 @@ func close_center() -> void:
 	sync_dock()
 
 
+## Veil under the centre window: the map darkens; a click on it closes the window (not the end screen).
 func build_scrim(parent: Control) -> void:
 	scrim = ColorRect.new()
 	scrim.color = Color(UITheme.BG, 0.55)
@@ -362,6 +369,7 @@ func build_scrim(parent: Control) -> void:
 	parent.add_child(scrim)
 
 
+## Veil shown with a centre window, under it; the short banner moves out of the way.
 func sync_scrim() -> void:
 	if main.snackbar != null:   # a banner already shown moves out of the window's way, or back
 		main.notifs.snack_spot()
@@ -381,6 +389,7 @@ func sync_scrim() -> void:
 		center_windows[open_key].move_to_front()
 
 
+## Gives back the selection card and the side panels a centre window had hidden.
 func restore_selection() -> void:
 	if ctx_hidden and main.sel_card.panel != null:
 		ctx_hidden = false
@@ -391,10 +400,12 @@ func restore_selection() -> void:
 	hidden_by_center.clear()
 
 
+## Opens centre window key, or closes it if it is the one open.
 func toggle_center(key: String) -> void:
 	set_panel(key, open_key != key)
 
 
+## Asks for one fit_panels this frame, however many changes ask.
 func queue_fit() -> void:
 	if not fit_queued:
 		fit_queued = true
