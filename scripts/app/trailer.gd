@@ -161,7 +161,7 @@ func _demo() -> void:
 	await _wait(1.8)
 	# dice for the turn order
 	_cut()
-	m.dice_test = true
+	m.dice.test = true
 	m.settings.dice = "auto"
 	m._start_game()
 	_chapter("L'ordre du tour")

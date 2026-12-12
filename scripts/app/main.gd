@@ -33,7 +33,6 @@ var learn_camp := -1         # province of the Routiers to chase
 var learn_seen := {}         # what the player did in the learning game ("recruit", "prov_12"…), for the tutorial
 var dice_table                # game-start dice table (scripts/ui/windows/dice_table.gd). Build/open/close/fill/save_state/load_state.
 var dice_log                  # dice log window (scripts/ui/windows/dice_log.gd). For detailed dice roll history.
-var dice_test := false        # --tutotest: the dice table also plays during the test
 var quit_dlg: ConfirmationDialog
 var _quit_action := ""     # "main", "quit" or "load" (see _pending_load): what quit_dlg confirms
 var _seen := {}            # last state seen by _feedback: positions, owners, resources
@@ -114,6 +113,8 @@ var hero_bar := HeroBar.new(self)
 var command_bar := CommandBar.new(self)   # bottom bar: hero medallions and the orders of the selection
 ## NetSync (scripts/net/net_sync.gd).
 var net_sync := NetSync.new(self)
+## DiceFlow (scripts/app/dice_flow.gd).
+var dice := DiceFlow.new(self)
 ## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
@@ -389,8 +390,8 @@ func _build_overlay() -> void:
 	dice_table = DiceTable.new()
 	dice_table.fx = fx
 	dice_table.sfx = sfx
-	dice_table.roll_requested.connect(_on_dice_roll)
-	dice_table.skip_requested.connect(_dice_finish)
+	dice_table.roll_requested.connect(dice.on_roll)
+	dice_table.skip_requested.connect(dice.finish)
 	overlay_root.add_child(dice_table)
 	snackbar = Snackbar.new()
 	overlay_root.add_child(snackbar)
@@ -795,83 +796,18 @@ func _learning_game() -> void:
 	_start_game()
 
 
-## New game: the dice table replays the turn-order draw (Game.start_rolls).
-## False if the game was left in the meantime: the caller stops there.
-func _show_dice() -> bool:
-	if game == null or game.start_rolls.is_empty() or (not settings_io and not dice_test):
-		_dice_finish()
-		return true
-	var seats: Array = GameData.PLAYERS.filter(func(p): return game.order.has(p))
-	var mine := player_house if house_control.get(player_house, "") == "player" else ""
-	var online: bool = net.is_online()
-	# same table everywhere: each player rolls their die on their screen, the others see it roll
-	dice_table.open(seats, _dice_src, mine, online or settings.dice == "manual", game.fname, online)
-	if net.role != "client":
-		_dice_drive()   # the computer rolls its dice; not awaited: the table lives its own life
-	var done: bool = await dice_table.closed
-	return done and game != null
 
 
-## What the dice table reads every frame (the state of g, replaced online at each push).
-func _dice_src() -> Dictionary:
-	if game == null:
-		return {"rounds": [], "wait": false, "order": []}
-	return {"rounds": game.start_rolls, "wait": game.dice_wait, "order": game.order}
 
 
-## Order still to draw without a table (no display, resumed game): all the dice from here.
-func _dice_finish() -> void:
-	if game != null and game.dice_wait and net.role != "client":
-		game.order_roll_all()
-		net_sync.push(true)
 
 
-## A die rolled by its player, on their screen (nobody else, no time limit):
-## a house played by a player, online, or their own in « Je lance mes dés » mode.
-func _dice_clicker(pid: String) -> bool:
-	if house_control.get(pid, "") != "player":
-		return false
-	return net.is_online() or (pid == player_house and settings.dice == "manual")
 
 
-## Host (or solo), table open: the dice of houses without a player roll as soon as they are thrown.
-func _dice_drive() -> void:
-	while game != null and game.dice_wait and dice_table.is_open():
-		var rolled := false
-		for pid in game.order_dice_group():
-			if game.order_roll_reason(pid) == "" and not _dice_clicker(pid):
-				game.order_roll(pid)
-				rolled = true
-		if rolled:
-			net_sync.push()
-		await get_tree().process_frame
 
 
-## This screen's player rolls their die: drawn here (host, solo), otherwise requested from the host.
-func _on_dice_roll(pid: String) -> void:
-	if net.role == "client":
-		net.send_act("dice", [pid])
-		return
-	if game != null and game.order_roll_reason(pid) == "":
-		game.order_roll(pid)
-		net_sync.push()
 
 
-## Host, after the dice table: the game (the computer) only starts once every
-## player has closed their table, or after DICE_WAIT seconds. The tutorial waits too.
-const DICE_WAIT := 45.0
-var _dice_done := {}   # host: peer -> dice table closed
-func _wait_dice_all() -> void:
-	var t0 := Time.get_ticks_msec()
-	var told := false
-	while game != null and is_inside_tree() and (Time.get_ticks_msec() - t0) < DICE_WAIT * 1000.0:
-		var left: Array = net.lobby.keys().filter(func(id): return id != 1 and not _dice_done.has(id))
-		if left.is_empty():
-			return
-		if not told:
-			told = true
-			_snack("En attente des autres joueurs : ils regardent encore la table des dés (%s)." % ", ".join(left.map(net.name_of)), "info")
-		await get_tree().process_frame
 
 
 ## The guided tour, in a learning game only; resumes at the first step not done.
@@ -1980,14 +1916,14 @@ func _start_game() -> void:
 	_learning_next = false
 	if guided:
 		tutorial.reset()
-	_dice_done = {}
-	var shown: bool = fresh and not game.start_rolls.is_empty() and (settings_io or dice_test)   # as _show_dice
+	dice.done_peers = {}
+	var shown: bool = fresh and not game.start_rolls.is_empty() and (settings_io or dice.test)   # as _show_dice
 	if not fresh:
-		_dice_finish()   # game resumed mid-draw: the remaining dice drawn from here
-	if fresh and not await _show_dice():
+		dice.finish()   # game resumed mid-draw: the remaining dice drawn from here
+	if fresh and not await dice.show():
 		return
 	if net.role == "host" and shown:
-		await _wait_dice_all()
+		await dice.wait_all()
 		if game == null:
 			return
 	await _run_ai()

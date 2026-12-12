@@ -1591,7 +1591,7 @@ func tutotest() -> void:
 	main.setup.pick_house = GameData.PLAYERS[0]
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.ai_fast = true
-	main.dice_test = true
+	main.dice.test = true
 	main.settings.dice = "manual"
 	# first-game offer, accepted: same house and heroes, the abandoned game's save gone
 	main.setup.build()

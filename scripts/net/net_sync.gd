@@ -118,7 +118,7 @@ func on_act(peer: int, method: String, args: Array) -> void:
 			push()
 		return
 	if method == "dice_done":
-		main._dice_done[peer] = true
+		main.dice.done_peers[peer] = true
 		return
 	_acks[peer] = _acks.get(peer, 0) + 1
 	var e: Dictionary = main.net.lobby.get(peer, {})
@@ -192,7 +192,7 @@ func on_started(cfg: Dictionary) -> void:
 	main._play_music()
 	main.sel_prov = main._my_capital()
 	main._refresh()
-	if cfg.get("fresh", false) and not await main._show_dice():
+	if cfg.get("fresh", false) and not await main.dice.show():
 		return
 	if main.net.role == "client":
 		main.net.send_act("dice_done", [])   # the host waits for each table to be closed before playing
