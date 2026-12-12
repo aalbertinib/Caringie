@@ -57,7 +57,7 @@ func _run() -> void:
 	m.map.selected = -1
 	m.map.reach = {}
 	m.map._hi = {}
-	m._turn_glow(false)
+	m.feedback.turn_glow(false)
 	print("images dessinées/s : rien de choisi %d" % await fps.call())
 	print("noeuds : %d" % root.get_tree().get_node_count())
 	quit()

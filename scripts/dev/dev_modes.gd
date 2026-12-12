@@ -619,9 +619,9 @@ func followtest() -> void:
 		while main.ai_running:
 			if is_instance_valid(main.popup_dlg) and main.popup_dlg.visible:
 				main.popup_dlg.hide()
-			if main._followed and zooms.size() < 40:
-				main._followed = false
-				await main.get_tree().create_timer(main._pace_glide() + 0.05).timeout
+			if main.feedback.followed and zooms.size() < 40:
+				main.feedback.followed = false
+				await main.get_tree().create_timer(main.feedback.pace_glide() + 0.05).timeout
 				zooms.append(snappedf(main.map.zoom, 0.01))
 				if zooms.size() <= 3:
 					main.get_viewport().get_texture().get_image().save_png(dir + "/shot_follow_%s_%d.png" % [str(pace), zooms.size()])
@@ -1849,21 +1849,21 @@ func tutotest() -> void:
 	# voices between turns: 100 house turns, rules kept, all three heard
 	var seq := []
 	for t in 100:
-		seq.append(main._voice_at(t))
+		seq.append(main.feedback.voice_at(t))
 	var played := []
 	var last_at := -99
 	for t in seq.size():
 		if seq[t] >= 0:
-			if t - last_at < main.VOICE_GAP:
-				bad.append("voix : deux voix à moins de %d tours de maison (%d et %d)" % [main.VOICE_GAP, last_at, t])
+			if t - last_at < main.feedback.VOICE_GAP:
+				bad.append("voix : deux voix à moins de %d tours de maison (%d et %d)" % [main.feedback.VOICE_GAP, last_at, t])
 			if not played.is_empty() and played[-1] == seq[t]:
 				bad.append("voix : la même voix deux fois de suite (tour de maison %d)" % t)
 			played.append(seq[t])
 			last_at = t
-	for k in main.VOICE_FILES.size():
+	for k in main.feedback.VOICE_FILES.size():
 		if not played.has(k):
 			bad.append("voix %d jamais tirée sur 100 tours de maison" % (k + 1))
-		if load(main.VOICE_FILES[k]) == null:
+		if load(main.feedback.VOICE_FILES[k]) == null:
 			bad.append("voix %d : fichier illisible" % (k + 1))
 	print("tutotest : voix sur 100 tours de maison : %d jouées, %d silences" % [played.size(), seq.size() - played.size()])
 	print("tutotest : %d étapes, %s" % [n, "ok" if bad.is_empty() else "%d échec(s)" % bad.size()])

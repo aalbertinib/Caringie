@@ -33,9 +33,6 @@ var dice_table                # game-start dice table (scripts/ui/windows/dice_t
 var dice_log                  # dice log window (scripts/ui/windows/dice_log.gd). For detailed dice roll history.
 var quit_dlg: ConfirmationDialog
 var _quit_action := ""     # "main", "quit" or "load" (see _pending_load): what quit_dlg confirms
-var _seen := {}            # last state seen by _feedback: positions, owners, resources
-var turn_banner: PanelContainer
-const FOLLOW_ZOOM := 2.4   # the camera follows another house's action (_follow) at least this close
 const END_BANNER_S := 2.2   # banner shown before the results window (_banner: 0.35 + 1.3 + 0.4 s)
 var acting_house := ""
 var map
@@ -115,6 +112,8 @@ var net_sync := NetSync.new(self)
 var dice := DiceFlow.new(self)
 ## LearningGame (scripts/app/learning_game.gd).
 var learn := LearningGame.new(self)
+## TurnFeedback (scripts/ui/fx/turn_feedback.gd).
+var feedback := TurnFeedback.new(self)
 ## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
@@ -778,177 +777,22 @@ func _rect(c) -> Rect2:
 
 # --- Visual feedback ------------------------------------------------------------
 
-## Compares the game with what was shown at the last refresh: marching figures,
-## bursts for conquests and losses, floating resource numbers.
-## Works for everything that changes the game (its orders, the computer, the online host).
-func _feedback() -> void:
-	var P: Dictionary = game.players[acting_house]
-	var now := {"u": {}, "h": {}, "own": [], "r": P.r, "pr": P.pr, "me": acting_house, "cur": "" if game.over else game.cur_pid()}
-	for u in game.units:
-		now.u[u.id] = [u.prov, u.fac, u.type]
-	for h in game.heroes:
-		now.h[h.id] = h.prov
-	for p in game.provinces:
-		now.own.append(p.owner)
-	var old := _seen
-	_seen = now
-	if old.is_empty() or old.me != acting_house or ai_fast or map == null or old.own.size() != now.own.size():
-		return
-	var others: bool = old.get("cur", "") != acting_house
-	var quiet: bool = others and settings.ai_pause <= 0.0
-	map.travel_k = _pace_k() if others else 1.0
-	map.anim = settings.anim and not quiet
-	var moves := 0
-	var spots := {}   # provinces where something happened
-	for id in now.u:
-		if not old.u.has(id):
-			spots[now.u[id][0]] = true
-		elif old.u[id][0] != now.u[id][0]:
-			spots[old.u[id][0]] = true
-			spots[now.u[id][0]] = true
-			if moves < 16:
-				map.travel(old.u[id][0], now.u[id][0], Look.unit_tex(now.u[id][1], now.u[id][2]), Look.col(now.u[id][1]), false, game.ctrl(now.u[id][1]))
-				moves += 1
-	for id in now.h:
-		if old.h.has(id) and old.h[id] != now.h[id]:
-			var h: Dictionary = game.hero(id)
-			map.travel(old.h[id], now.h[id], Look.hero_tex(h), Look.col(h.fac), true)
-			spots[old.h[id]] = true
-			spots[now.h[id]] = true
-			moves += 1
-	map.chosen = {}
-	if moves > 0 and not quiet:
-		sfx.play("march")
-	var lost: Array = old.u.keys().filter(func(id): return not now.u.has(id))
-	for id in lost:
-		spots[old.u[id][0]] = true
-	for id in lost.slice(0, 8):
-		map.burst(old.u[id][0], UITheme.DANGER)
-	var taken := false
-	for i in now.own.size():
-		if old.own[i] != now.own[i]:
-			map.burst(i, Look.col(now.own[i]) if now.own[i] != "" else UITheme.GOLD, true)
-			spots[i] = true
-			taken = true
-	map.anim = settings.anim
-	if others and not quiet:
-		_follow(spots)
-	if taken and not quiet:
-		sfx.play("conquest")
-	_stat_delta("r", now.r - old.r, " R")
-	_stat_delta("pr", now.pr - old.pr, " Prestige")
 
 
-## Another house acted (computer, other player): the camera glides to where it happened.
-var _followed := false
-func _follow(spots: Dictionary) -> void:
-	if spots.is_empty() or not settings.follow_others:
-		return
-	_sync_view_offset()
-	map.follow(spots.keys(), FOLLOW_ZOOM, _pace_glide())
-	_followed = true
 
 
-## Pace of the other houses (settings.ai_pause, « Lent » … « Instantané »): camera glide (s), march speed factor.
-func _pace_glide() -> float:
-	return clampf(settings.ai_pause, 0.35, 1.0)
 
 
-func _pace_k() -> float:
-	return clampf(settings.ai_pause / 0.7, 0.5, 1.5)
 
 
-## New combats in the journal (the same on every screen: the host sends it to all): sound
-## and burst on the map for everyone, not only the houses involved.
-var _cue_top = null   # most recent journal entry already handled
-func _log_cues() -> void:
-	var top = game.logs[0] if not game.logs.is_empty() else null
-	var old = _cue_top
-	_cue_top = top
-	if old == null or top == null or old == top or ai_fast or map == null or (ai_running and settings.ai_pause <= 0.0):
-		return
-	var fresh := []
-	for l in game.logs:
-		if l == old:
-			break
-		fresh.append(l)
-		if fresh.size() > 40:
-			return   # journal sent back in full (resume): nothing to replay
-	var loud := false
-	for l in fresh:
-		if l.k in ["battle", "duel"] and l.p >= 0:
-			map.burst(l.p, UITheme.DANGER, l.k == "battle")
-			loud = true
-	if loud:
-		sfx.play("battle")
 
 
-func _stat_delta(key: String, d: int, suffix: String) -> void:
-	if d == 0 or not top_bar.stat_vals.has(key):
-		return
-	var l: Label = top_bar.stat_vals[key][0]
-	if l.size.x < 2.0:
-		return   # top bar not laid out yet (first frames)
-	var col := UITheme.SUCCESS if d > 0 else UITheme.DANGER
-	# under the top bar, drifting down: rising would cover the figure it reports
-	var at := Vector2(l.get_global_position().x + l.size.x / 2.0, TOP_H + 18.0)   # before the pulse (scale)
-	at.x = maxf(at.x, _map_safe().position.x + 48.0)   # over the map, not on a pinned column's title bar
-	fx.pulse(l, 1.3, col)
-	var rk := "R" if key == "r" else "Prestige"
-	fx.float_text(at, "%+d%s" % [d, suffix], col, UITheme.FS_H3, Icons.tex(Icons.RES[rk][0], 20, Icons.res_col(rk)), 26.0)
-	if key == "r":
-		sfx.play("coin", 1.0 if d < 0 else 1.12)
 
 
-## « À toi de jouer »: in the top bar only (sound + pulse of the house name and
-## the status line), with no banner covering the map.
-## Voice (assets/sounds) at the start of a house's turn: one at random, or none; never
-## the same twice in a row, at most one every VOICE_GAP house turns (all houses
-## together). Draw derived from the game id and the turn rank:
-## online, every screen hears the same voice at the same moment, with no network message.
-const VOICE_FILES := [
-	"res://assets/sounds/voix_1.wav", "res://assets/sounds/voix_2.wav", "res://assets/sounds/voix_3.wav",
-	 "res://assets/sounds/abattez_citadelle.wav"
-	]
-const VOICE_GAP := 2
-var _voices: Array = []
-var _voice_n := -1             # last house turn already handled
 
 
-func _voice_at(n: int) -> int:
-	var last := -1
-	var last_n := -VOICE_GAP
-	var v := -1
-	for i in n + 1:
-		v = -1
-		if i - last_n >= VOICE_GAP:
-			var r := RandomNumberGenerator.new()
-			r.seed = hash("%s/%d" % [game_id, i])
-			var opts := [-1]
-			for k in VOICE_FILES.size():
-				if k != last:
-					opts.append(k)
-			v = opts[r.randi_range(0, opts.size() - 1)]
-			if v >= 0:
-				last = v
-				last_n = i
-	return v
 
 
-func _maybe_voice() -> void:
-	if game == null or game.over or not settings.voices:
-		return
-	var n: int = (game.turn - 1) * game.order.size() + game.cur
-	if n <= _voice_n:
-		return
-	_voice_n = n
-	var v := _voice_at(n)
-	if v < 0:
-		return
-	if _voices.is_empty():
-		for f in VOICE_FILES:
-			_voices.append(load(f))
-	sfx.play_voice(_voices[v])
 
 
 ## Players (other than this screen) who have not finished their turn yet in this round:
@@ -978,70 +822,10 @@ func _player_label(pid: String) -> String:
 	return "%s (%s)" % [nm, game.fname(pid)] if nm != "" else game.fname(pid)
 
 
-func _turn_cue() -> void:
-	sfx.play("turn")
-	fx.pulse(top_bar.house_lbl, 1.25, _fc(acting_house))
-	fx.pulse(top_bar.whose_lbl, 1.4, UITheme.SUCCESS)
 
 
-## Large banner at the top centre: victory, defeat…
-func _banner(text: String, sub: String, col: Color, sound := "turn") -> void:
-	if is_instance_valid(turn_banner):
-		turn_banner.queue_free()
-	var pc := PanelContainer.new()
-	var sb := UITheme.box(Color(UITheme.BG, 0.94), 10, Vector4(36, 12, 36, 14), col, 2)
-	sb.shadow_color = Color(0, 0, 0, 0.5)
-	sb.shadow_size = 18
-	pc.add_theme_stylebox_override("panel", sb)
-	pc.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 0)
-	pc.add_child(v)
-	var t := Widgets.nowrap(Widgets.label(text, "TitleLabel", col))
-	t.add_theme_font_size_override("font_size", UITheme.FS_H1 + 6)
-	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	v.add_child(t)
-	if sub != "":
-		var s := Widgets.nowrap(Widgets.label(sub, "MutedLabel", UITheme.TEXT))
-		s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		v.add_child(s)
-	overlay_root.add_child(pc)
-	overlay_root.move_child(pc, 0)   # under the menu, the tutorial and the short banner
-	pc.reset_size()
-	var vp := get_viewport_rect().size
-	pc.position = Vector2(roundf((vp.x - pc.size.x) / 2.0), TOP_H + 40.0)
-	turn_banner = pc
-	sfx.play(sound)
-	if not settings.anim:
-		get_tree().create_timer(1.6).timeout.connect(func(): if is_instance_valid(pc): pc.queue_free())
-		return
-	var y := pc.position.y
-	pc.modulate.a = 0.0
-	pc.position.y = y - 24.0
-	var tw := pc.create_tween()
-	tw.set_parallel().set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(pc, "modulate:a", 1.0, 0.25)
-	tw.tween_property(pc, "position:y", y, 0.35)
-	tw.chain().tween_interval(1.3)
-	tw.chain().tween_property(pc, "modulate:a", 0.0, 0.4)
-	tw.chain().tween_callback(pc.queue_free)
 
 
-## The end-of-turn button breathes when nothing is left to play.
-var _glow: Tween
-func _turn_glow(on: bool) -> void:
-	if on and settings.anim:
-		if _glow and _glow.is_valid():
-			return
-		_glow = turn_btn.create_tween().set_loops()
-		_glow.tween_property(turn_btn, "self_modulate", Color(1.25, 1.18, 1.0), 0.7).set_trans(Tween.TRANS_SINE)
-		_glow.tween_property(turn_btn, "self_modulate", Color.WHITE, 0.7).set_trans(Tween.TRANS_SINE)
-	else:
-		if _glow and _glow.is_valid():
-			_glow.kill()
-		_glow = null
-		if is_instance_valid(turn_btn):
-			turn_btn.self_modulate = Color.WHITE
 
 
 ## Area of the map the panels do not cover: the chosen province is centred in it
@@ -1858,8 +1642,8 @@ func _build_game_ui() -> void:
 	_load_layout()
 	panel_layout.build(hud_layer)
 	_build_dialogs()
-	_seen = {}
-	_cue_top = null
+	feedback.seen = {}
+	feedback.cue_top = null
 	map.anim = settings.anim
 	_sync_view_offset.call_deferred()
 
@@ -2400,10 +2184,10 @@ func _refresh() -> void:
 		if _last_cur == acting_house and sel_card.recap_since != null and not ai_running:
 			sel_card.build_recap()
 		if _my_turn() and not ai_running:
-			_turn_cue()
-		_maybe_voice()
-	_feedback()
-	_log_cues()
+			feedback.turn_cue()
+		feedback.maybe_voice()
+	feedback.update()
+	feedback.log_cues()
 	if sel_card.kind == "recap" and sel_card.panel.visible and not ai_running:
 		map.flash = sel_card.recap_flash()
 		_recap_flash_on = true
@@ -2512,7 +2296,7 @@ func _fill_end() -> void:
 		turn_btn.add_theme_color_override("font_disabled_color", Color.WHITE)
 	else:
 		turn_btn.remove_theme_color_override("font_disabled_color")
-	_turn_glow(not game.over and _my_turn() and not ai_running and left.is_empty())
+	feedback.turn_glow(not game.over and _my_turn() and not ai_running and left.is_empty())
 	var poss: Array = todo_menu.possible() if not left.is_empty() else []
 	# badge: orders still possible, idle heroes left out (a hero with nothing to do kept it from ever reaching 0)
 	var n_todo: int = todo_menu.items().filter(func(it): return it[2] != "heroes").size() if not left.is_empty() else 0
@@ -3116,10 +2900,10 @@ func _run_ai() -> void:
 
 ## One computer order shown: the camera goes to it, then a pause to read it (Échap: no pause).
 func _ai_beat() -> void:
-	_followed = false
+	feedback.followed = false
 	_refresh()
-	if _followed and not ai_fast:
-		await get_tree().create_timer(_pace_glide() + settings.ai_pause).timeout
+	if feedback.followed and not ai_fast:
+		await get_tree().create_timer(feedback.pace_glide() + settings.ai_pause).timeout
 	while is_inside_tree() and (_halted() or (not ai_fast and is_instance_valid(popup_dlg) and popup_dlg.visible)):
 		await get_tree().process_frame
 
@@ -3168,7 +2952,7 @@ func _show_popups() -> void:
 	if p.kind == "end":
 		end_screen.reason = p.text
 		var won: bool = game.winner == acting_house
-		_banner("Victoire" if won else "Fin de la partie", "%s monte sur le trône d'Almyr" % game.fname(game.winner), UITheme.GOLD_HI if won else _fc(game.winner), "victory" if won else "defeat")
+		feedback.banner("Victoire" if won else "Fin de la partie", "%s monte sur le trône d'Almyr" % game.fname(game.winner), UITheme.GOLD_HI if won else _fc(game.winner), "victory" if won else "defeat")
 		# the results window opens once the banner is gone, so it does not cover its title
 		var g := game
 		get_tree().create_timer(END_BANNER_S).timeout.connect(func(): if game == g: _open_pop("end"))
