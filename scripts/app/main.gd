@@ -122,6 +122,10 @@ var orders := MapOrders.new(self)
 var shortcuts := InputRouter.new(self)
 ## TurnFlow (scripts/app/turn_flow.gd).
 var turns := TurnFlow.new(self)
+## UndoStack (scripts/app/undo_stack.gd).
+var undo := UndoStack.new(self)
+## OnlineSession (scripts/net/online_session.gd).
+var online := OnlineSession.new(self)
 ## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
@@ -131,15 +135,8 @@ var turn_badge: Label          # badge « reste N Actions » (N Actions left) on
 var popup_dlg: AcceptDialog
 var popup_rt: RichTextLabel   # popup_dlg text, lore in italics
 var end_ask := true       # ask for confirmation if Actions remain
-var undo_stack: Array = []   # solo: [{s: Game.to_state(), what}] before each undoable action
-var _undo_open_move := false # the last kept state is the one from before the move order in progress
 var undo_btn: Button
 var end_row: HBoxContainer     # its last row: notifications bell, end of turn
-## Dice-free actions that can be undone (solo) -> what the button shows.
-const UNDO_WHAT := {"start_move": "déplacement", "move_units": "déplacement", "recruit": "recrutement",
-	"resupply": "ravitaillement", "influence": "Influence", "levy": "levée", "curie_dhuir": "Dhuir de la Curie",
-	"hero_move": "déplacement du héros", "do_quest": "quête", "ether": "Éther"}
-const UNDO_MAX := 30
 
 var hero_cbs := {}        # setup: checkbox for each hero profile
 
@@ -215,12 +212,12 @@ func _ready() -> void:
 	net.state_received.connect(net_sync.on_state)
 	net.act_received.connect(net_sync.on_act)
 	net.peer_lost.connect(net_sync.on_peer_lost)
-	net.closed.connect(_on_net_closed)
+	net.closed.connect(online.on_net_closed)
 	net.save_received.connect(save_store.on_save_received)
 	net.peer_back.connect(net_sync.on_peer_back)
 	net.key_received.connect(reconnect.on_key_received)
 	net.chat_changed.connect(lobby_card.fill_chat)
-	net.version_refused.connect(_on_version_refused)
+	net.version_refused.connect(online.on_version_refused)
 	updater = Updater.new()
 	updater.name = "Updater"
 	updater.beta = settings.beta
@@ -234,8 +231,8 @@ func _ready() -> void:
 	var link: Array = Array(args).filter(func(a: String): return a.begins_with("--join="))
 	if not link.is_empty():
 		setup.build()
-		_join_link(link[0].substr(7))
-		_register_link()
+		online.join_link(link[0].substr(7))
+		online.register_link()
 		return
 	if "--autotest" in args:
 		dev.autotest()
@@ -304,7 +301,7 @@ func _ready() -> void:
 	# no capture mode (--shot, --shot-sizes, --shot-panels…): neither a registered link nor an
 	# automatic return to an online game left by another test
 	if not test and not "--tutotest" in args and not "--lifetest" in args and not "--clicktest" in args and not "--routetest" in args and not "--followtest" in args and not "--edgetest" in args and not "--toasttest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
-		_register_link()
+		online.register_link()
 		reconnect.try_at_launch()
 
 
@@ -398,7 +395,7 @@ var _idle_timer: Timer   # kept across screens (_clear)
 
 
 func _idle_check() -> void:
-	if game == null or game.over or not net.is_online() or not _my_turn() or turns.ai_running or _halted():
+	if game == null or game.over or not net.is_online() or not _my_turn() or turns.ai_running or online.halted():
 		_idle_since = Time.get_ticks_msec() / 1000.0
 		return
 	var idle := Time.get_ticks_msec() / 1000.0 - _idle_since
@@ -1075,7 +1072,7 @@ func _obtn(t: String, icon: String, cb: Callable, reason := "", tip := "", varia
 
 ## « Fin du tour » and undo, put in the bottom bar by _build_dock.
 func _build_end() -> void:
-	undo_btn = Widgets.btn("", _undo, "", "Revient à l'état d'avant la dernière action (en solo, pendant votre tour, tant qu'aucun dé n'a été lancé) · Ctrl+Z")
+	undo_btn = Widgets.btn("", undo.undo_last, "", "Revient à l'état d'avant la dernière action (en solo, pendant votre tour, tant qu'aucun dé n'a été lancé) · Ctrl+Z")
 	undo_btn.focus_mode = Control.FOCUS_NONE
 	undo_btn.visible = false
 	# « Fin du tour → » (_fill_end)
@@ -1546,9 +1543,8 @@ func _refresh() -> void:
 		return
 	if not game.over and game.cur_pid() != _last_cur:
 		_last_cur = game.cur_pid()
-		undo_stack.clear()   # one can only undo within one's own turn
-		_undo_open_move = false
-		if house_control.get(_last_cur, "") == "mj" and _is_lead():
+		undo.clear()   # one can only undo within one's own turn
+		if house_control.get(_last_cur, "") == "mj" and online.is_lead():
 			acting_house = _last_cur
 		elif player_house != "":
 			acting_house = player_house
@@ -1605,7 +1601,7 @@ func _refresh() -> void:
 		orders.move_banner()
 	elif mode == "mj_place":
 		map.set_banner("MJ : cliquez sur la province où placer %s · Échap : annuler" % ("la compagnie" if mj_panel.placing.get("kind") == "unit" else "le héros"), true)
-	elif _halted():
+	elif online.halted():
 		map.set_banner("Partie en pause (maître du jeu)" if paused else "Partie suspendue : en attente de %s" % ", ".join(waiting.values()))
 	elif turns.ai_running:
 		map.set_banner("Maison %s joue…   (Échap : accélérer)" % game.fname(game.cur_pid()))
@@ -1624,7 +1620,7 @@ func _refresh() -> void:
 	elif open_center_window == "mj":
 		mj_panel.fill()
 	journal_panel.fill()
-	_fill_away()
+	online.fill_away()
 	notifs.show_popups()
 	_queue_fit()
 
@@ -1661,7 +1657,7 @@ func _fill_end() -> void:
 	if turn_btn.disabled:   # greyed out: who is playing right now, in place of « Fin du tour »
 		var cur: String = game.cur_pid()
 		var who := _player_label(cur)
-		turn_btn.text = "Partie suspendue" if _halted() else "%s joue…" % (who if who.length() <= 28 else game.fname(cur))
+		turn_btn.text = "Partie suspendue" if online.halted() else "%s joue…" % (who if who.length() <= 28 else game.fname(cur))
 		turn_btn.icon = Icons.tex("hourglass", 22, Color.WHITE)
 		turn_btn.tooltip_text = "Pas votre tour : %s joue%s.\nLe bouton s'allume quand c'est à vous." % [who, " (ordinateur)" if house_control.get(cur, "ai") == "ai" else ""]
 		turn_btn.add_theme_color_override("font_disabled_color", Color.WHITE)
@@ -1680,10 +1676,10 @@ func _fill_end() -> void:
 	notifs.place_toasts.call_deferred()
 	if not get_viewport().size_changed.is_connected(_on_view_resized):
 		get_viewport().size_changed.connect(_on_view_resized)
-	undo_btn.visible = _can_undo() and mode != "move"   # during a march the bar's « Annuler » does it
+	undo_btn.visible = undo.can_undo() and mode != "move"   # during a march the bar's « Annuler » does it
 	if undo_btn.visible:
 		undo_btn.text = ""
-		undo_btn.tooltip_text = "Annuler : %s\nRevient à l'état d'avant la dernière action (en solo, pendant votre tour, tant qu'aucun dé n'a été lancé) · Ctrl+Z" % undo_stack.back().what
+		undo_btn.tooltip_text = "Annuler : %s\nRevient à l'état d'avant la dernière action (en solo, pendant votre tour, tant qu'aucun dé n'a été lancé) · Ctrl+Z" % undo.stack.back().what
 
 
 ## « Fin du tour » as wide as its text, plus the count of orders left on its right.
@@ -1846,10 +1842,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 # --- Online game: orders (_act), undo, sending to the host ---------------------------------
 
 func _my_turn() -> bool:
-	if game.over or _halted() or game.cur_pid() != acting_house:
+	if game.over or online.halted() or game.cur_pid() != acting_house:
 		return false
 	var c: String = house_control.get(acting_house, "player")
-	return (c == "player" and acting_house == player_house) or (c == "mj" and _is_lead())
+	return (c == "player" and acting_house == player_house) or (c == "mj" and online.is_lead())
 
 
 ## Player's order: applied here (solo or host), otherwise sent to the host.
@@ -1865,18 +1861,15 @@ func _act(method: String, args: Array = []):
 		return true
 	if method == "close_orders":
 		game.close_orders()
-		if _undo_open_move and game.move_order.is_empty() and not undo_stack.is_empty():
-			undo_stack.pop_back()   # move order closed without moving anything: the Action is given back
-		_undo_open_move = false
+		undo.on_orders_closed()
 		return true
-	var snap := _undo_snap(method)
+	var snap := undo.snap(method)
 	CrashReport.note("tour %d %s %s %s" % [game.turn, acting_house, method, JSON.stringify(args)])
 	var ok = game.callv(method, [acting_house] + args)
 	if learning and ok:
 		learn.seen[method] = true
 	if snap and not ok:
-		undo_stack.pop_back()
-		_undo_open_move = false
+		undo.drop_last()
 	return ok
 
 
@@ -1918,64 +1911,6 @@ func _refusal(method: String, a: Array) -> String:
 	return ""
 
 
-## Solo: keeps the state before a dice-free action so it can be undone (Ctrl+Z).
-## A battle or a duel (dice rolls) empties the stack. True if a state was kept.
-func _undo_snap(method: String) -> bool:
-	if net.role != "":
-		return false
-	if method in ["battle", "duel"]:
-		undo_stack.clear()
-		_undo_open_move = false
-		return false
-	if not UNDO_WHAT.has(method):
-		return false
-	if method == "start_move":
-		if not game.move_order.is_empty():
-			return false
-		_undo_open_move = true
-	elif method == "move_units" and _undo_open_move:
-		_undo_open_move = false   # the state from before the move order is already kept
-		return false
-	undo_stack.append({"s": game.to_state(), "what": UNDO_WHAT[method]})
-	if undo_stack.size() > UNDO_MAX:
-		undo_stack.pop_front()
-	return true
-
-
-func _can_undo() -> bool:
-	return net.role == "" and not undo_stack.is_empty() and not game.over and _my_turn() and not turns.ai_running
-
-
-## Ctrl+Z: goes back to the state before the last undoable action.
-func _undo() -> void:
-	if mode == "move":
-		orders.cancel_mode()   # gives the Action back if nothing moved (and removes its kept state)
-	if not _can_undo():
-		_refresh()
-		return
-	mode = ""
-	_undo_open_move = false
-	var what: String = undo_stack.back().what
-	game.load_state(undo_stack.pop_back().s)
-	for id in sel_units.keys():
-		if game.unit(id).is_empty():
-			sel_units.erase(id)
-	sfx.play("undo")
-	_snack("Annulé : %s" % what, "info")
-	_refresh()
-
-
-func _is_lead() -> bool:
-	return net.role == "" or lead_peer == net.my_id()
-
-
-## Is message p for me? Game master: all; lead: also those of the houses they play.
-func _popup_mine(p: Dictionary) -> bool:
-	return is_mj or Game.popup_for(p, player_house if player_house != "" else acting_house) or (_is_lead() and _to_mj(p))
-
-
-func _to_mj(p: Dictionary) -> bool:
-	return p.get("to", []).any(func(f): return house_control.get(f, "") == "mj")
 
 
 
@@ -1984,117 +1919,38 @@ func _to_mj(p: Dictionary) -> bool:
 
 
 
-## Houses that can be taken in a resumed game ([]: new game).
-func _resume_houses() -> Array:
-	if net.role == "client":
-		return net.resume.get("houses", [])
-	return _save_houses(resume_data) if not resume_data.is_empty() else []
 
 
-## Setting for the houses without a player in a save (game master, inactive).
-func _save_seats(d: Dictionary) -> Dictionary:
-	var out := {}
-	var c: Dictionary = d.get("ctrl", {})
-	for pid in c:
-		if c[pid] in ["mj", "idle"]:
-			out[pid] = c[pid]
-	return out
 
 
-## Houses played by players in a save; all of them if none.
-func _save_houses(d: Dictionary) -> Array:
-	var c: Dictionary = d.get("ctrl", {})
-	var hs: Array = c.keys().filter(func(k): return c[k] == "player")
-	return hs if not hs.is_empty() else Array(d.state.order).duplicate()
+
+
+
+
+
+
+
+
+
+
 
 
 # --- Lobby: host, join, resume, caringie:// link ---------------------------------------------
 
-## Incompatible versions (net.gd). Whoever has the oldest game updates:
-## to the other's version at least, never to an older one.
-func _on_version_refused(upgrade: String, v: String) -> void:
-	match upgrade:
-		"me":
-			updater.want(v, "Il faut au moins la %s pour jouer avec cette partie." % v)
-		"both":
-			updater.check_latest("Installez tous deux la dernière version pour jouer ensemble.")
-	if game == null:
-		lobby_card.fill()
 
 
 
 
-func _net_host() -> void:
-	net_msg = net.host(lobby_card.ui.port.text.to_int())
-	net_sync._pick_sent = {}
-	setup.pick_ready = false
-	setup.check()
 
 
-func _net_join() -> void:
-	reconnect.stop()
-	var rc := ConfigFile.new()
-	if rc.load(reconnect.file) == OK and rc.get_value("last", "key", "") != "" and Net.parse_link(lobby_card.ui.addr.text) == rc.get_value("last", "addr", ""):
-		reconnect.reconnect()   # same game: we take our place back instead of joining as a newcomer
-		return
-	net_msg = net.join(lobby_card.ui.addr.text)
-	net_sync._pick_sent = {}
-	setup.pick_ready = false
-	setup.check()
 
 
-## caringie://join/… link received at launch (see _register_link).
-func _join_link(arg: String) -> void:
-	if lobby_card.ui.is_empty():
-		return
-	lobby_card.ui.addr.text = arg   # as is: the decoded code (plain address) is not displayed
-	_net_join()
 
 
-func _resume_solo(d: Dictionary) -> void:
-	resume_data = d
-	var hs := _save_houses(d)
-	setup.pick_house = hs[0] if hs.size() == 1 else ""
-	if hs.size() == 1:
-		_start_game()
-	else:
-		setup.check()
 
 
-func _resume_host(d: Dictionary) -> void:
-	resume_data = d
-	setup.pick_house = ""
-	net_msg = net.host(lobby_card.ui.port.text.to_int(), {"houses": _save_houses(d), "turn": d.turn, "seats": _save_seats(d)})
-	if net_msg != "":
-		resume_data = {}
-	net_sync._pick_sent = {}
-	setup.check()
 
 
-## Windows: associates caringie:// links with this game, for the current user
-## (HKCU, no administrator rights). Redone only if the command changes.
-func _register_link() -> void:
-	if OS.get_name() != "Windows" or DisplayServer.get_name() == "headless":
-		return
-	var cmd := "\"%s\"" % OS.get_executable_path().replace("/", "\\")
-	if not OS.has_feature("template"):
-		cmd += " --path \"%s\"" % ProjectSettings.globalize_path("res://").trim_suffix("/").replace("/", "\\")
-	cmd += " -- \"--join=%1\""
-	var mark := "user://link_cmd.txt"
-	if FileAccess.file_exists(mark) and FileAccess.get_file_as_string(mark) == cmd:
-		return
-	var esc := cmd.replace("\\", "\\\\").replace("\"", "\\\"")
-	var reg := "Windows Registry Editor Version 5.00\r\n\r\n[HKEY_CURRENT_USER\\Software\\Classes\\%s]\r\n@=\"URL:Tir-Miedrollion\"\r\n\"URL Protocol\"=\"\"\r\n\r\n[HKEY_CURRENT_USER\\Software\\Classes\\%s\\shell\\open\\command]\r\n@=\"%s\"\r\n" % [Net.SCHEME, Net.SCHEME, esc]
-	var path := ProjectSettings.globalize_path("user://caringie_link.reg")
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		return
-	f.store_buffer(PackedByteArray([0xFF, 0xFE]) + reg.to_utf16_buffer())
-	f.close()
-	if OS.execute("reg", ["import", path.replace("/", "\\")]) == 0:
-		var m := FileAccess.open(mark, FileAccess.WRITE)
-		if m != null:
-			m.store_string(cmd)
 
 
 # --- Host: state sent to the clients, orders received, players gone ----------------------------
@@ -2114,69 +1970,11 @@ func _register_link() -> void:
 
 
 
-func _halted() -> bool:
-	return paused or not waiting.is_empty()
 
 
-## Lead: stop waiting for the player of pid; c: "ai", "idle" or "mj" (the lead plays it).
-## If they come back later, they get their house back.
-func _lead_decide(pid: String, c: String) -> void:
-	if net.role == "client":
-		net_sync.send("lead_away", [pid, c])
-		return
-	await _lead_away([pid, c])
-	_refresh()
 
 
-func _lead_away(args: Array) -> void:
-	if args.size() != 2 or not args[0] is String or not args[1] is String:
-		return
-	var pid: String = args[0]
-	var c: String = args[1]
-	if not waiting.has(pid) or not c in ["ai", "idle", "mj"]:
-		return
-	waiting.erase(pid)
-	house_control[pid] = c
-	game.humans[pid] = c == "mj"
-	var to: String = {"ai": "l'ordinateur", "idle": "personne (elle passe ses tours)", "mj": "le maître du jeu" if net.mj_peer() != 0 else "l'hôte"}[c]
-	game.log_msg("La maison %s est confiée à %s jusqu'au retour de son joueur." % [game.fname(pid), to], pid, -1, "mj")
-	if not turns.ai_running and not _halted():
-		await turns.run_ai()
 
 
-## Top banner during a wait: everyone sees it; the lead chooses there.
-func _fill_away() -> void:
-	if away_panel == null:
-		return
-	away_panel.visible = not waiting.is_empty() and not game.over
-	if not away_panel.visible:
-		return
-	_clear(away_box)
-	away_box.add_child(Widgets.label("Partie suspendue", "HeadingLabel"))
-	for pid in waiting:
-		away_box.add_child(Widgets.label("%s (maison %s) s'est déconnecté. La partie l'attend : de son côté, « Reconnecter » lui rend sa place." % [waiting[pid], game.fname(pid)], "BodyLabel", _fc(pid)))
-		if not _is_lead():
-			continue
-		var row := _flow()
-		row.add_child(Widgets.nowrap(Widgets.label("Ne plus attendre :", "MutedLabel")))
-		row.add_child(Widgets.btn("L'ordinateur la joue", func(): _lead_decide(pid, "ai")))
-		row.add_child(Widgets.btn("Maison inactive", func(): _lead_decide(pid, "idle"), "", "Elle passe ses tours."))
-		row.add_child(Widgets.btn("Je la joue", func(): _lead_decide(pid, "mj"), "", "Vous la jouez en plus de votre maison."))
-		away_box.add_child(row)
-	if not _is_lead():
-		away_box.add_child(Widgets.label("Le maître du jeu (ou l'hôte, s'il n'y en a pas) décide d'attendre ou non.", "MutedLabel"))
 
 
-func _on_net_closed(reason: String) -> void:
-	net_msg = reason
-	var playing: bool = game != null and not game.over and net.role != "host"
-	var can_back: bool = FileAccess.file_exists(reconnect.file) and not net.refused
-	if dice_table:
-		dice_table.close(false)   # host gone during the turn-order draw
-	setup.build()
-	if can_back and playing:
-		reconnect.start(AutoReconnect.AUTO_TRIES)
-	elif can_back and reconnect.tries_left > 0:
-		reconnect.retry()   # attempt failed: the next one
-	else:
-		reconnect.tries_left = 0

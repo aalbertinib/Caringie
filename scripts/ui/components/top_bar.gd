@@ -303,7 +303,7 @@ func acts_text(P: Dictionary) -> String:
 func now_text(P: Dictionary) -> String:
 	if main.game.over:
 		return "[color=%s]Partie terminée[/color]" % main._hex(UITheme.MUTED)
-	if main._halted():
+	if main.online.halted():
 		return "[color=%s]Partie suspendue[/color]" % main._hex(UITheme.DANGER)
 	if not main._my_turn() or main.turns.ai_running:
 		var cur: String = main.game.cur_pid()

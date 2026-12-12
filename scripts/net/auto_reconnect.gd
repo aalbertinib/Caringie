@@ -29,7 +29,7 @@ func reconnect() -> void:
 	if rc.load(file) != OK:
 		return
 	main.net_msg = main.net.rejoin(rc.get_value("last", "addr", ""), rc.get_value("last", "key", ""))
-	main.net_sync._pick_sent = {}
+	main.net_sync.pick_sent = {}
 	main.setup.check()
 
 

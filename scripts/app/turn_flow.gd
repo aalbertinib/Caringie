@@ -93,7 +93,7 @@ func run_ai() -> void:
 	ai_running = true
 	while main.game == g0 and not main.game.over and not main.game.is_human_turn() and guard < 50:
 		guard += 1
-		while main.is_inside_tree() and (main._halted() or (not ai_fast and is_instance_valid(main.popup_dlg) and main.popup_dlg.visible)):
+		while main.is_inside_tree() and (main.online.halted() or (not ai_fast and is_instance_valid(main.popup_dlg) and main.popup_dlg.visible)):
 			await main.get_tree().process_frame  # paused, or a window (order draw, event) waits for an answer
 		if main.game != g0 or main.game.over or main.game.is_human_turn():
 			break
@@ -146,7 +146,7 @@ func ai_beat() -> void:
 	main._refresh()
 	if main.feedback.followed and not ai_fast:
 		await main.get_tree().create_timer(main.feedback.pace_glide() + main.settings.ai_pause).timeout
-	while main.is_inside_tree() and (main._halted() or (not ai_fast and is_instance_valid(main.popup_dlg) and main.popup_dlg.visible)):
+	while main.is_inside_tree() and (main.online.halted() or (not ai_fast and is_instance_valid(main.popup_dlg) and main.popup_dlg.visible)):
 		await main.get_tree().process_frame
 
 ## Owners and positions of companies and heroes, to see what changed.

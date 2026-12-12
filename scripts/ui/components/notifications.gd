@@ -98,7 +98,7 @@ func place() -> void:
 
 ## Events and end of game: window to confirm. The rest: notification.
 func show_popups() -> void:
-	main.game.popups = main.game.popups.filter(main._popup_mine)
+	main.game.popups = main.game.popups.filter(main.online.popup_mine)
 	while not main.game.popups.is_empty() and not MODAL_KINDS.has(main.game.popups[0].kind):
 		toast(main.game.popups.pop_front())
 	if main.popup_dlg.visible or main.game.popups.is_empty():

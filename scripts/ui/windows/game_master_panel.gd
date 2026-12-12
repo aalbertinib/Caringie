@@ -38,7 +38,7 @@ func apply(method: String, args: Array) -> void:
 			if args.size() == 1 and args[0] is bool and args[0] != main.paused:
 				main.paused = args[0]
 				main.game.log_msg("MJ : partie en pause." if main.paused else "MJ : la partie reprend.", "", -1, "mj")
-				if not main._halted() and not main.turns.ai_running:
+				if not main.online.halted() and not main.turns.ai_running:
 					await main.turns.run_ai()
 		"mj_end_turn":
 			if not main.turns.ai_running and not main.game.over:
@@ -58,7 +58,7 @@ func apply(method: String, args: Array) -> void:
 			main.game.humans[pid] = c in ["player", "mj"]
 			var who: String = {"ai": "l'ordinateur", "player": "son joueur", "mj": "le maître du jeu", "idle": "personne (elle passe ses tours)"}[c]
 			main.game.log_msg("MJ : %s est désormais jouée par %s." % [main.game.fname(pid), who], pid, -1, "mj")
-			if c in ["ai", "idle"] and main.game.cur_pid() == pid and not main.turns.ai_running and not main._halted():
+			if c in ["ai", "idle"] and main.game.cur_pid() == pid and not main.turns.ai_running and not main.online.halted():
 				await main.turns.run_ai()
 
 

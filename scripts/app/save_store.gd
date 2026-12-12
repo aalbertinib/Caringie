@@ -64,9 +64,9 @@ func resume(d: Dictionary, how: String) -> void:
 	if main.title.shown():   # from the title screen: resuming goes through the setup screen
 		main.setup.build()
 	if how == "host":
-		main._resume_host(d)
+		main.online.resume_host(d)
 	else:
-		main._resume_solo(d)
+		main.online.resume_solo(d)
 
 
 ## Delete saves (save_dir file names), then refresh the lists.

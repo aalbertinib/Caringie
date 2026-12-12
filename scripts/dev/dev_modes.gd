@@ -250,8 +250,8 @@ func shot() -> void:
 			main.orders.on_province(dests[0])
 			moved = ids0.map(func(id): return main.game.unit(id).prov) != pos0
 	var mid := "Actions %d, bouton %s « %s »" % [main.game.players[main.acting_house].acts, main.undo_btn.visible, main.undo_btn.tooltip_text.get_slice("\n", 0)]
-	main._undo()
-	print("annuler : déplacé %s (%s) ; après Ctrl+Z Actions %d (avant %d), positions %s (avant %s), pile %d" % [moved, mid, main.game.players[main.acting_house].acts, acts0, ids0.map(func(id): return main.game.unit(id).prov), pos0, main.undo_stack.size()])
+	main.undo.undo_last()
+	print("annuler : déplacé %s (%s) ; après Ctrl+Z Actions %d (avant %d), positions %s (avant %s), pile %d" % [moved, mid, main.game.players[main.acting_house].acts, acts0, ids0.map(func(id): return main.game.unit(id).prov), pos0, main.undo.stack.size()])
 	main.orders.cancel_mode()
 	# journal: the first battle, chosen as by a click; sheet of a hero not activated
 	for i in main.journal_panel.shown.size():
@@ -1999,7 +1999,7 @@ func nettest(kind: String, addr: String) -> void:
 			main.get_tree().quit(1)
 			return
 		print("nettest resume : reprise de %s au tour %d" % [saves[0].id, saves[0].turn])
-		var hs := main._save_houses(saves[0])
+		var hs := main.online.save_houses(saves[0])
 		main.resume_data = saves[0]
 		main.setup.pick_house = hs[0]
 		main._start_game()
@@ -2068,7 +2068,7 @@ func nettest(kind: String, addr: String) -> void:
 			print("nettest host : partie suspendue au tour %d, en attente de %s" % [t1, main.waiting.values()])
 			await main.get_tree().create_timer(4.0).timeout
 			print("nettest host : toujours au tour %d après 4 s d'attente (%s)" % [main.game.turn, "figée" if main.game.turn == t1 else "PAS figée"])
-			main._lead_decide(main.waiting.keys()[0], "ai")
+			main.online.lead_decide(main.waiting.keys()[0], "ai")
 			continue
 		if main.is_mj and not mj_done and not main.net_sync.waiting_host:
 			mj_done = true

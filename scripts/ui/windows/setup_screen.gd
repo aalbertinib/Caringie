@@ -46,7 +46,7 @@ func build() -> void:
 	gender_btns = {}
 	house_btns = {}
 	main.lobby_card.ui = {}
-	main.net_sync._pick_sent = {}
+	main.net_sync.pick_sent = {}
 	main.net_sync.waiting_host = false
 	main.resume_data = {}
 	pick_mj = false
@@ -394,7 +394,7 @@ func check() -> void:
 		ai_box.visible = not online and main.resume_data.is_empty()
 		for f in ai_rows:
 			ai_rows[f].visible = f != pick_house
-	var rh := main._resume_houses()
+	var rh := main.online.resume_houses()
 	var resuming := not rh.is_empty()
 	var missing := []
 	if not (online and pick_mj and pick_house == ""):

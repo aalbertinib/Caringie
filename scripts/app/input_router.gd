@@ -240,7 +240,7 @@ func run_action(id: String) -> bool:
 		"next_prov", "prev_prov", "next_prov_all", "prev_prov_all":
 			main.orders.step_province(1 if id.begins_with("next") else -1, id.ends_with("_all"))
 		"undo":
-			main._undo()
+			main.undo.undo_last()
 		"next_path":
 			if main.map == null or not main.map.key_action(id):
 				return false

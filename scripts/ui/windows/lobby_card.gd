@@ -111,7 +111,7 @@ func build(parent: Node) -> void:
 	port.custom_minimum_size = Vector2(110, 0)
 	port.tooltip_text = "Port UDP à ouvrir sur ce PC"
 	hr.add_child(port)
-	var hb := Widgets.btn("Héberger", func(): main._net_host(), "", "Ouvre un salon sur ce PC et tente d'ouvrir le port sur la box (UPnP)", "PrimaryButton")
+	var hb := Widgets.btn("Héberger", func(): main.online.host(), "", "Ouvre un salon sur ce PC et tente d'ouvrir le port sur la box (UPnP)", "PrimaryButton")
 	hb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var name_gate := func():
 		hb.disabled = main.player_name == ""
@@ -125,9 +125,9 @@ func build(parent: Node) -> void:
 	addr.placeholder_text = "Lien de l'hôte (caringie://join/…)"
 	addr.secret = false
 	addr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	addr.text_submitted.connect(func(_t): main._net_join())
+	addr.text_submitted.connect(func(_t): main.online.join())
 	jr.add_child(addr)
-	jr.add_child(Widgets.btn("Rejoindre", main._net_join))
+	jr.add_child(Widgets.btn("Rejoindre", main.online.join))
 	off.add_child(jr)
 	var resume_row := HBoxContainer.new()
 	pages.new.add_child(resume_row)
@@ -255,7 +255,7 @@ func fill_saves() -> void:
 ## « Tour 5 / 20 · Ceste (Aubin), Framée »: houses played, with the player's name if known.
 func save_title(d: Dictionary) -> String:
 	var names: Dictionary = d.get("names", {})
-	return "Tour %d / %d · %s" % [d.turn, GameData.MAX_TURN, ", ".join(main._save_houses(d).map(func(f):
+	return "Tour %d / %d · %s" % [d.turn, GameData.MAX_TURN, ", ".join(main.online.save_houses(d).map(func(f):
 		var nm := str(names.get(f, ""))
 		return GameData.FACTIONS[f].n + (" (%s)" % nm if nm != "" else "")))]
 
@@ -421,7 +421,7 @@ func _fill_seats() -> void:
 		return
 	var lead: bool = main.net.i_lead()
 	var lead_name: String = "vous" if lead else main.net.name_of(main.net.lead_peer())
-	var rh := main._resume_houses()
+	var rh := main.online.resume_houses()
 	var styles_on: bool = main.net.resume.is_empty()   # a resumed game keeps its saved styles
 	box.add_child(Widgets.label("Maison, couleur et héros : à gauche. Ici, ce que tout le salon voit.", "MutedLabel"))
 	if lead and styles_on:
@@ -575,7 +575,7 @@ func leave() -> void:
 	main.reconnect.stop()
 	main.net.leave()
 	main.net_msg = ""
-	main.net_sync._pick_sent = {}
+	main.net_sync.pick_sent = {}
 	main.resume_data = {}
 	main.setup.pick_mj = false
 	main.setup.pick_ready = false

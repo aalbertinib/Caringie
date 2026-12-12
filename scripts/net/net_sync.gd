@@ -25,7 +25,7 @@ var force_push := false               # host: the next push sends even without a
 var _logs_sent := {}                  # host: peer -> g.log_seq of the journal it has already received
 var log_seq := -1                     # client: host's log_seq for the journal held here (-1: unknown)
 var _resync := false                  # client: full journal requested, not received yet
-var _pick_sent := {}                  # last choice sent to the lobby
+var pick_sent := {}                  # last choice sent to the lobby
 var waiting_host := false             # client: order sent, waiting for the host's state
 
 
@@ -44,11 +44,11 @@ func pick() -> Dictionary:
 
 func send_pick() -> void:
 	var p := pick()
-	if p == _pick_sent:
+	if p == pick_sent:
 		return
-	_pick_sent = p  # before sending: the host calls setup.check() back in return
+	pick_sent = p  # before sending: the host calls setup.check() back in return
 	if not main.net.set_pick(p):
-		_pick_sent = {}
+		pick_sent = {}
 
 ## Send the state to each client if it changed, with the messages that concern it.
 func push(force := false) -> void:
@@ -74,8 +74,8 @@ func push(force := false) -> void:
 			var pid: String = e.get("house", "")
 			var all: bool = e.get("mj", false)
 			var lead: bool = id == main.lead_peer
-			out[id] = main.game.popups.filter(func(p): return all or Game.popup_for(p, pid) or (lead and main._to_mj(p)))
-	main.game.popups = main.game.popups.filter(main._popup_mine)
+			out[id] = main.game.popups.filter(func(p): return all or Game.popup_for(p, pid) or (lead and main.online.to_mj(p)))
+	main.game.popups = main.game.popups.filter(main.online.popup_mine)
 	var any_pop: bool = out.values().any(func(a): return not a.is_empty())
 	if not force and not any_pop and raw == _last_sent:
 		return
@@ -125,7 +125,7 @@ func on_act(peer: int, method: String, args: Array) -> void:
 	var mj: bool = e.get("mj", false)
 	if method == "lead_away":
 		if peer == main.lead_peer:
-			await main._lead_away(args)
+			await main.online.lead_away(args)
 	elif method.begins_with("mj_"):
 		if mj:
 			await main.mj_panel.apply(method, args)
@@ -133,7 +133,7 @@ func on_act(peer: int, method: String, args: Array) -> void:
 		var pid: String = main.game.cur_pid()
 		var c: String = main.house_control.get(pid, "")
 		var mine: bool = (c == "player" and e.get("house", "") == pid) or (c == "mj" and peer == main.lead_peer)
-		var ok: bool = mine and not main.game.over and not main.turns.ai_running and not main._halted() and _args_ok(method, args)
+		var ok: bool = mine and not main.game.over and not main.turns.ai_running and not main.online.halted() and _args_ok(method, args)
 		if ok and method == "end_turn":
 			main.game.end_turn()
 			await main.turns.run_ai()
@@ -263,7 +263,7 @@ func on_peer_lost(peer: int, e: Dictionary) -> void:
 		t += " Partie suspendue : %s attend son retour ou confie la maison %s." % ["le maître du jeu" if main.net.mj_peer() != 0 else "l'hôte", main.game.fname(pid)]
 	main.game.log_msg(t, "", -1, "mj")
 	main.game.popup("Joueur déconnecté", t, "info")
-	if not main.turns.ai_running and not main._halted():
+	if not main.turns.ai_running and not main.online.halted():
 		await main.turns.run_ai()
 	main._refresh()
 
@@ -291,6 +291,6 @@ func on_peer_back(peer: int, e: Dictionary) -> void:
 		"id": main.game_id, "lead": main.lead_peer, "you": e})
 	force_push = true
 	main._refresh()
-	if not main.turns.ai_running and not main._halted():
+	if not main.turns.ai_running and not main.online.halted():
 		await main.turns.run_ai()
 		main._refresh()
