@@ -63,6 +63,7 @@ func snack_spot() -> void:
 		var vp := main.get_viewport_rect().size
 		main.snackbar.avoid.append(Rect2(vp.x + toasts.offset_left, vp.y + toasts.offset_bottom - th, main.JOURNAL_W, th))
 
+
 ## Notifications stack at the centre, just above the bottom bar; an open
 ## central window (rules, Influence…) hides them while it stays open.
 func place_toasts() -> void:
@@ -91,6 +92,7 @@ func place_toasts() -> void:
 		toasts.offset_bottom = bottom - vp.y
 		toasts.visible = main.windows.open_key == "" and not is_open()   # the bell list shows them already
 
+
 ## Bar pop-ups open now (orders, Recruter, heroes ring, Fenêtres) and the bell list: notifications keep clear of them.
 func open_menu_rects() -> Array:
 	var out := []
@@ -101,6 +103,7 @@ func open_menu_rects() -> Array:
 		out.append((list_menu.get_child(0) as Control).get_global_rect())
 	return out
 
+
 ## Re-places the toasts and the banner when a menu opens or closes.
 func place() -> void:
 	if main.game == null:
@@ -109,6 +112,7 @@ func place() -> void:
 	if is_instance_valid(main.snackbar):
 		snack_spot()
 		main.snackbar.place()
+
 
 ## Events and end of game: window to confirm. The rest: notification.
 func show_popups() -> void:
@@ -135,6 +139,7 @@ func show_popups() -> void:
 	if p.prov >= 0:
 		main.map.focus(p.prov)
 		main.map.burst(p.prov, UITheme.ETHER)
+
 
 func toast(p: Dictionary) -> void:
 	entries.push_front({"t": main.game.turn, "title": str(p.title), "text": str(p.text), "kind": p.kind, "prov": p.prov})
@@ -223,6 +228,7 @@ func toast(p: Dictionary) -> void:
 	if main.turns.ai_running and p.prov >= 0:
 		main.map.focus(p.prov)
 
+
 ## Bottom-bar chip: notifications not yet seen in the window.
 func badge() -> void:
 	var b: Button = main.windows.dock_btns.get("notifs")
@@ -233,8 +239,10 @@ func badge() -> void:
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if n > 0 else HORIZONTAL_ALIGNMENT_CENTER   # the bell, then the number
 	b.add_theme_color_override("font_color", UITheme.GOLD_HI)
 
+
 func is_open() -> bool:
 	return list_menu != null and is_instance_valid(list_menu)
+
 
 func close() -> void:
 	if is_open():
@@ -242,6 +250,7 @@ func close() -> void:
 	list_menu = null
 	place()
 	main.windows.sync_dock()
+
 
 func fill() -> void:
 	var keep := is_open()
@@ -344,6 +353,7 @@ func fill() -> void:
 				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
 					close()
 					main.select_province(pv, true))
+
 
 func next_popup() -> void:
 	show_popups.call_deferred()

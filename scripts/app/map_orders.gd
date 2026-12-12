@@ -19,6 +19,7 @@ func begin_move() -> void:
 	main.mode = "move"
 	main.refresh()
 
+
 ## Attack: first choose the companies involved (ticked by default: those already
 ## ticked in the province, otherwise all), with the odds recomputed at each checkbox.
 ## Only one company there: no question.
@@ -124,10 +125,12 @@ func attack(t: String) -> void:
 			d.reset_size()
 			d.move_to_center()).call_deferred()
 
+
 func do_attack(p: int, ids: Array, t: String, hid := -1) -> void:
 	main.act("battle", [p, ids, t, hid])
 	main.sel_units.clear()
 	main.refresh()
+
 
 func on_province(id: int) -> void:
 	if main.net_sync.waiting_host:
@@ -167,6 +170,7 @@ func on_province(id: int) -> void:
 	main.windows.close_center()
 	main.select_province(id, false)
 
+
 ## Hovering a province: battle odds if your companies stand alongside
 ## the enemy (the ticked ones if it is the chosen province, otherwise all).
 func on_map_hover(id: int) -> void:
@@ -192,6 +196,7 @@ func on_map_hover(id: int) -> void:
 		lines.append("Attaquer %s : %d %% de victoire · statu quo %d %% · repli %d %%\n  Attaque %d contre Défense %d : 1D10 %+d, chaque face vaut 10 %% (détail au survol du bouton Attaquer)" % [main.game.fname(t), od.win * 10, od.draw * 10, od.lose * 10, od.A, od.Df, od.A - od.Df])
 	main.map.tooltip_text = "\n".join(lines) if lines.size() > 1 else ""
 
+
 ## Move banner plus what the hovered province says (MapView.hint: why out of reach, other marches).
 func move_banner() -> void:
 	var id: int = main.map.hover
@@ -201,11 +206,13 @@ func move_banner() -> void:
 	var h: String = main.map.hint() if main.map.hover >= 0 else ""
 	main.map.set_banner(banner_base + ("\n" + h if h != "" else ""), true)
 
+
 ## Leaves move mode (the Action is given back if nothing moved).
 func cancel_mode() -> void:
 	if main.mode == "move":
 		main.act("close_orders")
 	main.mode = ""
+
 
 ## Escape / right click: closes the central window, otherwise speeds up the computer,
 ## otherwise cancels the move in progress, otherwise drops the selection.
@@ -225,6 +232,7 @@ func cancel() -> void:
 		main.sel_units.clear()
 		main.refresh()
 
+
 ## Page down / up: chooses the next / previous province where you have something
 ## (your provinces and those where your companies or heroes are); Shift: all provinces.
 ## The map centres on it: the map is played with the keyboard.
@@ -243,6 +251,7 @@ func step_province(dir: int, everything: bool) -> void:
 	var nxt: int = ids[0] if i < 0 and dir > 0 else (ids[-1] if i < 0 else ids[posmod(i + dir, ids.size())])
 	main.windows.close_center()
 	main.select_province(nxt, true)
+
 
 ## N: next province (after the chosen one) where one of my companies can still march.
 func next_ready() -> void:

@@ -67,11 +67,13 @@ func reset_layout() -> void:
 	sync_dock()
 	save_layout()
 
+
 ## A panel that opens fades in (and plays the opening sound).
 func pop_on_show(p: Control) -> void:
 	p.visibility_changed.connect(func():
 		if p.visible and main.fx:
 			main.fx.pop_in(p, 0.97, 0.14))
+
 
 ## Central window (Influence, « Partie »): only one open at a time, Escape closes,
 ## resizable by its bottom right corner.
@@ -86,6 +88,7 @@ func build_center_window(parent: Control, key: String, title: String, sz := Vect
 	center_windows[key] = p
 	return fit_scroll(p)
 
+
 ## Scrolling content of a central window, which takes its height at first opening
 ## (HudPanel.grow_fit): nothing hidden as long as the screen allows it.
 func fit_scroll(p) -> VBoxContainer:
@@ -98,13 +101,16 @@ func fit_scroll(p) -> VBoxContainer:
 	v.minimum_size_changed.connect(queue_fit)
 	return v
 
+
 ## Height of the bottom bar (DOCK_H before it is built).
 func dock_height() -> float:
 	return dock_pc.get_combined_minimum_size().y if is_instance_valid(dock_pc) and dock_pc.visible else main.DOCK_H
 
+
 ## Floating panels of the game UI.
 func panels() -> Array:
 	return [main.sel_card.panel, main.hero_bar.panel, main.journal_panel.panel] + center_windows.values()
+
 
 ## Bottom bar across the screen (CommandBar): selection, hero hub and orders, then
 ## Actions, undo, « Fenêtres », bell and « Fin du tour ».
@@ -183,6 +189,7 @@ func build_dock(hud: Control) -> void:
 	pc.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	dock_pc = pc
 
+
 ## Opens or closes a panel; opening one shows the hidden panels again (H).
 func set_panel(k: String, on: bool) -> void:
 	if on and not main.hud_layer.visible:
@@ -215,6 +222,7 @@ func set_panel(k: String, on: bool) -> void:
 				close_center()
 	sync_dock()
 
+
 func is_panel_open(k: String) -> bool:
 	match k:
 		"ctx":
@@ -229,10 +237,12 @@ func is_panel_open(k: String) -> bool:
 			return main.notifs.is_open()
 	return open_key == k
 
+
 func sync_dock() -> void:
 	for k in dock_btns:
 		dock_btns[k].set_pressed_no_signal(is_panel_open(k))
 	main.panel_layout.sync_buttons()
+
 
 func on_panel_changed() -> void:
 	open_key = ""
@@ -247,6 +257,7 @@ func on_panel_changed() -> void:
 	save_layout()
 	if main.game != null and is_instance_valid(main.turn_btn):
 		main.fill_end()   # the Orders panel may have moved: the end-of-turn box readjusts
+
 
 ## Panel layout (open, folded, sizes) in user://; central
 ## windows keep their size but reopen closed.
@@ -264,6 +275,7 @@ func save_layout() -> void:
 	cf.set_value("meta", "pins", main.panel_layout.pins)
 	cf.set_value("meta", "folded", main.panel_layout.folded)
 	cf.save(LAYOUT_FILE)
+
 
 func load_layout() -> void:
 	var cf := ConfigFile.new()
@@ -295,6 +307,7 @@ func load_layout() -> void:
 		p.visible = false
 	sync_dock()
 
+
 ## A central window takes the place of the selection card (hidden, not
 ## closed): they no longer stack; the card comes back when the window closes.
 func open_center(key: String) -> void:
@@ -311,6 +324,7 @@ func open_center(key: String) -> void:
 	main.refresh()
 	hide_covered.call_deferred(key)
 
+
 ## A central window does not sit on top of the side panels: those it covers
 ## are hidden while it stays open (one big thing at a time).
 func hide_covered(key: String) -> void:
@@ -326,6 +340,7 @@ func hide_covered(key: String) -> void:
 			hidden_by_center.append(p)
 	sync_dock()
 
+
 func close_center() -> void:
 	open_key = ""
 	for k in center_windows:
@@ -333,6 +348,7 @@ func close_center() -> void:
 	sync_scrim()
 	restore_selection()
 	sync_dock()
+
 
 func build_scrim(parent: Control) -> void:
 	scrim = ColorRect.new()
@@ -344,6 +360,7 @@ func build_scrim(parent: Control) -> void:
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and open_key != "end":
 			close_center())
 	parent.add_child(scrim)
+
 
 func sync_scrim() -> void:
 	if main.snackbar != null:   # a banner already shown moves out of the window's way, or back
@@ -363,6 +380,7 @@ func sync_scrim() -> void:
 		scrim.move_to_front()
 		center_windows[open_key].move_to_front()
 
+
 func restore_selection() -> void:
 	if ctx_hidden and main.sel_card.panel != null:
 		ctx_hidden = false
@@ -372,13 +390,16 @@ func restore_selection() -> void:
 			p.visible = true
 	hidden_by_center.clear()
 
+
 func toggle_center(key: String) -> void:
 	set_panel(key, open_key != key)
+
 
 func queue_fit() -> void:
 	if not fit_queued:
 		fit_queued = true
 		fit_panels.call_deferred()
+
 
 ## Province and Journal take the height of their content (up to the chosen size).
 func fit_panels() -> void:

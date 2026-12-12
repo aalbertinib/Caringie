@@ -167,7 +167,6 @@ const RAIL_W := 320.0     # wanted width of the selection column…
 const RAIL_FRAC := 0.22   # … at most 22 % of the view, so « Sélection » fits beside its buttons at 1280 (measured: map covered below 25 % at 100 % and 150 %)
 
 
-
 func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(prefs.peek_palette(targs))
@@ -330,8 +329,6 @@ func snack(text: String, kind := "info") -> void:
 		sfx.play("copy" if kind == "copy" else "confirm")
 
 
-
-
 ## Copy to the clipboard, with visible and audible feedback.
 func copy_text(text: String, what: String) -> void:
 	if text == "":
@@ -391,20 +388,6 @@ func _input(ev: InputEvent) -> void:
 	if c != null:
 		shortcuts.pin_tip(c.tooltip_text, mb.position)
 		get_viewport().set_input_as_handled()
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 func new_game_id() -> String:
@@ -476,61 +459,11 @@ func do_quit() -> void:
 
 # --- Tutorial and game-start dice table ----------------------------------------------------
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 func rect_of(c) -> Rect2:
 	return c.get_global_rect() if c is Control and is_instance_valid(c) and c.is_visible_in_tree() else Rect2()
 
 
-
-
-
-
 # --- Visual feedback ------------------------------------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 ## Players (other than this screen) who have not finished their turn yet in this round:
 ## the house playing and those after it, when a human holds them. Offline: none.
@@ -557,12 +490,6 @@ func player_label(pid: String) -> String:
 		if nm == "":
 			nm = seat_names.get(pid, "")
 	return "%s (%s)" % [nm, game.fname(pid)] if nm != "" else game.fname(pid)
-
-
-
-
-
-
 
 
 ## Area of the map the panels do not cover: the chosen province is centred in it
@@ -611,55 +538,7 @@ func clear_children(n: Node) -> void:
 		c.queue_free()
 
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 # --- Settings: palette, settings.cfg, interface size, sound and music ---------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 ## Rules, settings, shortcuts and licences windows: built with the title and setup screens.
 func build_menu_windows() -> void:
@@ -677,28 +556,6 @@ func build_menu_windows() -> void:
 func stack_setup() -> void:
 	if setup.columns != null and is_instance_valid(setup.columns):
 		setup.columns.vertical = get_viewport_rect().size.x < SETUP_W
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 func flow() -> HFlowContainer:
@@ -959,8 +816,6 @@ func build_game_ui() -> void:
 	sync_view_offset.call_deferred()
 
 
-
-
 ## Tutorial frame on the orders: the column scrolls to them, then their visible
 ## part; the whole column if they are out of view.
 func ord_rect() -> Rect2:
@@ -1038,18 +893,6 @@ func _build_end() -> void:
 	turn_badge.offset_right = -10.0
 
 
-
-
-
-
-
-
-
-
-
-
-
-
 ## Icon button (bottom bar, setup): name, description and shortcut on hover.
 ## key « @id »: the keys of action id (scripts/app/keybinds.gd), followed on every change.
 func icon_btn(icon: String, title: String, desc: String, key := "") -> Button:
@@ -1065,18 +908,6 @@ func icon_btn(icon: String, title: String, desc: String, key := "") -> Button:
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	b.theme_type_variation = "IconButton"
 	return b
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 func _build_dialogs() -> void:
@@ -1101,20 +932,6 @@ func _build_dialogs() -> void:
 	move_child(dim, popup_dlg.get_index())
 	var sync := func(): dim.visible = is_instance_valid(popup_dlg) and popup_dlg.visible
 	popup_dlg.visibility_changed.connect(sync)
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 ## Capital to recentre on: the starting one if held, otherwise the first held.
@@ -1261,10 +1078,6 @@ func refresh() -> void:
 	windows.queue_fit()
 
 
-
-
-
-
 func fill_end() -> void:
 	turn_btn.icon = null
 	turn_btn.disabled = not game.over and (turns.ai_running or not my_turn())
@@ -1367,31 +1180,7 @@ func _on_view_resized() -> void:
 		top_bar._fit_scores.call_deferred()
 
 
-
-
-
-
-
-
 # --- Mouse and keyboard orders: attack, march, province choice -------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 func _unhandled_key_input(ev: InputEvent) -> void:
 	var k := ev as InputEventKey
@@ -1418,48 +1207,6 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if shortcuts.run_action(Keybinds.find(mb)):
 		get_viewport().set_input_as_handled()
-
-
-
-
-
-
-
-
-# --- Turns: end of turn, computer, notifications ----------------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 
 
 # --- Online game: orders (_act), undo, sending to the host ---------------------------------
@@ -1532,72 +1279,3 @@ func refusal(method: String, a: Array) -> String:
 		"rename_hero":
 			return game.rename_hero_reason(acting_house, a[0], a[1])
 	return ""
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# --- Lobby: host, join, resume, caringie:// link ---------------------------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-# --- Host: state sent to the clients, orders received, players gone ----------------------------
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

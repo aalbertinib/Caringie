@@ -91,6 +91,7 @@ func update() -> void:
 	stat_delta("r", now.r - old.r, " R")
 	stat_delta("pr", now.pr - old.pr, " Prestige")
 
+
 ## Another house acted (computer, other player): the camera glides to where it happened.
 func follow(spots: Dictionary) -> void:
 	if spots.is_empty() or not main.settings.follow_others:
@@ -99,13 +100,16 @@ func follow(spots: Dictionary) -> void:
 	main.map.follow(spots.keys(), FOLLOW_ZOOM, pace_glide())
 	followed = true
 
+
 ## Pace of the other houses (settings.ai_pause, « Lent » … « Instantané »): camera glide (s), march speed factor.
 func pace_glide() -> float:
 	return clampf(main.settings.ai_pause, 0.35, 1.0)
 
+
 ## March speed factor for the other houses' turns.
 func pace_k() -> float:
 	return clampf(main.settings.ai_pause / 0.7, 0.5, 1.5)
+
 
 ## New combats in the journal (the same on every screen: the host sends it to all): sound
 ## and burst on the map for everyone, not only the houses involved.
@@ -130,6 +134,7 @@ func log_cues() -> void:
 	if loud:
 		main.sfx.play("battle")
 
+
 ## A resource changed: its figure pulses and the difference floats under the top bar.
 func stat_delta(key: String, d: int, suffix: String) -> void:
 	if d == 0 or not main.top_bar.stat_vals.has(key):
@@ -146,6 +151,7 @@ func stat_delta(key: String, d: int, suffix: String) -> void:
 	main.fx.float_text(at, "%+d%s" % [d, suffix], col, UITheme.FS_H3, Icons.tex(Icons.RES[rk][0], 20, Icons.res_col(rk)), 26.0)
 	if key == "r":
 		main.sfx.play("coin", 1.0 if d < 0 else 1.12)
+
 
 ## Voice drawn for house turn n (-1: none), replaying the draw from turn 0 so every screen agrees.
 func voice_at(n: int) -> int:
@@ -167,6 +173,7 @@ func voice_at(n: int) -> int:
 				last_n = i
 	return v
 
+
 ## Plays the voice of the current house turn, once.
 func maybe_voice() -> void:
 	if main.game == null or main.game.over or not main.settings.voices:
@@ -183,12 +190,14 @@ func maybe_voice() -> void:
 			voices.append(load(f))
 	main.sfx.play_voice(voices[v])
 
+
 ## « À vous de jouer »: in the top bar only (sound + pulse of the house name and
 ## the status line), with no banner covering the map.
 func turn_cue() -> void:
 	main.sfx.play("turn")
 	main.fx.pulse(main.top_bar.house_lbl, 1.25, main.faction_color(main.acting_house))
 	main.fx.pulse(main.top_bar.whose_lbl, 1.4, UITheme.SUCCESS)
+
 
 ## Large banner at the top centre: victory, defeat…
 func banner(text: String, sub: String, col: Color, sound := "turn") -> void:
@@ -231,6 +240,7 @@ func banner(text: String, sub: String, col: Color, sound := "turn") -> void:
 	tw.chain().tween_interval(1.3)
 	tw.chain().tween_property(pc, "modulate:a", 0.0, 0.4)
 	tw.chain().tween_callback(pc.queue_free)
+
 
 ## The end-of-turn button breathes when nothing is left to play.
 func turn_glow(on: bool) -> void:

@@ -333,6 +333,3 @@ func open(title := "", focus := "") -> void:
 	else:
 		panel.visible = true
 	fill()
-
-
-# --- Settings ---------------------------------------------------------------

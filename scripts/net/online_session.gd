@@ -15,18 +15,22 @@ func _init(m: Main) -> void:
 func is_lead() -> bool:
 	return main.net.role == "" or main.lead_peer == main.net.my_id()
 
+
 ## Is message p for me? Game master: all; lead: also those of the houses they play.
 func popup_mine(p: Dictionary) -> bool:
 	return main.is_mj or Game.popup_for(p, main.player_house if main.player_house != "" else main.acting_house) or (is_lead() and to_mj(p))
 
+
 func to_mj(p: Dictionary) -> bool:
 	return p.get("to", []).any(func(f): return main.house_control.get(f, "") == "mj")
+
 
 ## Houses that can be taken in a resumed game ([]: new game).
 func resume_houses() -> Array:
 	if main.net.role == "client":
 		return main.net.resume.get("houses", [])
 	return save_houses(main.resume_data) if not main.resume_data.is_empty() else []
+
 
 ## Setting for the houses without a player in a save (game master, inactive).
 func save_seats(d: Dictionary) -> Dictionary:
@@ -37,11 +41,13 @@ func save_seats(d: Dictionary) -> Dictionary:
 			out[pid] = c[pid]
 	return out
 
+
 ## Houses played by players in a save; all of them if none.
 func save_houses(d: Dictionary) -> Array:
 	var c: Dictionary = d.get("ctrl", {})
 	var hs: Array = c.keys().filter(func(k): return c[k] == "player")
 	return hs if not hs.is_empty() else Array(d.state.order).duplicate()
+
 
 ## Incompatible versions (net.gd). Whoever has the oldest game updates:
 ## to the other's version at least, never to an older one.
@@ -54,11 +60,13 @@ func on_version_refused(upgrade: String, v: String) -> void:
 	if main.game == null:
 		main.lobby_card.fill()
 
+
 func host() -> void:
 	main.net_msg = main.net.host(main.lobby_card.ui.port.text.to_int())
 	main.net_sync.pick_sent = {}
 	main.setup.pick_ready = false
 	main.setup.check()
+
 
 func join() -> void:
 	main.reconnect.stop()
@@ -71,12 +79,14 @@ func join() -> void:
 	main.setup.pick_ready = false
 	main.setup.check()
 
+
 ## caringie://join/… link received at launch (see register_link).
 func join_link(arg: String) -> void:
 	if main.lobby_card.ui.is_empty():
 		return
 	main.lobby_card.ui.addr.text = arg   # as is: the decoded code (plain address) is not displayed
 	join()
+
 
 func resume_solo(d: Dictionary) -> void:
 	main.resume_data = d
@@ -87,6 +97,7 @@ func resume_solo(d: Dictionary) -> void:
 	else:
 		main.setup.check()
 
+
 func resume_host(d: Dictionary) -> void:
 	main.resume_data = d
 	main.setup.pick_house = ""
@@ -95,6 +106,7 @@ func resume_host(d: Dictionary) -> void:
 		main.resume_data = {}
 	main.net_sync.pick_sent = {}
 	main.setup.check()
+
 
 ## Windows: associates caringie:// links with this game, for the current user
 ## (HKCU, no administrator rights). Redone only if the command changes.
@@ -121,8 +133,10 @@ func register_link() -> void:
 		if m != null:
 			m.store_string(cmd)
 
+
 func halted() -> bool:
 	return main.paused or not main.waiting.is_empty()
+
 
 ## Lead: stop waiting for the player of pid; c: "ai", "idle" or "mj" (the lead plays it).
 ## If they come back later, they get their house back.
@@ -132,6 +146,7 @@ func lead_decide(pid: String, c: String) -> void:
 		return
 	await lead_away([pid, c])
 	main.refresh()
+
 
 func lead_away(args: Array) -> void:
 	if args.size() != 2 or not args[0] is String or not args[1] is String:
@@ -147,6 +162,7 @@ func lead_away(args: Array) -> void:
 	main.game.log_msg("La maison %s est confiée à %s jusqu'au retour de son joueur." % [main.game.fname(pid), to], pid, -1, "mj")
 	if not main.turns.ai_running and not halted():
 		await main.turns.run_ai()
+
 
 ## Top banner during a wait: everyone sees it; the lead chooses there.
 func fill_away() -> void:
@@ -169,6 +185,7 @@ func fill_away() -> void:
 		main.away_box.add_child(row)
 	if not is_lead():
 		main.away_box.add_child(Widgets.label("Le maître du jeu (ou l'hôte, s'il n'y en a pas) décide d'attendre ou non.", "MutedLabel"))
+
 
 func on_net_closed(reason: String) -> void:
 	main.net_msg = reason

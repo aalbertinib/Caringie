@@ -31,6 +31,7 @@ const MIX := {
 	"dice": [-9.0, 40], "dice_land": [-7.0, 40], "clock": [-6.0, 1500],
 }
 
+
 func _ready() -> void:
 	# no screen (--headless tests): no sound; the dummy audio driver does not free
 	# a playback in progress at shutdown (leak reported by Godot)
@@ -39,6 +40,7 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		_players.append(p)
+
 
 ## Plays the background music: the tracks (res:// paths) in turn from a random one,
 ## each crossfading into the next MUSIC_FADE s before its end; a single track loops
@@ -80,6 +82,7 @@ var _music_list := PackedStringArray()
 var _music_i := 0               # its index in _music_list
 var _music_tween: Tween
 
+
 ## Starts track _music_i on the idle player, fading it in over `fade` s while the
 ## current one fades out (fade 0: cut).
 func _music_switch(fade: float) -> void:
@@ -108,6 +111,7 @@ func _music_switch(fade: float) -> void:
 		_music_level(), 0.0, 1.0, fade)
 	_music_tween.tween_callback(_music_mp[old].stop)
 
+
 ## Next track MUSIC_FADE s before the end of the current one (its position does not
 ## move while paused). Tracks shorter than two fades just loop.
 func _process(_delta: float) -> void:
@@ -126,12 +130,14 @@ func _music_level() -> void:
 		_music_mp[i].volume_db = linear_to_db(maxf(music_volume * _music_fade[i], 0.0001))
 		_music_mp[i].stream_paused = music_volume <= 0.001
 
+
 ## A sound still playing at game shutdown would leak (audio server playback).
 func _exit_tree() -> void:
 	for p in _players:
 		p.stop()
 		p.stream = null
 	_streams.clear()
+
 
 ## Plays a sound (name from MIX). pitch: 1 = normal pitch.
 func play(sound_name: String, pitch := 1.0) -> void:

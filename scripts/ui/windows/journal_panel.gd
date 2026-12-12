@@ -153,6 +153,3 @@ func peek(meta, on: bool) -> void:
 		return
 	main.map.peek = shown[i].p if on else -1
 	main.map.queue_redraw()
-
-
-# --- Turns ------------------------------------------------------------------

@@ -49,6 +49,7 @@ func peek_palette(targs: PackedStringArray) -> String:
 		main.settings.palette = str(cf.get_value("ui", "palette", "parchemin"))
 	return main.settings.palette
 
+
 ## Changes the theme in game: new theme, then the current screen rebuilt
 ## (Settings reopened) so that every control takes the colours again.
 func apply_palette() -> void:
@@ -76,6 +77,7 @@ func apply_palette() -> void:
 			main.tutorial.start(tuto_at)
 	main.sfx.play("confirm")
 
+
 func load_file() -> void:
 	var cf := ConfigFile.new()
 	if main.settings_io and cf.load(SETTINGS_FILE) == OK:
@@ -92,6 +94,7 @@ func load_file() -> void:
 	Keybinds.install(keys)
 	apply()
 
+
 func save_file() -> void:
 	if not main.settings_io:
 		return
@@ -102,6 +105,7 @@ func save_file() -> void:
 	for id in keys:
 		cf.set_value("keys", id, keys[id])
 	cf.save(SETTINGS_FILE)
+
 
 ## Applies the display settings (window, panels, portraits).
 func apply() -> void:
@@ -150,6 +154,7 @@ func apply() -> void:
 		if main.rules_win.panel:
 			main.rules_win.panel.restyle()
 
+
 ## Applies « Taille de l'interface », reduced if needed so that the canvas stays
 ## at least MIN_CANVAS in this window. Called again on every size change.
 ## « Mise à l'échelle »: fit, the 1600×900 base canvas follows the window size;
@@ -172,6 +177,7 @@ func fit_scale() -> void:
 	if main.settings_win.scale_note and is_instance_valid(main.settings_win.scale_note):
 		main.settings_win.scale_note.visible = f < main.settings.scale * k - 0.005
 		main.settings_win.scale_note.text = "Fenêtre trop petite pour %d %% : %d %% appliqués. Agrandissez-la (ou choisissez « Pixels de l'écran ») pour aller plus loin." % [roundi(main.settings.scale * k * 100), roundi(f * 100)]
+
 
 func set_value(k: String, v) -> void:
 	main.settings[k] = v
@@ -198,16 +204,19 @@ func set_value(k: String, v) -> void:
 	if k == "sound_volume" and main.sfx:
 		main.sfx.play("confirm")
 
+
 ## Sounds and music muted separately: bottom-bar buttons (and setup),
 ## M and Shift+M keys. Restoring gives back the chosen volume (70 % if it was 0).
 func sounds_muted() -> bool:
 	return main.settings.mute or main.settings.sound_volume <= 0.001
+
 
 ## Background music of a game (new, resumed or online); keeps going if it is already
 ## playing. Not in the videos (--trailer): their music is added at editing.
 func play_music() -> void:
 	if not Array(OS.get_cmdline_user_args()).any(func(x): return x.begins_with("--trailer")):
 		main.sfx.play_music(music_tracks())
+
 
 ## The tracks of MUSIC_DIR (list_directory also sees them in an exported game).
 static func music_tracks() -> PackedStringArray:
@@ -217,8 +226,10 @@ static func music_tracks() -> PackedStringArray:
 			out.append(MUSIC_DIR + f)
 	return out
 
+
 func music_muted() -> bool:
 	return main.settings.mute_music or main.settings.music_volume <= 0.001
+
 
 func toggle_mute() -> void:
 	if sounds_muted():
@@ -233,6 +244,7 @@ func toggle_mute() -> void:
 	if is_instance_valid(main.snackbar):
 		main.snackbar.show_msg("Sons coupés (%s pour les rétablir)" % Keybinds.first_label("mute") if sounds_muted() else "Sons rétablis")
 
+
 func toggle_music() -> void:
 	if music_muted():
 		main.settings.mute_music = false
@@ -246,12 +258,14 @@ func toggle_music() -> void:
 	if is_instance_valid(main.snackbar):
 		main.snackbar.show_msg("Musique coupée (%s pour la rétablir)" % Keybinds.first_label("mute_music") if music_muted() else "Musique rétablie")
 
+
 func write_engine_cfg() -> void:
 	if not main.settings_io:
 		return
 	var cf := ConfigFile.new()
 	cf.set_value("gui", "timers/tooltip_delay_sec", main.settings.tip_delay)
 	cf.save(ENGINE_FILE)
+
 
 func restart() -> void:
 	OS.set_restart_on_exit(true, OS.get_cmdline_args())

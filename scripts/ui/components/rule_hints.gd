@@ -81,6 +81,7 @@ func faction_title(parent: Node, fid: String, text: String) -> void:
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(t)
 
+
 ## Rich text of one or more lines (colours in BBCode, [hint] on hover), height adjusted.
 func rich(t: String) -> RichTextLabel:
 	var r := RichTextLabel.new()
@@ -94,6 +95,7 @@ func rich(t: String) -> RichTextLabel:
 	r.meta_clicked.connect(on_rule_meta)
 	return r
 
+
 func rule_sections() -> Array:
 	var all: Array = RulesData.SECTIONS + [PROTO]
 	var out := []
@@ -103,12 +105,14 @@ func rule_sections() -> Array:
 	out.append_array(all.filter(func(s): return not out.has(s)))
 	return out
 
+
 ## Theme of a rules section (RULE_GROUPS).
 func rule_group(title: String) -> String:
 	for g in RULE_GROUPS:
 		if title in g[1]:
 			return g[0]
 	return RULE_GROUPS[-1][0]
+
 
 func term_index() -> Dictionary:
 	if not terms.is_empty():
@@ -123,6 +127,7 @@ func term_index() -> Dictionary:
 	for k in RulesData.TIPS:
 		terms[k] = [RulesData.TIPS[k], terms.get(k, ["", ""])[1]]
 	return terms
+
 
 ## Tooltip of a term: key of HINTS, unit name or term from the aid.
 func tip(key: String) -> String:
@@ -149,6 +154,7 @@ func tip(key: String) -> String:
 		title = "%s · Attaque %d · Défense %d%s" % [ut.n, ut.a, ut.d, (" · %d R" % ut.c) if ut.c > 0 else ""]
 	return Widgets.wrap_tip("%s\n%s%s" % [title, txt, ("\n\nClic : règle « %s »" % sec) if sec != "" else ""])
 
+
 ## The term as the rule writes it (to find its passage): « Richesses (R) »…
 func tip_name(key: String) -> String:
 	if HINTS.has(key):
@@ -157,12 +163,14 @@ func tip_name(key: String) -> String:
 		return UNIT_TIP.get(key, GameData.UNITS[key].n)
 	return key
 
+
 func tip_section(key: String) -> String:
 	if HINTS.has(key):
 		return HINTS[key][1]
 	if GameData.UNITS.has(key):
 		return "Troupes"
 	return term_index().get(key, ["", ""])[1]
+
 
 ## Makes an explanatory control: tooltip of the term, help cursor, click = its rule.
 func hintify(c: Control, key: String) -> Control:
@@ -178,6 +186,7 @@ func hintify(c: Control, key: String) -> Control:
 			main.rules_win.open(sec, tip_name(key)))
 	return c
 
+
 ## Term underlined with dots in rich text, with its tooltip.
 func bbh(text: String, key: String) -> String:
 	var t := tip(key).replace("\"", "'").replace("]", ")").replace("[", "(")
@@ -188,6 +197,7 @@ func bbh(text: String, key: String) -> String:
 		return "[url=regle:%s][hint=\"%s\"]%s[/hint][/url]" % [key, t, text]
 	return "[hint=\"%s\"]%s[/hint]" % [t, text]   # [hint] draws its own dotted underline (hint_underlined)
 
+
 ## Stat for a rich text: its icon and value, the rule term as hover hint;
 ## link: a click opens the rule (not in a line that is itself clickable).
 func stat_bb(key: String, val: String, col: Color, link := false) -> String:
@@ -196,6 +206,7 @@ func stat_bb(key: String, val: String, col: Color, link := false) -> String:
 		return bbh(t, key)
 	var hint := tip(key).get_slice("\n\nClic", 0).replace("\"", "'").replace("]", ")").replace("[", "(")
 	return "[hint=\"%s\"]%s[/hint]" % [hint, t] if hint != "" else t
+
 
 ## Stat as nodes (icon, then value) for a plain row; tooltip: the rule term.
 func stat_chip(key: String, val: String, col: Color, variation := "MutedLabel") -> HBoxContainer:
@@ -214,12 +225,14 @@ func stat_chip(key: String, val: String, col: Color, variation := "MutedLabel") 
 	h.mouse_filter = Control.MOUSE_FILTER_PASS
 	return h
 
+
 ## A body-size rich line (unit, hero) in colour col.
 func line_rich(bb: String, col: Color) -> RichTextLabel:
 	var r := rich(bb)
 	r.add_theme_font_size_override("normal_font_size", UITheme.FS_BODY)
 	r.add_theme_color_override("default_color", col)
 	return r
+
 
 ## Check box with a rich label (stat icons), which toggles it too: [row, box, label].
 func check_row(bb: String, col: Color, min_w := 0.0) -> Array:
@@ -253,6 +266,7 @@ func check_row(bb: String, col: Color, min_w := 0.0) -> Array:
 		c.mouse_entered.connect(hl.bind(true))
 		c.mouse_exited.connect(hl.bind(false))
 	return [row, cb, r]
+
 
 ## Click on an underlined term of a rich text (bbh): the rule section; hero:<id>: his sheet.
 func on_rule_meta(meta) -> void:

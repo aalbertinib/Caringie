@@ -337,7 +337,6 @@ func _fill_update_row() -> void:
 	ui.up_btn.text = "Mettre à jour" if main.updater.state == "" else "Réessayer"
 
 
-
 ## « Votre partie »: house and colour, heroes, opponents, length.
 func _fill_summary() -> void:
 	var g: GridContainer = ui.sum

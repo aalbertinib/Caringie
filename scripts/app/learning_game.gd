@@ -54,6 +54,7 @@ func offer(force := false) -> void:
 	d.canceled.connect(done.bind(false))
 	d.popup_centered(Vector2i(500, 0))
 
+
 ## Learning game, solo only: the house and heroes picked at setup, else the first house with Stratège and Champion.
 func start() -> void:
 	if main.net.is_online():
@@ -67,6 +68,7 @@ func start() -> void:
 	next_game = true
 	main.start_game()
 
+
 ## The guided tour, in a learning game only; resumes at the first step not done.
 func start_tutorial() -> void:
 	if main.game == null or not main.learning:
@@ -77,6 +79,7 @@ func start_tutorial() -> void:
 	main.hud_layer.visible = true
 	main.tutorial.set_steps(steps())
 	main.tutorial.start(main.tutorial.first_open())
+
 
 func on_tutorial_end(completed: bool) -> void:
 	if completed:
@@ -109,6 +112,7 @@ func on_tutorial_end(completed: bool) -> void:
 			main.do_quit())
 	d.popup_centered(Vector2i(500, 0))
 
+
 ## The learning game becomes an ordinary solo game: whole map, the other houses play, saved.
 func make_free() -> void:
 	if main.game == null or not main.learning:
@@ -126,6 +130,7 @@ func make_free() -> void:
 	main.snack("Partie libre : toute la carte, les autres maisons jouent dès leur tour.", "ok")
 	main.refresh()
 
+
 ## Provinces of the learning map: the player's region and its neighbours.
 func scope() -> Dictionary:
 	var sc := {}
@@ -138,6 +143,7 @@ func scope() -> Dictionary:
 			sc[n] = true
 	return sc
 
+
 ## A window, the menu or the dice table over the game: the tutorial steps aside.
 func tutorial_busy() -> bool:
 	if main.menu.is_open() or main.dice_table.is_open() or main.saves_menu.is_open():
@@ -146,6 +152,7 @@ func tutorial_busy() -> bool:
 		if c is Window and c.visible:
 			return true
 	return false
+
 
 ## Each step: the interface visible (H may have hid it), the province it is about on screen.
 func on_tutorial_step(i: int) -> void:
@@ -157,6 +164,7 @@ func on_tutorial_step(i: int) -> void:
 	if s.has("prov") and s.prov >= 0 and main.map:
 		main.map.ensure_visible(s.prov, main.map_safe())
 	main.windows.sync_dock()
+
 
 ## The steps: text, element shown, gesture expected. A gesture is checked on the game's state
 ## or on orders really played (seen), so it counts whenever and in whatever order it is made.
@@ -194,6 +202,7 @@ func steps() -> Array:
 	st.append({"t": "À vous de jouer", "b": "Échap ouvre le menu : règles, paramètres, reprendre ce tutoriel, quitter.\n\n« Terminer » propose de continuer cette partie en partie libre (toute la carte, les autres maisons jouent) ou de revenir au menu.",
 		"target": func(): return main.rect_of(main.menu_btn)})
 	return st
+
 
 func start_from_settings() -> void:
 	if main.game != null:

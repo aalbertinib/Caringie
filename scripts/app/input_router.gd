@@ -44,6 +44,7 @@ func pin_tip(text: String, at: Vector2) -> void:
 	pc.position = Vector2(clampf(at.x + 12.0, 8.0, vp.x - pc.size.x - 8.0), clampf(at.y + 12.0, main.TOP_H, vp.y - pc.size.y - 8.0))
 	main.sfx.play("open")
 
+
 ## Escape: closes whatever is open (menu, window, mode), speeds up the computer,
 ## otherwise opens the menu.
 func escape() -> void:
@@ -80,6 +81,7 @@ func escape() -> void:
 		return
 	open_menu()
 
+
 ## Right click: closes the topmost menu, pop-up or window; false if none is open.
 func close_top() -> bool:
 	if main.notifs.is_open():
@@ -101,6 +103,7 @@ func close_top() -> bool:
 		return false
 	return true
 
+
 ## Setup screen: hides its open rules, settings, shortcuts or licences window.
 func close_setup_window() -> bool:
 	for p in [main.rules_win.panel, main.settings_win.panel, main.keys_win.panel, main.settings_win.licences_panel]:
@@ -109,6 +112,7 @@ func close_setup_window() -> bool:
 			return true
 	return false
 
+
 ## Controls with their own right click (text fields, toasts, shortcut chips).
 func owns_right_click(c: Control) -> bool:
 	while c != null:
@@ -116,6 +120,7 @@ func owns_right_click(c: Control) -> bool:
 			return true
 		c = c.get_parent() as Control
 	return false
+
 
 func open_menu() -> void:
 	var items := []
@@ -149,6 +154,7 @@ func open_menu() -> void:
 		main.menu.open(sub, items)
 	main.sfx.play("open")
 
+
 func on_menu(id: String) -> void:
 	main.menu.close()
 	match id:
@@ -178,6 +184,7 @@ func on_menu(id: String) -> void:
 			main.snack(err if err != "" else "Partie enregistrée (tour %d)." % main.game.turn, "error" if err != "" else "ok")
 		"main", "quit":
 			main.ask_quit(id)
+
 
 ## Plays action id (scripts/app/keybinds.gd); false if it does nothing here.
 func run_action(id: String) -> bool:

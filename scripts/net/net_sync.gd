@@ -38,9 +38,11 @@ func send(method: String, args: Array) -> void:
 	sent_count += 1
 	main.net.send_act(method, args)
 
+
 func pick() -> Dictionary:
 	return {"mj": main.setup.pick_mj, "name": main.player_name, "ready": main.setup.pick_ready, "house": main.setup.pick_house,
 		"heroes": main.setup.pick_heroes.keys(), "set": main.setup.pick_set, "genders": main.setup.pick_gender.duplicate()}
+
 
 func send_pick() -> void:
 	var p := pick()
@@ -49,6 +51,7 @@ func send_pick() -> void:
 	pick_sent = p  # before sending: the host calls setup.check() back in return
 	if not main.net.set_pick(p):
 		pick_sent = {}
+
 
 ## Send the state to each client if it changed, with the messages that concern it.
 func push(force := false) -> void:
@@ -103,6 +106,7 @@ func push(force := false) -> void:
 		_logs_sent[id] = main.game.log_seq
 		main.net.send_state(id, c)
 
+
 ## Host: a client asks for an order (or a game master command). Refused if it is not
 ## its turn to play, if paused, or malformed; the state goes out in every case (the client expects it).
 func on_act(peer: int, method: String, args: Array) -> void:
@@ -145,6 +149,7 @@ func on_act(peer: int, method: String, args: Array) -> void:
 		force_push = true   # _refresh sends the state (a single byte conversion)
 		main.refresh()
 
+
 func _args_ok(method: String, args: Array) -> bool:
 	if not NET_ACTS.has(method):
 		return false
@@ -163,6 +168,7 @@ func _args_ok(method: String, args: Array) -> bool:
 	if fits and method == "ether":
 		fits = args[1] == "r" or (main.game.allies.has(args[1]) and main.game.kind(args[1]) == "neutral")
 	return fits
+
 
 ## Client: the game starts, with the host's initial state.
 func on_started(cfg: Dictionary) -> void:
@@ -198,6 +204,7 @@ func on_started(cfg: Dictionary) -> void:
 		main.net.send_act("dice_done", [])   # the host waits for each table to be closed before playing
 	if main.game != null and main.game.turn <= 1:
 		main.learn.offer()
+
 
 ## Client: new state from the host. Received messages are added to those not yet shown.
 func on_state(s: Dictionary) -> void:
@@ -243,6 +250,7 @@ func on_state(s: Dictionary) -> void:
 		main.mode = ""
 	main.refresh()
 
+
 ## Host: a player (or the game master) left mid-game. Their house goes to
 ## the computer; if it was the game master, the host becomes the lead and keeps their "MJ" houses.
 func on_peer_lost(peer: int, e: Dictionary) -> void:
@@ -266,6 +274,7 @@ func on_peer_lost(peer: int, e: Dictionary) -> void:
 	if not main.turns.ai_running and not main.online.halted():
 		await main.turns.run_ai()
 	main.refresh()
+
 
 ## Host: a player comes back with their key. They get their house back (even if given in the meantime
 ## to the computer, to the lead or left idle), the game resumes if it was waiting for them,

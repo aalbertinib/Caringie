@@ -33,11 +33,13 @@ func show() -> bool:
 	var done: bool = await main.dice_table.closed
 	return done and main.game != null
 
+
 ## What the dice table reads every frame (the state of g, replaced online at each push).
 func source() -> Dictionary:
 	if main.game == null:
 		return {"rounds": [], "wait": false, "order": []}
 	return {"rounds": main.game.start_rolls, "wait": main.game.dice_wait, "order": main.game.order}
+
 
 ## Order still to draw without a table (no display, resumed game): all the dice from here.
 func finish() -> void:
@@ -45,12 +47,14 @@ func finish() -> void:
 		main.game.order_roll_all()
 		main.net_sync.push(true)
 
+
 ## A die rolled by its player, on their screen (nobody else, no time limit):
 ## a house played by a player, online, or their own in « Je lance mes dés » mode.
 func is_clicker(pid: String) -> bool:
 	if main.house_control.get(pid, "") != "player":
 		return false
 	return main.net.is_online() or (pid == main.player_house and main.settings.dice == "manual")
+
 
 ## Host (or solo), table open: the dice of houses without a player roll as soon as they are thrown.
 func drive() -> void:
@@ -64,6 +68,7 @@ func drive() -> void:
 			main.net_sync.push()
 		await main.get_tree().process_frame
 
+
 ## This screen's player rolls their die: drawn here (host, solo), otherwise requested from the host.
 func on_roll(pid: String) -> void:
 	if main.net.role == "client":
@@ -72,6 +77,7 @@ func on_roll(pid: String) -> void:
 	if main.game != null and main.game.order_roll_reason(pid) == "":
 		main.game.order_roll(pid)
 		main.net_sync.push()
+
 
 ## Host, after the dice table: the game (the computer) only starts once every
 ## player has closed their table, or after DICE_WAIT seconds. The tutorial waits too.

@@ -305,8 +305,6 @@ func set_public_addr(addr: String) -> String:
 	return ""
 
 
-
-
 ## Is this link's host still online? Tries its addresses one after the other;
 ## a connection that succeeds (or a relay that still knows the room) is closed
 ## right away, before any introduction: the host forgets it without noting anything. Changes nothing here.
@@ -697,8 +695,6 @@ func _refresh_status() -> void:
 		var manual := "" if _upnp_state == "cgnat" else " Ou ouvrez le port UDP %d de votre box vers ce PC et saisissez votre adresse IP publique." % _port
 		t = "%s\n• Même réseau (même Wi-Fi) : le lien fonctionne tel quel.\n• Sinon : utilisez Tailscale ou ZeroTier et saisissez votre adresse Tailscale / ZeroTier dans « Autre adresse pour le lien ».%s" % [why, manual]
 	_set_status(t + "\nCopiez le lien d'invitation et envoyez-le aux autres joueurs.")
-
-
 
 
 # --- Lobby --------------------------------------------------------------------

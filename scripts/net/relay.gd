@@ -49,11 +49,9 @@ class Wire:
 			return []
 		return [h, p]
 
-
 	## [host, port] -> text (brackets around an IPv6).
 	static func join_addr(h: String, p: int) -> String:
 		return ("[%s]:%d" if h.contains(":") else "%s:%d") % [h, p]
-
 
 	static func room_ok(r: String) -> bool:
 		if r.length() < 4 or r.length() > 16:
@@ -63,7 +61,6 @@ class Wire:
 				return false
 		return true
 
-
 	static func new_room() -> String:
 		var b := Crypto.new().generate_random_bytes(10)
 		var s := ""
@@ -71,12 +68,10 @@ class Wire:
 			s += ROOM_CHARS[x % ROOM_CHARS.length()]
 		return s
 
-
 	static func ctrl_packet(d: Dictionary) -> PackedByteArray:
 		var b := PackedByteArray([KIND_CTRL])
 		b.append_array(JSON.stringify(d).to_utf8_buffer())
 		return b
-
 
 	static func data_packet(peer_id: int, channel: int, mode: int, payload: PackedByteArray) -> PackedByteArray:
 		var b := PackedByteArray()
@@ -87,7 +82,6 @@ class Wire:
 		b[6] = mode & 0xff
 		b.append_array(payload)
 		return b
-
 
 	## Received packet -> ["ctrl", Dictionary] | ["data", peer, channel, mode, payload] | [].
 	static func read(b: PackedByteArray) -> Array:
@@ -104,7 +98,6 @@ class Wire:
 				return []
 			return ["data", b.decode_u32(1), int(b[5]), mode, b.slice(7)]
 		return []
-
 
 	## Send according to the game mode: reliable on channel 0, the rest on channel 1.
 	static func send(p: ENetPacketPeer, pkt: PackedByteArray, mode: int) -> void:

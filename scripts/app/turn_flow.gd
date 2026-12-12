@@ -32,6 +32,7 @@ func on_turn_button() -> void:
 	main.todo_menu.close()
 	end_turn()
 
+
 ## What is left to play this turn (empty: nothing).
 func left_to_play() -> Array:
 	var P: Dictionary = main.game.players[main.acting_house]
@@ -42,6 +43,7 @@ func left_to_play() -> Array:
 		left.append(Game.nb(P.activ, "activation") + " de héros")
 	return left
 
+
 ## Enter: end of turn. Without a confirmation window and if something is left to play, a
 ## second press within 2 s is asked for (avoids ending the turn by mistake).
 func enter_end_turn() -> void:
@@ -51,6 +53,7 @@ func enter_end_turn() -> void:
 		return
 	enter_at = Time.get_ticks_msec()
 	main.snackbar.show_msg("Entrée à nouveau pour finir le tour")
+
 
 func end_turn(fast := false) -> void:
 	main.orders.cancel_mode()
@@ -70,6 +73,7 @@ func end_turn(fast := false) -> void:
 	await run_ai()
 	main.refresh()
 
+
 ## Online, at the end of one's turn: the other players who still have to play before
 ## the round ends (and the turn counter advances).
 func say_waiting() -> void:
@@ -83,6 +87,7 @@ func say_waiting() -> void:
 	if after.is_empty():
 		return
 	main.snack("Tour fini. Encore %d joueur%s avant le tour %d : %s." % [after.size(), "s" if after.size() > 1 else "", main.game.turn + 1, ", ".join(after.map(main.player_label))], "info")
+
 
 ## The computer's houses play one after the other, with a short pause:
 ## « Maison X joue » banner, touched provinces tinted in its colour.
@@ -142,6 +147,7 @@ func run_ai() -> void:
 	if main.map:
 		main.map.flash = {}
 
+
 ## One computer order shown: the camera goes to it, then a pause to read it (Échap: no pause).
 func ai_beat() -> void:
 	main.feedback.followed = false
@@ -150,6 +156,7 @@ func ai_beat() -> void:
 		await main.get_tree().create_timer(main.feedback.pace_glide() + main.settings.ai_pause).timeout
 	while main.is_inside_tree() and (main.online.halted() or (not ai_fast and is_instance_valid(main.popup_dlg) and main.popup_dlg.visible)):
 		await main.get_tree().process_frame
+
 
 ## Owners and positions of companies and heroes, to see what changed.
 func snapshot() -> Dictionary:
@@ -161,6 +168,7 @@ func snapshot() -> Dictionary:
 	for h in main.game.heroes:
 		s.h[h.id] = h.prov
 	return s
+
 
 func touched(s: Dictionary) -> Dictionary:
 	var out := {}
