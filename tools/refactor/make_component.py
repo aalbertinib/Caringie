@@ -22,14 +22,14 @@ ctl = sys.argv[2]
 MAIN = Path("scripts/app/main.gd")
 out, cls, field = Path(spec["out"]), spec["class"], spec["field"]
 ren = spec.get("rename", {})
-moved = spec["funcs"] + spec.get("vars", [])
+moved = spec["funcs"] + spec.get("vars", []) + spec.get("consts", [])
 
 header = Path(sys.argv[1]).with_suffix(".header.gd")
-header.write_text("class_name %s\nextends RefCounted\n%s\n\n## L'écran principal.\nvar main: Main\n"
+header.write_text("class_name %s\nextends RefCounted\n%s\n\n## The main screen.\nvar main: Main\n"
                   % (cls, "\n".join("## " + l for l in spec["doc"])), encoding="utf-8")
 subprocess.run([sys.executable, "-I", str(Path(__file__).with_name("extract_component.py")), str(MAIN), ctl, str(out),
-                str(header)] + spec["funcs"] + ["var:" + v for v in spec.get("vars", [])],
-               check=True, env={"FIELD": field, "SYSTEMROOT": "C:\\Windows"})
+                str(header)] + spec["funcs"] + ["var:" + v for v in spec.get("vars", [])] + ["const:" + c for c in spec.get("consts", [])],
+               check=True, env={"FIELD": field, "SYSTEMROOT": "C:\\Windows", "PATH": __import__("os").environ.get("PATH", "")})
 header.unlink()
 
 
@@ -96,7 +96,7 @@ for new_name in set(ren.values()):
             print("WARNING: %s:%d declares '%s', the new name of a member: pick another name" % (out, k, new_name))
 
 m = rename(MAIN.read_text(encoding="utf-8"), field + ".", field + ".")
-anchor = "## Modes d'essai et de capture"
+anchor = "## Test and capture modes"
 m = m.replace(anchor, "## %s (%s).\nvar %s := %s.new(self)\n%s" % (cls, out.as_posix(), field, cls, anchor), 1)
 MAIN.write_text(m, encoding="utf-8", newline="\n")
 

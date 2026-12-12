@@ -11,8 +11,8 @@ from pathlib import Path
 main_p, ctl_p, out_p, header_p, *items = sys.argv[1:]
 import os
 FIELD = os.environ.get("FIELD", "")   # main's field holding the new component ("" : none)
-funcs = [x for x in items if not x.startswith("var:")]
-mvars = [x[4:] for x in items if x.startswith("var:")]
+funcs = [x for x in items if not x.startswith(("var:", "const:"))]
+mvars = [x.split(":", 1)[1] for x in items if x.startswith(("var:", "const:"))]
 src = Path(main_p).read_text(encoding="utf-8").split("\n")
 ctl = set(Path(ctl_p).read_text(encoding="utf-8").split())
 KEYWORDS = set("""if elif else for while match break continue pass return class class_name extends is in as
@@ -134,9 +134,18 @@ for b, e, fn in sorted(moved_ranges):
 for b, e, fn in sorted(moved_ranges, reverse=True):
     del src[b:e]
 var_lines = []
+def balance(l):
+    return sum(l.count(c) for c in "([{") - sum(l.count(c) for c in ")]}")
 for v in mvars:
-    i = next(i for i, l in enumerate(src) if re.match(r"^var %s(\s|:|=|$)" % v, l))
-    var_lines.append(src.pop(i))
+    i = next(i for i, l in enumerate(src) if re.match(r"^(?:var|const) %s(\s|:|=|$)" % v, l))
+    b = i
+    while b - 1 >= 0 and src[b - 1].startswith("##"):
+        b -= 1
+    e, depth = i + 1, balance(src[i])
+    while depth > 0:
+        depth += balance(src[e]); e += 1
+    var_lines += src[b:e]
+    del src[b:e]
 if FIELD:
     st = top_level_blocks(src)
     for k, s in enumerate(st[:-1]):
