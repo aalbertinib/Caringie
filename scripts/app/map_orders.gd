@@ -136,7 +136,7 @@ func on_province(id: int) -> void:
 		main.mode = ""
 		main.sel_prov = id
 		main.mj_panel.send("mj_edit", ["move_unit" if main.mj_panel.placing.kind == "unit" else "move_hero", [main.mj_panel.placing.id, id]])
-		main._open_pop("mj")
+		main.windows.open_center("mj")
 		return
 	if main.learning:
 		main.learn.seen["prov_%d" % id] = true
@@ -164,7 +164,7 @@ func on_province(id: int) -> void:
 		var why: String = main.game.move_reason(main.acting_house, main.sel_units.keys(), id) if main.mode == "move" else main.game.hero_move_reason(main.acting_house, main.mode_hero, id)
 		main._snack("%s Seules les provinces en surbrillance sont atteignables. Clic droit ou Échap : annuler." % (why if why != "" else "%s est hors de portée." % main.game.provinces[id].name), "warn")
 		return
-	main._close_pop()
+	main.windows.close_center()
 	main._select_prov(id, false)
 
 ## Hovering a province: battle odds if your companies stand alongside
@@ -210,8 +210,8 @@ func cancel_mode() -> void:
 ## Escape / right click: closes the central window, otherwise speeds up the computer,
 ## otherwise cancels the move in progress, otherwise drops the selection.
 func cancel() -> void:
-	if main.open_center_window != "":
-		main._close_pop()
+	if main.windows.open_key != "":
+		main.windows.close_center()
 		return
 	if main.turns.ai_running:
 		main.turns.ai_fast = true
@@ -241,7 +241,7 @@ func step_province(dir: int, everything: bool) -> void:
 	ids.sort()
 	var i := ids.find(main.sel_prov)
 	var nxt: int = ids[0] if i < 0 and dir > 0 else (ids[-1] if i < 0 else ids[posmod(i + dir, ids.size())])
-	main._close_pop()
+	main.windows.close_center()
 	main._select_prov(nxt, true)
 
 ## N: next province (after the chosen one) where one of my companies can still march.
@@ -262,5 +262,5 @@ func next_ready() -> void:
 		if p > main.sel_prov:
 			nxt = p
 			break
-	main._close_pop()
+	main.windows.close_center()
 	main._select_prov(nxt, true)

@@ -151,6 +151,6 @@ func fill() -> void:
 ## The next click on the map chooses where to put the company or the hero.
 func start_placing(kind: String, id: int) -> void:
 	placing = {"kind": kind, "id": id}
-	main._close_pop()
+	main.windows.close_center()
 	main.mode = "mj_place"
 	main._refresh()

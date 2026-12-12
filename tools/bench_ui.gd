@@ -14,7 +14,7 @@ func _run() -> void:
 	root.add_child(m)
 	await process_frame
 	await process_frame
-	m.layout_io = false
+	m.windows.layout_io = false
 	m.settings_io = false
 	m.setup.house_btns["ceste"].button_pressed = true
 	m.setup.pick_heroes = {"str": true, "cha": true}

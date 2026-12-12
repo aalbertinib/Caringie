@@ -92,7 +92,7 @@ func build(hud: Control) -> void:
 	scores.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	scores.gui_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			main._set_panel("inf", main.open_center_window != "inf"))
+			main.windows.set_panel("inf", main.windows.open_key != "inf"))
 	h.add_child(scores)
 	var mb: Button = main._icon_btn("menu", "Menu", "Règles, paramètres, sauvegarde, quitter.", "Échap")
 	mb.size_flags_vertical = Control.SIZE_SHRINK_CENTER

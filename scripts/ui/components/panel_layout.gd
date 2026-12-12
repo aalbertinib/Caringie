@@ -57,7 +57,7 @@ func in_folded(k: String) -> bool:
 func unfold(k: String) -> void:
 	folded[COL_SIDE[k]] = false
 	apply()
-	main._save_layout()
+	main.windows.save_layout()
 
 
 ## Pins each mode starts with (also after « Réinitialiser la disposition »).
@@ -82,7 +82,7 @@ func build(parent: Control) -> void:
 		p.pin_toggled.connect(func(on):
 			pins[k] = on
 			apply()
-			main._save_layout())
+			main.windows.save_layout())
 	# tab strip of the « tabs » column
 	_tabs_pc = PanelContainer.new()
 	_tabs_pc.add_theme_stylebox_override("panel", UITheme.box(UITheme.SURFACE, 0, Vector4(6, 4, 6, 0), UITheme.BORDER, 1))
@@ -94,7 +94,7 @@ func build(parent: Control) -> void:
 	_tabs.set_tab_icon(0, Icons.tex("target", 16))
 	_tabs.set_tab_icon(1, Icons.tex("heroes", 16))
 	_tabs.set_tab_icon(2, Icons.tex("journal", 16))
-	_tabs.tab_clicked.connect(func(i): main._set_panel(["ctx", "heroes", "journal"][i], true))
+	_tabs.tab_clicked.connect(func(i): main.windows.set_panel(["ctx", "heroes", "journal"][i], true))
 	_tabs_pc.add_child(_tabs)
 	# handle between Héros and Journal when both are pinned: drag to share the column
 	_split = PanelContainer.new()
@@ -153,7 +153,7 @@ func build(parent: Control) -> void:
 		e.pressed.connect(func():
 			folded[side] = not folded.get(side, false)
 			apply()
-			main._save_layout())
+			main.windows.save_layout())
 		e.visible = false
 		parent.add_child(e)
 		_edge[side] = e
@@ -171,7 +171,7 @@ func build(parent: Control) -> void:
 	for spec in RAIL_PANELS:
 		var b: Button = main._icon_btn(spec[1], spec[2], "Ouvre ou ferme le panneau " + spec[2] + ".")
 		b.toggle_mode = true
-		b.toggled.connect(func(on): main._set_panel(spec[0], on))
+		b.toggled.connect(func(on): main.windows.set_panel(spec[0], on))
 		v.add_child(b)
 		_rail_btns[spec[0]] = b
 	apply()
@@ -200,7 +200,7 @@ func fill_rail() -> void:
 func sync_buttons() -> void:
 	for k in _rail_btns:
 		if is_instance_valid(_rail_btns[k]):   # _load_layout runs before build: the previous game's buttons may be gone
-			_rail_btns[k].set_pressed_no_signal(main._panel_open(k))
+			_rail_btns[k].set_pressed_no_signal(main.windows.is_panel_open(k))
 
 
 ## Places the columns and the panels in them, then shrinks the map view and moves
@@ -226,12 +226,12 @@ func apply() -> void:
 			p.place()
 	# the bottom bar spans the screen; the columns stop above it
 	var dh := 0.0
-	if is_instance_valid(main.dock_pc):
-		dh = main.dock_pc.get_combined_minimum_size().y if main.dock_pc.visible else 0.0
+	if is_instance_valid(main.windows.dock_pc):
+		dh = main.windows.dock_pc.get_combined_minimum_size().y if main.windows.dock_pc.visible else 0.0
 	_columns(m, vp, on, cw, top, vp.y - dh)
 	for spec in RAIL_PANELS:   # rail: its buttons leave the bottom bar
-		if main.dock_btns.has(spec[0]):
-			main.dock_btns[spec[0]].visible = m != "rail" and spec[0] != "heroes"
+		if main.windows.dock_btns.has(spec[0]):
+			main.windows.dock_btns[spec[0]].visible = m != "rail" and spec[0] != "heroes"
 	main.map.offset_left = left
 	main.map.offset_right = -right
 	if is_instance_valid(main.center_host):
@@ -240,20 +240,20 @@ func apply() -> void:
 		main.center_host.offset_left = left if roomy else 0.0
 		main.center_host.offset_right = -right if roomy else 0.0
 	# bottom bar: the whole width, under the columns
-	if is_instance_valid(main.dock_pc):
-		dh = main.dock_pc.get_combined_minimum_size().y
-		main.dock_pc.offset_left = 0.0
-		main.dock_pc.offset_right = 0.0
-		main.dock_pc.offset_top = -dh
-		main.dock_pc.offset_bottom = 0.0
-		for p in main.center_windows.values() + [sp, hp, jp]:   # the bottom bar never covers their last lines
+	if is_instance_valid(main.windows.dock_pc):
+		dh = main.windows.dock_pc.get_combined_minimum_size().y
+		main.windows.dock_pc.offset_left = 0.0
+		main.windows.dock_pc.offset_right = 0.0
+		main.windows.dock_pc.offset_top = -dh
+		main.windows.dock_pc.offset_bottom = 0.0
+		for p in main.windows.center_windows.values() + [sp, hp, jp]:   # the bottom bar never covers their last lines
 			p.bottom_min = dh + UITheme.SP_2
 			if p.visible and not p.pinned():
 				p.place()
 	main.map.banner_bottom = dh + UITheme.SP_4   # order prompts: just above the hero hub
 	_place_edges(vp, top, on)
 	main.command_bar.fit.call_deferred()   # its divider follows the left column
-	main._sync_dock()   # a folded column's panels show as closed
+	main.windows.sync_dock()   # a folded column's panels show as closed
 	main.notifs.place_toasts()
 	main._sync_view_offset.call_deferred()
 
@@ -345,7 +345,7 @@ func _place_edges(vp: Vector2, top: float, on: bool) -> void:
 			p.fold_column = func():
 				folded[side] = true
 				apply()
-				main._save_layout()
+				main.windows.save_layout()
 			p.sync_fold()
 		var f: bool = folded.get(side, false)
 		e.visible = on and not ps.is_empty() and col_mode and f   # only a folded column has a tab

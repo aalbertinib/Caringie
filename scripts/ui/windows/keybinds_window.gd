@@ -28,7 +28,7 @@ func build(parent: Control, y := 0.0):
 	p.build("keys", "Raccourcis", Vector2i(0, 0), Vector2(0, y), Vector2(780, 720), Vector2(420, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
-	var root := main._fit_scroll(p)
+	var root := main.windows.fit_scroll(p)
 	root.add_theme_constant_override("separation", UITheme.SP_4)
 	var v := main.settings_win.card(root, "Touches et souris", "keys")
 	v.add_child(Widgets.label("Cliquez sur une touche, puis appuyez sur la nouvelle touche ou sur un bouton de la souris (Échap : annuler). Clic droit : la retirer ; ↺ : rétablir celle d'origine. Échap ouvre toujours le menu.", "MutedLabel"))
@@ -46,7 +46,7 @@ func open() -> void:
 			main.settings_win.panel.set_open(false)
 		panel.set_open(true)
 	else:
-		main._set_panel("keys", true)
+		main.windows.set_panel("keys", true)
 
 
 # --- Reassignable shortcuts (scripts/app/keybinds.gd) ---------------------------

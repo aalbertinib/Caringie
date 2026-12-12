@@ -106,7 +106,7 @@ func build(parent: Control, y := 0.0):
 	p.build("settings", "Paramètres", Vector2i(0, 0), Vector2(0, y), Vector2(980, 760), Vector2(600, 260), UITheme.GOLD)
 	p.title_lbl.theme_type_variation = "TitleLabel"
 	p.visible = false
-	var root := main._fit_scroll(p)
+	var root := main.windows.fit_scroll(p)
 	root.add_theme_constant_override("separation", UITheme.SP_4)
 	var v := card(root, "Affichage", "eye")
 	_option(v, "palette", "Thème", "Parchemin : panneaux chauds, cadre de bronze autour de la carte.\nSombre neutre : l'ancien thème, gris-bleu.")
@@ -163,7 +163,7 @@ func build(parent: Control, y := 0.0):
 	_option(v, "layout", "Disposition des panneaux", "Deux colonnes épinglées : Héros et Journal à gauche, Sélection à droite ; la carte se réduit entre les deux au lieu d'être cachée.\nUne colonne à onglets : Sélection, Héros et Journal à droite, un à la fois ; la carte la plus large.\nRail d'icônes : vos héros et les panneaux dans un rail à gauche, Sélection à droite.\nPanneaux flottants : comme avant, par-dessus la carte.\nLa punaise d'un panneau l'épingle ou le détache.")
 	_option(v, "col_w", "Largeur des colonnes", "Place que prennent les colonnes épinglées (au plus 30 % de l'écran)")
 	v.add_child(Widgets.label("Glisser la barre de titre d'un panneau le déplace ; son coin le redimensionne ; double clic sur le titre : replier. H masque tous les panneaux ; Tab passe d'un bouton à l'autre (Entrée ou Espace l'active).", "MutedLabel"))
-	v.add_child(Widgets.btn("Réinitialiser la disposition des panneaux", main._reset_layout, "", "Remet chaque panneau à sa place et à sa taille d'origine"))
+	v.add_child(Widgets.btn("Réinitialiser la disposition des panneaux", main.windows.reset_layout, "", "Remet chaque panneau à sa place et à sa taille d'origine"))
 	v = card(root, "Mises à jour", "info")
 	v.add_child(Widgets.label("Version installée : %s" % Version.current(), "MutedLabel"))
 	_check(v, "beta", "Recevoir les versions bêta", "Le jeu propose aussi les versions de test (pré-versions, RC) dès leur sortie, avant la version finale. Elles peuvent contenir des erreurs. En ligne, on ne joue qu'avec la même version.\nDécoché : seulement les versions finales (une version de test installée reçoit quand même la suivante).")

@@ -34,9 +34,9 @@ func _init(m: Main) -> void:
 ## rather than its text.
 func snack_spot() -> void:
 	main.snackbar.bottom = 36.0
-	if main.game != null and is_instance_valid(main.dock_pc) and main.dock_pc.is_visible_in_tree():
-		main.snackbar.bottom = main.get_viewport_rect().size.y - main.dock_pc.get_global_rect().position.y + UITheme.SP_3
-	main.snackbar.top = main.TOP_H + UITheme.SP_2 if main.game != null and main.open_center_window != "" else -1.0
+	if main.game != null and is_instance_valid(main.windows.dock_pc) and main.windows.dock_pc.is_visible_in_tree():
+		main.snackbar.bottom = main.get_viewport_rect().size.y - main.windows.dock_pc.get_global_rect().position.y + UITheme.SP_3
+	main.snackbar.top = main.TOP_H + UITheme.SP_2 if main.game != null and main.windows.open_key != "" else -1.0
 	var safe := main._map_safe() if main.game != null else main.get_viewport_rect()
 	main.snackbar.left_limit = safe.position.x + (PanelLayout.EDGE_W if main.game != null else 0.0)
 	main.snackbar.right_limit = safe.end.x - (PanelLayout.EDGE_W if main.game != null else 0.0)
@@ -56,7 +56,7 @@ func place_toasts() -> void:
 		# bottom right, above the end-of-turn corner (its height changes with « Reste ») and the bar,
 		# left of the Selection panel when it is open
 		var vp := main.get_viewport_rect().size
-		var top := vp.y - main._dock_h()
+		var top := vp.y - main.windows.dock_height()
 		var safe := main._map_safe()
 		var right := safe.end.x - 12.0 - PanelLayout.EDGE_W
 		var sp: Control = main.sel_card.panel
@@ -75,12 +75,12 @@ func place_toasts() -> void:
 		toasts.offset_left = right - vp.x - main.JOURNAL_W
 		toasts.offset_right = right - vp.x
 		toasts.offset_bottom = bottom - vp.y
-		toasts.visible = main.open_center_window == "" and not is_open()   # the bell list shows them already
+		toasts.visible = main.windows.open_key == "" and not is_open()   # the bell list shows them already
 
 ## Bar pop-ups open now (orders, Recruter, heroes ring, Fenêtres) and the bell list: notifications keep clear of them.
 func open_menu_rects() -> Array:
 	var out := []
-	for p in [main.command_bar._popup, main.command_bar._ring, main.win_pop]:
+	for p in [main.command_bar._popup, main.command_bar._ring, main.windows.win_pop]:
 		if is_instance_valid(p) and p.visible:
 			out.append(Rect2(p.position, p.size))
 	if is_open() and list_menu.get_child_count() > 0:
@@ -110,7 +110,7 @@ func show_popups() -> void:
 		main.feedback.banner("Victoire" if won else "Fin de la partie", "%s monte sur le trône d'Almyr" % main.game.fname(main.game.winner), UITheme.GOLD_HI if won else main._fc(main.game.winner), "victory" if won else "defeat")
 		# the results window opens once the banner is gone, so it does not cover its title
 		var g := main.game
-		main.get_tree().create_timer(main.END_BANNER_S).timeout.connect(func(): if main.game == g: main._open_pop("end"))
+		main.get_tree().create_timer(main.END_BANNER_S).timeout.connect(func(): if main.game == g: main.windows.open_center("end"))
 		show_popups.call_deferred()
 		return
 	main.popup_dlg.title = p.title
@@ -211,7 +211,7 @@ func toast(p: Dictionary) -> void:
 
 ## Bottom-bar chip: notifications not yet seen in the window.
 func badge() -> void:
-	var b: Button = main.dock_btns.get("notifs")
+	var b: Button = main.windows.dock_btns.get("notifs")
 	if not is_instance_valid(b):
 		return
 	var n := entries.size() - seen
@@ -227,7 +227,7 @@ func close() -> void:
 		list_menu.queue_free()
 	list_menu = null
 	place()
-	main._sync_dock()
+	main.windows.sync_dock()
 
 func fill() -> void:
 	var keep := is_open()
@@ -276,7 +276,7 @@ func fill() -> void:
 	var place_card := func():
 		sc.custom_minimum_size = Vector2(0, minf(notif_box.get_combined_minimum_size().y, vp.y * 0.6))
 		card.reset_size()
-		var r := main._rect(main.dock_btns.get("notifs"))
+		var r := main._rect(main.windows.dock_btns.get("notifs"))
 		var cx := r.get_center().x if r.size.x > 0 else vp.x / 2.0
 		card.position = Vector2(clampf(cx - card.size.x / 2.0, 8, vp.x - card.size.x - 8), maxf(main.command_bar.top() - card.size.y, main.TOP_H))
 		place()
@@ -284,7 +284,7 @@ func fill() -> void:
 	place_card.call_deferred()
 	if main.fx and not keep:
 		main.fx.pop_in(card, 0.97, 0.12)
-	main._sync_dock()
+	main.windows.sync_dock()
 	if entries.is_empty():
 		var e := Widgets.label("Aucune pour l'instant. Les notifications en bas à droite s'effacent ; elles restent ici.", "MutedLabel")
 		e.custom_minimum_size = Vector2(NOTIF_W - 28, 0)

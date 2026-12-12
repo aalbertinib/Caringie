@@ -61,7 +61,7 @@ func items() -> Array:
 	var inf: Array = g.alive.keys().filter(func(f): return g.influence_reason(main.acting_house, f) == "")
 	if not inf.is_empty():   # one row: the window shows every house's tiers and costs
 		out.append(["Influence", "+1 palier possible", "influence",
-			func(): close(); main._open_pop("inf"), false, "Ouvre la fenêtre Influence. " + " · ".join(inf.map(func(f): return "%s : palier %d, %d R" % [g.fname(f), int(P.inf.get(f, 0)), g.infl_cost(main.acting_house, f)])),
+			func(): close(); main.windows.open_center("inf"), false, "Ouvre la fenêtre Influence. " + " · ".join(inf.map(func(f): return "%s : palier %d, %d R" % [g.fname(f), int(P.inf.get(f, 0)), g.infl_cost(main.acting_house, f)])),
 			"auprès de " + ", ".join(inf.map(func(f): return g.fname(f))), ""])
 	return out
 
@@ -247,5 +247,5 @@ func possible() -> Array:
 			out.append(["Quête : %s" % h.name, main._show_hero.bind(h.id), "quest", "Quête"])
 			break
 	if main.game.alive.keys().any(func(f): return main.game.influence_reason(main.acting_house, f) == ""):
-		out.append(["Influence possible" + Keybinds.hint("p_inf"), main._open_pop.bind("inf"), "influence", "Influence"])
+		out.append(["Influence possible" + Keybinds.hint("p_inf"), main.windows.open_center.bind("inf"), "influence", "Influence"])
 	return out.slice(0, 5)

@@ -3,7 +3,7 @@ extends RefCounted
 ## Bottom bar, full width: the selection on the left (province or hero, companies to
 ## tick), the hero hub at the centre of the screen with the selection's orders on both
 ## sides, the turn on the right (Actions, undo, windows, bell, « Fin du tour »; filled
-## by main._build_dock). The hub opens a half ring of every hero. Display only: every
+## by main.windows.build_dock). The hub opens a half ring of every hero. Display only: every
 ## order goes through main.
 
 const MEDAL := 44

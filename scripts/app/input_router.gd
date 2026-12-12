@@ -75,7 +75,7 @@ func escape() -> void:
 		main.turns.ai_fast = true
 		main._snack("L'ordinateur joue sans pause. Échap à nouveau : menu.", "info")
 		return
-	if main.mode != "" or main.open_center_window != "":
+	if main.mode != "" or main.windows.open_key != "":
 		main.orders.cancel()
 		return
 	open_menu()
@@ -95,8 +95,8 @@ func close_top() -> bool:
 		main.menu.close()
 	elif main.game == null:
 		return close_setup_window()
-	elif main.open_center_window != "":
-		main._close_pop()
+	elif main.windows.open_key != "":
+		main.windows.close_center()
 	else:
 		return false
 	return true
@@ -158,17 +158,17 @@ func on_menu(id: String) -> void:
 			if main.game == null:
 				main.rules_win.open()
 			else:
-				main._set_panel("rules", true)
+				main.windows.set_panel("rules", true)
 		"settings":
 			if main.game == null:
 				main.settings_win.panel.set_open(true)
 			else:
-				main._set_panel("settings", true)
+				main.windows.set_panel("settings", true)
 		"licences":
 			if main.game == null:
 				main.settings_win.licences_panel.set_open(true)
 			else:
-				main._set_panel("licences", true)
+				main.windows.set_panel("licences", true)
 		"tuto":
 			main.learn.start_tutorial()
 		"saves":
@@ -206,33 +206,33 @@ func run_action(id: String) -> bool:
 			if not main.turn_btn.disabled and not main.popup_dlg.visible:
 				main.turns.enter_end_turn()
 		"p_ctx":
-			main._set_panel("ctx", not main.sel_card.panel.visible)
+			main.windows.set_panel("ctx", not main.sel_card.panel.visible)
 		"p_heroes":
-			main._set_panel("heroes", not main.hero_bar.panel.visible)
+			main.windows.set_panel("heroes", not main.hero_bar.panel.visible)
 		"p_journal":
-			main._set_panel("journal", not main.journal_panel.panel.visible)
+			main.windows.set_panel("journal", not main.journal_panel.panel.visible)
 		"p_inf":
-			main._toggle_pop("inf")
+			main.windows.toggle_center("inf")
 		"p_info":
-			main._toggle_pop("info")
+			main.windows.toggle_center("info")
 		"p_stats":
-			main._toggle_pop("stats")
+			main.windows.toggle_center("stats")
 		"p_rules":
-			main._toggle_pop("rules")
+			main.windows.toggle_center("rules")
 		"mute":
 			main.prefs.toggle_mute()
 		"mute_music":
 			main.prefs.toggle_music()
 		"p_mj":
 			if main.is_mj:
-				main._toggle_pop("mj")
+				main.windows.toggle_center("mj")
 		"p_settings":
-			main._toggle_pop("settings")
+			main.windows.toggle_center("settings")
 		"p_keys":
-			main._toggle_pop("keys")
+			main.windows.toggle_center("keys")
 		"hide":
 			main.hud_layer.visible = not main.hud_layer.visible
-			main._sync_dock()
+			main.windows.sync_dock()
 		"next_ready":
 			main.orders.next_ready()
 		"todo":

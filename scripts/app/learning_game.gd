@@ -73,7 +73,7 @@ func start_tutorial() -> void:
 		main._snack("Le tutoriel se suit dans une « Partie d'apprentissage » : menu principal, ou mise en place en solo.", "info")
 		return
 	main.menu.close()
-	main._close_pop()
+	main.windows.close_center()
 	main.hud_layer.visible = true
 	main.tutorial.set_steps(steps())
 	main.tutorial.start(main.tutorial.first_open())
@@ -156,7 +156,7 @@ func on_tutorial_step(i: int) -> void:
 		main.hud_layer.visible = true
 	if s.has("prov") and s.prov >= 0 and main.map:
 		main.map.ensure_visible(s.prov, main._map_safe())
-	main._sync_dock()
+	main.windows.sync_dock()
 
 ## The steps: text, element shown, gesture expected. A gesture is checked on the game's state
 ## or on orders really played (seen), so it counts whenever and in whatever order it is made.
@@ -187,7 +187,7 @@ func steps() -> Array:
 		"target": func(): return main._rect(main.command_bar.hub), "wait": func(): return main.sel_card.kind == "hero"})
 	st.append({"t": "Influence et Partie", "b": "« Fenêtres », en bas, ouvre les autres panneaux. L'Influence : vos paliers auprès des maisons neutres et de la Curie, jusqu'à l'alliance. La Partie : classement, quêtes, événements à venir.",
 		"todo": "Ouvrez la fenêtre Influence.",
-		"target": func(): return main._rect(main.win_btn), "wait": func(): return main.open_center_window == "inf"})
+		"target": func(): return main._rect(main.windows.win_btn), "wait": func(): return main.windows.open_key == "inf"})
 	st.append({"t": "Finir le tour", "b": "Ce bouton%s dit ce qu'il vous reste ; s'il reste des ordres possibles, il les liste d'abord. %s annule un ordre joué sans dé.\n\nLes autres maisons jouent, puis la compagnie recrutée arrive. Le Journal raconte tout ; un clic sur une ligne montre la province." % [Keybinds.hint("end_turn"), Keybinds.first_label("undo")],
 		"todo": "Finissez le tour.",
 		"target": func(): return main._rect(main.end_row), "wait": func(): return main.game.turn > 1})

@@ -39,7 +39,7 @@ func build(parent: Control) -> void:
 	panel = HudPanel.new()
 	parent.add_child(panel)
 	panel.build("ctx", "Sélection", Vector2i(1, -1), Vector2(10, main.TOP_H + 6), Vector2(main.RAIL_W, main.CTX_H + main.ORD_H), Vector2(220, 180), UITheme.GOLD.darkened(0.2))
-	panel.changed.connect(main._on_panel_changed)
+	panel.changed.connect(main.windows.on_panel_changed)
 	# in the title bar: recentre the map on what is chosen
 	var fb := main._icon_btn("target", "Centrer sur la carte", "Recentre la carte sur la province ou le héros choisi.", "@recenter")
 	fb.custom_minimum_size = Vector2(32, 28)
@@ -61,7 +61,7 @@ func build(parent: Control) -> void:
 	panel.fit = func() -> float:
 		return inner.get_combined_minimum_size().y + foot_box.get_combined_minimum_size().y + float(UITheme.SP_2)
 	for c in [content_box, orders_box, after_box, foot_box]:
-		c.minimum_size_changed.connect(main._queue_fit)   # content changed: the panel takes its height again
+		c.minimum_size_changed.connect(main.windows.queue_fit)   # content changed: the panel takes its height again
 
 
 func fill() -> void:
@@ -315,10 +315,10 @@ func build_recap() -> void:
 	if recap.is_empty():
 		return
 	kind = "recap"
-	if main.open_center_window == "":
+	if main.windows.open_key == "":
 		panel.set_open(true)
 	else:
-		main._ctx_by_pop = true
+		main.windows.ctx_hidden = true
 
 
 func recap_flash() -> Dictionary:

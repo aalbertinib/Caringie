@@ -26,7 +26,7 @@ func build(parent: Control) -> void:
 	# bottom left (the right is for the selection), closed by default: the bottom bar opens it
 	panel.build("journal", "Journal", Vector2i(-1, 1), Vector2(10, main.DOCK_H), Vector2(main.JOURNAL_W, main.JOURNAL_H), Vector2(260, 160))
 	panel.visible = false
-	panel.changed.connect(main._on_panel_changed)
+	panel.changed.connect(main.windows.on_panel_changed)
 	var grp := ButtonGroup.new()
 	var tabs := HBoxContainer.new()   # filters under the title, not in it: the column can be narrow
 	tabs.add_theme_constant_override("separation", UITheme.SP_1)
@@ -123,7 +123,7 @@ func fill() -> void:
 	if not lines.is_empty() and lines[-1].begins_with("[font_size=12]"):
 		lines.pop_back()
 	text.text = "\n".join(lines)
-	main._queue_fit()
+	main.windows.queue_fit()
 	detail.visible = selected != null
 	if selected != null:
 		var d: String = selected.d if selected.d != "" else selected.m

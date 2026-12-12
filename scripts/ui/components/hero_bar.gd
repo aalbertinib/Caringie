@@ -21,7 +21,7 @@ func build(parent: Control) -> void:
 	panel = HudPanel.new()
 	parent.add_child(panel)
 	panel.build("heroes", "Héros", Vector2i(-1, -1), Vector2(10, main.TOP_H + 6), Vector2(320, 160), Vector2(200, 110))   # 320: hero names not cut
-	panel.changed.connect(main._on_panel_changed)
+	panel.changed.connect(main.windows.on_panel_changed)
 	var sc := ScrollContainer.new()
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	sc.size_flags_vertical = Control.SIZE_EXPAND_FILL

@@ -36,7 +36,7 @@ func _init(main: Main) -> void:
 
 func run(kind: String) -> void:
 	seed(SEED)
-	m.layout_io = false
+	m.windows.layout_io = false
 	m.settings.anim = true
 	m.settings.voices = true
 	m.settings.first_steps = false
@@ -103,10 +103,10 @@ func _bande() -> void:
 	_lower("Des héros : duels, quêtes, Éther.", 2.6)
 	await _wait(3.0)
 	_cut()
-	m._open_pop("inf")
+	m.windows.open_center("inf")
 	_lower("Ralliez les maisons neutres.", 2.6)
 	await _wait(3.0)
-	m._close_pop()
+	m.windows.close_center()
 	m.orders.cancel_mode()
 	# 7 · build-up: short shots, cut sharp
 	_fast_turns(3)
@@ -116,10 +116,10 @@ func _bande() -> void:
 	# 8 · statistics
 	_cut()
 	_ui(true)
-	m._open_pop("stats")
+	m.windows.open_center("stats")
 	_lower("Seul contre l'ordinateur, ou en ligne.", 2.4)
 	await _wait(2.8)
-	m._close_pop()
+	m.windows.close_center()
 	# 9 · climax: one last conquest, then the victory
 	_ui(false)
 	await _film(["conquest"], 3.2, 2.0, "", false)
@@ -131,7 +131,7 @@ func _bande() -> void:
 	await _wait(3.2)
 	# 10 · title, short, on the map
 	_cut(0.5)
-	m._close_pop()
+	m.windows.close_center()
 	_ui(false)
 	_at_point(Vector2(MapData.SIZE) / 2.0, 1.35)
 	_drift(1.06, Vector2(30, 0), 5.0)
@@ -229,15 +229,15 @@ func _demo() -> void:
 	await _wait(5.0)
 	_cut()
 	_chapter("Influence")
-	m._open_pop("inf")
+	m.windows.open_center("inf")
 	_lower("Palier 5 : une maison neutre s'allie. Palier 10 : elle vous rejoint.", 4.6)
 	await _wait(5.0)
-	m._close_pop()
+	m.windows.close_center()
 	_cut()
 	m.rules_win.open("Bataille")
 	_lower("Toutes les règles sont dans le jeu, avec une recherche.", 3.6)
 	await _wait(4.0)
-	m._close_pop()
+	m.windows.close_center()
 	m.orders.cancel_mode()
 	m.sel_units.clear()
 	# end of the turn: the other houses play, the camera follows them
@@ -254,10 +254,10 @@ func _demo() -> void:
 	_cut()
 	_ui(true)
 	_chapter("Quelques tours plus tard")
-	m._open_pop("stats")
+	m.windows.open_center("stats")
 	_lower("Richesses, Prestige, territoire, batailles : tour par tour.", 4.4)
 	await _wait(5.0)
-	m._close_pop()
+	m.windows.close_center()
 	_cut()
 	_ui(false)
 	_at_point(Vector2(MapData.SIZE) / 2.0, 1.3)
@@ -275,7 +275,7 @@ func _demo() -> void:
 	_lower("Seul contre l'ordinateur, ou en ligne avec un lien d'invitation.", 3.6)
 	await _wait(4.0)
 	_cut(0.5)
-	m._close_pop()
+	m.windows.close_center()
 	_ui(false)
 	_at_point(Vector2(MapData.SIZE) / 2.0, 1.35)
 	_drift(1.05, Vector2(30, 0), 5.0)

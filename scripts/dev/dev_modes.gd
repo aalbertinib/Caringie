@@ -26,10 +26,10 @@ func shot_mine() -> void:
 	await _frames(2)
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
-	main.layout_io = true   # read by _load_layout at the start
+	main.windows.layout_io = true   # read by _load_layout at the start
 	main._start_game.call_deferred()   # shortcut: layout_io is on for the first frames of the game (it may write the same layout back)
 	await _frames(2)
-	main.layout_io = false
+	main.windows.layout_io = false
 	while main.game == null:
 		await main.get_tree().process_frame
 	await _frames(6)
@@ -42,7 +42,7 @@ func shot_mine() -> void:
 
 
 func shot() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	var dir := OS.get_user_data_dir()
 	main.title.build()
 	await _frames(3)
@@ -175,10 +175,10 @@ func shot() -> void:
 		main.map.queue_redraw()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game.png")
-	main.command_bar.above(main.win_pop, main.win_btn)
+	main.command_bar.above(main.windows.win_pop, main.windows.win_btn)
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_game_windows.png")
-	main.win_pop.hide()
+	main.windows.win_pop.hide()
 	# pinned columns folded to their edge tabs, then the journal floating (unpinned)
 	main.panel_layout.folded = {"left": true, "right": true}
 	main.panel_layout.apply()
@@ -326,13 +326,13 @@ func shot() -> void:
 	main.journal_panel.panel.set_collapsed(true)
 	main.sel_card.panel.psize = Vector2(560, 520)
 	main.sel_card.panel.place()
-	main._set_panel("heroes", false)
+	main.windows.set_panel("heroes", false)
 	main.journal_panel.selected = null
 	main._refresh()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panels.png")
 	main.journal_panel.panel.set_collapsed(false)
-	main._set_panel("heroes", true)
+	main.windows.set_panel("heroes", true)
 	# move: the journal, unpinned (a pinned title bar only folds), dragged by its title bar down to the centre
 	main.panel_layout.pins["journal"] = false
 	main.panel_layout.apply()
@@ -365,17 +365,17 @@ func shot() -> void:
 	await _frames(30)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_map_zoom.png")
 	main.map.reset_view()
-	main._open_pop("settings")
+	main.windows.open_center("settings")
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_settings.png")
 	main.settings_win._open_full_preview()   # full map preview of the « Carte » settings
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_map_preview.png")
 	main.settings_win._close_full_preview()
-	main._open_pop("keys")
+	main.windows.open_center("keys")
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_keys.png")
-	main._open_pop("settings")
+	main.windows.open_center("settings")
 	await _frames(3)
 	# vector text rendering and « screen pixels » scaling, then back
 	main.prefs.set_value("text", "msdf")
@@ -388,20 +388,20 @@ func shot() -> void:
 	await _frames(4)
 	main.journal_panel.panel.reset()
 	for k in ["inf", "info"]:
-		main._open_pop(k)
+		main.windows.open_center(k)
 		await _wait_s(0.5)   # after the fade-in
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_%s.png" % k)
 	# Influence with every button refused (no Riches): the « ✕ reason » lines wrap inside the cards
 	var r0: int = main.game.players[main.acting_house].r
 	main.game.players[main.acting_house].r = 0
-	main._open_pop("inf")
+	main.windows.open_center("inf")
 	main._refresh()
 	await _wait_s(0.5)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_inf_poor.png")
-	main.center_windows["inf"].size.x = 430   # narrowest the user can drag it to
+	main.windows.center_windows["inf"].size.x = 430   # narrowest the user can drag it to
 	await _wait_s(0.3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_inf_narrow.png")
-	main.center_windows["inf"].reset()
+	main.windows.center_windows["inf"].reset()
 	main.game.players[main.acting_house].r = r0
 	main._refresh()
 	main.rules_win.open()
@@ -411,13 +411,13 @@ func shot() -> void:
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_search.png")
 	main.rules_win.section_btns[2].pressed.emit()   # a section chosen during the search: the text and the highlighting stay
 	print("règles : section %d choisie, recherche « %s », surlignage %s" % [main.rules_win.selected, main.rules_win.search.text, main.rules_win.view.text.contains("[bgcolor=")])
-	main._close_pop()
+	main.windows.close_center()
 	# click on a term (as _hintify): the section, its passage marked ▶ and pulsing
 	main.rules_win.open(main.hints.tip_section("palier"), main.hints.tip_name("palier"))
 	await _frames(4)
 	print("règles : terme « %s » marqué %s" % [main.rules_win.focus_term, main.rules_win.view.text.contains("[pulse")])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_focus.png")
-	main._close_pop()
+	main.windows.close_center()
 	# battle: choice of the engaged companies (a province of mine, at least 2 companies, an enemy)
 	var bp := -1
 	for pr in main.game.provinces:
@@ -523,7 +523,7 @@ func shot() -> void:
 	main._refresh()
 	await main.get_tree().create_timer(Main.END_BANNER_S + 0.1).timeout   # the results window waits for the banner
 	await _frames(3)
-	print("fin : fenêtre « %s » ouverte, bouton « %s »" % [main.open_center_window, main.turn_btn.text])
+	print("fin : fenêtre « %s » ouverte, bouton « %s »" % [main.windows.open_key, main.turn_btn.text])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_end.png")
 	print("shots: ", dir)
 	main.get_tree().quit()
@@ -594,7 +594,7 @@ func _shot_march(dir: String) -> void:
 ## autres maisons » value, its length, the camera zoom at each followed action; shot_follow_<pace>_<n>.png.
 ## Exit 1 if « Instantané » is not near instant or a slower pace is not longer.
 func followtest() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
@@ -637,7 +637,7 @@ func followtest() -> void:
 ## then Paramètres › Carte (shot_look_settings.png).
 ## Marches only (godot -- --shot-march): _shot_march into the user data dir.
 func shot_march() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
@@ -658,7 +658,7 @@ func shot_march() -> void:
 
 ## Learning game, each tutorial step as the player sees it: shot_tuto_<n>.png.
 func shot_tuto() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.title.build()
@@ -710,7 +710,7 @@ func shot_tuto() -> void:
 
 
 func shot_look() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
 	main.settings.layout = "float"
@@ -737,7 +737,7 @@ func shot_look() -> void:
 			main.get_viewport().get_texture().get_image().save_png(OS.get_user_data_dir() + "/shot_look_%s_%s.png" % [k, view])
 	main.hud_layer.visible = true
 	m.reset_view()
-	main._open_pop("settings")
+	main.windows.open_center("settings")
 	await _frames(20)
 	main.get_viewport().get_texture().get_image().save_png(OS.get_user_data_dir() + "/shot_look_settings.png")
 	main.get_tree().quit()
@@ -746,7 +746,7 @@ func shot_look() -> void:
 ## Map edges (godot -- --edgetest): the outermost provinces (west, east, north, south), at zoom 1 and 2.5,
 ## in every panel layout, must glide to the centre of the free area (within 8 px); user://shot_edge_*.png. Exit 1 on a failure.
 func edgetest() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	await main._start_game()
@@ -784,7 +784,7 @@ func edgetest() -> void:
 ## Notifications and the banner keep clear of every open bar menu (Recruter, orders, heroes ring,
 ## Fenêtres, bell list) at several sizes and scales; shot_toasts_*.png; exit 1 on a failure. Needs a window.
 func toasttest() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
@@ -804,7 +804,7 @@ func toasttest() -> void:
 			var rb = cb.order_buttons().filter(func(c): return c is Button and (c.text + c.tooltip_text).begins_with("Recruter"))
 			if not rb.is_empty():
 				cb._recruit_menu(rb[0]),
-		"fenetres": func(): cb.above(main.win_pop, main.win_btn),
+		"fenetres": func(): cb.above(main.windows.win_pop, main.windows.win_btn),
 		"cloche": func(): main.notifs.fill(),
 		"heros": func(): cb._open_ring(),
 	}
@@ -841,13 +841,13 @@ func toasttest() -> void:
 				if not hit.is_empty():
 					bad.append(tag)
 				main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toasts_%s.png" % tag)
-				for p in [cb._popup, cb._ring, main.win_pop]:
+				for p in [cb._popup, cb._ring, main.windows.win_pop]:
 					if is_instance_valid(p) and p.visible:
 						p.hide()
 				main.notifs.close()
 				await _frames(3)
 				var tr: Rect2 = main.notifs.toasts.get_global_rect()
-				if absf(tr.end.y - (main.get_viewport_rect().size.y - main._dock_h() - 8.0)) > 1.0:
+				if absf(tr.end.y - (main.get_viewport_rect().size.y - main.windows.dock_height() - 8.0)) > 1.0:
 					bad.append(tag + " retour")
 					print("toasttest %s : notifications pas revenues au-dessus de la barre (%s)" % [tag, tr])
 	print("toasttest : %s" % ("ok" if bad.is_empty() else "ÉCHEC " + ", ".join(bad)))
@@ -855,7 +855,7 @@ func toasttest() -> void:
 
 
 func routetest() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	await main._start_game()
@@ -1002,7 +1002,7 @@ func _barante_check(dir: String, bad: Array) -> void:
 ## Check of the window sizes (godot -- --shot-sizes): canvas obtained, room
 ## of the bottom bar and of the panels, screenshots shot_size_*.png.
 func shot_sizes() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	var dir := OS.get_user_data_dir()
 	var w := main.get_window()
 	print("écran utilisable : %s · taille mini de la fenêtre %s" % [DisplayServer.screen_get_usable_rect(), w.min_size])
@@ -1029,15 +1029,15 @@ func shot_sizes() -> void:
 		for sz in sizes:
 			w.size = sz
 			await _frames(5)
-			var dock: Rect2 = main.dock_pc.get_global_rect()
+			var dock: Rect2 = main.windows.dock_pc.get_global_rect()
 			var bad := []
-			for p in main._panels():
+			for p in main.windows.panels():
 				if p.visible and not main.get_viewport_rect().encloses(p.get_global_rect().grow(-1)):
 					bad.append(p.key)
 			for p in [main.sel_card.panel, main.journal_panel.panel, main.hero_bar.panel]:
 				if p.visible and p.get_global_rect().intersects(dock):
 					bad.append("%s sous la barre du bas" % p.key)
-			if not main.dock_pc.is_ancestor_of(main.turn_btn) and dock.end.x > main.turn_btn.get_global_rect().position.x and dock.end.y > main.turn_btn.get_global_rect().position.y:
+			if not main.windows.dock_pc.is_ancestor_of(main.turn_btn) and dock.end.x > main.turn_btn.get_global_rect().position.x and dock.end.y > main.turn_btn.get_global_rect().position.y:
 				bad.append("barre du bas sur Fin du tour")
 			if main.sel_card.panel.visible and main.sel_card.panel.get_global_rect().intersects(main.turn_btn.get_global_rect()):
 				bad.append("Fin du tour sur la Sélection (%s · %s)" % [main.sel_card.panel.get_global_rect(), main.turn_btn.get_global_rect()])
@@ -1079,7 +1079,7 @@ func _wheel_check(at: Vector2, still_open: Callable) -> String:
 ## centre window opened in turn, at two interface sizes; reports those that go
 ## off screen or exceed the wanted size (content larger than the panel).
 func shot_panels() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	var dir := OS.get_user_data_dir()
 	var w := main.get_window()
 	w.size = Vector2i(1280, 720)
@@ -1103,13 +1103,13 @@ func shot_panels() -> void:
 		var views := [["province", func(): main._go_capital()],
 			["héros", func(): main._show_hero(main.game.heroes.filter(func(h): return h.fac == main.acting_house)[0].id)],
 			["résumé", func(): main.sel_card.kind = "recap"; main._refresh()]]
-		for k in main.center_windows:
-			views.append([k, func(): main._set_panel(k, true)])
+		for k in main.windows.center_windows:
+			views.append([k, func(): main.windows.set_panel(k, true)])
 		for vw in views:
 			vw[1].call()
 			await _frames(6)
 			var bad := []
-			for p in main._panels():
+			for p in main.windows.panels():
 				if not p.visible:
 					continue
 				var r: Rect2 = p.get_global_rect()
@@ -1120,8 +1120,8 @@ func shot_panels() -> void:
 					bad.append("%s %s au lieu de %s (min %s : %s)" % [p.key, r.size.round(), e.round(), p.get_combined_minimum_size(), p.body.get_children().map(func(c): return "%s %s" % [c.get_class(), c.get_combined_minimum_size()])])
 			print("%s ×%.2f %s : %s" % [run[0], f, vw[0], ", ".join(bad) if not bad.is_empty() else "ok"])
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_%s_%d_%s.png" % [run[0], int(f * 100), vw[0]])
-			if main.open_center_window != "":
-				main._close_pop()
+			if main.windows.open_key != "":
+				main.windows.close_center()
 	main.prefs.set_value("layout", lay0)
 	# Statistics mid-game: the computer plays to turn 9, curves filled
 	while not main.game.over and main.game.turn < 9:
@@ -1136,30 +1136,30 @@ func shot_panels() -> void:
 	kev.pressed = true
 	Input.parse_input_event(kev)
 	await _frames(6)
-	if main.open_center_window != "stats":
+	if main.windows.open_key != "stats":
 		print("raccourci G : la fenêtre Statistiques ne s'est pas ouverte")
-		main._set_panel("stats", true)
+		main.windows.set_panel("stats", true)
 		await _frames(6)
-	print("statistiques au tour %d : %s" % [main.game.turn, "ouvertes" if main.open_center_window == "stats" else "fermées"])
+	print("statistiques au tour %d : %s" % [main.game.turn, "ouvertes" if main.windows.open_key == "stats" else "fermées"])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_stats_t9.png")
 	var sc := main.stats_box.get_parent() as ScrollContainer
 	if sc:
 		sc.scroll_vertical = 100000
 		await _frames(4)
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_stats_t9_bas.png")
-	main._close_pop()
+	main.windows.close_center()
 	# wheel on a window: neither map zoom nor window closed
-	for k in main.center_windows:
+	for k in main.windows.center_windows:
 		if k == "end" and not main.game.over:
 			continue   # end window: only a finished game
-		main._open_pop(k)
+		main.windows.open_center(k)
 		await _frames(4)
-		var r: Rect2 = main.center_windows[k].get_global_rect()
+		var r: Rect2 = main.windows.center_windows[k].get_global_rect()
 		var res := []
 		for at in [r.get_center(), r.position + Vector2(r.size.x / 2.0, 20), r.end - Vector2(20, 20)]:   # body, title, corner
-			res.append(await _wheel_check(at, func(): return main.open_center_window == k))
+			res.append(await _wheel_check(at, func(): return main.windows.open_key == k))
 		print("molette sur %s : %s" % [k, ", ".join(res)])
-		main._close_pop()
+		main.windows.close_center()
 	for p in [main.sel_card.panel, main.hero_bar.panel, main.journal_panel.panel]:
 		p.visible = true
 		await _frames(2)
@@ -1188,28 +1188,28 @@ func shot_panels() -> void:
 		@warning_ignore("integer_division")
 		main.notifs.entries.push_front({"t": 1 + i / 3, "title": ["Bataille", "Influence", "Quête accomplie"][i % 3], "text": ["Ceste attaque Contus à Bassane : victoire mineure (+2 Prestige).", "Ceste gagne un palier d'Influence auprès de Lanceau (3/10, 2 R).", "Héros d'essai accomplit la quête (+3 Prestige), +1 PV."][i % 3], "kind": ["battle", "influence", "quest"][i % 3], "prov": 0})
 	main.notifs.badge()
-	main._set_panel("notifs", true)
+	main.windows.set_panel("notifs", true)
 	await _frames(4)
 	if main.notifs.is_open():
-		print("notifications : %s, bouton enfoncé %s" % [UITheme.fit_issue(main.notifs.list_menu.get_child(0), main.get_viewport_rect()) if UITheme.fit_issue(main.notifs.list_menu.get_child(0), main.get_viewport_rect()) != "" else "carte ajustée", main.dock_btns["notifs"].button_pressed])
+		print("notifications : %s, bouton enfoncé %s" % [UITheme.fit_issue(main.notifs.list_menu.get_child(0), main.get_viewport_rect()) if UITheme.fit_issue(main.notifs.list_menu.get_child(0), main.get_viewport_rect()) != "" else "carte ajustée", main.windows.dock_btns["notifs"].button_pressed])
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_notifs.png")
 	main.notifs.close()
 	main.notifs.entries.clear()
 	main.notifs.seen = 0
 	main.notifs.badge()
 	# Settings, list of shortcuts
-	main._set_panel("settings", true)
+	main.windows.set_panel("settings", true)
 	await _frames(4)
 	var ks := main.keys_win.box.get_parent().get_parent() as ScrollContainer if main.keys_win.box else null
 	if ks:
 		ks.scroll_vertical = int(main.keys_win.box.position.y) - 40
 		await _frames(4)
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_keybinds.png")
-	main._close_pop()
+	main.windows.close_center()
 	# theme change mid-game: everything rebuilds, Settings reopened
 	main.prefs.set_value("palette", "sombre")
 	await _frames(8)
-	print("thème sombre en jeu : %s, Paramètres %s" % [UITheme.palette, "ouverts" if main.open_center_window == "settings" else "fermés"])
+	print("thème sombre en jeu : %s, Paramètres %s" % [UITheme.palette, "ouverts" if main.windows.open_key == "settings" else "fermés"])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_sombre.png")
 	main.shortcuts.open_menu()
 	main._snack("Message après changement de thème", "ok")
@@ -1335,7 +1335,7 @@ func shot_catalog() -> void:
 ## Real mouse clicks on the bottom bar (godot -- --clicktest): each pop-up, toggle and
 ## menu opened, closed and reopened by clicks pushed into the viewport; exit 1 on a failure.
 func clicktest() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	main.setup.pick_heroes = {"str": true, "cha": true}
 	main.turns.ai_fast = true
 	main.setup.pick_house = "ceste"
@@ -1354,7 +1354,7 @@ func clicktest() -> void:
 			bad.append(name)
 	var cb: CommandBar = main.command_bar
 	var ring_open := func() -> bool: return is_instance_valid(cb._ring) and cb._ring.visible
-	var bar_top: float = main.dock_pc.get_global_rect().position.y
+	var bar_top: float = main.windows.dock_pc.get_global_rect().position.y
 	# hero ring: open, close by the hub, reopen, then a medallion opens its Fiche
 	await _click(cb.hub)
 	check.call("roue ouverte", ring_open.call())
@@ -1373,27 +1373,27 @@ func clicktest() -> void:
 		await _click(medals[-1])
 		check.call("médaillon ouvre la fiche", main.sel_card.kind == "hero" and not ring_open.call(), "%s" % main.sel_card.kind)
 	# windows list: open, a toggle in it, close, reopen
-	var win_open := func() -> bool: return main.win_pop.visible
-	await _click(main.win_btn)
+	var win_open := func() -> bool: return main.windows.win_pop.visible
+	await _click(main.windows.win_btn)
 	check.call("Fenêtres ouvert", win_open.call())
 	if win_open.call():
-		check.call("Fenêtres posé sur la barre", absf(main.win_pop.position.y + main.win_pop.size.y - bar_top) <= 1.0, "bas %d, barre %d" % [main.win_pop.position.y + main.win_pop.size.y, bar_top])
-	await _click(main.win_btn)
+		check.call("Fenêtres posé sur la barre", absf(main.windows.win_pop.position.y + main.windows.win_pop.size.y - bar_top) <= 1.0, "bas %d, barre %d" % [main.windows.win_pop.position.y + main.windows.win_pop.size.y, bar_top])
+	await _click(main.windows.win_btn)
 	check.call("Fenêtres refermé par son bouton", not win_open.call())
-	await _click(main.win_btn)
+	await _click(main.windows.win_btn)
 	check.call("Fenêtres rouvert", win_open.call())
-	var jb: Button = main.dock_btns["journal"]
+	var jb: Button = main.windows.dock_btns["journal"]
 	var j0: bool = main.journal_panel.panel.visible
 	await _click(jb)
 	check.call("Journal basculé", main.journal_panel.panel.visible != j0 and not win_open.call(), "visible %s → %s, liste ouverte %s" % [j0, main.journal_panel.panel.visible, win_open.call()])
-	await _click(main.win_btn)
+	await _click(main.windows.win_btn)
 	await _click(jb)
 	check.call("Journal rebasculé", main.journal_panel.panel.visible == j0)
 	# a folded column: Journal in the list unfolds it (it stays open)
 	main.panel_layout.folded = {"left": true}
 	main.panel_layout.apply()
 	await _frames(2)
-	await _click(main.win_btn)
+	await _click(main.windows.win_btn)
 	await _click(jb)
 	check.call("Journal déplie sa colonne", main.journal_panel.panel.visible and not main.panel_layout.folded.get("left", false), "visible %s, replié %s" % [main.journal_panel.panel.visible, main.panel_layout.folded])
 	# edge tab of a folded column, then the panel's ‹
@@ -1458,7 +1458,7 @@ func clicktest() -> void:
 		await _click(chips[0])
 		check.call("pastille décochée", main.sel_units.size() == n0, "%d" % main.sel_units.size())
 	# bell: open, close by the bell
-	var bell: Button = main.dock_btns["notifs"]
+	var bell: Button = main.windows.dock_btns["notifs"]
 	await _click(bell)
 	check.call("cloche ouverte", main.notifs.is_open())
 	if main.notifs.is_open():
@@ -1472,14 +1472,14 @@ func clicktest() -> void:
 	check.call("cloche fermée au clic droit", not main.notifs.is_open())
 	# right click closes the topmost menu or window, on it or on the map
 	for k in ["inf", "info", "stats", "rules", "settings"]:
-		main._set_panel(k, true)
+		main.windows.set_panel(k, true)
 		await _frames(3)
-		await _click(main.center_windows[k], MOUSE_BUTTON_RIGHT)
-		check.call("fenêtre %s fermée au clic droit" % k, main.open_center_window == "", main.open_center_window)
-	main._set_panel("inf", true)
+		await _click(main.windows.center_windows[k], MOUSE_BUTTON_RIGHT)
+		check.call("fenêtre %s fermée au clic droit" % k, main.windows.open_key == "", main.windows.open_key)
+	main.windows.set_panel("inf", true)
 	await _frames(3)
 	await _click(main.map, MOUSE_BUTTON_RIGHT)
-	check.call("Influence fermée au clic droit sur la carte", main.open_center_window == "", main.open_center_window)
+	check.call("Influence fermée au clic droit sur la carte", main.windows.open_key == "", main.windows.open_key)
 	main.shortcuts.open_menu()
 	await _frames(3)
 	await _click(main.map, MOUSE_BUTTON_RIGHT)
@@ -1532,7 +1532,7 @@ func shot_rules() -> void:
 		s[1].call()
 		await _frames(6)
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_rules_%s.png" % s[0])
-		main._close_pop()
+		main.windows.close_center()
 	print("shot-rules: ", dir)
 	main.get_tree().quit()
 
@@ -1587,7 +1587,7 @@ func _end_turn_idle(bad: Array, others_at: Dictionary) -> void:
 ## resumed in one run, left mid computer turn, palette and layout changed mid-game,
 ## window resized. A stale node from an old screen crashes the run (exit != 0).
 func lifetest() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	var fails := []
 	var to_title := func():
 		main._quit_action = "main"
@@ -1613,7 +1613,7 @@ func lifetest() -> void:
 		main.prefs.set_value("palette", "sombre" if round % 2 == 0 else "parchemin")
 		await _frames(3)
 		for k in ["inf", "info", "stats", "rules", "journal"]:
-			main._set_panel(k, true)
+			main.windows.set_panel(k, true)
 			await _frames(1)
 		main.get_viewport().size_changed.emit()
 		main.get_window().size_changed.emit()
@@ -1657,7 +1657,7 @@ func _wait_s(s: float) -> void:
 ## Previous), gestures made out of order and early, a turn ended mid-tutorial, quit and
 ## resume, Enter on a focused button, then Finish into a free game. Prints the failures.
 func tutotest() -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	var bad := []
 	await _frames(2)
 	main.setup.pick_house = GameData.PLAYERS[0]
@@ -1810,9 +1810,9 @@ func tutotest() -> void:
 				bad.append("%s : la fiche reste visible sous le menu Échap" % tag)
 			main.menu.close()
 			for k in ["info", "stats", "rules", "settings", "keys"]:
-				main._set_panel(k, true)
+				main.windows.set_panel(k, true)
 				await _frames(2)
-				main._set_panel(k, false)
+				main.windows.set_panel(k, false)
 			if main.tutorial.done.has(i) != early:
 				bad.append("%s : ouvrir les fenêtres coche l'étape" % tag)
 			main.shortcuts.run_action("hide")
@@ -1855,7 +1855,7 @@ func tutotest() -> void:
 						if not hs.is_empty():
 							main._show_hero(hs[0].id)
 					"Influence et Partie":
-						main._open_pop("inf")
+						main.windows.open_center("inf")
 					"Finir le tour":
 						await _end_turn_idle(bad, others_at)
 					_:
@@ -1988,7 +1988,7 @@ func autotest() -> void:
 ##                          ... -- --nettest-resume    resumes the last save alone
 ## Each human recruits a Dhuir at their capital then ends their turn, until the end.
 func nettest(kind: String, addr: String) -> void:
-	main.layout_io = false
+	main.windows.layout_io = false
 	main.reconnect.file = "user://reconnect_%s.cfg" % kind
 	var t0 := Time.get_ticks_msec()
 	var waited := func(s: float) -> bool: return Time.get_ticks_msec() - t0 > s * 1000.0

@@ -70,7 +70,7 @@ func apply_palette() -> void:
 			main.settings_win.panel.set_open(true)
 	else:
 		main._build_game_ui()
-		main._set_panel("settings", true)
+		main.windows.set_panel("settings", true)
 		if tuto_at >= 0:
 			main.tutorial.set_steps(main.learn.steps())
 			main.tutorial.start(tuto_at)
@@ -137,7 +137,7 @@ func apply() -> void:
 		main.map.anim = main.settings.anim
 		MapView.set_look(main.map.board_mat, main.settings)
 	if main.game != null and main.sel_card.panel != null:
-		for p in main._panels():
+		for p in main.windows.panels():
 			p.restyle()
 		main.hero_bar._shown_count = -1   # the portrait size may have changed
 		main.hero_bar.fill()
@@ -190,7 +190,7 @@ func set_value(k: String, v) -> void:
 	if k == "beta" and main.updater:
 		main.updater.set_beta(v)
 	if k == "layout" and main.game != null and main.sel_card.panel != null:
-		main._reset_layout()   # each mode starts from its own places
+		main.windows.reset_layout()   # each mode starts from its own places
 	elif k == "col_w":
 		main.panel_layout.apply()
 	apply()

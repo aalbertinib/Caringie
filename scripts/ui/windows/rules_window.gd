@@ -328,8 +328,8 @@ func open(title := "", focus := "") -> void:
 		if secs[i].t == title:
 			selected = i
 	search.text = ""
-	if main.game != null and main.center_windows.has("rules"):
-		main._open_pop("rules")
+	if main.game != null and main.windows.center_windows.has("rules"):
+		main.windows.open_center("rules")
 	else:
 		panel.visible = true
 	fill()
