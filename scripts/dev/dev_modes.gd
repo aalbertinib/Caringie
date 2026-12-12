@@ -6,12 +6,42 @@ extends RefCounted
 ## (--nettest-*). Nothing here serves the player: these modes drive the main screen
 ## (`main`) from outside, as a player would, and print what they see.
 
+## Command-line flag -> the function that runs it, in launch order (run). Each of these,
+## like --autotest, --nettest-* and --trailer, keeps away from the player's files (is_dev_run).
+const MODES := {
+	"--shot": "shot", "--shot-mine": "shot_mine", "--shot-sizes": "shot_sizes", "--shot-panels": "shot_panels",
+	"--shot-catalog": "shot_catalog", "--shot-rules": "shot_rules", "--shot-look": "shot_look",
+	"--shot-march": "shot_march", "--shot-tuto": "shot_tuto", "--tutotest": "tutotest", "--lifetest": "lifetest",
+	"--routetest": "routetest", "--followtest": "followtest", "--edgetest": "edgetest", "--toasttest": "toasttest",
+	"--clicktest": "clicktest", "--updatetest": "updatetest",
+}
+
 ## The main screen being driven.
 var main: Main
 
 
 func _init(m: Main) -> void:
 	main = m
+
+
+## A test, capture or video run: settings, layout and saves of the player are left alone.
+static func is_dev_run(args: PackedStringArray) -> bool:
+	if "--autotest" in args:
+		return true
+	return Array(args).any(func(a: String): return MODES.has(a) or a.begins_with("--nettest") or a.begins_with("--trailer"))
+
+
+## A run that drives the interface (test or capture, not online): no caringie:// link
+## registered, no automatic return to an online game.
+static func is_ui_run(args: PackedStringArray) -> bool:
+	return Array(args).any(func(a: String): return (MODES.has(a) and a != "--updatetest") or a.begins_with("--shot"))
+
+
+## Starts every mode named in args (MODES), in table order.
+func run(args: PackedStringArray) -> void:
+	for flag in MODES:
+		if flag in args:
+			call(MODES[flag])
 
 
 ## Control screenshot (godot -- --shot): a game played a few turns.

@@ -172,7 +172,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(prefs.peek_palette(targs))
 	get_window().theme = UITheme.build()
-	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--shot-look" in targs or "--shot-march" in targs or "--shot-tuto" in targs or "--autotest" in targs or "--tutotest" in targs or "--lifetest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--edgetest" in targs or "--toasttest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	settings_io = not DevModes.is_dev_run(targs)
 	if not settings_io:
 		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
@@ -239,40 +239,7 @@ func _ready() -> void:
 			_crash_dialog(crashed)
 	else:
 		setup.build()   # test and shot modes start on the setup screen
-	if "--shot" in args:
-		dev.shot()
-	if "--shot-mine" in args:
-		dev.shot_mine()
-	if "--shot-sizes" in args:
-		dev.shot_sizes()
-	if "--shot-panels" in args:
-		dev.shot_panels()
-	if "--shot-catalog" in args:
-		dev.shot_catalog()
-	if "--shot-rules" in args:
-		dev.shot_rules()
-	if "--shot-look" in args:
-		dev.shot_look()
-	if "--shot-march" in args:
-		dev.shot_march()
-	if "--shot-tuto" in args:
-		dev.shot_tuto()
-	if "--tutotest" in args:
-		dev.tutotest()
-	if "--lifetest" in args:
-		dev.lifetest()
-	if "--routetest" in args:
-		dev.routetest()
-	if "--followtest" in args:
-		dev.followtest()
-	if "--edgetest" in args:
-		dev.edgetest()
-	if "--toasttest" in args:
-		dev.toasttest()
-	if "--clicktest" in args:
-		dev.clicktest()
-	if "--updatetest" in args:
-		dev.updatetest()
+	dev.run(args)   # every test and capture mode named on the command line
 	for arg in args:
 		if arg.begins_with("--trailer"):   # presentation videos (scripts/app/trailer.gd)
 			# under the root: the game screen, built later, clears main's children
@@ -290,7 +257,7 @@ func _ready() -> void:
 			dev.nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
 	# no capture mode (--shot, --shot-sizes, --shot-panels…): neither a registered link nor an
 	# automatic return to an online game left by another test
-	if not test and not "--tutotest" in args and not "--lifetest" in args and not "--clicktest" in args and not "--routetest" in args and not "--followtest" in args and not "--edgetest" in args and not "--toasttest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
+	if not test and not DevModes.is_ui_run(args):
 		online.register_link()
 		reconnect.try_at_launch()
 
