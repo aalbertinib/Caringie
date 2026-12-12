@@ -128,7 +128,8 @@ func nettest(kind: String, addr: String) -> void:
 			main.act("recruit", [main.my_capital(), "dhuir"])
 			main.refresh()
 			await main.get_tree().create_timer(0.1).timeout
-			main.turns.end_turn(true)
+			if main.game != null:   # the host may have closed the game meanwhile
+				main.turns.end_turn(true)
 	if main.game == null:
 		print("nettest %s : partie fermée (%s), essais de reconnexion restants %d" % [kind, main.net_msg, main.reconnect.tries_left])
 		await main.dev.wait_s(6.0)   # automatic reconnection tries against a closed host

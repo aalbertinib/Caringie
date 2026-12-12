@@ -58,6 +58,8 @@ func enter_end_turn() -> void:
 
 ## Ends the player's turn (sent to the host online), then lets the computer play.
 func end_turn(fast := false) -> void:
+	if main.game == null:
+		return
 	main.orders.cancel_mode()
 	main.sel_units.clear()
 	# log marker: the next turn's recap will start from here
