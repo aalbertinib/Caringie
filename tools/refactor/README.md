@@ -1,5 +1,8 @@
 # Splitting main.gd into components
 
+`make_component.py spec.json control_members.txt` does it in one go (functions, `vars`, `consts`,
+renames, every caller rewired); its docstring shows the spec. The steps below are what it runs.
+
 `extract_component.py` moves top-level functions (and `var:` state) out of `scripts/app/main.gd`
 into a new script that reaches main through `main.`; with `FIELD=name`, main's remaining code
 calls the moved names through `name.`. It does not touch other scripts that reach into main

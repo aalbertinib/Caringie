@@ -1,6 +1,6 @@
 # Caringie
 
-_Last verified: 2026-11-29. If something here contradicts reality, reality wins — fix this file._
+_Last verified: 2026-12-12 (structure table and test commands). If something here contradicts reality, reality wins — fix this file._
 
 *Caringie — le trône vacant d'Almyr*: a turn-based strategy game prototype in Godot 4.7 (GDScript),
 French text. **You are a senior Godot 4 / GDScript developer here**; do not explain the engine basics.
@@ -35,12 +35,12 @@ Most work needs no stage: do not invent one.
 |---|---|
 | `scripts/data/` | `data.gd` (`GameData`: houses, units, regions from the game aid); GENERATED `map_data.gd`, `rules_data.gd` (`tools/extract_*.py`); `flavour.gd` (mood lines under popups) |
 | `scripts/core/` | `game.gd` (`Game`, rules engine, `RefCounted`, `to_state`/`load_state`), `ai.gd` (`AI`) |
-| `scripts/app/main.gd` | composition root: game state `game`, turn sequencing, online orders and host sync, overlay and dock, map input; holds the components below |
-| `scripts/app/` | `save_store.gd` (saves), `keybinds.gd` (InputMap), `updater.gd`, `licenses.gd`, `trailer.gd`, `crash_report.gd` (unclean-exit detection, error watch, report zips) |
-| `scripts/net/` | `net.gd` (ENet lobby, RPC), `relay.gd`, `relay_server.gd`, `version.gd`, `auto_reconnect.gd`, `net_sync.gd` (host order checks, state sync) |
+| `scripts/app/main.gd` | composition root: state (`game`, selection, `house_control`, `settings`), screens (`start_game`, `build_game_ui`), the order gateway `act()` and `refresh()`; holds one component per concern (members listed in `docs/architecture.md` §4) |
+| `scripts/app/` | game flow: `turn_flow.gd` (end of turn, computer turns), `map_orders.gd` (map clicks, march, attack), `input_router.gd` (shortcuts, Escape, menu), `undo_stack.gd`, `dice_flow.gd`, `learning_game.gd` (learning game, tutorial steps), `settings_controller.gd` (settings.cfg); `save_store.gd`, `keybinds.gd` (InputMap), `updater.gd`, `licenses.gd`, `trailer.gd`, `crash_report.gd` |
+| `scripts/net/` | `net.gd` (ENet lobby, RPC), `net_link.gd` (invite codes, addresses; static), `online_session.gd` (host/join/resume, seats, player gone), `net_sync.gd` (host order checks, state sync), `relay.gd`, `relay_server.gd`, `version.gd`, `auto_reconnect.gd` |
 | `scripts/ui/windows/` | one component per window, each `RefCounted` with `main` and its own state: `setup_screen`, `lobby_card`, `selection_card` (province, hero, orders, recap), `influence_window`, `end_screen`, `game_info_window`, `rules_window`, `settings_window`, `keybinds_window`, `journal_panel`, `game_master_panel`, `todo_menu`, `title_menu`, `error_window`; plus `pause_menu`, `saves_menu`, `tutorial`, `stats_view`, `dice_table` |
-| `scripts/ui/components/`, `ui/map/`, `ui/theme/`, `ui/fx/` | `widgets.gd` (static label/btn/card…), `hud_panel.gd`, `panel_layout.gd` (side columns), `command_bar.gd` (bottom bar), `snackbar.gd`, `players_table.gd`, `top_bar.gd`, `hero_bar.gd`, drawings `turn_bar.gd`, `prestige_chart.gd`, `influence_bar.gd`; `map_view.gd`; `ui_theme.gd` (`UITheme`), `look.gd`, `icons.gd`; `fx.gd`, `sfx.gd`, `title_backdrop.gd` (title screen map, parallax, fog) |
-| `scripts/dev/dev_modes.gd` | every test and `--shot` mode, driving `main` from outside |
+| `scripts/ui/components/`, `ui/map/`, `ui/theme/`, `ui/fx/` | `widgets.gd` (static label/btn/card…), `hud_panel.gd`, `panel_layout.gd` (side columns), `window_manager.gd` (panels, centre windows, interface.cfg), `notifications.gd` (popups, toasts, bell list), `rule_hints.gd` (rule-term tooltips, rich text), `command_bar.gd` (bottom bar), `snackbar.gd`, `players_table.gd`, `top_bar.gd`, `hero_bar.gd`, drawings `turn_bar.gd`, `prestige_chart.gd`, `influence_bar.gd`; `map_view.gd`; `ui_theme.gd` (`UITheme`), `look.gd`, `icons.gd`; `fx.gd`, `sfx.gd`, `turn_feedback.gd` (marches, bursts, voices, banners), `title_backdrop.gd` |
+| `scripts/dev/` | `dev_modes.gd` (flag table `MODES`, dispatch), `dev_shots.gd` (`--shot*`), `dev_ui_tests.gd` (windowed tests), `dev_game_tests.gd` (auto/tuto/life/update tests), `dev_net_tests.gd` (`--nettest-*`) |
 | `tools/` | Python generators, `bench.gd`, relay notes, trailer scripts, `refactor/` (split main.gd into components, check no string changed) (ignored by Godot, not exported) |
 | `docs/`, `.github/workflows/` | game aid, architecture, audits; CI (load + autotest), release, pages |
 | `main.tscn`, `project.godot` | main scene, project settings |
@@ -72,7 +72,7 @@ Do not read: `.godot/` (editor cache), `.ai_workspace/.generated/`.
 - **Long runs: keep going** until blocked on a decision, before anything destructive, or at a stage
   gate. Checklist in a file. End with **Blocked on me, Changed, Found**.
 - **Short by default.** Lead with the result; no preamble, no recap of a visible change. No flattery. Hold ground.
-- **Read narrowly**: `main.gd` is 3,700+ lines, `game.gd` 1,800+ — use offset/limit.
+- **Read narrowly**: `game.gd` is 1,900 lines, `main.gd` 1,400, `net.gd` 1,200, `map_view.gd` 1,250 — use offset/limit.
 - **No hallucination.** Verify against the source or a run; say "unverified" plainly, and where you
   looked. Before claiming done: `.ai_workspace/references/verification.md`.
 - **No secrets or machine-local data in a tracked file** (`.claude/rules/general/secrets-and-privacy.md`).
