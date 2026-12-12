@@ -13,12 +13,15 @@ var bottom := 90.0       # distance from the canvas bottom (above the bottom bar
 var top := -1.0          # >= 0: distance from the canvas top instead (a centre window fills the middle)
 var left_limit := 0.0    # canvas x the banner stays right of (left column)
 var right_limit := INF   # canvas x the banner must stay left of (right column, notifications)
+var ceiling := 0.0       # canvas y the banner stays below when it moves up
+var avoid: Array = []    # Rect2s of open menus the banner keeps clear of
 var anim := true
 var _pc: PanelContainer
 var _icon: TextureRect
 var _lbl: Label
 var _gen := 0
 var _tw: Tween   # appearance or disappearance in progress
+var _leaving := false
 
 
 func _ready() -> void:
@@ -40,6 +43,7 @@ func _ready() -> void:
 	_lbl.add_theme_font_size_override("font_size", UITheme.FS_BODY)
 	h.add_child(_lbl)
 	resized.connect(place)
+	UITheme.keep_fitted(_pc, place)   # a wrapped label knows its height one sort later
 
 
 ## Shows text; kind: key of _kinds(). Duration: depends on the text length.
@@ -50,6 +54,7 @@ func show_msg(text: String, kind := "info") -> void:
 	var gen := _gen
 	if _tw and _tw.is_valid():   # previous message still fading: do not let it switch this one off
 		_tw.kill()
+	_leaving = false
 	var kinds := _kinds()
 	var k: Array = kinds.get(kind, kinds.info)
 	_icon.texture = Icons.tex(k[0], 20, k[1])
@@ -87,6 +92,7 @@ func show_msg(text: String, kind := "info") -> void:
 		if not anim:
 			_pc.visible = false
 			return
+		_leaving = true
 		_tw = _pc.create_tween().set_parallel()
 		_tw.tween_property(_pc, "modulate:a", 0.0, 0.3)
 		_tw.tween_property(_pc, "position:y", _pc.position.y + 10.0, 0.3).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
@@ -106,6 +112,22 @@ func dismiss() -> void:
 func place() -> void:
 	if _pc == null or not _pc.visible:
 		return
+	if _tw and _tw.is_valid() and _tw.is_running():   # moved mid-animation: show it settled, or let it go
+		_tw.kill()
+		if _leaving:
+			_pc.visible = false
+			return
+		_pc.modulate.a = 1.0
 	var r := minf(right_limit, size.x)
-	var x := (left_limit + r - _pc.size.x) / 2.0
-	_pc.position = Vector2(roundf(maxf(left_limit + 12.0, x)), roundf(top if top >= 0.0 else size.y - bottom - _pc.size.y))
+	var pos := Vector2(maxf(left_limit + 12.0, (left_limit + r - _pc.size.x) / 2.0), top if top >= 0.0 else size.y - bottom - _pc.size.y)
+	for i in 2:
+		for a: Rect2 in avoid:
+			if not Rect2(pos, _pc.size).grow(4.0).intersects(a):
+				continue
+			if a.position.y - 8.0 - _pc.size.y >= ceiling:
+				pos.y = a.position.y - 8.0 - _pc.size.y   # above the menu
+			elif a.position.x - 8.0 - _pc.size.x >= left_limit:
+				pos.x = a.position.x - 8.0 - _pc.size.x   # no room above: beside it
+			else:
+				pos.x = a.end.x + 8.0
+	_pc.position = pos.round()
