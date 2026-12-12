@@ -197,7 +197,7 @@ func on_started(cfg: Dictionary) -> void:
 	if main.net.role == "client":
 		main.net.send_act("dice_done", [])   # the host waits for each table to be closed before playing
 	if main.game != null and main.game.turn <= 1:
-		main._offer_tutorial()
+		main.learn.offer()
 
 ## Client: new state from the host. Received messages are added to those not yet shown.
 func on_state(s: Dictionary) -> void:

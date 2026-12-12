@@ -173,4 +173,4 @@ func _online() -> void:
 
 func _learning() -> void:
 	main.setup.build()
-	main._learning_game()
+	main.learn.start()

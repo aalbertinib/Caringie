@@ -349,7 +349,7 @@ func build() -> void:
 	start.custom_minimum_size = Vector2(0, 52)
 	foot.add_child(start)
 	main.set_meta("start_btn", start)
-	var learn := Widgets.btn("Partie d'apprentissage", main._learning_game, "", "Une partie solo guidée par le tutoriel, sur votre domaine ; la maison et les héros choisis ici servent.", "FlatButton")
+	var learn := Widgets.btn("Partie d'apprentissage", main.learn.start, "", "Une partie solo guidée par le tutoriel, sur votre domaine ; la maison et les héros choisis ici servent.", "FlatButton")
 	learn.icon = Icons.tex("tutorial", 18)
 	foot.add_child(learn)
 	main.set_meta("learn_btn", learn)

@@ -148,7 +148,7 @@ Sombre neutre : l'ancien thème, gris-bleu.")
 	var why := ""
 	if main.game != null and not main.learning:
 		why = "Le tutoriel se suit dans une « Partie d'apprentissage » : menu principal, ou mise en place en solo."
-	var tb := Widgets.btn("Reprendre le tutoriel" if main.game != null else "Partie d'apprentissage (tutoriel)", main._tutorial_from_settings, why, "Partie solo guidée pas à pas, sur votre seul domaine : la carte, les ordres, les héros, la fin du tour")
+	var tb := Widgets.btn("Reprendre le tutoriel" if main.game != null else "Partie d'apprentissage (tutoriel)", main.learn.start_from_settings, why, "Partie solo guidée pas à pas, sur votre seul domaine : la carte, les ordres, les héros, la fin du tour")
 	tb.icon = Icons.tex("tutorial", 18)
 	v.add_child(tb)
 	var lb := Widgets.btn("Licences…", func(): main._on_menu("licences"), "", "Licences de la police Alegreya et du moteur Godot", "FlatButton")

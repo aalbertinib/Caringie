@@ -471,9 +471,9 @@ func shot() -> void:
 	# tutorial (as in a learning game): each step is displayed, its element is found; Escape menu; short banner
 	main.learning = true
 	main.learn_camp = main.game.provinces[main._my_capital()].adj[0]
-	main.map.scope = main._learning_scope()
+	main.map.scope = main.learn.scope()
 	main.tutorial.reset()
-	main._start_tutorial()
+	main.learn.start_tutorial()
 	var found := []
 	for i in main.tutorial.steps.size():
 		main.tutorial.go(i)
@@ -665,7 +665,7 @@ func shot_tuto() -> void:
 	main.title.build()
 	await _frames(2)
 	main.setup.build()
-	main._learning_game()
+	main.learn.start()
 	while not main.tutorial.running():
 		await main.get_tree().process_frame
 	await _wait_s(1.0)   # the map's glide onto the domain
@@ -1608,7 +1608,7 @@ func tutotest() -> void:
 		await _hide_popups(1)
 	var gid0: String = main.game_id
 	main.save_store.save_game()
-	main._offer_tutorial(true)
+	main.learn.offer(true)
 	await _frames(2)
 	var od: ConfirmationDialog = null
 	for c in main.overlay_root.get_children():
@@ -1633,7 +1633,7 @@ func tutotest() -> void:
 	main.title.build()
 	await _frames(2)
 	main.setup.build()
-	main._learning_game()
+	main.learn.start()
 	var dice_seen := false
 	for i in 600:
 		if main.tutorial.running():
@@ -1809,7 +1809,7 @@ func tutotest() -> void:
 					qd = c
 			if qd == null:
 				bad.append("%s : quitter le tutoriel ne propose rien" % tag)
-				main._start_tutorial()
+				main.learn.start_tutorial()
 			else:
 				qd.custom_action.emit("tuto")
 				await _frames(2)
@@ -1840,7 +1840,7 @@ func tutotest() -> void:
 			await _frames(2)
 			if main.learning or main.game_id == "" or not main.map.scope.is_empty() or main.house_control.values().has("idle"):
 				bad.append("partie libre : learning %s, game_id « %s », carte réduite %s, contrôle %s" % [main.learning, main.game_id, not main.map.scope.is_empty(), main.house_control])
-		main._start_tutorial()
+		main.learn.start_tutorial()
 		await _frames(2)
 		if main.tutorial.running():
 			bad.append("le tutoriel démarre hors partie d'apprentissage")
