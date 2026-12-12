@@ -9,6 +9,7 @@ var main: Main
 var enter_at := -10000   # ms of the last Enter press that had no effect (see enter_end_turn)
 var ai_running := false
 var ai_fast := false      # Escape during the computer's turn: no more pauses
+var ai_game: Game         # the game the running loop plays (run_ai)
 
 
 func _init(m: Main) -> void:
@@ -88,9 +89,10 @@ func say_waiting() -> void:
 func run_ai() -> void:
 	var guard := 0
 	var g0 := main.game
-	if g0 == null:
-		return
+	if g0 == null or (ai_running and ai_game == g0):
+		return   # no game, or a loop already plays this one: two would step the same houses
 	ai_running = true
+	ai_game = g0
 	while main.game == g0 and not main.game.over and not main.game.is_human_turn() and guard < 50:
 		guard += 1
 		while main.is_inside_tree() and (main.online.halted() or (not ai_fast and is_instance_valid(main.popup_dlg) and main.popup_dlg.visible)):

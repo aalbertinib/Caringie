@@ -833,17 +833,20 @@ func start_game() -> void:
 	var shown: bool = fresh and not game.start_rolls.is_empty() and (settings_io or dice.test)   # as _show_dice
 	if not fresh:
 		dice.finish()   # game resumed mid-draw: the remaining dice drawn from here
-	if fresh and not await dice.show():
+	var started := game   # every await below can outlive this game (left, or another one started)
+	if fresh and (not await dice.show() or game != started):
 		return
 	if net.role == "host" and shown:
 		await dice.wait_all()
-		if game == null:
+		if game != started:
 			return
 	await turns.run_ai()
+	if game != started:
+		return
 	refresh()
 	while is_inside_tree() and is_instance_valid(popup_dlg) and popup_dlg.visible:  # turn-order draw read first
 		await get_tree().process_frame
-	if game != null and not game.over:
+	if game == started and game != null and not game.over:
 		if guided:
 			learn.start_tutorial()
 		elif game.turn <= 1:
