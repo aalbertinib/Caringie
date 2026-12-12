@@ -21,12 +21,26 @@ var seen := 0             # how many had been seen at the last opening
 var list_menu: Control   # transparent veil (click elsewhere: close) and its card; null if closed
 var toasts: VBoxContainer
 
-var KIND_COL := {"battle": UITheme.DANGER, "conquest": UITheme.GOLD, "duel": UITheme.GOLD,
-	"quest": UITheme.GOLD, "influence": UITheme.ETHER, "event": UITheme.ETHER}
-
 
 func _init(m: Main) -> void:
 	main = m
+
+
+## Colour of a message kind (battle, quest…), read from the current palette; MUTED if none.
+static func kind_color(kind: String) -> Color:
+	match kind:
+		"battle":
+			return UITheme.DANGER
+		"conquest", "duel", "quest":
+			return UITheme.GOLD
+		"influence", "event":
+			return UITheme.ETHER
+	return UITheme.MUTED
+
+
+## A kind that has its own colour (kind_color).
+static func has_kind_color(kind: String) -> bool:
+	return kind in ["battle", "conquest", "duel", "quest", "influence", "event"]
 
 
 ## Where the short banner goes: above the bottom bar wherever it is (lifted on narrow
@@ -139,7 +153,7 @@ func toast(p: Dictionary) -> void:
 	b.custom_minimum_size = Vector2(main.JOURNAL_W, 0)
 	b.mouse_filter = Control.MOUSE_FILTER_STOP
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var col: Color = KIND_COL.get(p.kind, UITheme.MUTED)
+	var col: Color = kind_color(p.kind)
 	var looks := {}
 	for st in ["normal", "hover"]:
 		var sb := UITheme.box(Color(UITheme.BG, 0.94) if st == "normal" else UITheme.CARD, 6, Vector4(12, 8, 12, 8), UITheme.BORDER, 1)
@@ -299,7 +313,7 @@ func fill() -> void:
 		var nc := PanelContainer.new()
 		var sb := UITheme.box(UITheme.CARD, 6, Vector4(12, 6, 12, 6), UITheme.BORDER, 1)
 		sb.border_width_left = 4
-		sb.border_color = KIND_COL.get(n.kind, UITheme.MUTED)
+		sb.border_color = kind_color(n.kind)
 		nc.add_theme_stylebox_override("panel", sb)
 		notif_box.add_child(nc)
 		var rt := main.hints.rich("[b]%s[/b]  %s" % [n.title.replace("[", "[lb]"), Icons.rich(Widgets.lore(n.text.replace("[", "[lb]").replace("\n", " · ")), 15)])

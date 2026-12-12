@@ -110,7 +110,7 @@ func fill() -> void:
 		shown.append(l)
 		# house colour on its mark only: whole lines in colour outshouted the map
 		var c: Color = UITheme.TEXT if l.f == main.acting_house else UITheme.MUTED
-		var mark := "[color=%s]●[/color] " % main.hex(main.notifs.KIND_COL[l.k]) if main.notifs.KIND_COL.has(l.k) else ""
+		var mark := "[color=%s]●[/color] " % main.hex(Notifications.kind_color(l.k)) if Notifications.has_kind_color(l.k) else ""
 		if Look.has_crest(l.f):
 			mark += Icons.crest_img(l.f, 16, Look.col(l.f)) + " "
 		elif l.f != "":
