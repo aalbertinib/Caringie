@@ -60,13 +60,13 @@ func fill() -> void:
 		r.add_theme_constant_override("separation", UITheme.SP_2)
 		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		pc.add_child(r)
-		var tr := TextureRect.new()
-		tr.texture = Look.hero_tex(h)
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.custom_minimum_size = Vector2(pt, pt)
-		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		r.add_child(tr)
+		var tex_rect := TextureRect.new()
+		tex_rect.texture = Look.hero_tex(h)
+		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tex_rect.custom_minimum_size = Vector2(pt, pt)
+		tex_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.add_child(tex_rect)
 		var v := VBoxContainer.new()
 		v.add_theme_constant_override("separation", 0)
 		v.size_flags_horizontal = Control.SIZE_EXPAND_FILL

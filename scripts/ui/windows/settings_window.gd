@@ -272,24 +272,24 @@ func _look_rect(region := Rect2()) -> TextureRect:
 		at.atlas = tex
 		at.region = region
 		tex = at
-	var tr := TextureRect.new()
-	tr.texture = tex
-	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	var tex_rect := TextureRect.new()
+	tex_rect.texture = tex
+	tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tex_rect.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	var mat := MapView.look_material(load("res://assets/map/provinces.png"), _look_pal())
-	tr.material = mat
+	tex_rect.material = mat
 	look_mats.append(mat)
 	MapView.set_look(mat, main.settings)
-	return tr
+	return tex_rect
 
 
 ## Piece of the map (Calande, Rambures, Montguy) drawn with the settings of the « Carte » card.
 ## In a game it shows the current owners; before, the houses of the start.
 func _map_preview(parent: Node) -> void:
-	var tr := _look_rect(Rect2(500, 360, 520, 300))
-	tr.custom_minimum_size = Vector2(0, 220)
-	parent.add_child(tr)
+	var tex_rect := _look_rect(Rect2(500, 360, 520, 300))
+	tex_rect.custom_minimum_size = Vector2(0, 220)
+	parent.add_child(tex_rect)
 
 
 ## The « Carte » settings on the previews and the map (live, not saved yet).
@@ -315,10 +315,10 @@ func _open_full_preview() -> void:
 	row.set_anchors_preset(Control.PRESET_FULL_RECT)
 	row.add_theme_constant_override("separation", UITheme.SP_4)
 	bg.add_child(row)
-	var tr := _look_rect()
-	tr.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tr.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	row.add_child(tr)
+	var tex_rect := _look_rect()
+	tex_rect.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	row.add_child(tex_rect)
 	var side := PanelContainer.new()
 	side.custom_minimum_size = Vector2(380, 0)
 	side.add_theme_stylebox_override("panel", UITheme.box(UITheme.CARD, UITheme.R_CARD, Vector4(18, 16, 18, 16), UITheme.BORDER, 1))
@@ -337,7 +337,7 @@ func _open_full_preview() -> void:
 	sc.events = [ev]
 	close.shortcut = sc
 	v.add_child(close)
-	full_preview.set_meta("mat", tr.material)
+	full_preview.set_meta("mat", tex_rect.material)
 	full_preview.set_meta("sliders", sl)
 
 

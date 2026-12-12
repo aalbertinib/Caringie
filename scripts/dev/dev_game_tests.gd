@@ -61,8 +61,8 @@ func lifetest() -> void:
 	var to_title := func():
 		main.quit_action = "main"
 		main.do_quit()
-	for round in 3:
-		main.setup.pick_house = GameData.PLAYERS[round % GameData.PLAYERS.size()]
+	for pass_n in 3:
+		main.setup.pick_house = GameData.PLAYERS[pass_n % GameData.PLAYERS.size()]
 		main.setup.pick_heroes = {"str": true, "cha": true}
 		main.start_game()
 		await main.dev.frames(5)
@@ -77,9 +77,9 @@ func lifetest() -> void:
 			main.refresh()
 			main.turns.end_turn(true)
 			await main.dev.frames(3)
-		main.prefs.set_value("layout", ["rail", "tabs", "float"][round])
+		main.prefs.set_value("layout", ["rail", "tabs", "float"][pass_n])
 		await main.dev.frames(3)
-		main.prefs.set_value("palette", "sombre" if round % 2 == 0 else "parchemin")
+		main.prefs.set_value("palette", "sombre" if pass_n % 2 == 0 else "parchemin")
 		await main.dev.frames(3)
 		for k in ["inf", "info", "stats", "rules", "journal"]:
 			main.windows.set_panel(k, true)
@@ -95,15 +95,15 @@ func lifetest() -> void:
 		main.get_viewport().size_changed.emit()
 		await main.dev.frames(30)
 		if main.turns.ai_running:
-			fails.append("tour %d : ordinateur toujours « en cours » après retour au menu" % round)
+			fails.append("tour %d : ordinateur toujours « en cours » après retour au menu" % pass_n)
 		var saves: Array = main.save_store.list_all()
 		if saves.is_empty():
-			fails.append("tour %d : aucune sauvegarde" % round)
+			fails.append("tour %d : aucune sauvegarde" % pass_n)
 			break
 		main.save_store.resume(saves[0], "solo")
 		await main.dev.frames(30)
 		if main.game == null:
-			fails.append("tour %d : reprise sans partie" % round)
+			fails.append("tour %d : reprise sans partie" % pass_n)
 			continue
 		main.prefs.set_value("layout", "pinned")
 		await main.dev.frames(3)

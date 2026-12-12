@@ -159,10 +159,10 @@ func toasttest() -> void:
 						p.hide()
 				main.notifs.close()
 				await main.dev.frames(3)
-				var tr: Rect2 = main.notifs.toasts.get_global_rect()
-				if absf(tr.end.y - (main.get_viewport_rect().size.y - main.windows.dock_height() - 8.0)) > 1.0:
+				var toast_rect: Rect2 = main.notifs.toasts.get_global_rect()
+				if absf(toast_rect.end.y - (main.get_viewport_rect().size.y - main.windows.dock_height() - 8.0)) > 1.0:
 					bad.append(tag + " retour")
-					print("toasttest %s : notifications pas revenues au-dessus de la barre (%s)" % [tag, tr])
+					print("toasttest %s : notifications pas revenues au-dessus de la barre (%s)" % [tag, toast_rect])
 	print("toasttest : %s" % ("ok" if bad.is_empty() else "ÉCHEC " + ", ".join(bad)))
 	main.get_tree().quit(1 if not bad.is_empty() else 0)
 

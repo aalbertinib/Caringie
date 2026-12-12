@@ -894,14 +894,14 @@ func _build_end() -> void:
 
 ## Icon button (bottom bar, setup): name, description and shortcut on hover.
 ## key « @id »: the keys of action id (scripts/app/keybinds.gd), followed on every change.
-func icon_btn(icon: String, title: String, desc: String, key := "") -> Button:
+func icon_btn(icon: String, label: String, desc: String, key := "") -> Button:
 	var b := Button.new()
 	b.icon = Icons.tex(icon, 22, Color.WHITE)   # white: tinted by icon_*_color
 	if key.begins_with("@"):
-		b.set_meta("kb", [title, desc, key.substr(1)])
+		b.set_meta("kb", [label, desc, key.substr(1)])
 		keys_win.tip_btns.append(b)
 		key = Keybinds.text(key.substr(1), " ou ")
-	b.tooltip_text = Widgets.wrap_tip("%s\n%s%s" % [title, desc, ("\nRaccourci : " + key) if key != "" else ""], 52)
+	b.tooltip_text = Widgets.wrap_tip("%s\n%s%s" % [label, desc, ("\nRaccourci : " + key) if key != "" else ""], 52)
 	b.focus_mode = Control.FOCUS_NONE
 	b.custom_minimum_size = Vector2(44, 40)
 	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER

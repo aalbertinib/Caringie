@@ -501,11 +501,11 @@ func shot() -> void:
 	main.panel_layout.apply()
 	main.snack("Bannière d'essai : elle reste entre les colonnes.", "info")
 	await main.dev.frames(12)
-	var tr: Rect2 = main.notifs.toasts.get_global_rect()
+	var toast_rect: Rect2 = main.notifs.toasts.get_global_rect()
 	var sr: Rect2 = main.snackbar._pc.get_global_rect()
 	var safe: Rect2 = main.map_safe()
-	print("toasts, colonne droite repliée : %s ; bannière %s ; carte libre x %d..%d ; dans la carte %s" % [tr, sr, safe.position.x, safe.end.x,
-		tr.position.x >= safe.position.x and tr.end.x <= safe.end.x and sr.position.x >= safe.position.x and sr.end.x <= safe.end.x])
+	print("toasts, colonne droite repliée : %s ; bannière %s ; carte libre x %d..%d ; dans la carte %s" % [toast_rect, sr, safe.position.x, safe.end.x,
+		toast_rect.position.x >= safe.position.x and toast_rect.end.x <= safe.end.x and sr.position.x >= safe.position.x and sr.end.x <= safe.end.x])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toast_folded.png")
 	main.panel_layout.folded = {}
 	main.panel_layout.apply()

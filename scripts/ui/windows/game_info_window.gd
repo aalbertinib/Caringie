@@ -17,9 +17,9 @@ func _init(m: Main) -> void:
 
 func fill() -> void:
 	main.clear_children(box)
-	var tr := HBoxContainer.new()
-	tr.add_theme_constant_override("separation", UITheme.SP_1)
-	box.add_child(tr)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", UITheme.SP_1)
+	box.add_child(row)
 	for i in TABS.size():
 		var b := Button.new()
 		b.text = TABS[i]
@@ -28,7 +28,7 @@ func fill() -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		b.set_pressed_no_signal(i == tab)
 		b.pressed.connect(func(): tab = i; fill())
-		tr.add_child(b)
+		row.add_child(b)
 	match tab:
 		0: _ranking()
 		1: _quests()

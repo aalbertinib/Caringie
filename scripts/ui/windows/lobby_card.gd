@@ -352,12 +352,12 @@ func _fill_summary() -> void:
 	main.clear_children(ui.figs)
 	for k in st.pick_heroes:
 		var fv := VBoxContainer.new()
-		var tr := TextureRect.new()
-		tr.texture = Look.set_tex(s if s != "" else "gray", k + "_" + st.pick_gender[k])
-		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		tr.custom_minimum_size = Vector2(104, 104)
-		fv.add_child(tr)
+		var tex_rect := TextureRect.new()
+		tex_rect.texture = Look.set_tex(s if s != "" else "gray", k + "_" + st.pick_gender[k])
+		tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tex_rect.custom_minimum_size = Vector2(104, 104)
+		fv.add_child(tex_rect)
 		var fl := Widgets.nowrap(Widgets.label(GameData.HERO_TYPES[k].n, "MutedLabel"))
 		fl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		fv.add_child(fl)
