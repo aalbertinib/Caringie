@@ -225,7 +225,7 @@ func _ready() -> void:
 		online.register_link()
 		return
 	if "--autotest" in args:
-		dev.autotest()
+		dev.game_tests.autotest()
 		return
 	if settings_io:
 		var crashed := CrashReport.begin()
@@ -251,10 +251,10 @@ func _ready() -> void:
 	for arg in args:
 		if arg == "--nettest-resume" or arg.begins_with("--nettest-host"):
 			test = true
-			dev.nettest("resume" if arg == "--nettest-resume" else "host", arg.get_slice("=", 1) if arg.contains("=") else "2")
+			dev.net_tests.nettest("resume" if arg == "--nettest-resume" else "host", arg.get_slice("=", 1) if arg.contains("=") else "2")
 		elif arg.begins_with("--nettest-join=") or arg.begins_with("--nettest-mj=") or arg.begins_with("--nettest-rejoin="):
 			test = true
-			dev.nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
+			dev.net_tests.nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
 	# no capture mode (--shot, --shot-sizes, --shot-panels…): neither a registered link nor an
 	# automatic return to an online game left by another test
 	if not test and not DevModes.is_ui_run(args):
