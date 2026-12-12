@@ -120,6 +120,8 @@ var notifs := Notifications.new(self)
 var orders := MapOrders.new(self)
 ## InputRouter (scripts/app/input_router.gd).
 var shortcuts := InputRouter.new(self)
+## TurnFlow (scripts/app/turn_flow.gd).
+var turns := TurnFlow.new(self)
 ## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
@@ -129,7 +131,6 @@ var turn_badge: Label          # badge « reste N Actions » (N Actions left) on
 var popup_dlg: AcceptDialog
 var popup_rt: RichTextLabel   # popup_dlg text, lore in italics
 var end_ask := true       # ask for confirmation if Actions remain
-var _enter_at := -10000   # ms of the last Enter press that had no effect (see _enter_end_turn)
 var undo_stack: Array = []   # solo: [{s: Game.to_state(), what}] before each undoable action
 var _undo_open_move := false # the last kept state is the one from before the move order in progress
 var undo_btn: Button
@@ -142,8 +143,6 @@ const UNDO_MAX := 30
 
 var hero_cbs := {}        # setup: checkbox for each hero profile
 
-var ai_running := false
-var ai_fast := false      # Escape during the computer's turn: no more pauses
 var net                   # Node (scripts/net/net.gd): online game, keeps its links from one screen to the next
 var net_msg := ""         # last disconnection reason, shown at setup
 var updater               # Node (scripts/app/updater.gd): versions published on GitHub
@@ -399,7 +398,7 @@ var _idle_timer: Timer   # kept across screens (_clear)
 
 
 func _idle_check() -> void:
-	if game == null or game.over or not net.is_online() or not _my_turn() or ai_running or _halted():
+	if game == null or game.over or not net.is_online() or not _my_turn() or turns.ai_running or _halted():
 		_idle_since = Time.get_ticks_msec() / 1000.0
 		return
 	var idle := Time.get_ticks_msec() / 1000.0 - _idle_since
@@ -903,7 +902,7 @@ func _start_game() -> void:
 		await dice.wait_all()
 		if game == null:
 			return
-	await _run_ai()
+	await turns.run_ai()
 	_refresh()
 	while is_inside_tree() and is_instance_valid(popup_dlg) and popup_dlg.visible:  # turn-order draw read first
 		await get_tree().process_frame
@@ -1080,7 +1079,7 @@ func _build_end() -> void:
 	undo_btn.focus_mode = Control.FOCUS_NONE
 	undo_btn.visible = false
 	# « Fin du tour → » (_fill_end)
-	turn_btn = Widgets.btn("Fin du tour", _on_turn_btn, "", "Fin du tour", "PrimaryIconButton")
+	turn_btn = Widgets.btn("Fin du tour", turns.on_turn_button, "", "Fin du tour", "PrimaryIconButton")
 	turn_btn.icon_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	turn_btn.add_theme_constant_override("h_separation", UITheme.SP_2)
 	turn_btn.custom_minimum_size = Vector2(0, 44)
@@ -1553,14 +1552,14 @@ func _refresh() -> void:
 			acting_house = _last_cur
 		elif player_house != "":
 			acting_house = player_house
-		if _last_cur == acting_house and sel_card.recap_since != null and not ai_running:
+		if _last_cur == acting_house and sel_card.recap_since != null and not turns.ai_running:
 			sel_card.build_recap()
-		if _my_turn() and not ai_running:
+		if _my_turn() and not turns.ai_running:
 			feedback.turn_cue()
 		feedback.maybe_voice()
 	feedback.update()
 	feedback.log_cues()
-	if sel_card.kind == "recap" and sel_card.panel.visible and not ai_running:
+	if sel_card.kind == "recap" and sel_card.panel.visible and not turns.ai_running:
 		map.flash = sel_card.recap_flash()
 		_recap_flash_on = true
 	elif _recap_flash_on:
@@ -1580,7 +1579,7 @@ func _refresh() -> void:
 		if game.unit(id).is_empty() or game.ctrl(game.unit(id).fac) != acting_house:
 			sel_units.erase(id)
 	map.selected = sel_prov
-	map.ready_pid = acting_house if _my_turn() and not ai_running else ""
+	map.ready_pid = acting_house if _my_turn() and not turns.ai_running else ""
 	map.viewer = acting_house
 	map.emblems = settings.emblems
 	map.reach = {}
@@ -1608,7 +1607,7 @@ func _refresh() -> void:
 		map.set_banner("MJ : cliquez sur la province où placer %s · Échap : annuler" % ("la compagnie" if mj_panel.placing.get("kind") == "unit" else "le héros"), true)
 	elif _halted():
 		map.set_banner("Partie en pause (maître du jeu)" if paused else "Partie suspendue : en attente de %s" % ", ".join(waiting.values()))
-	elif ai_running:
+	elif turns.ai_running:
 		map.set_banner("Maison %s joue…   (Échap : accélérer)" % game.fname(game.cur_pid()))
 	else:
 		map.set_banner("")
@@ -1649,10 +1648,10 @@ func _fit_panels() -> void:
 
 func _fill_end() -> void:
 	turn_btn.icon = null
-	turn_btn.disabled = not game.over and (ai_running or not _my_turn())
+	turn_btn.disabled = not game.over and (turns.ai_running or not _my_turn())
 	var P: Dictionary = game.players[acting_house]
 	var left := []
-	if not game.over and _my_turn() and not ai_running:
+	if not game.over and _my_turn() and not turns.ai_running:
 		if P.acts > 0:
 			left.append("%d Action%s" % [P.acts, "s" if P.acts > 1 else ""])
 		if P.activ > 0 and game.heroes.any(func(h): return h.fac == acting_house):
@@ -1668,14 +1667,14 @@ func _fill_end() -> void:
 		turn_btn.add_theme_color_override("font_disabled_color", Color.WHITE)
 	else:
 		turn_btn.remove_theme_color_override("font_disabled_color")
-	feedback.turn_glow(not game.over and _my_turn() and not ai_running and left.is_empty())
+	feedback.turn_glow(not game.over and _my_turn() and not turns.ai_running and left.is_empty())
 	var poss: Array = todo_menu.possible() if not left.is_empty() else []
 	# badge: orders still possible, idle heroes left out (a hero with nothing to do kept it from ever reaching 0)
 	var n_todo: int = todo_menu.items().filter(func(it): return it[2] != "heroes").size() if not left.is_empty() else 0
 	turn_badge.text = str(n_todo)
-	turn_badge.visible = n_todo > 0 and _my_turn() and not ai_running and not game.over
+	turn_badge.visible = n_todo > 0 and _my_turn() and not turns.ai_running and not game.over
 	_fit_turn_btn()
-	var head := "Nouvelle partie" if game.over else ("Fin du tour · l'ordinateur joue…" if ai_running else "Fin du tour")
+	var head := "Nouvelle partie" if game.over else ("Fin du tour · l'ordinateur joue…" if turns.ai_running else "Fin du tour")
 	if not turn_btn.disabled:   # greyed out: the « who is playing » tooltip set above stays
 		turn_btn.tooltip_text = head + Keybinds.hint("end_turn") + ("\nReste : " + " · ".join(left) if not left.is_empty() else "") + ("\nLa pastille %d : ordres encore possibles ce tour (héros sans ordre utile non comptés)." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "\n• " + it[0]))
 	notifs.place_toasts.call_deferred()
@@ -1810,178 +1809,22 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 # --- Turns: end of turn, computer, notifications ----------------------------------------
 
-func _on_turn_btn() -> void:
-	if game.over:
-		net.leave()
-		title.build()
-		return
-	# something still possible: the list opens, its last row ends the turn anyway
-	if end_ask and not _turn_left().is_empty() and not todo_menu.items().is_empty():
-		if todo_menu.menu and is_instance_valid(todo_menu.menu):
-			todo_menu.close()
-			_end_turn()   # second press with the list open: end the turn
-		else:
-			todo_menu.open()
-		return
-	todo_menu.close()
-	_end_turn()
 
 
-## What is left to play this turn (empty: nothing).
-func _turn_left() -> Array:
-	var P: Dictionary = game.players[acting_house]
-	var left := []
-	if P.acts > 0:
-		left.append(Game.nb(P.acts, "Action") + " d'Autorité")
-	if P.activ > 0 and game.heroes.any(func(h): return h.fac == acting_house):
-		left.append(Game.nb(P.activ, "activation") + " de héros")
-	return left
 
 
-## Enter: end of turn. Without a confirmation window and if something is left to play, a
-## second press within 2 s is asked for (avoids ending the turn by mistake).
-func _enter_end_turn() -> void:
-	if end_ask or _turn_left().is_empty() or Time.get_ticks_msec() - _enter_at < 2000:
-		_enter_at = -10000
-		_on_turn_btn()
-		return
-	_enter_at = Time.get_ticks_msec()
-	snackbar.show_msg("Entrée à nouveau pour finir le tour")
 
 
-func _end_turn(fast := false) -> void:
-	orders.cancel_mode()
-	sel_units.clear()
-	# log marker: the next turn's recap will start from here
-	sel_card.recap_since = game.logs[0].duplicate() if not game.logs.is_empty() else null
-	sel_card.recap = []
-	if sel_card.kind == "recap":
-		sel_card.kind = "prov"
-	_say_waiting()
-	if net.role == "client":
-		_act("end_turn")
-		_refresh()
-		return
-	game.end_turn()
-	ai_fast = fast
-	await _run_ai()
-	_refresh()
 
 
-## Online, at the end of one's turn: the other players who still have to play before
-## the round ends (and the turn counter advances).
-func _say_waiting() -> void:
-	if game == null or game.over or not net.is_online():
-		return
-	var after := []
-	for i in range(game.cur + 1, game.order.size()):
-		var pid: String = game.order[i]
-		if pid != player_house and house_control.get(pid, "ai") in ["player", "mj"]:
-			after.append(pid)
-	if after.is_empty():
-		return
-	_snack("Tour fini. Encore %d joueur%s avant le tour %d : %s." % [after.size(), "s" if after.size() > 1 else "", game.turn + 1, ", ".join(after.map(_player_label))], "info")
 
 
-## The computer's houses play one after the other, with a short pause:
-## « Maison X joue » banner, touched provinces tinted in its colour.
-func _run_ai() -> void:
-	var guard := 0
-	var g0 := game
-	if g0 == null:
-		return
-	ai_running = true
-	while game == g0 and not game.over and not game.is_human_turn() and guard < 50:
-		guard += 1
-		while is_inside_tree() and (_halted() or (not ai_fast and is_instance_valid(popup_dlg) and popup_dlg.visible)):
-			await get_tree().process_frame  # paused, or a window (order draw, event) waits for an answer
-		if game != g0 or game.over or game.is_human_turn():
-			break
-		var pid: String = game.cur_pid()
-		_refresh()
-		var before := _snapshot()
-		if house_control.get(pid, "ai") == "idle":
-			game.log_msg("%s passe son tour (maison inactive)." % game.fname(pid), pid, -1, "turn")
-		elif not ai_fast and settings.anim and settings.follow_others and settings.ai_pause > 0.0:
-			var g := game
-			map.flash = {}
-			var n := 0
-			while n < 10 and game == g and AI.step(game, pid):
-				n += 1
-				await _ai_beat()
-			if game != g or not is_inside_tree():
-				break
-			AI.finish(game, pid)
-			await _ai_beat()
-			if game != g or not is_inside_tree():
-				break
-		else:
-			AI.play_turn(game, pid)
-		if game != g0:
-			break
-		var touched := _touched(before)
-		game.end_turn()
-		if ai_fast or not is_inside_tree() or house_control.get(pid, "ai") == "idle":
-			continue
-		map.flash = {}
-		for p in touched:
-			map.flash[p] = Look.col(pid)
-		_refresh()
-		if settings.ai_pause > 0.0:
-			await get_tree().create_timer(settings.ai_pause).timeout
-		else:
-			await get_tree().process_frame
-		while is_instance_valid(popup_dlg) and popup_dlg.visible:  # an event or the end of the game waits for an answer (dlg redone if the screen is rebuilt)
-			await get_tree().process_frame
-	if game != g0 and game != null:
-		return   # another game started meanwhile: its own loop owns ai_running
-	ai_running = false
-	ai_fast = false
-	if map:
-		map.flash = {}
 
 
-## One computer order shown: the camera goes to it, then a pause to read it (Échap: no pause).
-func _ai_beat() -> void:
-	feedback.followed = false
-	_refresh()
-	if feedback.followed and not ai_fast:
-		await get_tree().create_timer(feedback.pace_glide() + settings.ai_pause).timeout
-	while is_inside_tree() and (_halted() or (not ai_fast and is_instance_valid(popup_dlg) and popup_dlg.visible)):
-		await get_tree().process_frame
 
 
-## Owners and positions of companies and heroes, to see what changed.
-func _snapshot() -> Dictionary:
-	var s := {"own": [], "u": {}, "h": {}}
-	for p in game.provinces:
-		s.own.append(p.owner)
-	for u in game.units:
-		s.u[u.id] = u.prov
-	for h in game.heroes:
-		s.h[h.id] = h.prov
-	return s
 
 
-func _touched(s: Dictionary) -> Dictionary:
-	var out := {}
-	for p in game.provinces:
-		if s.own[p.id] != p.owner:
-			out[p.id] = true
-	var now := {}
-	for u in game.units:
-		now[u.id] = true
-		if s.u.get(u.id, -1) != u.prov:
-			out[u.prov] = true
-			if s.u.has(u.id):
-				out[s.u[u.id]] = true
-	for id in s.u:
-		if not now.has(id):
-			out[s.u[id]] = true  # company destroyed
-	for h in game.heroes:
-		if s.h.get(h.id, -1) != h.prov:
-			out[h.prov] = true
-	return out
 
 
 
@@ -2100,7 +1943,7 @@ func _undo_snap(method: String) -> bool:
 
 
 func _can_undo() -> bool:
-	return net.role == "" and not undo_stack.is_empty() and not game.over and _my_turn() and not ai_running
+	return net.role == "" and not undo_stack.is_empty() and not game.over and _my_turn() and not turns.ai_running
 
 
 ## Ctrl+Z: goes back to the state before the last undoable action.
@@ -2297,8 +2140,8 @@ func _lead_away(args: Array) -> void:
 	game.humans[pid] = c == "mj"
 	var to: String = {"ai": "l'ordinateur", "idle": "personne (elle passe ses tours)", "mj": "le maître du jeu" if net.mj_peer() != 0 else "l'hôte"}[c]
 	game.log_msg("La maison %s est confiée à %s jusqu'au retour de son joueur." % [game.fname(pid), to], pid, -1, "mj")
-	if not ai_running and not _halted():
-		await _run_ai()
+	if not turns.ai_running and not _halted():
+		await turns.run_ai()
 
 
 ## Top banner during a wait: everyone sees it; the lead chooses there.

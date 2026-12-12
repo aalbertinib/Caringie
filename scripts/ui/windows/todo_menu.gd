@@ -152,7 +152,7 @@ func close() -> void:
 func open() -> void:
 	var keep := menu != null and is_instance_valid(menu)
 	close()
-	if main.game == null or main.game.over or not main._my_turn() or main.ai_running:
+	if main.game == null or main.game.over or not main._my_turn() or main.turns.ai_running:
 		return
 	var veil := Control.new()
 	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -197,10 +197,10 @@ func open() -> void:
 		list.add_child(_row(it))
 	if entries.is_empty():
 		list.add_child(Widgets.label("Plus rien à jouer ce tour.", "BodyLabel"))
-		list.add_child(Widgets.btn("Fin du tour" + Keybinds.hint("end_turn"), func(): close(); main._end_turn(), "", "", "PrimaryButton"))
+		list.add_child(Widgets.btn("Fin du tour" + Keybinds.hint("end_turn"), func(): close(); main.turns.end_turn(), "", "", "PrimaryButton"))
 	else:
 		var br := HBoxContainer.new()
-		var eb := Widgets.btn("Passer le tour quand même" + Keybinds.hint("end_turn"), func(): close(); main._end_turn(), "", "Finit le tour sans jouer ce qui reste", "DangerButton")
+		var eb := Widgets.btn("Passer le tour quand même" + Keybinds.hint("end_turn"), func(): close(); main.turns.end_turn(), "", "Finit le tour sans jouer ce qui reste", "DangerButton")
 		eb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		br.add_child(eb)
 		v.add_child(br)

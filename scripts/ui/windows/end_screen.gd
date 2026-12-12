@@ -40,7 +40,7 @@ func fill() -> void:
 	# what to do next: map, statistics, new game
 	for spec in [["Voir la carte", main._close_pop, "Rouvrir : bouton « Nouvelle partie » en bas à droite, ou P pour la Partie", "FlatButton"],
 			["Statistiques", main._open_pop.bind("stats"), "Courbes de chaque statistique, comparaison, bilan des combats" + Keybinds.hint("p_stats"), "FlatButton"],
-			["Nouvelle partie", main._on_turn_btn, "", "PrimaryButton"]]:
+			["Nouvelle partie", main.turns.on_turn_button, "", "PrimaryButton"]]:
 		var b := Widgets.btn(spec[0], spec[1], "", spec[2], spec[3])
 		b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		head.add_child(b)

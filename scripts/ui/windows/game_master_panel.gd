@@ -38,13 +38,13 @@ func apply(method: String, args: Array) -> void:
 			if args.size() == 1 and args[0] is bool and args[0] != main.paused:
 				main.paused = args[0]
 				main.game.log_msg("MJ : partie en pause." if main.paused else "MJ : la partie reprend.", "", -1, "mj")
-				if not main._halted() and not main.ai_running:
-					await main._run_ai()
+				if not main._halted() and not main.turns.ai_running:
+					await main.turns.run_ai()
 		"mj_end_turn":
-			if not main.ai_running and not main.game.over:
+			if not main.turns.ai_running and not main.game.over:
 				main.game.log_msg("MJ : fin du tour de %s imposée." % main.game.fname(main.game.cur_pid()), main.game.cur_pid(), -1, "mj")
 				main.game.end_turn()
-				await main._run_ai()
+				await main.turns.run_ai()
 		"mj_control":
 			if args.size() != 2 or not args[0] is String or not args[1] is String:
 				return
@@ -58,8 +58,8 @@ func apply(method: String, args: Array) -> void:
 			main.game.humans[pid] = c in ["player", "mj"]
 			var who: String = {"ai": "l'ordinateur", "player": "son joueur", "mj": "le maître du jeu", "idle": "personne (elle passe ses tours)"}[c]
 			main.game.log_msg("MJ : %s est désormais jouée par %s." % [main.game.fname(pid), who], pid, -1, "mj")
-			if c in ["ai", "idle"] and main.game.cur_pid() == pid and not main.ai_running and not main._halted():
-				await main._run_ai()
+			if c in ["ai", "idle"] and main.game.cur_pid() == pid and not main.turns.ai_running and not main._halted():
+				await main.turns.run_ai()
 
 
 func fill() -> void:
@@ -70,7 +70,7 @@ func fill() -> void:
 	box.add_child(Widgets.label("Tour %d · %s joue%s" % [main.game.turn, main.game.fname(main.game.cur_pid()), " · en pause" if main.paused else ""], "BodyLabel"))
 	var row := main._flow()
 	row.add_child(Widgets.btn("Reprendre" if main.paused else "Pause", func(): send("mj_pause", [not main.paused]), "", "En pause, personne ne joue, ni l'ordinateur.", "PrimaryButton"))
-	row.add_child(Widgets.btn("Finir le tour de %s" % main.game.fname(main.game.cur_pid()), func(): send("mj_end_turn"), "L'ordinateur joue en ce moment." if main.ai_running else "", "La maison perd ce qui lui reste ce tour."))
+	row.add_child(Widgets.btn("Finir le tour de %s" % main.game.fname(main.game.cur_pid()), func(): send("mj_end_turn"), "L'ordinateur joue en ce moment." if main.turns.ai_running else "", "La maison perd ce qui lui reste ce tour."))
 	for t in GameData.EVENTS:
 		if not main.game.fired.has(t):
 			row.add_child(Widgets.btn("Déclencher : %s" % GameData.EVENTS[t][0], func(): send("mj_edit", ["event", [t]]), "", "Prévu au tour %d ; il n'aura pas lieu une seconde fois." % t))

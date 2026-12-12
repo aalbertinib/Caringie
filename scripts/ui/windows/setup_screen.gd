@@ -38,7 +38,7 @@ func build() -> void:
 	main._clear(main)
 	main.game = null
 	main.map = null
-	main.ai_running = false   # a computer turn left mid-way stops at its next step (_run_ai)
+	main.turns.ai_running = false   # a computer turn left mid-way stops at its next step (_run_ai)
 	pick_house = ""
 	pick_heroes = {}
 	pick_set = ""

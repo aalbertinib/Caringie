@@ -64,9 +64,9 @@ func _bande() -> void:
 	m.setup.pick_heroes = {"str": true, "cha": true}
 	m.setup.house_btns[HOUSE].button_pressed = true
 	m.settings.ai_pause = 0.0
-	m.ai_fast = true
+	m.turns.ai_fast = true
 	m._start_game()
-	await _until(func(): return m.game != null and m.game.is_human_turn() and not m.ai_running)
+	await _until(func(): return m.game != null and m.game.is_human_turn() and not m.turns.ai_running)
 	m.game.humans[m.acting_house] = false   # all the houses played by the computer
 	_fast_turns(4)
 	_ui(false)
@@ -171,7 +171,7 @@ func _demo() -> void:
 	await _wait(2.0)
 	m.dice_table.close(true)
 	_lower("Les maisons sans joueur sont jouées par l'ordinateur.", 3.0)
-	await _until(func(): return m.game != null and m.game.is_human_turn() and not m.ai_running)
+	await _until(func(): return m.game != null and m.game.is_human_turn() and not m.turns.ai_running)
 	m.popup_dlg.hide()
 	m.game.popups.clear()
 	m._refresh()
@@ -311,9 +311,9 @@ func _film_at(p: int, z: float, hold: float) -> void:
 func _play_house() -> void:
 	var game = m.game
 	var pid: String = game.cur_pid()
-	var before: Dictionary = m._snapshot()
+	var before: Dictionary = m.turns.snapshot()
 	AI.play_turn(game, pid)
-	var touched: Dictionary = m._touched(before)
+	var touched: Dictionary = m.turns.touched(before)
 	game.end_turn()
 	game.popups = game.popups.filter(func(p): return not m.notifs.MODAL_KINDS.has(p.kind))
 	m.map.flash = {}
@@ -377,9 +377,9 @@ func _sync() -> void:
 	m.game.popups.clear()
 	m.popup_dlg.hide()
 	m.map.flash = {}
-	m.ai_fast = true
+	m.turns.ai_fast = true
 	m._refresh()
-	m.ai_fast = false
+	m.turns.ai_fast = false
 	m._refresh()
 
 

@@ -45,7 +45,7 @@ func update() -> void:
 		now.own.append(p.owner)
 	var old := seen
 	seen = now
-	if old.is_empty() or old.me != main.acting_house or main.ai_fast or main.map == null or old.own.size() != now.own.size():
+	if old.is_empty() or old.me != main.acting_house or main.turns.ai_fast or main.map == null or old.own.size() != now.own.size():
 		return
 	var others: bool = old.get("cur", "") != main.acting_house
 	var quiet: bool = others and main.settings.ai_pause <= 0.0
@@ -113,7 +113,7 @@ func log_cues() -> void:
 	var top = main.game.logs[0] if not main.game.logs.is_empty() else null
 	var old = cue_top
 	cue_top = top
-	if old == null or top == null or old == top or main.ai_fast or main.map == null or (main.ai_running and main.settings.ai_pause <= 0.0):
+	if old == null or top == null or old == top or main.turns.ai_fast or main.map == null or (main.turns.ai_running and main.settings.ai_pause <= 0.0):
 		return
 	var fresh := []
 	for l in main.game.logs:

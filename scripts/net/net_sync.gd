@@ -58,7 +58,7 @@ func push(force := false) -> void:
 	force_push = false
 	var s: Dictionary = main.game.to_state()
 	s.erase("popups")
-	s["ai_running"] = main.ai_running
+	s["ai_running"] = main.turns.ai_running
 	s["flash"] = main.map.flash if main.map else {}
 	s["ctrl"] = main.house_control
 	s["paused"] = main.paused
@@ -133,10 +133,10 @@ func on_act(peer: int, method: String, args: Array) -> void:
 		var pid: String = main.game.cur_pid()
 		var c: String = main.house_control.get(pid, "")
 		var mine: bool = (c == "player" and e.get("house", "") == pid) or (c == "mj" and peer == main.lead_peer)
-		var ok: bool = mine and not main.game.over and not main.ai_running and not main._halted() and _args_ok(method, args)
+		var ok: bool = mine and not main.game.over and not main.turns.ai_running and not main._halted() and _args_ok(method, args)
 		if ok and method == "end_turn":
 			main.game.end_turn()
-			await main._run_ai()
+			await main.turns.run_ai()
 		elif ok and method == "close_orders":
 			main.game.close_orders()
 		elif ok:
@@ -228,7 +228,7 @@ func on_state(s: Dictionary) -> void:
 			main.net.send_act("resync", [])
 	main.game.load_state(s)
 	main.game.popups = keep + s.get("popups", [])
-	main.ai_running = s.get("ai_running", false)
+	main.turns.ai_running = s.get("ai_running", false)
 	main.house_control = s.get("ctrl", main.house_control)
 	main.paused = s.get("paused", false)
 	main.waiting = s.get("waiting", {})
@@ -263,8 +263,8 @@ func on_peer_lost(peer: int, e: Dictionary) -> void:
 		t += " Partie suspendue : %s attend son retour ou confie la maison %s." % ["le maître du jeu" if main.net.mj_peer() != 0 else "l'hôte", main.game.fname(pid)]
 	main.game.log_msg(t, "", -1, "mj")
 	main.game.popup("Joueur déconnecté", t, "info")
-	if not main.ai_running and not main._halted():
-		await main._run_ai()
+	if not main.turns.ai_running and not main._halted():
+		await main.turns.run_ai()
 	main._refresh()
 
 ## Host: a player comes back with their key. They get their house back (even if given in the meantime
@@ -291,6 +291,6 @@ func on_peer_back(peer: int, e: Dictionary) -> void:
 		"id": main.game_id, "lead": main.lead_peer, "you": e})
 	force_push = true
 	main._refresh()
-	if not main.ai_running and not main._halted():
-		await main._run_ai()
+	if not main.turns.ai_running and not main._halted():
+		await main.turns.run_ai()
 		main._refresh()

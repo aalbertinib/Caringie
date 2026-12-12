@@ -18,12 +18,12 @@ func _run() -> void:
 	m.settings_io = false
 	m.setup.house_btns["ceste"].button_pressed = true
 	m.setup.pick_heroes = {"str": true, "cha": true}
-	m.ai_fast = true
+	m.turns.ai_fast = true
 	await m._start_game()
 	for i in 12:
 		AI.play_turn(m.game, m.acting_house)
-		m.ai_fast = true
-		await m._end_turn(true)
+		m.turns.ai_fast = true
+		await m.turns.end_turn(true)
 	m.popup_dlg.hide()
 	m.game.popups.clear()
 	await process_frame

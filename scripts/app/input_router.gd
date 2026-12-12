@@ -71,8 +71,8 @@ func escape() -> void:
 		return
 	if main.popup_dlg.visible:
 		return
-	if main.ai_running and not main.ai_fast:
-		main.ai_fast = true
+	if main.turns.ai_running and not main.turns.ai_fast:
+		main.turns.ai_fast = true
 		main._snack("L'ordinateur joue sans pause. Échap à nouveau : menu.", "info")
 		return
 	if main.mode != "" or main.open_center_window != "":
@@ -204,7 +204,7 @@ func run_action(id: String) -> bool:
 	match id:
 		"end_turn":
 			if not main.turn_btn.disabled and not main.popup_dlg.visible:
-				main._enter_end_turn()
+				main.turns.enter_end_turn()
 		"p_ctx":
 			main._set_panel("ctx", not main.sel_card.panel.visible)
 		"p_heroes":

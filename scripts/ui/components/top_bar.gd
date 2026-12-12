@@ -305,7 +305,7 @@ func now_text(P: Dictionary) -> String:
 		return "[color=%s]Partie terminée[/color]" % main._hex(UITheme.MUTED)
 	if main._halted():
 		return "[color=%s]Partie suspendue[/color]" % main._hex(UITheme.DANGER)
-	if not main._my_turn() or main.ai_running:
+	if not main._my_turn() or main.turns.ai_running:
 		var cur: String = main.game.cur_pid()
 		return "[color=%s]En attente · %s joue[/color]" % [main._hex(UITheme.MUTED), "[color=%s]%s[/color]" % [main._hex(main._fc(cur)), main._player_label(cur)]]
 	var hero_on: bool = P.activ > 0 and main.game.heroes.any(func(h): return h.fac == main.acting_house)

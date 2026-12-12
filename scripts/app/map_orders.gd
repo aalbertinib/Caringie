@@ -213,8 +213,8 @@ func cancel() -> void:
 	if main.open_center_window != "":
 		main._close_pop()
 		return
-	if main.ai_running:
-		main.ai_fast = true
+	if main.turns.ai_running:
+		main.turns.ai_fast = true
 		return
 	if main.mode != "":
 		cancel_mode()
@@ -246,7 +246,7 @@ func step_province(dir: int, everything: bool) -> void:
 
 ## N: next province (after the chosen one) where one of my companies can still march.
 func next_ready() -> void:
-	if not main._my_turn() or main.ai_running or main.mode != "":
+	if not main._my_turn() or main.turns.ai_running or main.mode != "":
 		return
 	var ps := {}
 	for u in main.game.units:

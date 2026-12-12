@@ -25,7 +25,7 @@ func shot_mine() -> void:
 	main.setup.build()
 	await _frames(2)
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	main.layout_io = true   # read by _load_layout at the start
 	main._start_game.call_deferred()   # shortcut: layout_io is on for the first frames of the game (it may write the same layout back)
 	await _frames(2)
@@ -100,7 +100,7 @@ func shot() -> void:
 	for k in ["r", "cap", "acts", "dis", "garde", "arch", "Disputée", "palier"]:
 		print("infobulle %s : %s" % [k, main.hints.tip(k).replace("\n", " | ")])
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	await main._start_game()
 	# dice table (trial rolls, with a tie): in progress, tie, result
 	# the faces only arrive when your die is clicked, as Game.order_roll would draw them
@@ -147,8 +147,8 @@ func shot() -> void:
 	main.dice_table.close(true)
 	for i in 6:
 		AI.play_turn(main.game, main.acting_house)
-		main.ai_fast = true
-		await main._end_turn(true)
+		main.turns.ai_fast = true
+		await main.turns.end_turn(true)
 	main.popup_dlg.hide()
 	main.game.popups.clear()
 	main._clear(main.notifs.toasts)
@@ -514,7 +514,7 @@ func shot() -> void:
 	main.panel_layout.apply()
 	await _shot_march(dir)
 	main.end_ask = true
-	main._on_turn_btn()
+	main.turns.on_turn_button()
 	await _frames(3)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_todo_end.png")
 	# forced end of game: the results screen replaces the window
@@ -597,11 +597,11 @@ func followtest() -> void:
 	main.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	await main._start_game()
 	if main.dice_table.is_open():
 		main.dice_table.close(true)
-	main.ai_fast = false
+	main.turns.ai_fast = false
 	var dir := OS.get_user_data_dir()
 	var took := {}
 	for pace in [1.4, 0.7, 0.3, 0.0]:
@@ -614,8 +614,8 @@ func followtest() -> void:
 		await _frames(3)
 		var t0 := Time.get_ticks_msec()
 		var zooms := []
-		main._end_turn()
-		while main.ai_running:
+		main.turns.end_turn()
+		while main.turns.ai_running:
 			if is_instance_valid(main.popup_dlg) and main.popup_dlg.visible:
 				main.popup_dlg.hide()
 			if main.feedback.followed and zooms.size() < 40:
@@ -640,13 +640,13 @@ func shot_march() -> void:
 	main.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	await main._start_game()
 	if main.dice_table.is_open():
 		main.dice_table.close(true)
-	while not main.game.is_human_turn() or main.ai_running:
+	while not main.game.is_human_turn() or main.turns.ai_running:
 		await main.get_tree().process_frame
-	main.ai_fast = false
+	main.turns.ai_fast = false
 	main.tutorial.stop(false, true)
 	main.popup_dlg.hide()
 	main.game.popups.clear()
@@ -712,11 +712,11 @@ func shot_tuto() -> void:
 func shot_look() -> void:
 	main.layout_io = false
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	main.settings.layout = "float"
 	main.settings_win.section = 1   # « Carte »
 	main._start_game.call_deferred()
-	while main.game == null or main.ai_running:
+	while main.game == null or main.turns.ai_running:
 		if main.popup_dlg:
 			main.popup_dlg.hide()
 		await main.get_tree().process_frame
@@ -787,7 +787,7 @@ func toasttest() -> void:
 	main.layout_io = false
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	await main._start_game()
 	if main.dice_table.is_open():
 		main.dice_table.close(true)
@@ -1020,7 +1020,7 @@ func shot_sizes() -> void:
 		main.setup.build()
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	await main._start_game()
 	main._go_capital()
 	for f in [0.5, 1.0, 1.5]:
@@ -1085,7 +1085,7 @@ func shot_panels() -> void:
 	w.size = Vector2i(1280, 720)
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	await main._start_game()
 	var lay0: String = main.settings.layout
 	var runs := []   # every layout (Paramètres › Disposition); the default one at every size
@@ -1337,7 +1337,7 @@ func shot_catalog() -> void:
 func clicktest() -> void:
 	main.layout_io = false
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	main.setup.pick_house = "ceste"
 	print("clicktest : début")
 	await main._start_game()
@@ -1520,7 +1520,7 @@ func shot_rules() -> void:
 	main.get_window().size = Vector2i(1600, 900)
 	main.setup.pick_house = "ceste"
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	await main._start_game()
 	await _frames(5)
 	var rw: RulesWindow = main.rules_win
@@ -1570,7 +1570,7 @@ func _hide_popups(n: int) -> void:
 ## Ends the player's turn in a learning game: the other houses pass, nothing of theirs moves.
 func _end_turn_idle(bad: Array, others_at: Dictionary) -> void:
 	var t0: int = main.game.turn
-	await main._end_turn(true)
+	await main.turns.end_turn(true)
 	for k in 3000:
 		if main._my_turn() and main.game.turn != t0:
 			break
@@ -1599,14 +1599,14 @@ func lifetest() -> void:
 		await _frames(5)
 		for i in 2:
 			var t0 := Time.get_ticks_msec()
-			while main.game != null and (not main._my_turn() or main.ai_running) and Time.get_ticks_msec() - t0 < 20000:
+			while main.game != null and (not main._my_turn() or main.turns.ai_running) and Time.get_ticks_msec() - t0 < 20000:
 				if main.popup_dlg.visible:
 					main.popup_dlg.hide()
 					main.notifs.next_popup()
 				await _frames(1)
 			main._act("recruit", [main._my_capital(), "dhuir"])
 			main._refresh()
-			main._end_turn(true)
+			main.turns.end_turn(true)
 			await _frames(3)
 		main.prefs.set_value("layout", ["rail", "tabs", "float"][round])
 		await _frames(3)
@@ -1619,13 +1619,13 @@ func lifetest() -> void:
 		main.get_window().size_changed.emit()
 		await _frames(3)
 		main.save_store.save_game()
-		main._end_turn(false)   # left while the computer plays
+		main.turns.end_turn(false)   # left while the computer plays
 		await _frames(2)
 		to_title.call()
 		await _frames(5)
 		main.get_viewport().size_changed.emit()
 		await _frames(30)
-		if main.ai_running:
+		if main.turns.ai_running:
 			fails.append("tour %d : ordinateur toujours « en cours » après retour au menu" % round)
 		var saves: Array = main.save_store.list_all()
 		if saves.is_empty():
@@ -1662,7 +1662,7 @@ func tutotest() -> void:
 	await _frames(2)
 	main.setup.pick_house = GameData.PLAYERS[0]
 	main.setup.pick_heroes = {"str": true, "cha": true}
-	main.ai_fast = true
+	main.turns.ai_fast = true
 	main.dice.test = true
 	main.settings.dice = "manual"
 	# first-game offer, accepted: same house and heroes, the abandoned game's save gone
@@ -1671,7 +1671,7 @@ func tutotest() -> void:
 	main.setup.pick_heroes = {"dip": true, "cha": true}
 	main._start_game()
 	for k in 3000:
-		if main.game != null and main._my_turn() and not main.ai_running and not main.dice_table.is_open():
+		if main.game != null and main._my_turn() and not main.turns.ai_running and not main.dice_table.is_open():
 			break
 		if main.dice_table.is_open() and main.dice_table._waiting:
 			main.dice_table._throw_mine()
@@ -2094,12 +2094,12 @@ func nettest(kind: String, addr: String) -> void:
 			await _frames(30)   # next state from the host: it carries the player names
 			print("nettest rejoin : noms après retour %s" % str(main.game.order.filter(func(f): return main.house_control.get(f, "") == "player").map(func(f): return main._seat_who(f)[0])))
 			continue
-		if main._my_turn() and not main.ai_running and not main.net_sync.waiting_host:
+		if main._my_turn() and not main.turns.ai_running and not main.net_sync.waiting_host:
 			mine += 1
 			main._act("recruit", [main._my_capital(), "dhuir"])
 			main._refresh()
 			await main.get_tree().create_timer(0.1).timeout
-			main._end_turn(true)
+			main.turns.end_turn(true)
 	if main.game == null:
 		print("nettest %s : partie fermée (%s), essais de reconnexion restants %d" % [kind, main.net_msg, main.reconnect.tries_left])
 		await _wait_s(6.0)   # automatic reconnection tries against a closed host

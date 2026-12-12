@@ -474,7 +474,7 @@ func above(p: PopupPanel, c: Control) -> void:
 ## orders), otherwise what is still possible this turn. Rebuilt on every main._refresh().
 func _fill_orders() -> void:
 	var g: Game = main.game
-	if not main._my_turn() or main.ai_running:
+	if not main._my_turn() or main.turns.ai_running:
 		_note("Tour de %s" % g.fname(g.cur_pid()) if not g.over else "")
 		return
 	if main.mode in ["move", "hero_move"]:

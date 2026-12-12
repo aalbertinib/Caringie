@@ -206,7 +206,7 @@ func toast(p: Dictionary) -> void:
 		tm.start()
 		b.mouse_entered.connect(func(): tm.paused = true)
 		b.mouse_exited.connect(func(): tm.paused = false)
-	if main.ai_running and p.prov >= 0:
+	if main.turns.ai_running and p.prov >= 0:
 		main.map.focus(p.prov)
 
 ## Bottom-bar chip: notifications not yet seen in the window.
