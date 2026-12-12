@@ -811,7 +811,7 @@ func toasttest() -> void:
 	}
 	for f in [1.0, 1.5]:
 		main.settings.scale = f
-		main._apply_settings()
+		main.prefs.apply()
 		for sz in [Vector2i(1000, 600), Vector2i(1280, 720), Vector2i(1920, 1080)]:
 			w.size = sz
 			await _frames(5)
