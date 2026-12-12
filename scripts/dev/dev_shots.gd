@@ -63,7 +63,7 @@ func shot() -> void:
 	main.lobby_card.fill()
 	# heroes: a third pick drops the first one
 	for k in ["dip", "str", "cha"]:
-		main.hero_cbs[k].button_pressed = true
+		main.setup.hero_cbs[k].button_pressed = true
 	print("setup: héros choisis ", main.setup.pick_heroes.keys())
 	main.setup.set_btns["blue"].button_pressed = true
 	await main.dev.frames(2)

@@ -155,9 +155,9 @@ func _demo() -> void:
 	await _wait(0.6)
 	_lower("Puis deux héros, de profils différents.", 3.0)
 	await _wait(0.8)
-	m.hero_cbs["str"].button_pressed = true
+	m.setup.hero_cbs["str"].button_pressed = true
 	await _wait(0.8)
-	m.hero_cbs["cha"].button_pressed = true
+	m.setup.hero_cbs["cha"].button_pressed = true
 	await _wait(1.8)
 	# dice for the turn order
 	_cut()

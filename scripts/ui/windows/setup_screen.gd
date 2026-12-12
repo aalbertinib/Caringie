@@ -16,6 +16,7 @@ var pick_gender := {"dip": "m", "str": "m", "cha": "m"}
 var set_btns := {}
 var gender_btns := {}
 var house_btns := {}
+var hero_cbs := {}        # hero profile -> its checkbox
 var hint_lbl: Label     # footer, left of the start button: online status (waiting, ready, a name to give)
 var leave_btn: Button   # footer « Quitter le salon », online only
 var pick_mj := false        # online: game master, without a house
@@ -229,14 +230,14 @@ func build() -> void:
 				if pick_heroes.size() >= 2:
 					var first: String = pick_heroes.keys()[0]
 					pick_heroes.erase(first)
-					main.hero_cbs[first].set_pressed_no_signal(false)
+					main.setup.hero_cbs[first].set_pressed_no_signal(false)
 				pick_heroes[k] = true
 			else:
 				pick_heroes.erase(k)
 			check())
 		stack.add_child(cb)
 		stack.add_child(row)
-		main.hero_cbs[k] = cb
+		main.setup.hero_cbs[k] = cb
 		var ggrp := ButtonGroup.new()
 		for gd in ["m", "f"]:
 			var b := Button.new()
@@ -255,8 +256,8 @@ func build() -> void:
 					return
 				pick_gender[k] = gd
 				# choosing a look also chooses the hero, if a seat remains
-				if not pick_heroes.has(k) and pick_heroes.size() < 2 and main.hero_cbs.has(k):
-					main.hero_cbs[k].button_pressed = true
+				if not pick_heroes.has(k) and pick_heroes.size() < 2 and main.setup.hero_cbs.has(k):
+					main.setup.hero_cbs[k].button_pressed = true
 				check())
 			row.add_child(b)
 			gender_btns[k + "_" + gd] = b

@@ -1,156 +1,23 @@
 class_name Main
 extends Control
-## Setup screen, game UI and turn sequencing.
-## "Full map" layout: the map fills the whole screen; on top of it,
-## the top bar (resources), hero portraits on the left, selection at the bottom
-## left, journal at the top right, end of turn at the bottom right, bottom bar
-## in the centre (views, panels); Influence, « Partie », Rules and Settings open
-## in the centre. Panels move (title bar), fold, close
-## and resize (scripts/ui/components/hud_panel.gd). Settings: SETTINGS_FILE.
-## Colours, sizes and styles: scripts/ui/theme/ui_theme.gd (set on the root window).
+## Composition root of the game: one node for the whole screen. It owns the state
+## (game, the selection, who plays which house, settings), builds the title, setup
+## and game screens, and holds one component per concern; each component is a
+## RefCounted made with X.new(self) that reaches the rest through `main`.
 ##
-## Composition root: holds the game (g), the network (net) and the turn
-## sequencing, and delegates each window to a component that builds it, fills it and keeps its
-## state (setup, lobby_card, top_bar, hero_bar, sel_card, influence_win, end_screen,
-## info_win, rules_win, settings_win, keys_win, journal_panel, mj_panel, todo_menu,
-## players_table), saves to save_store, going back online to
-## reconnect, test modes to dev. Each component receives main and reads through it what
-## it shows; main calls its public functions (build, fill, open…).
-var game: Game
-# permanent layer (kept from one screen to the next): sounds, effects, banner, Escape menu, tutorial
-var overlay: CanvasLayer
-var overlay_root: Control       # layer root, carries the theme
-var sfx
-var fx
-var snackbar
-var menu
-var saves_menu   # Control (scripts/ui/windows/saves_menu.gd)
-var pending_load := {}   # {d, how}: game to resume after leaving the current one
-var tutorial
-var learning := false        # learning game: map cut to the player's domain, other houses idle, not saved
-var learn_camp := -1         # province of the Routiers to chase
-var dice_table                # game-start dice table (scripts/ui/windows/dice_table.gd). Build/open/close/fill/save_state/load_state.
-var dice_log                  # dice log window (scripts/ui/windows/dice_log.gd). For detailed dice roll history.
-var quit_dlg: ConfirmationDialog
-var quit_action := ""     # "main", "quit" or "load" (see _pending_load): what quit_dlg confirms
-const END_BANNER_S := 2.2   # banner shown before the results window (_banner: 0.35 + 1.3 + 0.4 s)
-var acting_house := ""
-var map
-var sel_prov := -1
-var sel_units := {}
-var mode := ""          # "", "move", "hero_move"
-var mode_hero := -1
+## Game screen ("full map"): the map fills the window; over it the top bar, the side
+## columns (Sélection, Héros, Journal; PanelLayout), centre windows (WindowManager) and
+## the bottom bar (CommandBar). Colours and sizes: scripts/ui/theme/ui_theme.gd.
+##
+## Rules of the road for components:
+## - every game order goes through act(method, args) (solo, host or sent to the host);
+## - a node kept across an await or a timer is checked (== null / is_instance_valid)
+##   before use: build_game_ui and the screen builders free the old screen's nodes;
+## - a coroutine that outlives its game compares `game` with the one it started on.
 
-# top bar
-# floating panels (scripts/ui/components/hud_panel.gd)
-var hud_layer: Control             # everything H hides at once
-var _recap_flash_on := false   # the map tints the provinces of the recap
-var center_host: Control                 # parent of the central windows: the map view, between the pinned columns
-## Pinned columns, tab column, icon rail (scripts/ui/components/panel_layout.gd).
-var panel_layout := PanelLayout.new(self)
-var stats_box: VBoxContainer    # central « stats » window (scripts/ui/windows/stats_view.gd)
-# rules (setup and game)
-## Player settings (SETTINGS_FILE); default values here.
-var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
-	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "map_cb": false, "first_steps": true,
-	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.5, "mute_music": false,
-	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 280, "beta": false, "map_mode": ""}.merged(MapView.LOOK_DEFAULT)
-## « Paramètres » and « Licences » windows (scripts/ui/windows/settings_window.gd).
-var settings_win := SettingsWindow.new(self)
-## « Raccourcis » window (scripts/ui/windows/keybinds_window.gd).
-var keys_win := KeybindsWindow.new(self)
-## Rules window (scripts/ui/windows/rules_window.gd).
-var rules_win := RulesWindow.new(self)
-var err_win := ErrorWindow.new(self)   # error details, copy, report (CrashReport.watch)
-## LobbyCard (scripts/ui/windows/lobby_card.gd).
-var lobby_card := LobbyCard.new(self)
-## AutoReconnect (scripts/net/auto_reconnect.gd).
-var reconnect := AutoReconnect.new(self)
-## SaveStore (scripts/app/save_store.gd).
-var save_store := SaveStore.new(self)
-## JournalPanel (scripts/ui/windows/journal_panel.gd).
-var journal_panel := JournalPanel.new(self)
-## GameMasterPanel (scripts/ui/windows/game_master_panel.gd).
-var mj_panel := GameMasterPanel.new(self)
-## PlayersTable (scripts/ui/components/players_table.gd).
-var players_table := PlayersTable.new(self)
-## SetupScreen (scripts/ui/windows/setup_screen.gd).
-var setup := SetupScreen.new(self)
-## TitleMenu (scripts/ui/windows/title_menu.gd): the screen at launch.
-var title := TitleMenu.new(self)
-## TodoMenu (scripts/ui/windows/todo_menu.gd).
-var todo_menu := TodoMenu.new(self)
-## InfluenceWindow (scripts/ui/windows/influence_window.gd).
-var influence_win := InfluenceWindow.new(self)
-## EndScreen (scripts/ui/windows/end_screen.gd).
-var end_screen := EndScreen.new(self)
-## GameInfoWindow (scripts/ui/windows/game_info_window.gd).
-var info_win := GameInfoWindow.new(self)
-## SelectionCard (scripts/ui/windows/selection_card.gd).
-var sel_card := SelectionCard.new(self)
-## TopBar (scripts/ui/components/top_bar.gd).
-var top_bar := TopBar.new(self)
-## HeroBar (scripts/ui/components/hero_bar.gd).
-var hero_bar := HeroBar.new(self)
-var command_bar := CommandBar.new(self)   # bottom bar: hero medallions and the orders of the selection
-## NetSync (scripts/net/net_sync.gd).
-var net_sync := NetSync.new(self)
-## DiceFlow (scripts/app/dice_flow.gd).
-var dice := DiceFlow.new(self)
-## LearningGame (scripts/app/learning_game.gd).
-var learn := LearningGame.new(self)
-## TurnFeedback (scripts/ui/fx/turn_feedback.gd).
-var feedback := TurnFeedback.new(self)
-## RuleHints (scripts/ui/components/rule_hints.gd).
-var hints := RuleHints.new(self)
-## SettingsController (scripts/app/settings_controller.gd).
-var prefs := SettingsController.new(self)
-## Notifications (scripts/ui/components/notifications.gd).
-var notifs := Notifications.new(self)
-## MapOrders (scripts/app/map_orders.gd).
-var orders := MapOrders.new(self)
-## InputRouter (scripts/app/input_router.gd).
-var shortcuts := InputRouter.new(self)
-## TurnFlow (scripts/app/turn_flow.gd).
-var turns := TurnFlow.new(self)
-## UndoStack (scripts/app/undo_stack.gd).
-var undo := UndoStack.new(self)
-## OnlineSession (scripts/net/online_session.gd).
-var online := OnlineSession.new(self)
-## WindowManager (scripts/ui/components/window_manager.gd).
-var windows := WindowManager.new(self)
-## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
-var dev := DevModes.new(self)
-var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
-# end of turn, windows
-var turn_btn: Button
-var turn_badge: Label          # badge « reste N Actions » (N Actions left) on the end-of-turn button
-var popup_dlg: AcceptDialog
-var popup_rt: RichTextLabel   # popup_dlg text, lore in italics
-var end_ask := true       # ask for confirmation if Actions remain
-var undo_btn: Button
-var end_row: HBoxContainer     # its last row: notifications bell, end of turn
 
-var hero_cbs := {}        # setup: checkbox for each hero profile
+# --- Layout constants -------------------------------------------------------------
 
-var net                   # Node (scripts/net/net.gd): online game, keeps its links from one screen to the next
-var net_msg := ""         # last disconnection reason, shown at setup
-var updater               # Node (scripts/app/updater.gd): versions published on GitHub
-var player_name := ""     # name shown in the lobby
-var is_mj := false
-var player_house := ""            # the player's house ("": game master without a house)
-var lead_peer := 1        # lead: plays the houses set to "mj" (the game master, otherwise the host)
-var last_cur := ""       # house whose turn it was at the last refresh
-var house_control := {}            # house -> "ai", "player" or "mj": who plays it
-var seat_names := {}      # house -> name of its player (at launch); "": no name given
-var mj_name := ""         # name of the game master ("": none)
-var paused := false       # game master: game paused
-var waiting := {}         # house -> name of its disconnected player: game suspended while the lead waits
-var away_panel: PanelContainer   # « game suspended » banner (lead's choice)
-var away_box: VBoxContainer
-var game_id := ""         # name of the save file
-var resume_data := {}     # save to resume ({}: new game)
-var away := {}            # host: houses taken over by the computer when their player left
 const TOP_H := 56.0       # height of the top bar, fixed along the top edge
 const DOCK_H := 66.0      # height reserved for the bottom bar (margin included): the selection opens above it
 ## Smallest canvas the interface is drawn for: « Taille de l'interface » does not
@@ -165,7 +32,139 @@ const JOURNAL_H := 300.0
 const ORD_H := 270.0
 const RAIL_W := 320.0     # wanted width of the selection column…
 const RAIL_FRAC := 0.22   # … at most 22 % of the view, so « Sélection » fits beside its buttons at 1280 (measured: map covered below 25 % at 100 % and 150 %)
+const END_BANNER_S := 2.2   # banner shown before the results window (_banner: 0.35 + 1.3 + 0.4 s)
 
+
+# --- Game state ---------------------------------------------------------------------
+
+var game: Game
+var game_id := ""         # name of the save file
+var resume_data := {}     # save to resume ({}: new game)
+var pending_load := {}   # {d, how}: game to resume after leaving the current one
+var acting_house := ""
+var player_house := ""            # the player's house ("": game master without a house)
+var house_control := {}            # house -> "ai", "player" or "mj": who plays it
+var learning := false        # learning game: map cut to the player's domain, other houses idle, not saved
+var learn_camp := -1         # province of the Routiers to chase
+
+
+# --- Selection and map mode ---------------------------------------------------------
+
+var map
+var sel_prov := -1
+var sel_units := {}
+var mode := ""          # "", "move", "hero_move"
+var mode_hero := -1
+
+
+# --- Online state (the net node itself: net) ----------------------------------------
+
+var net                   # Node (scripts/net/net.gd): online game, keeps its links from one screen to the next
+var net_msg := ""         # last disconnection reason, shown at setup
+var player_name := ""     # name shown in the lobby
+var is_mj := false
+var lead_peer := 1        # lead: plays the houses set to "mj" (the game master, otherwise the host)
+var last_cur := ""       # house whose turn it was at the last refresh
+var seat_names := {}      # house -> name of its player (at launch); "": no name given
+var mj_name := ""         # name of the game master ("": none)
+var paused := false       # game master: game paused
+var waiting := {}         # house -> name of its disconnected player: game suspended while the lead waits
+var away := {}            # host: houses taken over by the computer when their player left
+
+
+# --- Player settings ----------------------------------------------------------------
+
+## Player settings (SettingsController.SETTINGS_FILE); default values here.
+var settings := {"fullscreen": false, "scale": 1.0, "opacity": 0.96, "portrait": 64,
+	"ai_pause": 0.7, "toast": 9.0, "confirm_end": true, "emblems": true, "map_cb": false, "first_steps": true,
+	"scale_mode": "native", "text": "net", "tip_delay": 0.5, "sound_volume": 0.7, "mute": false, "music_volume": 0.5, "mute_music": false,
+	"anim": true, "follow_others": true, "palette": "parchemin", "follow_sel": true, "tutorial_ask": true, "tutorial_done": false, "dice": "manual", "voices": true, "layout": "pinned", "col_w": 280, "beta": false, "map_mode": ""}.merged(MapView.LOOK_DEFAULT)
+var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
+var end_ask := true       # ask for confirmation if Actions remain
+
+
+# --- Permanent nodes (kept from one screen to the next) -----------------------------
+
+var overlay: CanvasLayer
+var overlay_root: Control       # layer root, carries the theme
+var sfx
+var fx
+var snackbar
+var menu
+var saves_menu   # Control (scripts/ui/windows/saves_menu.gd)
+var tutorial
+var dice_table                # game-start dice table (scripts/ui/windows/dice_table.gd). Build/open/close/fill/save_state/load_state.
+var quit_dlg: ConfirmationDialog
+var quit_action := ""     # "main", "quit" or "load" (see _pending_load): what quit_dlg confirms
+var updater               # Node (scripts/app/updater.gd): versions published on GitHub
+
+
+# --- Game screen nodes (rebuilt by build_game_ui) -----------------------------------
+
+var hud_layer: Control             # everything H hides at once
+var center_host: Control                 # parent of the central windows: the map view, between the pinned columns
+var stats_box: VBoxContainer    # central « stats » window (scripts/ui/windows/stats_view.gd)
+var turn_btn: Button
+var turn_badge: Label          # badge « reste N Actions » (N Actions left) on the end-of-turn button
+var undo_btn: Button
+var end_row: HBoxContainer     # its last row: notifications bell, end of turn
+var popup_dlg: AcceptDialog
+var popup_rt: RichTextLabel   # popup_dlg text, lore in italics
+var away_panel: PanelContainer   # « game suspended » banner (lead's choice)
+var away_box: VBoxContainer
+var _recap_flash_on := false   # the map tints the provinces of the recap
+
+
+# --- Components (RefCounted, each holds main): windows ------------------------------
+
+## « Paramètres » and « Licences » windows (scripts/ui/windows/settings_window.gd).
+var settings_win := SettingsWindow.new(self)
+## « Raccourcis » window (scripts/ui/windows/keybinds_window.gd).
+var keys_win := KeybindsWindow.new(self)
+## Rules window (scripts/ui/windows/rules_window.gd).
+var rules_win := RulesWindow.new(self)
+var err_win := ErrorWindow.new(self)   # error details, copy, report (CrashReport.watch)
+var setup := SetupScreen.new(self)              # scripts/ui/windows/setup_screen.gd
+var title := TitleMenu.new(self)                # scripts/ui/windows/title_menu.gd: the screen at launch
+var lobby_card := LobbyCard.new(self)           # scripts/ui/windows/lobby_card.gd
+var journal_panel := JournalPanel.new(self)     # scripts/ui/windows/journal_panel.gd
+var mj_panel := GameMasterPanel.new(self)       # scripts/ui/windows/game_master_panel.gd
+var todo_menu := TodoMenu.new(self)             # scripts/ui/windows/todo_menu.gd
+var influence_win := InfluenceWindow.new(self)  # scripts/ui/windows/influence_window.gd
+var end_screen := EndScreen.new(self)           # scripts/ui/windows/end_screen.gd
+var info_win := GameInfoWindow.new(self)        # scripts/ui/windows/game_info_window.gd
+var sel_card := SelectionCard.new(self)         # scripts/ui/windows/selection_card.gd
+
+
+# --- Components: bars, panels and screen services -----------------------------------
+
+var top_bar := TopBar.new(self)                 # scripts/ui/components/top_bar.gd
+var hero_bar := HeroBar.new(self)               # scripts/ui/components/hero_bar.gd
+var command_bar := CommandBar.new(self)   # bottom bar: hero medallions and the orders of the selection
+var players_table := PlayersTable.new(self)     # scripts/ui/components/players_table.gd
+## Pinned columns, tab column, icon rail (scripts/ui/components/panel_layout.gd).
+var panel_layout := PanelLayout.new(self)
+var windows := WindowManager.new(self)          # panels, centre windows, bottom bar, interface.cfg
+var notifs := Notifications.new(self)           # popups, toasts, the bell list
+var hints := RuleHints.new(self)                # rule terms on hover, rich-text builders
+var feedback := TurnFeedback.new(self)          # marches, bursts, voices, banners
+
+
+# --- Components: game flow, input, online -------------------------------------------
+
+var prefs := SettingsController.new(self)       # settings.cfg: load, save, apply
+var turns := TurnFlow.new(self)                 # end of turn, the computer's turns
+var orders := MapOrders.new(self)               # province clicks, marches, attacks
+var shortcuts := InputRouter.new(self)          # keys, Escape, right click, Escape menu
+var undo := UndoStack.new(self)                 # solo Ctrl+Z
+var dice := DiceFlow.new(self)                  # game-start turn-order dice
+var learn := LearningGame.new(self)             # learning game and its tutorial steps
+var save_store := SaveStore.new(self)           # scripts/app/save_store.gd
+var online := OnlineSession.new(self)           # hosting, joining, seats, players gone
+var net_sync := NetSync.new(self)               # host order checks, state sync
+var reconnect := AutoReconnect.new(self)        # scripts/net/auto_reconnect.gd
+## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
+var dev := DevModes.new(self)
 
 func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
