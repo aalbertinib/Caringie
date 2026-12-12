@@ -315,7 +315,7 @@ func _play_house() -> void:
 	AI.play_turn(game, pid)
 	var touched: Dictionary = m._touched(before)
 	game.end_turn()
-	game.popups = game.popups.filter(func(p): return not m.MODAL_KINDS.has(p.kind))
+	game.popups = game.popups.filter(func(p): return not m.notifs.MODAL_KINDS.has(p.kind))
 	m.map.flash = {}
 	for p in touched:
 		m.map.flash[p] = Look.col(pid)

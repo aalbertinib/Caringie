@@ -87,7 +87,7 @@ func is_visible_entry(l: Dictionary) -> bool:
 		"me":
 			return l.f == main.acting_house or l.k == "turn" or l.m.contains(main.game.fname(main.acting_house))
 		"war":
-			return main.WAR_KINDS.has(l.k) or l.k == "turn"
+			return main.notifs.WAR_KINDS.has(l.k) or l.k == "turn"
 	return true
 
 
@@ -110,7 +110,7 @@ func fill() -> void:
 		shown.append(l)
 		# house colour on its mark only: whole lines in colour outshouted the map
 		var c: Color = UITheme.TEXT if l.f == main.acting_house else UITheme.MUTED
-		var mark := "[color=%s]●[/color] " % main._hex(main.KIND_COL[l.k]) if main.KIND_COL.has(l.k) else ""
+		var mark := "[color=%s]●[/color] " % main._hex(main.notifs.KIND_COL[l.k]) if main.notifs.KIND_COL.has(l.k) else ""
 		if Look.has_crest(l.f):
 			mark += Icons.crest_img(l.f, 16, Look.col(l.f)) + " "
 		elif l.f != "":

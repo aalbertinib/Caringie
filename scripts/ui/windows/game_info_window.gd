@@ -53,7 +53,7 @@ func _save() -> void:
 	else:
 		var sv := Widgets.btn("Sauvegarder maintenant", func():
 			var err := main.save_store.save_game()
-			main._toast({"title": "Sauvegarde", "text": err if err != "" else "Partie enregistrée%s." % (" ; chaque joueur en a reçu une copie" if main.net.in_game else ""), "kind": "info", "prov": -1}),
+			main.notifs.toast({"title": "Sauvegarde", "text": err if err != "" else "Partie enregistrée%s." % (" ; chaque joueur en a reçu une copie" if main.net.in_game else ""), "kind": "info", "prov": -1}),
 			"", "La partie s'enregistre aussi d'elle-même à chaque tour.")
 		box.add_child(sv)
 		box.add_child(Widgets.label("La partie s'enregistre aussi d'elle-même à chaque tour.", "MutedLabel"))

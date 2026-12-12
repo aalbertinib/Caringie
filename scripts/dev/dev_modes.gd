@@ -152,7 +152,7 @@ func shot() -> void:
 		await main._end_turn(true)
 	main.popup_dlg.hide()
 	main.game.popups.clear()
-	main._clear(main.toasts)
+	main._clear(main.notifs.toasts)
 	main._refresh()
 	await _frames(3)
 	print("résumé : %d entrée(s), carte « %s » ouverte %s, provinces teintées %d" % [main.sel_card.recap.size(), main.sel_card.kind, main.sel_card.panel.visible, main.map.flash.size()])
@@ -497,15 +497,15 @@ func shot() -> void:
 	await _frames(12)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_snack.png")
 	main.game.popup("Bataille à Exemple", "Notification d'essai : un clic centre la carte.", "battle", main.sel_prov)
-	main._show_popups()
+	main.notifs.show_popups()
 	await _frames(3)
-	print("toasts : %s, à droite jusqu'à x=%d, panneau Sélection à x=%d" % [main.toasts.get_global_rect(), main.toasts.get_global_rect().end.x, main.sel_card.panel.get_global_rect().position.x])
+	print("toasts : %s, à droite jusqu'à x=%d, panneau Sélection à x=%d" % [main.notifs.toasts.get_global_rect(), main.notifs.toasts.get_global_rect().end.x, main.sel_card.panel.get_global_rect().position.x])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toast.png")
 	main.panel_layout.folded = {"right": true}
 	main.panel_layout.apply()
 	main._snack("Bannière d'essai : elle reste entre les colonnes.", "info")
 	await _frames(12)
-	var tr: Rect2 = main.toasts.get_global_rect()
+	var tr: Rect2 = main.notifs.toasts.get_global_rect()
 	var sr: Rect2 = main.snackbar._pc.get_global_rect()
 	var safe: Rect2 = main._map_safe()
 	print("toasts, colonne droite repliée : %s ; bannière %s ; carte libre x %d..%d ; dans la carte %s" % [tr, sr, safe.position.x, safe.end.x,
@@ -725,7 +725,7 @@ func shot_look() -> void:
 	main.popup_dlg.hide()
 	main.game.popups.clear()
 	main.hud_layer.visible = false
-	main.toasts.visible = false
+	main.notifs.toasts.visible = false
 	var m: MapView = main.map
 	var cal: int = main.game.provinces.filter(func(q): return q.name == "Calande")[0].id
 	for k in MapView.LOOK_PRESETS:
@@ -806,7 +806,7 @@ func toasttest() -> void:
 			if not rb.is_empty():
 				cb._recruit_menu(rb[0]),
 		"fenetres": func(): cb.above(main.win_pop, main.win_btn),
-		"cloche": func(): main._fill_notifs(),
+		"cloche": func(): main.notifs.fill(),
 		"heros": func(): cb._open_ring(),
 	}
 	for f in [1.0, 1.5]:
@@ -817,17 +817,17 @@ func toasttest() -> void:
 			await _frames(5)
 			for k in menus:
 				main.snackbar.dismiss()
-				for t in main.toasts.get_children():
+				for t in main.notifs.toasts.get_children():
 					t.free()
 				await menus[k].call()
 				await _frames(3)
 				for i in 2:
 					main.game.popup("Recrutement", "Une compagnie arrive au prochain tour à votre capitale.", "info", main._my_capital())
-				main._show_popups()
+				main.notifs.show_popups()
 				main._snack("Bannière d'essai : elle reste hors du menu ouvert.", "info")
 				await main.get_tree().create_timer(0.4).timeout
-				var open: Array = main._open_menu_rects()
-				var notes := [main.toasts.get_global_rect() if main.toasts.visible else Rect2(), main.snackbar._pc.get_global_rect()]
+				var open: Array = main.notifs.open_menu_rects()
+				var notes := [main.notifs.toasts.get_global_rect() if main.notifs.toasts.visible else Rect2(), main.snackbar._pc.get_global_rect()]
 				var hit := []
 				if open.is_empty():
 					hit.append("menu fermé")
@@ -845,9 +845,9 @@ func toasttest() -> void:
 				for p in [cb._popup, cb._ring, main.win_pop]:
 					if is_instance_valid(p) and p.visible:
 						p.hide()
-				main._notif_close()
+				main.notifs.close()
 				await _frames(3)
-				var tr: Rect2 = main.toasts.get_global_rect()
+				var tr: Rect2 = main.notifs.toasts.get_global_rect()
 				if absf(tr.end.y - (main.get_viewport_rect().size.y - main._dock_h() - 8.0)) > 1.0:
 					bad.append(tag + " retour")
 					print("toasttest %s : notifications pas revenues au-dessus de la barre (%s)" % [tag, tr])
@@ -1129,7 +1129,7 @@ func shot_panels() -> void:
 		AI.play_turn(main.game, main.game.cur_pid())
 		main.game.end_turn()
 	main.game.popups.clear()   # messages of the turns played automatically: nothing over the window
-	main._clear(main.toasts)
+	main._clear(main.notifs.toasts)
 	main.popup_dlg.hide()
 	# by a simulated press: checks the shortcut chain (scripts/app/keybinds.gd)
 	var kev := InputEventKey.new()
@@ -1187,17 +1187,17 @@ func shot_panels() -> void:
 	# Notifications: list above the bell, no veil (a few trial messages)
 	for i in 6:
 		@warning_ignore("integer_division")
-		main.notif_log.push_front({"t": 1 + i / 3, "title": ["Bataille", "Influence", "Quête accomplie"][i % 3], "text": ["Ceste attaque Contus à Bassane : victoire mineure (+2 Prestige).", "Ceste gagne un palier d'Influence auprès de Lanceau (3/10, 2 R).", "Héros d'essai accomplit la quête (+3 Prestige), +1 PV."][i % 3], "kind": ["battle", "influence", "quest"][i % 3], "prov": 0})
-	main._notif_badge()
+		main.notifs.entries.push_front({"t": 1 + i / 3, "title": ["Bataille", "Influence", "Quête accomplie"][i % 3], "text": ["Ceste attaque Contus à Bassane : victoire mineure (+2 Prestige).", "Ceste gagne un palier d'Influence auprès de Lanceau (3/10, 2 R).", "Héros d'essai accomplit la quête (+3 Prestige), +1 PV."][i % 3], "kind": ["battle", "influence", "quest"][i % 3], "prov": 0})
+	main.notifs.badge()
 	main._set_panel("notifs", true)
 	await _frames(4)
-	if main._notif_open():
-		print("notifications : %s, bouton enfoncé %s" % [UITheme.fit_issue(main._notif_menu.get_child(0), main.get_viewport_rect()) if UITheme.fit_issue(main._notif_menu.get_child(0), main.get_viewport_rect()) != "" else "carte ajustée", main.dock_btns["notifs"].button_pressed])
+	if main.notifs.is_open():
+		print("notifications : %s, bouton enfoncé %s" % [UITheme.fit_issue(main.notifs.list_menu.get_child(0), main.get_viewport_rect()) if UITheme.fit_issue(main.notifs.list_menu.get_child(0), main.get_viewport_rect()) != "" else "carte ajustée", main.dock_btns["notifs"].button_pressed])
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_notifs.png")
-	main._notif_close()
-	main.notif_log.clear()
-	main.notif_seen = 0
-	main._notif_badge()
+	main.notifs.close()
+	main.notifs.entries.clear()
+	main.notifs.seen = 0
+	main.notifs.badge()
 	# Settings, list of shortcuts
 	main._set_panel("settings", true)
 	await _frames(4)
@@ -1461,16 +1461,16 @@ func clicktest() -> void:
 	# bell: open, close by the bell
 	var bell: Button = main.dock_btns["notifs"]
 	await _click(bell)
-	check.call("cloche ouverte", main._notif_open())
-	if main._notif_open():
-		var card: Control = main._notif_menu.get_child(0)
+	check.call("cloche ouverte", main.notifs.is_open())
+	if main.notifs.is_open():
+		var card: Control = main.notifs.list_menu.get_child(0)
 		check.call("cloche au-dessus de la barre", card.get_global_rect().end.y <= bar_top + 0.5, "bas %d, barre %d" % [card.get_global_rect().end.y, bar_top])
 	await _click(bell)
-	check.call("cloche refermée", not main._notif_open())
+	check.call("cloche refermée", not main.notifs.is_open())
 	await _click(bell)
-	check.call("cloche rouverte", main._notif_open())
+	check.call("cloche rouverte", main.notifs.is_open())
 	await _click(main.map, MOUSE_BUTTON_RIGHT)
-	check.call("cloche fermée au clic droit", not main._notif_open())
+	check.call("cloche fermée au clic droit", not main.notifs.is_open())
 	# right click closes the topmost menu or window, on it or on the map
 	for k in ["inf", "info", "stats", "rules", "settings"]:
 		main._set_panel(k, true)
@@ -1603,7 +1603,7 @@ func lifetest() -> void:
 			while main.game != null and (not main._my_turn() or main.ai_running) and Time.get_ticks_msec() - t0 < 20000:
 				if main.popup_dlg.visible:
 					main.popup_dlg.hide()
-					main._next_popup()
+					main.notifs.next_popup()
 				await _frames(1)
 			main._act("recruit", [main._my_capital(), "dhuir"])
 			main._refresh()
@@ -2063,7 +2063,7 @@ func nettest(kind: String, addr: String) -> void:
 			return
 		if main.popup_dlg.visible:
 			main.popup_dlg.hide()
-			main._next_popup()
+			main.notifs.next_popup()
 		if kind == "host" and not main.waiting.is_empty() and addr.contains("decide"):
 			var t1: int = main.game.turn
 			print("nettest host : partie suspendue au tour %d, en attente de %s" % [t1, main.waiting.values()])

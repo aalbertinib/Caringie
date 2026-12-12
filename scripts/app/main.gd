@@ -57,8 +57,6 @@ var dock_pc: PanelContainer              # bottom bar, full width
 var panel_layout := PanelLayout.new(self)
 var open_center_window := ""
 var stats_box: VBoxContainer    # central « stats » window (scripts/ui/windows/stats_view.gd)
-var notif_log: Array = []       # notifications shown, most recent first: {t, title, text, kind, prov}
-var notif_seen := 0             # how many had been seen at the last opening
 var dock_btns := {}            # key -> toggle button of the bottom bar
 var layout_io := true          # read and write LAYOUT_FILE (not during --shot)
 # rules (setup and game)
@@ -117,6 +115,8 @@ var feedback := TurnFeedback.new(self)
 var hints := RuleHints.new(self)
 ## SettingsController (scripts/app/settings_controller.gd).
 var prefs := SettingsController.new(self)
+## Notifications (scripts/ui/components/notifications.gd).
+var notifs := Notifications.new(self)
 ## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
@@ -136,7 +136,6 @@ const UNDO_WHAT := {"start_move": "déplacement", "move_units": "déplacement", 
 	"resupply": "ravitaillement", "influence": "Influence", "levy": "levée", "curie_dhuir": "Dhuir de la Curie",
 	"hero_move": "déplacement du héros", "do_quest": "quête", "ether": "Éther"}
 const UNDO_MAX := 30
-var toasts: VBoxContainer
 
 var hero_cbs := {}        # setup: checkbox for each hero profile
 
@@ -160,10 +159,6 @@ var away_box: VBoxContainer
 var game_id := ""         # name of the save file
 var resume_data := {}     # save to resume ({}: new game)
 var away := {}            # host: houses taken over by the computer when their player left
-const MODAL_KINDS := ["event", "end"]   # the other messages go to notifications
-const WAR_KINDS := ["battle", "conquest", "duel"]
-var KIND_COL := {"battle": UITheme.DANGER, "conquest": UITheme.GOLD, "duel": UITheme.GOLD,
-	"quest": UITheme.GOLD, "influence": UITheme.ETHER, "event": UITheme.ETHER}
 const TOP_H := 56.0       # height of the top bar, fixed along the top edge
 const DOCK_H := 66.0      # height reserved for the bottom bar (margin included): the selection opens above it
 ## Smallest canvas the interface is drawn for: « Taille de l'interface » does not
@@ -373,31 +368,12 @@ func _build_overlay() -> void:
 func _snack(text: String, kind := "info") -> void:
 	if snackbar == null:
 		return
-	_snack_spot()
+	notifs.snack_spot()
 	snackbar.show_msg(text, kind)
 	if kind == "ok" or kind == "copy":
 		sfx.play("copy" if kind == "copy" else "confirm")
 
 
-## Where the short banner goes: above the bottom bar wherever it is (lifted on narrow
-## screens); under the top bar when a centre window fills the middle, over its title row
-## rather than its text.
-func _snack_spot() -> void:
-	snackbar.bottom = 36.0
-	if game != null and is_instance_valid(dock_pc) and dock_pc.is_visible_in_tree():
-		snackbar.bottom = get_viewport_rect().size.y - dock_pc.get_global_rect().position.y + UITheme.SP_3
-	snackbar.top = TOP_H + UITheme.SP_2 if game != null and open_center_window != "" else -1.0
-	var safe := _map_safe() if game != null else get_viewport_rect()
-	snackbar.left_limit = safe.position.x + (PanelLayout.EDGE_W if game != null else 0.0)
-	snackbar.right_limit = safe.end.x - (PanelLayout.EDGE_W if game != null else 0.0)
-	if is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0:
-		snackbar.right_limit = minf(snackbar.right_limit, toasts.get_global_rect().position.x)
-	snackbar.ceiling = TOP_H + UITheme.SP_2
-	snackbar.avoid = _open_menu_rects() if game != null else []
-	if game != null and is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0:
-		var th := toasts.get_combined_minimum_size().y   # from the offsets: the box sorts one frame later
-		var vp := get_viewport_rect().size
-		snackbar.avoid.append(Rect2(vp.x + toasts.offset_left, vp.y + toasts.offset_bottom - th, JOURNAL_W, th))
 
 
 ## Copy to the clipboard, with visible and audible feedback.
@@ -496,8 +472,8 @@ func _pin_tip(text: String, at: Vector2) -> void:
 ## Escape: closes whatever is open (menu, window, mode), speeds up the computer,
 ## otherwise opens the menu.
 func _escape() -> void:
-	if _notif_open():
-		_notif_close()
+	if notifs.is_open():
+		notifs.close()
 		return
 	if todo_menu.menu and is_instance_valid(todo_menu.menu):
 		todo_menu.close()
@@ -532,8 +508,8 @@ func _escape() -> void:
 
 ## Right click: closes the topmost menu, pop-up or window; false if none is open.
 func _close_top() -> bool:
-	if _notif_open():
-		_notif_close()
+	if notifs.is_open():
+		notifs.close()
 	elif todo_menu.menu and is_instance_valid(todo_menu.menu):
 		todo_menu.close()
 	elif pinned.any(func(p): return is_instance_valid(p)):
@@ -1144,25 +1120,25 @@ func _build_game_ui() -> void:
 	hud_layer.add_child(center_host)
 	_build_scrim(center_host)
 	_build_end()
-	toasts = VBoxContainer.new()
-	toasts.alignment = BoxContainer.ALIGNMENT_END
-	toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	toasts.custom_minimum_size = Vector2(JOURNAL_W, 0)
-	hud.add_child(toasts)
-	hud.move_child(toasts, 0)   # drawn first: rules, windows and panels go over them
-	toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
-	toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-	toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_place_toasts()
+	notifs.toasts = VBoxContainer.new()
+	notifs.toasts.alignment = BoxContainer.ALIGNMENT_END
+	notifs.toasts.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	notifs.toasts.custom_minimum_size = Vector2(JOURNAL_W, 0)
+	hud.add_child(notifs.toasts)
+	hud.move_child(notifs.toasts, 0)   # drawn first: rules, windows and panels go over them
+	notifs.toasts.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 12)
+	notifs.toasts.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	notifs.toasts.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	notifs.place_toasts()
 	influence_win.box = _build_pop(center_host, "inf", "Influence")
 	info_win.box = _build_pop(center_host, "info", "Partie")
 	stats_box = _build_pop(center_host, "stats", "Statistiques", Vector2(1120, 780))
 	Widgets.scroll_fade(stats_box.get_parent(), center_windows.stats, UITheme.SURFACE)   # long page: show there is more below
-	if _notif_open():   # list from a previous game
-		_notif_menu.queue_free()
-	_notif_menu = null
-	notif_log = []
-	notif_seen = 0
+	if notifs.is_open():   # list from a previous game
+		notifs.list_menu.queue_free()
+	notifs.list_menu = null
+	notifs.entries = []
+	notifs.seen = 0
 	end_screen.box = _build_pop(center_host, "end", "Fin de partie", Vector2(1120, 720))
 	away_panel = Widgets.float_panel(hud)
 	away_panel.custom_minimum_size = Vector2(560, 0)
@@ -1455,9 +1431,9 @@ func _set_panel(k: String, on: bool) -> void:
 			journal_panel.panel.set_open(on)
 		"notifs":
 			if on:
-				_fill_notifs()
+				notifs.fill()
 			else:
-				_notif_close()
+				notifs.close()
 		"inf", "info", "stats", "rules", "mj", "settings", "keys", "licences":
 			if on:
 				_open_pop(k)
@@ -1477,7 +1453,7 @@ func _panel_open(k: String) -> bool:
 		"hide":
 			return not hud_layer.visible
 		"notifs":
-			return _notif_open()
+			return notifs.is_open()
 	return open_center_window == k
 
 
@@ -1557,8 +1533,8 @@ func _build_dialogs() -> void:
 	popup_rt = Widgets.lore_rich("")
 	popup_rt.custom_minimum_size = Vector2(508, 0)   # known width: right height from the first layout
 	popup_dlg.add_child(popup_rt)
-	popup_dlg.confirmed.connect(_next_popup)
-	popup_dlg.canceled.connect(_next_popup)
+	popup_dlg.confirmed.connect(notifs.next_popup)
+	popup_dlg.canceled.connect(notifs.next_popup)
 	popup_dlg.window_input.connect(func(ev):   # right click: same as OK
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 			popup_dlg.get_ok_button().pressed.emit())
@@ -1634,7 +1610,7 @@ func _build_scrim(parent: Control) -> void:
 
 func _sync_scrim() -> void:
 	if snackbar != null:   # a banner already shown moves out of the window's way, or back
-		_snack_spot()
+		notifs.snack_spot()
 		snackbar.place()
 	if not is_instance_valid(scrim):
 		return
@@ -1806,7 +1782,7 @@ func _refresh() -> void:
 		mj_panel.fill()
 	journal_panel.fill()
 	_fill_away()
-	_show_popups()
+	notifs.show_popups()
 	_queue_fit()
 
 
@@ -1861,7 +1837,7 @@ func _fill_end() -> void:
 Reste : " + " · ".join(left) if not left.is_empty() else "") + ("
 La pastille %d : ordres encore possibles ce tour (héros sans ordre utile non comptés)." % n_todo if turn_badge.visible else "") + "".join(poss.map(func(it): return "
 • " + it[0]))
-	_place_toasts.call_deferred()
+	notifs.place_toasts.call_deferred()
 	if not get_viewport().size_changed.is_connected(_on_view_resized):
 		get_viewport().size_changed.connect(_on_view_resized)
 	undo_btn.visible = _can_undo() and mode != "move"   # during a march the bar's « Annuler » does it
@@ -1932,54 +1908,10 @@ func _on_view_resized() -> void:
 		top_bar._fit_scores.call_deferred()
 
 
-## Notifications stack at the centre, just above the bottom bar; an open
-## central window (rules, Influence…) hides them while it stays open.
-func _place_toasts() -> void:
-	if is_instance_valid(toasts):
-		# bottom right, above the end-of-turn corner (its height changes with « Reste ») and the bar,
-		# left of the Selection panel when it is open
-		var vp := get_viewport_rect().size
-		var top := vp.y - _dock_h()
-		var safe := _map_safe()
-		var right := safe.end.x - 12.0 - PanelLayout.EDGE_W
-		var sp: Control = sel_card.panel
-		if is_instance_valid(sp) and sp.is_visible_in_tree() and sp.get_global_rect().end.y > top - 80.0 and sp.get_global_rect().position.x > safe.position.x:
-			right = minf(right, sp.get_global_rect().position.x - 8.0)
-		right = maxf(right, safe.position.x + PanelLayout.EDGE_W + 12.0 + JOURNAL_W)   # never left of the map's own edge
-		var bottom := top - 8.0
-		var h := toasts.get_combined_minimum_size().y
-		for a: Rect2 in _open_menu_rects():
-			if a.end.x <= right - JOURNAL_W or a.position.x >= right or a.position.y >= bottom or a.end.y <= bottom - h:
-				continue
-			if a.position.y - 8.0 - h >= TOP_H + 8.0:
-				bottom = a.position.y - 8.0   # rest on the open menu
-			elif a.position.x - 8.0 - JOURNAL_W >= safe.position.x:
-				right = a.position.x - 8.0   # no room above: beside it
-		toasts.offset_left = right - vp.x - JOURNAL_W
-		toasts.offset_right = right - vp.x
-		toasts.offset_bottom = bottom - vp.y
-		toasts.visible = open_center_window == "" and not _notif_open()   # the bell list shows them already
 
 
-## Bar pop-ups open now (orders, Recruter, heroes ring, Fenêtres) and the bell list: notifications keep clear of them.
-func _open_menu_rects() -> Array:
-	var out := []
-	for p in [command_bar._popup, command_bar._ring, win_pop]:
-		if is_instance_valid(p) and p.visible:
-			out.append(Rect2(p.position, p.size))
-	if _notif_open() and _notif_menu.get_child_count() > 0:
-		out.append((_notif_menu.get_child(0) as Control).get_global_rect())
-	return out
 
 
-## Re-places the toasts and the banner when a menu opens or closes.
-func _place_notes() -> void:
-	if game == null:
-		return
-	_place_toasts()
-	if is_instance_valid(snackbar):
-		_snack_spot()
-		snackbar.place()
 
 
 # --- Mouse and keyboard orders: attack, march, province choice -------------------------------
@@ -2523,258 +2455,20 @@ func _touched(s: Dictionary) -> Dictionary:
 	return out
 
 
-## Events and end of game: window to confirm. The rest: notification.
-func _show_popups() -> void:
-	game.popups = game.popups.filter(_popup_mine)
-	while not game.popups.is_empty() and not MODAL_KINDS.has(game.popups[0].kind):
-		_toast(game.popups.pop_front())
-	if popup_dlg.visible or game.popups.is_empty():
-		return
-	var p: Dictionary = game.popups.pop_front()
-	if p.kind == "end":
-		end_screen.reason = p.text
-		var won: bool = game.winner == acting_house
-		feedback.banner("Victoire" if won else "Fin de la partie", "%s monte sur le trône d'Almyr" % game.fname(game.winner), UITheme.GOLD_HI if won else _fc(game.winner), "victory" if won else "defeat")
-		# the results window opens once the banner is gone, so it does not cover its title
-		var g := game
-		get_tree().create_timer(END_BANNER_S).timeout.connect(func(): if game == g: _open_pop("end"))
-		_show_popups.call_deferred()
-		return
-	popup_dlg.title = p.title
-	popup_rt.text = Widgets.lore(str(p.text).replace("[", "[lb]"))
-	popup_dlg.reset_size()
-	popup_dlg.popup_centered()
-	sfx.play("notify")
-	if p.prov >= 0:
-		map.focus(p.prov)
-		map.burst(p.prov, UITheme.ETHER)
 
 
-func _toast(p: Dictionary) -> void:
-	notif_log.push_front({"t": game.turn, "title": str(p.title), "text": str(p.text), "kind": p.kind, "prov": p.prov})
-	if notif_log.size() > 200:
-		notif_log.resize(200)
-	if _notif_open():
-		_fill_notifs()
-	else:
-		_notif_badge()
-	if toasts.get_child_count() >= 3:
-		var old := toasts.get_child(0)
-		toasts.remove_child(old)
-		old.queue_free()
-	# clickable card (not a Button: the rich text shows the resources in colour, with an icon)
-	var b := PanelContainer.new()
-	b.custom_minimum_size = Vector2(JOURNAL_W, 0)
-	b.mouse_filter = Control.MOUSE_FILTER_STOP
-	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var col: Color = KIND_COL.get(p.kind, UITheme.MUTED)
-	var looks := {}
-	for st in ["normal", "hover"]:
-		var sb := UITheme.box(Color(UITheme.BG, 0.94) if st == "normal" else UITheme.CARD, 6, Vector4(12, 8, 12, 8), UITheme.BORDER, 1)
-		sb.border_width_left = 4
-		sb.border_color = col
-		looks[st] = sb
-	b.add_theme_stylebox_override("panel", looks.normal)
-	b.mouse_entered.connect(func(): b.add_theme_stylebox_override("panel", looks.hover))
-	b.mouse_exited.connect(func(): b.add_theme_stylebox_override("panel", looks.normal))
-	var row := HBoxContainer.new()
-	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(row)
-	var rt := RichTextLabel.new()
-	rt.bbcode_enabled = true
-	rt.fit_content = true
-	rt.scroll_active = false
-	rt.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	rt.custom_minimum_size = Vector2(JOURNAL_W - 62, 0)   # known width: right height from the first layout
-	rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	rt.add_theme_font_size_override("normal_font_size", UITheme.FS_SMALL)
-	rt.add_theme_font_size_override("bold_font_size", UITheme.FS_SMALL)
-	rt.add_theme_font_size_override("italics_font_size", UITheme.FS_SMALL)
-	rt.text = "[b]%s[/b]\n%s" % [str(p.title).replace("[", "[lb]"), Icons.rich(Widgets.lore(str(p.text).replace("[", "[lb]")), 15)]
-	row.add_child(rt)
-	var x := _icon_btn("close", "Fermer", "Ferme cette notification (elle reste dans la liste de la cloche).")
-	x.custom_minimum_size = Vector2(28, 28)
-	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	row.add_child(x)
-	b.tooltip_text = ("Clic : voir la province · clic droit : fermer" if p.prov >= 0 else "Clic : fermer") + "\nToutes les notifications restent dans « Notifications » (barre du bas, la cloche)."
-	var wb: WeakRef = weakref(b)  # the notification may be freed before the timer ends
-	var close := func():
-		var n = wb.get_ref()
-		if n != null and not n.is_queued_for_deletion():
-			fx.fade_free(n, 0.2)
-	x.pressed.connect(close)
-	b.set_meta("own_right_click", true)
-	b.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
-			close.call()
-		elif ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			if p.prov >= 0:
-				_select_prov(p.prov, true)
-			close.call())
-	toasts.add_child(b)
-	_place_notes()
-	(func():   # via wb: in fast play, the notification may be freed before the deferred call
-		var n = wb.get_ref()
-		if n != null and not n.is_queued_for_deletion():
-			fx.pop_in(n, 0.9, 0.22, Vector2(n.size.x, n.size.y / 2.0))).call_deferred()
-	# combats and conquests: their sound and burst come from the journal (_log_cues, _feedback),
-	# the same on every screen online; here, only the other messages
-	if not p.kind in ["battle", "duel", "conquest"]:
-		sfx.play("notify")
-	var mine: bool = p.kind in ["battle", "duel"] and game.fname(acting_house) in (String(p.title) + " " + String(p.text))
-	if mine:
-		b.tooltip_text += "
-Votre combat : reste affiché jusqu'au clic."
-	else:
-		var tm := Timer.new()   # paused while the mouse is over it
-		tm.one_shot = true
-		tm.wait_time = settings.toast
-		tm.timeout.connect(close)
-		b.add_child(tm)
-		tm.start()
-		b.mouse_entered.connect(func(): tm.paused = true)
-		b.mouse_exited.connect(func(): tm.paused = false)
-	if ai_running and p.prov >= 0:
-		map.focus(p.prov)
 
 
-## Bottom-bar chip: notifications not yet seen in the window.
-func _notif_badge() -> void:
-	var b: Button = dock_btns.get("notifs")
-	if not is_instance_valid(b):
-		return
-	var n := notif_log.size() - notif_seen
-	b.text = str(mini(n, 99)) if n > 0 else ""
-	b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT if n > 0 else HORIZONTAL_ALIGNMENT_CENTER   # the bell, then the number
-	b.add_theme_color_override("font_color", UITheme.GOLD_HI)
 
 
-## « Notifications »: small list above the bottom bar's bell (like
-## « Actions possibles »: nothing is veiled, a click elsewhere or Escape closes it). All of them,
-## grouped by turn (most recent on top), in the colour of their kind; a click
-## shows the province.
-const NOTIF_W := 460.0
-var _notif_menu: Control   # transparent veil (click elsewhere: close) and its card; null if closed
 
 
-func _notif_open() -> bool:
-	return _notif_menu != null and is_instance_valid(_notif_menu)
 
 
-func _notif_close() -> void:
-	if _notif_open():
-		_notif_menu.queue_free()
-	_notif_menu = null
-	_place_notes()
-	_sync_dock()
 
 
-func _fill_notifs() -> void:
-	var keep := _notif_open()
-	if keep:
-		_notif_menu.queue_free()
-	_notif_menu = null
-	if game == null:
-		return
-	notif_seen = notif_log.size()
-	_notif_badge()
-	var veil := Control.new()
-	veil.set_anchors_preset(Control.PRESET_FULL_RECT)
-	veil.mouse_filter = Control.MOUSE_FILTER_STOP
-	veil.gui_input.connect(func(ev):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT, MOUSE_BUTTON_MIDDLE]:
-			_notif_close())
-	overlay_root.add_child(veil)
-	_notif_menu = veil
-	var card := PanelContainer.new()
-	card.add_theme_stylebox_override("panel", UITheme.box(Color(UITheme.CARD, 1.0), UITheme.R_CARD, Vector4(14, 12, 14, 12), UITheme.GOLD, 1))
-	card.custom_minimum_size = Vector2(NOTIF_W, 0)
-	card.mouse_filter = Control.MOUSE_FILTER_STOP
-	veil.add_child(card)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UITheme.SP_1)
-	card.add_child(v)
-	var head := HBoxContainer.new()
-	v.add_child(head)
-	var t := Widgets.nowrap(Widgets.label("Notifications · %d" % notif_log.size(), "HeadingLabel"))
-	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	head.add_child(t)
-	if not notif_log.is_empty():
-		head.add_child(Widgets.btn("Tout effacer", func(): notif_log.clear(); notif_seen = 0; _fill_notifs(), "", "Vide cette liste (le journal garde tout)", "FlatButton"))
-	var x := _icon_btn("close", "Fermer", "Échap ou clic à côté.")
-	x.custom_minimum_size = Vector2(30, 30)
-	x.pressed.connect(_notif_close)
-	head.add_child(x)
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(sc)
-	var notif_box := VBoxContainer.new()
-	notif_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	notif_box.add_theme_constant_override("separation", 2)
-	sc.add_child(notif_box)
-	var vp := get_viewport_rect().size
-	var place := func():
-		sc.custom_minimum_size = Vector2(0, minf(notif_box.get_combined_minimum_size().y, vp.y * 0.6))
-		card.reset_size()
-		var r := _rect(dock_btns.get("notifs"))
-		var cx := r.get_center().x if r.size.x > 0 else vp.x / 2.0
-		card.position = Vector2(clampf(cx - card.size.x / 2.0, 8, vp.x - card.size.x - 8), maxf(command_bar.top() - card.size.y, TOP_H))
-		_place_notes()
-	UITheme.keep_fitted(card, place)
-	place.call_deferred()
-	if fx and not keep:
-		fx.pop_in(card, 0.97, 0.12)
-	_sync_dock()
-	if notif_log.is_empty():
-		var e := Widgets.label("Aucune pour l'instant. Les notifications en bas à droite s'effacent ; elles restent ici.", "MutedLabel")
-		e.custom_minimum_size = Vector2(NOTIF_W - 28, 0)
-		notif_box.add_child(e)
-		return
-	var turn := -1
-	for n in notif_log:
-		if n.t != turn:
-			turn = n.t
-			var count: int = notif_log.filter(func(q): return q.t == turn).size()
-			Widgets.section(notif_box, "Tour %d · %d" % [turn, count])
-		var nc := PanelContainer.new()
-		var sb := UITheme.box(UITheme.CARD, 6, Vector4(12, 6, 12, 6), UITheme.BORDER, 1)
-		sb.border_width_left = 4
-		sb.border_color = KIND_COL.get(n.kind, UITheme.MUTED)
-		nc.add_theme_stylebox_override("panel", sb)
-		notif_box.add_child(nc)
-		var rt := hints.rich("[b]%s[/b]  %s" % [n.title.replace("[", "[lb]"), Icons.rich(Widgets.lore(n.text.replace("[", "[lb]").replace("\n", " · ")), 15)])
-		rt.custom_minimum_size = Vector2(NOTIF_W - 92, 0)   # known width: right height
-		rt.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var nr := HBoxContainer.new()
-		nr.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		nc.add_child(nr)
-		nr.add_child(rt)
-		var del := _icon_btn("trash", "Supprimer", "Retire cette notification de la liste (le journal la garde).")
-		del.custom_minimum_size = Vector2(28, 28)
-		del.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		var entry: Dictionary = n
-		del.pressed.connect(func():
-			var k := notif_log.find(entry)
-			if k >= 0:
-				notif_log.remove_at(k)
-				notif_seen = mini(notif_seen, notif_log.size())
-			_fill_notifs())
-		nr.add_child(del)
-		if n.prov >= 0:
-			nc.mouse_filter = Control.MOUSE_FILTER_STOP
-			nc.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-			nc.tooltip_text = "Clic : %s sur la carte" % game.provinces[n.prov].name
-			var pv: int = n.prov
-			nc.gui_input.connect(func(ev):
-				if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-					_notif_close()
-					_select_prov(pv, true))
 
 
-func _next_popup() -> void:
-	_show_popups.call_deferred()
 
 
 # --- Online game: orders (_act), undo, sending to the host ---------------------------------

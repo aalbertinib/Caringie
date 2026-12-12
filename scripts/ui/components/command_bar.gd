@@ -442,7 +442,7 @@ func medal(h: Dictionary, px := MEDAL) -> Button:
 func hook(p: PopupPanel, key: String) -> void:
 	p.popup_hide.connect(func():
 		_shut[key] = Engine.get_process_frames()
-		main._place_notes.call_deferred())
+		main.notifs.place.call_deferred())
 	p.window_input.connect(func(ev):
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
 			p.hide())
@@ -467,7 +467,7 @@ func above(p: PopupPanel, c: Control) -> void:
 	var cx := c.get_global_rect().get_center().x
 	p.popup(Rect2i(Vector2i(int(cx), int(top())), Vector2i(p.get_contents_minimum_size())))
 	p.position = Vector2i(int(clampf(cx - p.size.x / 2.0, 4.0, vp.x - p.size.x - 4.0)), int(top()) - p.size.y)
-	main._place_notes()
+	main.notifs.place()
 
 
 ## Actions for what is selected: a hero of yours (its actions), a province of yours (its
