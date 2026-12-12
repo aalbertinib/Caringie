@@ -254,12 +254,12 @@ func _fill_province() -> void:
 			foot.add_child(ml)
 		var row := []
 		if main.mode == "move":
-			row.append(main._obtn("Annuler le déplacement", "close", func(): main._cancel_mode(); main._refresh(), "", "Échap ou clic droit"))
+			row.append(main._obtn("Annuler le déplacement", "close", func(): main.orders.cancel_mode(); main._refresh(), "", "Échap ou clic droit"))
 		else:
 			var r: String = main.game.move_reason(main.acting_house, ids, -1)
 			var left: int = main.game.move_budget_left()
 			var txt := "Déplacer (%d%s)" % [ids.size(), " dont %d ailleurs" % (ids.size() - ids_here.size()) if ids.size() > ids_here.size() else ""] + (" · 1 action" if main.game.move_needs_new_order(ids) else " · ordre en cours, reste %d" % left)
-			row.append(main._obtn(txt, "move", main._begin_move, r, main.hints.tip("move"), "PrimaryButton" if r == "" else ""))
+			row.append(main._obtn(txt, "move", main.orders.begin_move, r, main.hints.tip("move"), "PrimaryButton" if r == "" else ""))
 		var rt: Array = main.game.resupply_targets(main.acting_house, main.sel_prov, ids_here)
 		if not rt.is_empty():
 			row.append(main._obtn("Ravitailler %d %s(%d R)" % [rt.size(), ("cochées " if rt.size() > 1 else "cochée ") if not ids_here.is_empty() else "", 2 * rt.size()], "supply", func(): main._act("resupply", [main.sel_prov, ids_here]); main._refresh(), main.game.resupply_reason(main.acting_house, main.sel_prov, ids_here), main.hints.tip("supply")))
@@ -273,7 +273,7 @@ func _fill_province() -> void:
 		for t in main.game.battle_targets(main.acting_house, main.sel_prov):
 			var od: Dictionary = main.game.battle_odds(main.acting_house, main.sel_prov, ids_here, t, -1)
 			var hopeless: bool = od.win == 0   # still possible, but no longer the button that catches the eye
-			var att := main._obtn("Attaquer %s  ·  %s" % [main.game.fname(t), "aucune chance de victoire" if hopeless else "%d %% de victoire" % (od.win * 10)], "attack", main._attack.bind(t), main.game.battle_reason(main.acting_house, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "" if hopeless else "DangerButton")
+			var att := main._obtn("Attaquer %s  ·  %s" % [main.game.fname(t), "aucune chance de victoire" if hopeless else "%d %% de victoire" % (od.win * 10)], "attack", main.orders.attack.bind(t), main.game.battle_reason(main.acting_house, main.sel_prov, t), "Les compagnies cochées sont engagées (toutes si aucune ne l'est).\n\n" + odds_detail(od), "" if hopeless else "DangerButton")
 			foot.add_child(Widgets.label("%s · %s" % [main.game.fname(t), "aucune chance de victoire" if hopeless else "%d %% de victoire" % (od.win * 10)], "BodyLabel"))
 			Widgets.why(foot, [att])
 			_drop([att])

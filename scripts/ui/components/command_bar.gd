@@ -478,7 +478,7 @@ func _fill_orders() -> void:
 		_note("Tour de %s" % g.fname(g.cur_pid()) if not g.over else "")
 		return
 	if main.mode in ["move", "hero_move"]:
-		_order("close", "Annuler", "Annule le déplacement en cours (clic droit, Échap)", func(): main._cancel_mode(); main._refresh())
+		_order("close", "Annuler", "Annule le déplacement en cours (clic droit, Échap)", func(): main.orders.cancel_mode(); main._refresh())
 		if main.mode == "hero_move":
 			_note("Choisissez la destination sur la carte")
 			return
@@ -508,7 +508,7 @@ func _prov_orders(p: int) -> void:
 	var ids: Array = main.sel_units.keys()
 	var here: Array = main._sel_here()
 	if main.mode != "move":
-		_order("move", "Déplacer" + (" %d" % ids.size() if not ids.is_empty() else ""), main.hints.tip("move"), main._begin_move, g.move_reason(main.acting_house, ids, -1))
+		_order("move", "Déplacer" + (" %d" % ids.size() if not ids.is_empty() else ""), main.hints.tip("move"), main.orders.begin_move, g.move_reason(main.acting_house, ids, -1))
 	if g.provinces[p].capital and g.provinces[p].owner == main.acting_house:
 		var ok := GameData.RECRUITABLE.any(func(t): return g.recruit_reason(main.acting_house, p, t) == "")
 		var rb := _order("recruit", "Recruter ▴", "Choisir une compagnie à recruter ici ; elle arrive au prochain tour", Callable(), "" if ok else "Aucune compagnie possible ici")
@@ -520,7 +520,7 @@ func _prov_orders(p: int) -> void:
 	for t in g.battle_targets(main.acting_house, p):
 		var od: Dictionary = g.battle_odds(main.acting_house, p, here, t, -1)
 		_order("attack", "%s %d %%" % [g.fname(t), od.win * 10], "Attaquer %s : %d %% de victoire.\n\n%s" % [g.fname(t), od.win * 10, main.sel_card.odds_detail(od)],
-			main._attack.bind(t), g.battle_reason(main.acting_house, p, t))
+			main.orders.attack.bind(t), g.battle_reason(main.acting_house, p, t))
 
 
 ## A hero of yours: move, quest, influence, ether, duels, end of activation.

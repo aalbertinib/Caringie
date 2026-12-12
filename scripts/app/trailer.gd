@@ -107,7 +107,7 @@ func _bande() -> void:
 	_lower("Ralliez les maisons neutres.", 2.6)
 	await _wait(3.0)
 	m._close_pop()
-	m._cancel_mode()
+	m.orders.cancel_mode()
 	# 7 · build-up: short shots, cut sharp
 	_fast_turns(3)
 	_ui(false)
@@ -208,10 +208,10 @@ func _demo() -> void:
 	await _wait(3.0)
 	var dest := await _move_preview(3.4, "La carte montre jusqu'où vos compagnies marchent.")
 	if dest >= 0:
-		m._on_province(dest)
+		m.orders.on_province(dest)
 		_lower("Une province libre est conquise en y entrant.", 3.0)
 		await _wait(3.2)
-	m._cancel_mode()
+	m.orders.cancel_mode()
 	_cut()
 	_chapter("Batailles")
 	await _battle_pick(5.0, "Choisissez vos compagnies ; le défenseur engage les siennes.")
@@ -238,7 +238,7 @@ func _demo() -> void:
 	_lower("Toutes les règles sont dans le jeu, avec une recherche.", 3.6)
 	await _wait(4.0)
 	m._close_pop()
-	m._cancel_mode()
+	m.orders.cancel_mode()
 	m.sel_units.clear()
 	# end of the turn: the other houses play, the camera follows them
 	_cut()
@@ -399,7 +399,7 @@ func _move_preview(hold: float, label: String) -> int:
 	for u in game.units_in(from):
 		if game.ctrl(u.fac) == m.acting_house and m.sel_units.size() < 2 and game.move_reason(m.acting_house, [u.id], -1) == "":
 			m.sel_units[u.id] = true
-	m._begin_move()
+	m.orders.begin_move()
 	m.map._compute_paths()
 	var far := -1
 	for p in m.map._dist:
@@ -435,14 +435,14 @@ func _battle_pick(hold: float, label: String) -> void:
 			break
 	var tmp: Dictionary = game._spawn("garde", foe, bp)
 	m._select_prov(bp, true)
-	m._attack(foe)
+	m.orders.attack(foe)
 	_lower(label, hold - 0.4)
 	await _wait(hold)
 	for c in m.overlay_root.get_children() + m.get_children():
 		if c is ConfirmationDialog and c.title.begins_with("Bataille"):
 			c.queue_free()
 	game.units.erase(tmp)
-	m._cancel_mode()
+	m.orders.cancel_mode()
 	_sync()
 
 

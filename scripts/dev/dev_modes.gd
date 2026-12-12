@@ -165,7 +165,7 @@ func shot() -> void:
 		if main.game.ctrl(u.fac) == main.acting_house and main.sel_units.size() < 3:
 			main.sel_units[u.id] = true
 	if not main.sel_units.is_empty():
-		main._begin_move()
+		main.orders.begin_move()
 		main.map._compute_paths()
 		var far := -1
 		for p in main.map._dist:
@@ -232,7 +232,7 @@ func shot() -> void:
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_layout_%s.png" % lay)
 		print("disposition %s : carte %s" % [lay, main.map.get_rect()])
 	# undo: the move shown, then Ctrl+Z restores the positions and the Action
-	main._cancel_mode()
+	main.orders.cancel_mode()
 	main.sel_units.clear()   # ticks now survive a change of province: start from none
 	var ids0: Array = []
 	for u in main.game.units:
@@ -244,15 +244,15 @@ func shot() -> void:
 	var pos0 := ids0.map(func(id): return main.game.unit(id).prov)
 	var moved := false
 	if not ids0.is_empty():
-		main._begin_move()
+		main.orders.begin_move()
 		var dests: Array = main.map.reach.keys().filter(func(p): return p != main.sel_prov)
 		if not dests.is_empty():
-			main._on_province(dests[0])
+			main.orders.on_province(dests[0])
 			moved = ids0.map(func(id): return main.game.unit(id).prov) != pos0
 	var mid := "Actions %d, bouton %s « %s »" % [main.game.players[main.acting_house].acts, main.undo_btn.visible, main.undo_btn.tooltip_text.get_slice("\n", 0)]
 	main._undo()
 	print("annuler : déplacé %s (%s) ; après Ctrl+Z Actions %d (avant %d), positions %s (avant %s), pile %d" % [moved, mid, main.game.players[main.acting_house].acts, acts0, ids0.map(func(id): return main.game.unit(id).prov), pos0, main.undo_stack.size()])
-	main._cancel_mode()
+	main.orders.cancel_mode()
 	# journal: the first battle, chosen as by a click; sheet of a hero not activated
 	for i in main.journal_panel.shown.size():
 		if main.journal_panel.shown[i].k == "battle":
@@ -282,7 +282,7 @@ func shot() -> void:
 		print("menu recruter : %s" % main.command_bar._popup.size)
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_recruit.png")
 		main.command_bar._popup.hide()
-	main._cancel()
+	main.orders.cancel()
 	await _frames(3)
 	print("barre, rien : ", bar_txt.call(), " (sélection %d)" % main.sel_prov)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_bar_none.png")
@@ -308,9 +308,9 @@ func shot() -> void:
 	main.map._zoom_at(main.map.size / 2.0, 1.8)
 	main.map.center = main.game.provinces[qp].pos
 	main.map._layout()
-	main._on_map_hover(qp)
+	main.orders.on_map_hover(qp)
 	print("objectif : survol de %s :\n%s" % [main.game.provinces[qp].name, main.map.tooltip_text])
-	main._on_map_hover(ep)
+	main.orders.on_map_hover(ep)
 	print("objectif : survol de %s :\n%s" % [main.game.provinces[ep].name, main.map.tooltip_text])
 	await main.get_tree().create_timer(0.6).timeout   # the circle has turned, the medallion floats
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_quest.png")
@@ -439,7 +439,7 @@ func shot() -> void:
 				break
 		var tmp: Dictionary = main.game._spawn("garde", foe, bp)   # trial company, removed after the screenshot
 		main._select_prov(bp, false)
-		main._attack(foe)
+		main.orders.attack(foe)
 		await _frames(4)
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_battle_pick.png")
 		for c in main.overlay_root.get_children():
@@ -451,7 +451,7 @@ func shot() -> void:
 		for i in 12:
 			big.append(main.game._spawn("arch" if i % 2 else "dhuir", main.acting_house, bp))
 		main._refresh()   # the Selection card counts the trial companies too, so its odds match the dialog
-		main._attack(foe)
+		main.orders.attack(foe)
 		await _frames(4)
 		for c in main.overlay_root.get_children():
 			if c is ConfirmationDialog and c.title.begins_with("Bataille") and not c.is_queued_for_deletion():
@@ -488,7 +488,7 @@ func shot() -> void:
 	main.tutorial.stop(false, true)
 	main.learning = false
 	main.map.scope = {}
-	main._open_menu()
+	main.shortcuts.open_menu()
 	await main.get_tree().create_timer(0.5).timeout   # opening animations finished
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_menu.png")
 	main.menu.close()
@@ -544,25 +544,25 @@ func _shot_march(dir: String) -> void:
 		g.units = g.units.filter(func(u): return u.prov != by[nm])
 	var u: Dictionary = g._spawn(GameData.UNITS.keys()[0], me, bar)
 	g.players[me].acts = maxi(g.players[me].acts, 1)
-	main._cancel_mode()
+	main.orders.cancel_mode()
 	main._select_prov(bar, false)
 	main.sel_units.clear()
 	main.sel_units[u.id] = true
-	main._begin_move()
+	main.orders.begin_move()
 	main.map.center = (g.provinces[bar].pos + g.provinces[cal].pos) / 2.0
 	main.map._zoom_at(main.map.size / 2.0, 1.6)
 	var names := func(path: Array): return path.map(func(p): return g.provinces[p].name)
 	for k in 2:
 		main.map._compute_paths()
 		main.map.hover = cal
-		main._on_map_hover(cal)
+		main.orders.on_map_hover(cal)
 		main.map.queue_redraw()
 		await _frames(3)
 		print("marche %s : voisins %s ; chemin %s ; flèche %s ; bandeau « %s »" % ["libre" if k == 0 else "Rambures tenue",
 			names.call(g.provinces[bar].adj), names.call(main.map.best_path(bar, cal, me, 2)), names.call(main.map._path_to(bar, cal)), main.map.banner_label.text])
 		main.get_viewport().get_texture().get_image().save_png(dir + ("/shot_march.png" if k == 0 else "/shot_march_blocked.png"))
 		if k == 0:
-			main._run_action("next_path")
+			main.shortcuts.run_action("next_path")
 			await _frames(3)
 			print("autre chemin : flèche %s ; bandeau « %s »" % [names.call(main.map._path_to(bar, cal)), main.map.banner_label.text])
 			main.get_viewport().get_texture().get_image().save_png(dir + "/shot_march_alt.png")
@@ -571,17 +571,17 @@ func _shot_march(dir: String) -> void:
 	print("marche Rambures et Haguerue tenues : Calande atteignable %s, Haguerue %s, Rambures %s" % [g.unit_reach(me, [u.id]).has(cal), g.unit_reach(me, [u.id]).has(by["Haguerue"]), g.unit_reach(me, [u.id]).has(by["Rambures"])])
 	main._refresh()
 	main.map.hover = cal
-	main._on_map_hover(cal)
+	main.orders.on_map_hover(cal)
 	await _frames(3)
 	print("barrée : bandeau « %s » ; refus « %s »" % [main.map.banner_label.text, g.move_reason(me, [u.id], cal)])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_march_barred.png")
 	main.map.hover = by["Bruc"]
-	main._on_map_hover(by["Bruc"])
+	main.orders.on_map_hover(by["Bruc"])
 	await _frames(3)
 	print("trop loin : bandeau « %s »" % main.map.banner_label.text)
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_march_far.png")
 	g.units = g.units.filter(func(x): return x.fac != foe or (x.prov != by["Haguerue"] and x.prov != by["Rambures"]))
-	main._cancel_mode()
+	main.orders.cancel_mode()
 	main.map.travel(bar, cal, Look.unit_tex(me, u.type), Look.col(me), false, me)
 	await main.get_tree().create_timer(0.45).timeout
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_march_travel.png")
@@ -918,7 +918,7 @@ func routetest() -> void:
 	for b in bad:
 		print("route ÉCHEC ", b)
 	print("routetest : %d marches, %d en échec" % [paths.size(), bad.size()])
-	main._cancel_mode()
+	main.orders.cancel_mode()
 	var by := {}
 	for p in g.provinces:
 		by[p.name] = p.id
@@ -972,12 +972,12 @@ func _barante_check(dir: String, bad: Array) -> void:
 		var held: bool = cs[0].ends_with("tenue")
 		if held and g.units_in(by["Mansle"]).is_empty():
 			g._spawn(GameData.UNITS.keys()[0], foe, by["Mansle"])
-		main._cancel_mode()
+		main.orders.cancel_mode()
 		if cs[0].begins_with("compagnie"):
 			main._select_prov(bar, false)
 			main.sel_units.clear()
 			main.sel_units[u.id] = true
-			main._begin_move()
+			main.orders.begin_move()
 		else:
 			main.mode = "hero_move"
 			main.mode_hero = h.id
@@ -996,7 +996,7 @@ func _barante_check(dir: String, bad: Array) -> void:
 		if not ok:
 			bad.append("Barante > " + cs[1])
 		main.get_viewport().get_texture().get_image().save_png(dir + "/shot_barante_%s_%s.png" % [cs[0].replace(" ", "_"), cs[1]])
-	main._cancel_mode()
+	main.orders.cancel_mode()
 
 
 ## Check of the window sizes (godot -- --shot-sizes): canvas obtained, room
@@ -1211,7 +1211,7 @@ func shot_panels() -> void:
 	await _frames(8)
 	print("thème sombre en jeu : %s, Paramètres %s" % [UITheme.palette, "ouverts" if main.open_center_window == "settings" else "fermés"])
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_panel_sombre.png")
-	main._open_menu()
+	main.shortcuts.open_menu()
 	main._snack("Message après changement de thème", "ok")
 	await main.get_tree().create_timer(0.5).timeout
 	main.get_viewport().get_texture().get_image().save_png(dir + "/shot_menu_sombre.png")
@@ -1480,7 +1480,7 @@ func clicktest() -> void:
 	await _frames(3)
 	await _click(main.map, MOUSE_BUTTON_RIGHT)
 	check.call("Influence fermée au clic droit sur la carte", main.open_center_window == "", main.open_center_window)
-	main._open_menu()
+	main.shortcuts.open_menu()
 	await _frames(3)
 	await _click(main.map, MOUSE_BUTTON_RIGHT)
 	check.call("menu fermé au clic droit", not main.menu.is_open())
@@ -1751,13 +1751,13 @@ func tutotest() -> void:
 			bad.append("apprentissage %s : une compagnie seule n'est pas sûre de gagner contre les Routiers" % pid)
 	var tag0 := "étape 1"
 	# off script, before the steps ask: march on the Routiers and attack them
-	main._on_province(cap)
+	main.orders.on_province(cap)
 	main.sel_units.clear()
 	var mine: Array = g.units_in(cap).filter(func(u): return u.fac == me).map(func(u): return u.id)
 	for id in mine:
 		main.sel_units[id] = true
-	main._begin_move()   # cancelled march: the Action is given back, the tutorial unmoved
-	main._cancel()
+	main.orders.begin_move()   # cancelled march: the Action is given back, the tutorial unmoved
+	main.orders.cancel()
 	await _frames(2)
 	if main.tutorial.idx != 0 or g.players[me].acts != 3:
 		bad.append("%s : marche annulée → étape %d, %d Actions" % [tag0, main.tutorial.idx + 1, g.players[me].acts])
@@ -1765,7 +1765,7 @@ func tutotest() -> void:
 		bad.append("%s : marche vers les Routiers refusée (%s)" % [tag0, g.move_reason(me, mine, camp)])
 	main._refresh()
 	main._select_prov(camp, true)
-	main._attack("routiers")   # the battle window: the tutorial steps aside
+	main.orders.attack("routiers")   # the battle window: the tutorial steps aside
 	await _frames(3)
 	var bd: ConfirmationDialog = null
 	for c in main.overlay_root.get_children():
@@ -1804,7 +1804,7 @@ func tutotest() -> void:
 		var early: bool = main.tutorial.done.has(i)
 		if not early:
 			# what could break the step: menu, centre windows, hide all, a dialog
-			main._open_menu()
+			main.shortcuts.open_menu()
 			await _frames(2)
 			if main.tutorial._card.visible:
 				bad.append("%s : la fiche reste visible sous le menu Échap" % tag)
@@ -1815,9 +1815,9 @@ func tutotest() -> void:
 				main._set_panel(k, false)
 			if main.tutorial.done.has(i) != early:
 				bad.append("%s : ouvrir les fenêtres coche l'étape" % tag)
-			main._run_action("hide")
+			main.shortcuts.run_action("hide")
 			await _frames(2)
-			main._run_action("hide")
+			main.shortcuts.run_action("hide")
 			var dlg := ConfirmationDialog.new()
 			main.overlay_root.add_child(dlg)
 			dlg.popup_centered()

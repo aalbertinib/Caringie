@@ -148,7 +148,7 @@ func build(parent: Control, y := 0.0):
 	var tb := Widgets.btn("Reprendre le tutoriel" if main.game != null else "Partie d'apprentissage (tutoriel)", main.learn.start_from_settings, why, "Partie solo guidée pas à pas, sur votre seul domaine : la carte, les ordres, les héros, la fin du tour")
 	tb.icon = Icons.tex("tutorial", 18)
 	v.add_child(tb)
-	var lb := Widgets.btn("Licences…", func(): main._on_menu("licences"), "", "Licences de la police Alegreya et du moteur Godot", "FlatButton")
+	var lb := Widgets.btn("Licences…", func(): main.shortcuts.on_menu("licences"), "", "Licences de la police Alegreya et du moteur Godot", "FlatButton")
 	lb.icon = Icons.tex("info", 18)
 	v.add_child(lb)
 	var cr := Widgets.btn("Exporter un rapport d'erreur", _export_report, "", "Un fichier .zip avec le journal de cette session et de la précédente, la dernière sauvegarde et la configuration du PC, à envoyer au développeur", "FlatButton")

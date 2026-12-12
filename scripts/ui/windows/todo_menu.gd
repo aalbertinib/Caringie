@@ -118,7 +118,7 @@ func _move(p: int, ids: Array) -> void:
 	main.sel_units.clear()
 	for id in ids:
 		main.sel_units[id] = true
-	main._begin_move()
+	main.orders.begin_move()
 
 
 func _go(p: int) -> void:
@@ -234,7 +234,7 @@ func possible() -> Array:
 		out.append(["Recruter à %s" % main.game.provinces[cap].name, main._select_prov.bind(cap, true), "recruit", "Recruter"])
 	var ready: Array = main.game.units.filter(func(u): return main.game.ctrl(u.fac) == main.acting_house and main.game.move_reason(main.acting_house, [u.id], -1) == "")
 	if not ready.is_empty():
-		out.append(["%s %s marcher (N)" % [Game.nb(ready.size(), "compagnie"), "peuvent" if ready.size() > 1 else "peut"], main._next_ready, "move", "%d prête%s" % [ready.size(), "s" if ready.size() > 1 else ""]])
+		out.append(["%s %s marcher (N)" % [Game.nb(ready.size(), "compagnie"), "peuvent" if ready.size() > 1 else "peut"], main.orders.next_ready, "move", "%d prête%s" % [ready.size(), "s" if ready.size() > 1 else ""]])
 	var fights := []
 	for pr in main.game.provinces:
 		for t in main.game.battle_targets(main.acting_house, pr.id):

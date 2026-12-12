@@ -38,7 +38,6 @@ var acting_house := ""
 var map
 var sel_prov := -1
 var sel_units := {}
-var _banner_base := ""   # move banner without the hovered province's line
 var mode := ""          # "", "move", "hero_move"
 var mode_hero := -1
 
@@ -117,6 +116,10 @@ var hints := RuleHints.new(self)
 var prefs := SettingsController.new(self)
 ## Notifications (scripts/ui/components/notifications.gd).
 var notifs := Notifications.new(self)
+## MapOrders (scripts/app/map_orders.gd).
+var orders := MapOrders.new(self)
+## InputRouter (scripts/app/input_router.gd).
+var shortcuts := InputRouter.new(self)
 ## Test and capture modes (--autotest, --shot…), see scripts/dev/dev_modes.gd.
 var dev := DevModes.new(self)
 var settings_io := true        # read and write SETTINGS_FILE (not during the tests)
@@ -350,7 +353,7 @@ func _build_overlay() -> void:
 	menu = PauseMenu.new()
 	menu.fx = fx
 	overlay_root.add_child(menu)
-	menu.chosen.connect(_on_menu)
+	menu.chosen.connect(shortcuts.on_menu)
 	saves_menu = SavesMenu.new()
 	saves_menu.fx = fx
 	overlay_root.add_child(saves_menu)
@@ -385,10 +388,6 @@ func _copy(text: String, what: String) -> void:
 	_snack(what, "copy")
 
 
-## Pinned tooltips: a middle click on anything with a tooltip keeps it open
-## in a small card (3 at most), closed by its cross or Escape.
-const PIN_MAX := 3
-var pinned: Array = []
 ## Online, your turn and no input for IDLE_NUDGE seconds: pendulum sound and the
 ## taskbar entry flashes, again every IDLE_REPEAT seconds (the others are waiting).
 const IDLE_NUDGE := 90.0
@@ -424,11 +423,11 @@ func _input(ev: InputEvent) -> void:
 	var mb := ev as InputEventMouseButton
 	if mb == null or not mb.pressed:
 		return
-	if mb.button_index == MOUSE_BUTTON_RIGHT and not _owns_right_click(get_viewport().gui_get_hovered_control()) and _close_top():
+	if mb.button_index == MOUSE_BUTTON_RIGHT and not shortcuts.owns_right_click(get_viewport().gui_get_hovered_control()) and shortcuts.close_top():
 		get_viewport().set_input_as_handled()
 		return
 	# shortcut bound to a mouse button other than left / right (wheel, middle, 4, 5)
-	if mb.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and _run_action(Keybinds.find(mb)):
+	if mb.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] and shortcuts.run_action(Keybinds.find(mb)):
 		get_viewport().set_input_as_handled()
 		return
 	if mb.button_index != MOUSE_BUTTON_MIDDLE:
@@ -437,177 +436,22 @@ func _input(ev: InputEvent) -> void:
 	while c != null and c.tooltip_text == "":
 		c = c.get_parent() as Control
 	if c != null:
-		_pin_tip(c.tooltip_text, mb.position)
+		shortcuts.pin_tip(c.tooltip_text, mb.position)
 		get_viewport().set_input_as_handled()
 
 
-func _pin_tip(text: String, at: Vector2) -> void:
-	pinned = pinned.filter(func(p): return is_instance_valid(p))
-	if pinned.size() >= PIN_MAX:
-		pinned.pop_front().queue_free()
-	var pc := PanelContainer.new()
-	pc.theme_type_variation = "Overlay"
-	overlay_root.add_child(pc)
-	var h := HBoxContainer.new()
-	pc.add_child(h)
-	var l := Widgets.label(text, "BodyLabel")
-	l.custom_minimum_size = Vector2(320, 0)
-	h.add_child(l)
-	var x := _icon_btn("close", "Fermer", "Désépingle cette infobulle.")
-	x.custom_minimum_size = Vector2(30, 30)
-	x.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-	x.pressed.connect(func(): pinned.erase(pc); pc.queue_free())
-	h.add_child(x)
-	pinned.append(pc)
-	pc.reset_size()
-	await get_tree().process_frame
-	if not is_instance_valid(pc):
-		return
-	pc.reset_size()
-	var vp := get_viewport_rect().size
-	pc.position = Vector2(clampf(at.x + 12.0, 8.0, vp.x - pc.size.x - 8.0), clampf(at.y + 12.0, TOP_H, vp.y - pc.size.y - 8.0))
-	sfx.play("open")
 
 
-## Escape: closes whatever is open (menu, window, mode), speeds up the computer,
-## otherwise opens the menu.
-func _escape() -> void:
-	if notifs.is_open():
-		notifs.close()
-		return
-	if todo_menu.menu and is_instance_valid(todo_menu.menu):
-		todo_menu.close()
-		return
-	pinned = pinned.filter(func(p): return is_instance_valid(p))
-	if not pinned.is_empty():   # pinned tooltips first, the most recent
-		pinned.pop_back().queue_free()
-		return
-	if saves_menu.is_open():
-		saves_menu.close()
-		return
-	if menu.is_open():
-		menu.close()
-		return
-	if quit_dlg.visible:
-		return
-	if game == null:
-		if not _close_setup_window():
-			_open_menu()
-		return
-	if popup_dlg.visible:
-		return
-	if ai_running and not ai_fast:
-		ai_fast = true
-		_snack("L'ordinateur joue sans pause. Échap à nouveau : menu.", "info")
-		return
-	if mode != "" or open_center_window != "":
-		_cancel()
-		return
-	_open_menu()
 
 
-## Right click: closes the topmost menu, pop-up or window; false if none is open.
-func _close_top() -> bool:
-	if notifs.is_open():
-		notifs.close()
-	elif todo_menu.menu and is_instance_valid(todo_menu.menu):
-		todo_menu.close()
-	elif pinned.any(func(p): return is_instance_valid(p)):
-		pinned = pinned.filter(func(p): return is_instance_valid(p))
-		pinned.pop_back().queue_free()
-	elif saves_menu.is_open():
-		saves_menu.close()
-	elif menu.is_open():
-		menu.close()
-	elif game == null:
-		return _close_setup_window()
-	elif open_center_window != "":
-		_close_pop()
-	else:
-		return false
-	return true
 
 
-## Setup screen: hides its open rules, settings, shortcuts or licences window.
-func _close_setup_window() -> bool:
-	for p in [rules_win.panel, settings_win.panel, keys_win.panel, settings_win.licences_panel]:
-		if p and p.visible:
-			p.visible = false
-			return true
-	return false
 
 
-## Controls with their own right click (text fields, toasts, shortcut chips).
-func _owns_right_click(c: Control) -> bool:
-	while c != null:
-		if c is LineEdit or c is TextEdit or c.has_meta("own_right_click"):
-			return true
-		c = c.get_parent() as Control
-	return false
 
 
-func _open_menu() -> void:
-	var items := []
-	if game == null:
-		# short, as in most strategy games: shortcuts, tutorial and licences are in Paramètres
-		items = [["resume", "Retour", "play", "Fermer ce menu", "PrimaryButton"],
-			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche" + Keybinds.hint("p_rules"), ""],
-			["settings", "Paramètres", "settings", "Affichage, sons, aide et tutoriel, raccourcis, licences" + Keybinds.hint("p_settings"), ""],
-			["saves", "Parties sauvegardées", "folder", "Reprendre une partie, ou en supprimer une ou plusieurs", ""],
-			"-"]
-		if not title.shown():
-			items.append(["main", "Menu principal", "exit", "Retour à l'écran titre (en ligne : quitter le salon)", ""])
-		items.append(["quit", "Quitter le jeu", "quit", "Fermer le jeu", "DangerButton"])
-		menu.open("Mise en place" if not title.shown() else "Menu", items)
-	else:
-		# sounds and music: their keys and the bottom bar; shortcuts, tutorial, licences: Paramètres
-		items = [["resume", "Reprendre la partie", "play", "Fermer ce menu (Échap)", "PrimaryButton"],
-			["rules", "Règles du jeu", "rules", "Toutes les règles, par section, avec recherche" + Keybinds.hint("p_rules"), ""],
-			["settings", "Paramètres", "settings", "Affichage, sons, aide et tutoriel, raccourcis, licences" + Keybinds.hint("p_settings"), ""],
-			]
-		if learning and not tutorial.running():
-			items.append(["tuto", "Reprendre le tutoriel", "tutorial", "La visite guidée, à la première étape pas encore faite", ""])
-		elif net.role != "client" and not game.over and not learning:
-			items.append(["save", "Sauvegarder maintenant", "save", "La partie s'enregistre aussi d'elle-même à chaque tour", ""])
-		items.append(["saves", "Parties sauvegardées", "folder", "Reprendre une autre partie (celle-ci est enregistrée d'abord), ou en supprimer", ""])
-		items += ["-", ["main", "Menu principal", "exit", "Quitter cette partie (en ligne : quitter le salon)", ""],
-			["quit", "Quitter le jeu", "quit", "Fermer le jeu", "DangerButton"]]
-		var sub := "Tour %d / %d · Maison %s" % [game.turn, GameData.MAX_TURN, game.fname(acting_house)]
-		if net.is_online():
-			sub += " · en ligne (la partie continue)"
-		menu.open(sub, items)
-	sfx.play("open")
 
 
-func _on_menu(id: String) -> void:
-	menu.close()
-	match id:
-		"resume":
-			sfx.play("close")
-		"rules":
-			if game == null:
-				rules_win.open()
-			else:
-				_set_panel("rules", true)
-		"settings":
-			if game == null:
-				settings_win.panel.set_open(true)
-			else:
-				_set_panel("settings", true)
-		"licences":
-			if game == null:
-				settings_win.licences_panel.set_open(true)
-			else:
-				_set_panel("licences", true)
-		"tuto":
-			learn.start_tutorial()
-		"saves":
-			save_store.open_window()
-		"save":
-			var err := save_store.save_game()
-			_snack(err if err != "" else "Partie enregistrée (tour %d)." % game.turn, "error" if err != "" else "ok")
-		"main", "quit":
-			_ask_quit(id)
 
 
 func _new_game_id() -> String:
@@ -1092,9 +936,9 @@ func _build_game_ui() -> void:
 	map.set_anchors_preset(Control.PRESET_FULL_RECT)
 	map.mouse_filter = Control.MOUSE_FILTER_STOP
 	map.banner_y = TOP_H + 4
-	map.province_clicked.connect(_on_province)
-	map.hovered.connect(_on_map_hover)
-	map.cancel_requested.connect(_cancel)
+	map.province_clicked.connect(orders.on_province)
+	map.hovered.connect(orders.on_map_hover)
+	map.cancel_requested.connect(orders.cancel)
 	map.home_requested.connect(_go_capital)
 	map.mode_changed.connect(func(m): prefs.set_value("map_mode", m))
 	add_child(map)
@@ -1665,7 +1509,7 @@ func _sel_here() -> Array:
 
 
 func _select_prov(p: int, focus: bool) -> void:
-	_cancel_mode()
+	orders.cancel_mode()
 	sel_prov = p
 	sel_card.kind = "prov"
 	if open_center_window != "":
@@ -1685,7 +1529,7 @@ func _show_hero(hid: int) -> void:
 	if h.is_empty():
 		return
 	if mode == "move":
-		_cancel_mode()
+		orders.cancel_mode()
 	sel_card.kind = "hero"
 	sel_card.hero_id = hid
 	sel_prov = h.prov
@@ -1750,16 +1594,16 @@ func _refresh() -> void:
 				map.reach_starts.append(game.unit(id).prov)
 		map.reach_fac = acting_house
 		var left: int = game.move_budget_left()
-		_banner_base = "Déplacement de %s%s · clic droit / Échap : annuler" % [Game.nb(sel_units.size(), "compagnie"), (" · cet ordre peut encore en bouger %d" % left) if left > 0 and left < 3 else ""]
-		_move_banner()
+		orders.banner_base = "Déplacement de %s%s · clic droit / Échap : annuler" % [Game.nb(sel_units.size(), "compagnie"), (" · cet ordre peut encore en bouger %d" % left) if left > 0 and left < 3 else ""]
+		orders.move_banner()
 	elif mode == "hero_move":
 		var h: Dictionary = game.hero(mode_hero)
 		map.reach = game.hero_reach(h)
 		map.reach_col = UITheme.GOLD
 		map.reach_starts = [h.prov]
 		map.reach_fac = ""
-		_banner_base = "%s se déplace%s · clic droit / Échap : annuler" % [h.name, sel_card.hero_tag(mode_hero, 1)]
-		_move_banner()
+		orders.banner_base = "%s se déplace%s · clic droit / Échap : annuler" % [h.name, sel_card.hero_tag(mode_hero, 1)]
+		orders.move_banner()
 	elif mode == "mj_place":
 		map.set_banner("MJ : cliquez sur la province où placer %s · Échap : annuler" % ("la compagnie" if mj_panel.placing.get("kind") == "unit" else "le héros"), true)
 	elif _halted():
@@ -1915,232 +1759,28 @@ func _on_view_resized() -> void:
 
 
 
-func _begin_move() -> void:
-	if not _act("start_move"):
-		return
-	mode = "move"
-	_refresh()
 
 
-## Attack: first choose the companies involved (ticked by default: those already
-## ticked in the province, otherwise all), with the odds recomputed at each checkbox.
-## Only one company there: no question.
-func _attack(t: String) -> void:
-	var p := sel_prov
-	var own: Array = game.units_in(p).filter(func(u): return game.ctrl(u.fac) == acting_house)
-	var my_heroes: Array = game.heroes_in(p).filter(func(h): return h.fac == acting_house)
-	# no choice to make: attack at once, unless it cannot be won (the dialog then shows the odds before anything happens)
-	if own.size() <= 1 and my_heroes.is_empty() and game.battle_odds(acting_house, p, [], t, -1).win > 0:
-		_do_attack(p, [], t, -1)
-		return
-	var hero := [-1]   # hero who declares: none unless chosen
-	var picked := {}
-	var here := _sel_here()
-	for u in own:
-		if here.is_empty() or here.has(u.id):
-			picked[u.id] = true
-	var d := ConfirmationDialog.new()
-	d.title = "Bataille à %s contre %s" % [game.provinces[p].name, game.fname(t)]
-	d.ok_button_text = "Attaquer"
-	d.cancel_button_text = "Annuler"
-	Widgets.dialog_buttons(d)
-	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", UITheme.SP_2)
-	d.add_child(v)
-	var intro := Widgets.label("Quelles compagnies engagez-vous ? Celles qui restent hors de la bataille ne risquent rien.", "BodyLabel")
-	intro.custom_minimum_size = Vector2(520, 0)
-	v.add_child(intro)
-	var odds := hints.rich("")
-	odds.custom_minimum_size = Vector2(520, 0)
-	var detail := hints.rich("")   # how the odds are obtained: folded, the result line is enough to decide
-	detail.custom_minimum_size = Vector2(520, 0)
-	detail.visible = false
-	var obar := Widgets.outcome_bar([])
-	var foes: Array = game.units_in(p).filter(func(u): return game.ctrl(u.fac) == t)
-	var upd := func():
-		var ids: Array = picked.keys()
-		d.get_ok_button().disabled = ids.is_empty()
-		if ids.is_empty():
-			odds.text = "[color=%s]Cochez au moins une compagnie.[/color]" % _hex(UITheme.DANGER)
-			return
-		var od: Dictionary = game.battle_odds(acting_house, p, ids, t, hero[0])
-		Widgets.set_outcomes(obar, sel_card.battle_parts(od))
-		odds.text = "[b]Victoire %d %%[/b] · statu quo %d %% · repli %d %%" % [od.win * 10, od.draw * 10, od.lose * 10]
-		detail.text = "[color=%s]%s[/color]" % [_hex(UITheme.MUTED), sel_card.odds_detail(od).replace("[", "[lb]")]
-	# companies and heroes in a scrolling list, capped (deferred below): a big stack keeps the title, odds and buttons on screen
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	v.add_child(sc)
-	var lst := VBoxContainer.new()
-	lst.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	sc.add_child(lst)
-	for u in own:
-		var crow: Array = hints.check_row(sel_card.unit_line(u), UITheme.TEXT, 460.0)
-		var cb: CheckBox = crow[1]
-		cb.button_pressed = picked.has(u.id)
-		cb.toggled.connect(func(on):
-			if on:
-				picked[u.id] = true
-			else:
-				picked.erase(u.id)
-			upd.call())
-		lst.add_child(crow[0])
-	if not my_heroes.is_empty():   # heroes are never engaged by default: +2 (Stratège +3), but hurt if you lose
-		var hl := Widgets.label("Un héros se déclare-t-il ? +2 à l'attaque (Stratège +3), mais il perd 1 PV si vous perdez.", "MutedLabel")
-		hl.custom_minimum_size.x = 500   # its wrapped height is known before the list is measured
-		lst.add_child(hl)
-		var grp := ButtonGroup.new()
-		for hid in [-1] + my_heroes.map(func(h): return h.id):
-			var rb := CheckBox.new()
-			rb.button_group = grp
-			rb.text = "Aucun héros" if hid < 0 else "%s · %s · +%d" % [game.hero(hid).name, GameData.HERO_TYPES[game.hero(hid).type].n, 3 if game.hero(hid).type == "str" else 2]
-			rb.button_pressed = hid == -1
-			rb.toggled.connect(func(on):
-				if on:
-					hero[0] = hid
-					upd.call())
-			lst.add_child(rb)
-	v.add_child(hints.rich("En face : " + ", ".join(foes.map(func(u): return "%s %s" % [GameData.UNITS[u.type].s, hints.stat_bb("def", str(GameData.UNITS[u.type].d), UITheme.MUTED)]))))
-	v.add_child(obar)
-	v.add_child(odds)
-	var fold := Widgets.btn("▸ Détail du calcul", func(): pass, "", "Forces engagées, écart, jets du D10 pour chaque issue", "FlatButton")
-	fold.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	fold.pressed.connect(func():
-		detail.visible = not detail.visible
-		fold.text = ("▾ " if detail.visible else "▸ ") + "Détail du calcul"
-		d.reset_size()
-		d.move_to_center())
-	v.add_child(fold)
-	v.add_child(detail)
-	upd.call()
-	overlay_root.add_child(d)
-	d.confirmed.connect(func():
-		d.queue_free()
-		if game != null and not picked.is_empty():
-			_do_attack(p, picked.keys(), t, hero[0]))
-	d.canceled.connect(d.queue_free)
-	d.popup_centered(Vector2i(580, 0))
-	# exact height: rich text only knows it after a layout pass; the list at most 40 % of the screen
-	(func():
-		if is_instance_valid(d):
-			sc.custom_minimum_size.y = minf(lst.get_combined_minimum_size().y, get_viewport_rect().size.y * 0.4)
-			d.reset_size()
-			d.move_to_center()).call_deferred()
 
 
-func _do_attack(p: int, ids: Array, t: String, hid := -1) -> void:
-	_act("battle", [p, ids, t, hid])
-	sel_units.clear()
-	_refresh()
 
 
-func _on_province(id: int) -> void:
-	if net_sync.waiting_host:
-		return  # client: the host's state has not come back yet
-	if mode == "mj_place":
-		mode = ""
-		sel_prov = id
-		mj_panel.send("mj_edit", ["move_unit" if mj_panel.placing.kind == "unit" else "move_hero", [mj_panel.placing.id, id]])
-		_open_pop("mj")
-		return
-	if learning:
-		learn.seen["prov_%d" % id] = true
-	if mode == "move" and map.reach.has(id):
-		var ids := sel_units.keys()
-		map.commit_path(id)
-		if _act("move_units", [ids, id]):
-			mode = ""
-			sel_prov = id
-			sel_units.clear()
-			for u in ids:
-				sel_units[u] = true
-		_refresh()
-		return
-	if mode == "hero_move" and map.reach.has(id):
-		map.commit_path(id)
-		_act("hero_move", [mode_hero, id])
-		mode = ""
-		sel_prov = id
-		_refresh()  # the hero's card stays open: they may have an action left
-		return
-	if mode in ["move", "hero_move"] and id != sel_prov and id >= 0:
-		# out of range: we say so, the order stays open
-		sfx.play("error")
-		var why: String = game.move_reason(acting_house, sel_units.keys(), id) if mode == "move" else game.hero_move_reason(acting_house, mode_hero, id)
-		_snack("%s Seules les provinces en surbrillance sont atteignables. Clic droit ou Échap : annuler." % (why if why != "" else "%s est hors de portée." % game.provinces[id].name), "warn")
-		return
-	_close_pop()
-	_select_prov(id, false)
 
 
-## Hovering a province: battle odds if your companies stand alongside
-## the enemy (the ticked ones if it is the chosen province, otherwise all).
-func _on_map_hover(id: int) -> void:
-	if game != null and mode in ["move", "hero_move"]:
-		map.tooltip_text = ""
-		_move_banner()
-		return
-	if game == null or id < 0 or mode != "":
-		map.tooltip_text = ""
-		return
-	var p: Dictionary = game.provinces[id]
-	var lines := [p.name]
-	for q in game.quests:   # the map's golden circle: what it asks for
-		if q.kind == "prov" and not q.closed and q.prov == id:
-			var by: Array = q.done.map(func(f): return game.fname(f))
-			lines.append("Quête%s (cercle doré) : %s doit venir ici et y faire 2 actions de héros. 1er : +3 Prestige, 2e : +2.%s" % [
-				" « %s »" % q.title if q.get("title", "") != "" else "", game.quest_who(q.req),("\n  Déjà faite par " + ", ".join(by) + ".") if not by.is_empty() else ""])
-	if game.ether_prov == id and game.ether_open(acting_house):
-		lines.append("Émanation d'Éther (cercle violet) : un de vos héros présent ici peut y puiser, une fois par partie : +3 R ou +2 paliers auprès d'une maison neutre.")
-	var ids: Array = _sel_here() if id == sel_prov else []
-	for t in game.battle_targets(acting_house, id):
-		var od: Dictionary = game.battle_odds(acting_house, id, ids, t, -1)
-		lines.append("Attaquer %s : %d %% de victoire · statu quo %d %% · repli %d %%\n  Attaque %d contre Défense %d : 1D10 %+d, chaque face vaut 10 %% (détail au survol du bouton Attaquer)" % [game.fname(t), od.win * 10, od.draw * 10, od.lose * 10, od.A, od.Df, od.A - od.Df])
-	map.tooltip_text = "\n".join(lines) if lines.size() > 1 else ""
 
 
-## Move banner plus what the hovered province says (MapView.hint: why out of reach, other marches).
-func _move_banner() -> void:
-	var id: int = map.hover
-	map.why = {}
-	if id >= 0 and not map.reach.has(id) and id != sel_prov:
-		map.why = game.move_why(acting_house, sel_units.keys(), id) if mode == "move" else game.hero_why(game.hero(mode_hero), id)
-	var h: String = map.hint() if map.hover >= 0 else ""
-	map.set_banner(_banner_base + ("\n" + h if h != "" else ""), true)
 
 
-## Leaves move mode (the Action is given back if nothing moved).
-func _cancel_mode() -> void:
-	if mode == "move":
-		_act("close_orders")
-	mode = ""
 
 
-## Escape / right click: closes the central window, otherwise speeds up the computer,
-## otherwise cancels the move in progress, otherwise drops the selection.
-func _cancel() -> void:
-	if open_center_window != "":
-		_close_pop()
-		return
-	if ai_running:
-		ai_fast = true
-		return
-	if mode != "":
-		_cancel_mode()
-		_refresh()
-	elif sel_prov >= 0 or sel_card.kind == "hero":   # nothing to cancel: drops the selection, the bottom bar shows what is left to play
-		sel_prov = -1
-		sel_card.kind = "prov"
-		sel_units.clear()
-		_refresh()
 
 
 func _unhandled_key_input(ev: InputEvent) -> void:
 	var k := ev as InputEventKey
 	if k == null or not k.pressed or k.echo:
 		return
-	if k.keycode == KEY_ESCAPE:   # menu, or close whatever is open (see _escape)
-		_escape()
+	if k.keycode == KEY_ESCAPE:   # menu, or close whatever is open (see shortcuts.escape)
+		shortcuts.escape()
 		get_viewport().set_input_as_handled()
 		return
 	if keys_win.capturing != "":
@@ -2148,7 +1788,7 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 	var f := get_viewport().gui_get_focus_owner()
 	if f is LineEdit or f is TextEdit:
 		return   # typing: no shortcut
-	if _run_action(Keybinds.find(k)):
+	if shortcuts.run_action(Keybinds.find(k)):
 		get_viewport().set_input_as_handled()
 
 
@@ -2158,121 +1798,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 	var mb := ev as InputEventMouseButton
 	if mb == null or keys_win.capturing != "" or mb.button_index not in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT]:
 		return
-	if _run_action(Keybinds.find(mb)):
+	if shortcuts.run_action(Keybinds.find(mb)):
 		get_viewport().set_input_as_handled()
 
 
-## Plays action id (scripts/app/keybinds.gd); false if it does nothing here.
-func _run_action(id: String) -> bool:
-	if id == "" or menu.is_open() or saves_menu.is_open():
-		return false
-	if game == null:   # setup: rules, settings, sounds
-		match id:
-			"p_rules":
-				if rules_win.panel:
-					rules_win.panel.set_open(not rules_win.panel.visible)
-			"p_settings":
-				if settings_win.panel:
-					settings_win.panel.set_open(not settings_win.panel.visible)
-			"p_keys":
-				if keys_win.panel:
-					keys_win.panel.set_open(not keys_win.panel.visible)
-			"mute":
-				prefs.toggle_mute()
-			"mute_music":
-				prefs.toggle_music()
-			_:
-				return false
-		return true
-	match id:
-		"end_turn":
-			if not turn_btn.disabled and not popup_dlg.visible:
-				_enter_end_turn()
-		"p_ctx":
-			_set_panel("ctx", not sel_card.panel.visible)
-		"p_heroes":
-			_set_panel("heroes", not hero_bar.panel.visible)
-		"p_journal":
-			_set_panel("journal", not journal_panel.panel.visible)
-		"p_inf":
-			_toggle_pop("inf")
-		"p_info":
-			_toggle_pop("info")
-		"p_stats":
-			_toggle_pop("stats")
-		"p_rules":
-			_toggle_pop("rules")
-		"mute":
-			prefs.toggle_mute()
-		"mute_music":
-			prefs.toggle_music()
-		"p_mj":
-			if is_mj:
-				_toggle_pop("mj")
-		"p_settings":
-			_toggle_pop("settings")
-		"p_keys":
-			_toggle_pop("keys")
-		"hide":
-			hud_layer.visible = not hud_layer.visible
-			_sync_dock()
-		"next_ready":
-			_next_ready()
-		"todo":
-			todo_menu.toggle()
-		"next_prov", "prev_prov", "next_prov_all", "prev_prov_all":
-			_step_prov(1 if id.begins_with("next") else -1, id.ends_with("_all"))
-		"undo":
-			_undo()
-		"next_path":
-			if map == null or not map.key_action(id):
-				return false
-			_move_banner()
-		_:
-			return map != null and map.key_action(id)
-	return true
 
 
-## Page down / up: chooses the next / previous province where you have something
-## (your provinces and those where your companies or heroes are); Shift: all provinces.
-## The map centres on it: the map is played with the keyboard.
-func _step_prov(dir: int, everything: bool) -> void:
-	if game == null or mode != "":
-		return
-	var ids := []
-	for p in game.provinces:
-		if everything or p.owner == acting_house or not game.units_in(p.id).filter(func(u): return game.ctrl(u.fac) == acting_house).is_empty() \
-				or game.heroes_in(p.id).any(func(h): return h.fac == acting_house):
-			ids.append(p.id)
-	if ids.is_empty():
-		return
-	ids.sort()
-	var i := ids.find(sel_prov)
-	var nxt: int = ids[0] if i < 0 and dir > 0 else (ids[-1] if i < 0 else ids[posmod(i + dir, ids.size())])
-	_close_pop()
-	_select_prov(nxt, true)
 
 
-## N: next province (after the chosen one) where one of my companies can still march.
-func _next_ready() -> void:
-	if not _my_turn() or ai_running or mode != "":
-		return
-	var ps := {}
-	for u in game.units:
-		if game.ctrl(u.fac) == acting_house and game.move_reason(acting_house, [u.id], -1) == "":
-			ps[u.prov] = true
-	if ps.is_empty():
-		_snack("Aucune compagnie ne peut encore marcher ce tour.", "info")
-		return
-	var ids: Array = ps.keys()
-	ids.sort()
-	var nxt: int = ids[0]
-	for p in ids:
-		if p > sel_prov:
-			nxt = p
-			break
-	_close_pop()
-	_select_prov(nxt, true)
 
 
 # --- Turns: end of turn, computer, notifications ----------------------------------------
@@ -2317,7 +1850,7 @@ func _enter_end_turn() -> void:
 
 
 func _end_turn(fast := false) -> void:
-	_cancel_mode()
+	orders.cancel_mode()
 	sel_units.clear()
 	# log marker: the next turn's recap will start from here
 	sel_card.recap_since = game.logs[0].duplicate() if not game.logs.is_empty() else null
@@ -2573,7 +2106,7 @@ func _can_undo() -> bool:
 ## Ctrl+Z: goes back to the state before the last undoable action.
 func _undo() -> void:
 	if mode == "move":
-		_cancel_mode()   # gives the Action back if nothing moved (and removes its kept state)
+		orders.cancel_mode()   # gives the Action back if nothing moved (and removes its kept state)
 	if not _can_undo():
 		_refresh()
 		return
