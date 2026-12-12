@@ -188,7 +188,7 @@ func _ready() -> void:
 	var targs := OS.get_cmdline_user_args()
 	UITheme.use_palette(prefs.peek_palette(targs))
 	get_window().theme = UITheme.build()
-	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--shot-look" in targs or "--shot-march" in targs or "--shot-tuto" in targs or "--autotest" in targs or "--tutotest" in targs or "--lifetest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--edgetest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
+	settings_io = not ("--shot" in targs or "--shot-mine" in targs or "--shot-sizes" in targs or "--shot-panels" in targs or "--shot-rules" in targs or "--shot-catalog" in targs or "--shot-look" in targs or "--shot-march" in targs or "--shot-tuto" in targs or "--autotest" in targs or "--tutotest" in targs or "--lifetest" in targs or "--clicktest" in targs or "--routetest" in targs or "--followtest" in targs or "--edgetest" in targs or "--toasttest" in targs or "--updatetest" in targs or Array(targs).any(func(a): return a.begins_with("--nettest") or a.begins_with("--trailer")))
 	if not settings_io:
 		SaveStore.save_dir = "user://test_saves/"   # tests never fill the player's saves list
 	var w := get_window()
@@ -283,6 +283,8 @@ func _ready() -> void:
 		dev.followtest()
 	if "--edgetest" in args:
 		dev.edgetest()
+	if "--toasttest" in args:
+		dev.toasttest()
 	if "--clicktest" in args:
 		dev.clicktest()
 	if "--updatetest" in args:
@@ -304,7 +306,7 @@ func _ready() -> void:
 			dev.nettest(arg.get_slice("=", 0).trim_prefix("--nettest-"), arg.get_slice("=", 1))
 	# no capture mode (--shot, --shot-sizes, --shot-panels…): neither a registered link nor an
 	# automatic return to an online game left by another test
-	if not test and not "--tutotest" in args and not "--lifetest" in args and not "--clicktest" in args and not "--routetest" in args and not "--followtest" in args and not "--edgetest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
+	if not test and not "--tutotest" in args and not "--lifetest" in args and not "--clicktest" in args and not "--routetest" in args and not "--followtest" in args and not "--edgetest" in args and not "--toasttest" in args and not Array(args).any(func(a): return a.begins_with("--shot")):
 		_register_link()
 		reconnect.try_at_launch()
 
@@ -390,6 +392,12 @@ func _snack_spot() -> void:
 	snackbar.right_limit = safe.end.x - (PanelLayout.EDGE_W if game != null else 0.0)
 	if is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0:
 		snackbar.right_limit = minf(snackbar.right_limit, toasts.get_global_rect().position.x)
+	snackbar.ceiling = TOP_H + UITheme.SP_2
+	snackbar.avoid = _open_menu_rects() if game != null else []
+	if game != null and is_instance_valid(toasts) and toasts.visible and toasts.get_child_count() > 0:
+		var th := toasts.get_combined_minimum_size().y   # from the offsets: the box sorts one frame later
+		var vp := get_viewport_rect().size
+		snackbar.avoid.append(Rect2(vp.x + toasts.offset_left, vp.y + toasts.offset_bottom - th, JOURNAL_W, th))
 
 
 ## Copy to the clipboard, with visible and audible feedback.
@@ -1938,10 +1946,40 @@ func _place_toasts() -> void:
 		if is_instance_valid(sp) and sp.is_visible_in_tree() and sp.get_global_rect().end.y > top - 80.0 and sp.get_global_rect().position.x > safe.position.x:
 			right = minf(right, sp.get_global_rect().position.x - 8.0)
 		right = maxf(right, safe.position.x + PanelLayout.EDGE_W + 12.0 + JOURNAL_W)   # never left of the map's own edge
+		var bottom := top - 8.0
+		var h := toasts.get_combined_minimum_size().y
+		for a: Rect2 in _open_menu_rects():
+			if a.end.x <= right - JOURNAL_W or a.position.x >= right or a.position.y >= bottom or a.end.y <= bottom - h:
+				continue
+			if a.position.y - 8.0 - h >= TOP_H + 8.0:
+				bottom = a.position.y - 8.0   # rest on the open menu
+			elif a.position.x - 8.0 - JOURNAL_W >= safe.position.x:
+				right = a.position.x - 8.0   # no room above: beside it
 		toasts.offset_left = right - vp.x - JOURNAL_W
 		toasts.offset_right = right - vp.x
-		toasts.offset_bottom = top - vp.y - 8.0
-		toasts.visible = open_center_window == ""
+		toasts.offset_bottom = bottom - vp.y
+		toasts.visible = open_center_window == "" and not _notif_open()   # the bell list shows them already
+
+
+## Bar pop-ups open now (orders, Recruter, heroes ring, Fenêtres) and the bell list: notifications keep clear of them.
+func _open_menu_rects() -> Array:
+	var out := []
+	for p in [command_bar._popup, command_bar._ring, win_pop]:
+		if is_instance_valid(p) and p.visible:
+			out.append(Rect2(p.position, p.size))
+	if _notif_open() and _notif_menu.get_child_count() > 0:
+		out.append((_notif_menu.get_child(0) as Control).get_global_rect())
+	return out
+
+
+## Re-places the toasts and the banner when a menu opens or closes.
+func _place_notes() -> void:
+	if game == null:
+		return
+	_place_toasts()
+	if is_instance_valid(snackbar):
+		_snack_spot()
+		snackbar.place()
 
 
 # --- Mouse and keyboard orders: attack, march, province choice -------------------------------
@@ -2575,7 +2613,7 @@ func _toast(p: Dictionary) -> void:
 				_select_prov(p.prov, true)
 			close.call())
 	toasts.add_child(b)
-	_place_toasts()
+	_place_notes()
 	(func():   # via wb: in fast play, the notification may be freed before the deferred call
 		var n = wb.get_ref()
 		if n != null and not n.is_queued_for_deletion():
@@ -2628,6 +2666,7 @@ func _notif_close() -> void:
 	if _notif_open():
 		_notif_menu.queue_free()
 	_notif_menu = null
+	_place_notes()
 	_sync_dock()
 
 
@@ -2681,6 +2720,7 @@ func _fill_notifs() -> void:
 		var r := _rect(dock_btns.get("notifs"))
 		var cx := r.get_center().x if r.size.x > 0 else vp.x / 2.0
 		card.position = Vector2(clampf(cx - card.size.x / 2.0, 8, vp.x - card.size.x - 8), maxf(command_bar.top() - card.size.y, TOP_H))
+		_place_notes()
 	UITheme.keep_fitted(card, place)
 	place.call_deferred()
 	if fx and not keep:

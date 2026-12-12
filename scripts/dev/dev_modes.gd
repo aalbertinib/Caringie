@@ -782,6 +782,79 @@ func edgetest() -> void:
 	main.get_tree().quit(0 if fails == 0 else 1)
 
 
+## Notifications and the banner keep clear of every open bar menu (Recruter, orders, heroes ring,
+## Fenêtres, bell list) at several sizes and scales; shot_toasts_*.png; exit 1 on a failure. Needs a window.
+func toasttest() -> void:
+	main.layout_io = false
+	main.setup.pick_house = "ceste"
+	main.setup.pick_heroes = {"str": true, "cha": true}
+	main.ai_fast = true
+	await main._start_game()
+	if main.dice_table.is_open():
+		main.dice_table.close(true)
+	main.popup_dlg.hide()
+	main.game.popups.clear()
+	var dir := OS.get_user_data_dir()
+	var w := main.get_window()
+	var cb: CommandBar = main.command_bar
+	var bad := []
+	var menus := {
+		"recruter": func():
+			main._select_prov(main._my_capital(), false)
+			await _frames(2)
+			var rb = cb.order_buttons().filter(func(c): return c is Button and (c.text + c.tooltip_text).begins_with("Recruter"))
+			if not rb.is_empty():
+				cb._recruit_menu(rb[0]),
+		"fenetres": func(): cb.above(main.win_pop, main.win_btn),
+		"cloche": func(): main._fill_notifs(),
+		"heros": func(): cb._open_ring(),
+	}
+	for f in [1.0, 1.5]:
+		main.settings.scale = f
+		main._apply_settings()
+		for sz in [Vector2i(1000, 600), Vector2i(1280, 720), Vector2i(1920, 1080)]:
+			w.size = sz
+			await _frames(5)
+			for k in menus:
+				main.snackbar.dismiss()
+				for t in main.toasts.get_children():
+					t.free()
+				await menus[k].call()
+				await _frames(3)
+				for i in 2:
+					main.game.popup("Recrutement", "Une compagnie arrive au prochain tour à votre capitale.", "info", main._my_capital())
+				main._show_popups()
+				main._snack("Bannière d'essai : elle reste hors du menu ouvert.", "info")
+				await main.get_tree().create_timer(0.4).timeout
+				var open: Array = main._open_menu_rects()
+				var notes := [main.toasts.get_global_rect() if main.toasts.visible else Rect2(), main.snackbar._pc.get_global_rect()]
+				var hit := []
+				if open.is_empty():
+					hit.append("menu fermé")
+				for a in open:
+					for n in notes.size():
+						if notes[n].intersects(a.grow(-1)):
+							hit.append(["notifications", "bannière"][n])
+				if notes[0].intersects(notes[1].grow(-1)):
+					hit.append("bannière sur les notifications")
+				var tag := "%s_%d_%dx%d" % [k, int(f * 100), sz.x, sz.y]
+				print("toasttest %s : %s" % [tag, "ok" if hit.is_empty() else "ÉCHEC " + ", ".join(hit)])
+				if not hit.is_empty():
+					bad.append(tag)
+				main.get_viewport().get_texture().get_image().save_png(dir + "/shot_toasts_%s.png" % tag)
+				for p in [cb._popup, cb._ring, main.win_pop]:
+					if is_instance_valid(p) and p.visible:
+						p.hide()
+				main._notif_close()
+				await _frames(3)
+				var tr: Rect2 = main.toasts.get_global_rect()
+				if absf(tr.end.y - (main.get_viewport_rect().size.y - main._dock_h() - 8.0)) > 1.0:
+					bad.append(tag + " retour")
+					print("toasttest %s : notifications pas revenues au-dessus de la barre (%s)" % [tag, tr])
+	print("toasttest : %s" % ("ok" if bad.is_empty() else "ÉCHEC " + ", ".join(bad)))
+	main.get_tree().quit(1 if not bad.is_empty() else 0)
+
+
 func routetest() -> void:
 	main.layout_io = false
 	main.setup.pick_house = "ceste"
